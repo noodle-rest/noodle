@@ -355,6 +355,7 @@ export const CookieFormOverlay = forwardRef<
                   textColor={theme.text}
                   cursorColor={theme.primary}
                   placeholderColor={theme.textMuted}
+                  maxLength={4096}
                 />
               )}
             </box>

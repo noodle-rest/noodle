@@ -948,3 +948,92 @@ describe("VarInput — textarea mode (isEditing=true, useTextarea=true)", () => 
     expect(captureCharFrame()).toBeDefined()
   })
 })
+
+describe("VarInput - Boundary Value Analysis (isEditing=true)", () => {
+  it("accepts empty string", async () => {
+    const input = ""
+    const { renderOnce, captureCharFrame } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <VarInput value={input} env={null} isEditing />
+      </ThemeProvider>,
+      { width: 80, height: 1 },
+    )
+    await renderOnce()
+    const frame = captureCharFrame()
+    // trim the frame as it is padded and added a \n
+    expect(frame.trim()).toBeEmpty()
+  })
+
+  it("accepts single character string", async () => {
+    const input = "a"
+    const { renderOnce, captureCharFrame } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <VarInput value={input} env={null} isEditing />
+      </ThemeProvider>,
+      { width: 80, height: 1 },
+    )
+    await renderOnce()
+    const frame = captureCharFrame()
+    expect(frame.trim()).toEqual(input)
+  })
+
+  it("accepts 16384 UTF-8 1-byte characters", async () => {
+    // 16 character seed
+    const part = "ABCDEFGHIJKLMNOP"
+    let input = part
+    // Loop 1023 times to build a 16kib string
+    for (let i = 0; i < 1023; i++) {
+      input += part
+    }
+    expect(input.length).toEqual(16384)
+    let latest = ""
+    const { renderOnce, mockInput } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <ControlledInput onValue={(v) => (latest = v)} />
+      </ThemeProvider>,
+      { width: 80, height: 1 },
+    )
+    await renderOnce()
+    await act(async () => {
+      await mockInput.pasteBracketedText(input)
+    })
+    await renderOnce()
+    // The rendered frame cannot hold 16384 characters, so check the value.
+    expect(latest.length).toEqual(16384)
+    expect(latest).toEqual(input)
+  })
+  it("truncates strings longer than 16384 characters to 16384", async () => {
+    const input = "ABCDEFGHIJKLMNOP".repeat(1024) + "X"
+    expect(input.length).toEqual(16385)
+    let latest = ""
+    const { renderOnce, mockInput } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <ControlledInput onValue={(v) => (latest = v)} />
+      </ThemeProvider>,
+      { width: 80, height: 1 },
+    )
+    await renderOnce()
+    await act(async () => {
+      await mockInput.pasteBracketedText(input)
+    })
+    await renderOnce()
+    expect(latest.length).toEqual(16384)
+    expect(latest).toEqual(input.slice(0, 16384))
+  })
+})
+
+function ControlledInput({ onValue }: { onValue: (v: string) => void }) {
+  const [value, setValue] = useState("")
+  return (
+    <VarInput
+      value={value}
+      env={null}
+      isEditing
+      isFocused
+      onChange={(v) => {
+        setValue(v)
+        onValue(v)
+      }}
+    />
+  )
+}

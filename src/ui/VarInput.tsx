@@ -375,6 +375,7 @@ export const VarInput = forwardRef<VarInputHandle, VarInputProps>(
             textColor={defaultColor}
             cursorColor={theme.primary}
             paddingX={paddingX}
+            maxLength={16384}
           />
           {completionPopup}
         </box>
