@@ -4,6 +4,16 @@ All notable changes to Noodle are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-01
+
+Noodle 1.0.2 removes a 1,000-character limit from text fields in the terminal UI. Long environment values, headers, URLs, and other field values are no longer cut off when you type or paste them.
+
+[Read the release post.](https://noodlerest.dev/blog/noodle-1-0-2/)
+
+### 🐞 Fixes
+
+- Accept up to 16,384 characters in variable-aware text fields, such as environment values, the URL bar, headers, parameters, and auth fields, instead of truncating pasted or typed text at 1,000 characters. Cookie form fields in the cookie jar now accept up to 4,096 characters. Thanks to [@Ox7C5](https://github.com/Ox7C5) for reporting and fixing this ([#297](https://github.com/noodle-rest/noodle/issues/297), [#298](https://github.com/noodle-rest/noodle/pull/298)).
+
 ## [1.0.1] - 2026-11-30
 
 Noodle 1.0.1 is a small maintenance release with two terminal UI fixes. Copying on Linux with `wl-copy` no longer freezes Noodle, and the collection switcher keeps its active-collection marker visible.
