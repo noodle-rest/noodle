@@ -365,6 +365,7 @@ command_palette: ctrl+p
 | `Ctrl+Alt+O` | Open saved binary response in default app (focused response Body tab) |
 | `m` | Toggle Source / Visual (response Body tab focused) |
 | `/` | Filter the focused Body tab with JSONPath in Source or text search in Visual |
+| `Tab` / `Shift+Tab` | While the Body filter is open, switch between the filter input and the filtered results |
 | `Ctrl+Alt+N` | New folder |
 | `Ctrl+O` | Open collection switcher |
 | `Ctrl+Z` | Undo all unsaved changes |

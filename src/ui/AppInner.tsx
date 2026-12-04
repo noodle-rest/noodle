@@ -125,7 +125,10 @@ import type { ResponseTabKind } from "./tabs/uiState"
 import { collapseUserPath } from "../userPath"
 import { VariableCompletionInterceptor } from "./variable-completion/variableCompletionInterceptor"
 import { parseCurl } from "../converters/curl/parse"
-import type { ResponseQueryController } from "./responseQuery"
+import type {
+  ResponseQueryController,
+  ResponseQueryState,
+} from "./responseQuery"
 import { type AppView } from "./appState"
 import { getKeybindingHints } from "./keybindingHints"
 import {
@@ -366,9 +369,10 @@ export function AppInner({
   const [overrideRequestId, setOverrideRequestId] = useState<string | null>(
     null,
   )
-  const [filterOpenRequestId, setFilterOpenRequestId] = useState<string | null>(
-    null,
-  )
+  const [queryFilter, setQueryFilter] = useState<{
+    requestId: string | null
+    state: ResponseQueryState
+  } | null>(null)
   const [responseBodyEditorAvailable, setResponseBodyEditorAvailable] =
     useState(false)
   const folderDeletePathRef = useRef<string | null>(null)
@@ -623,12 +627,18 @@ export function AppInner({
     responseTabRef.current = responseTab
   }, [responseTab])
 
-  const queryVisible =
-    view === "main" && filterOpenRequestId === (selectedRequest?.id ?? null)
+  const queryState =
+    view === "main" && queryFilter?.requestId === (selectedRequest?.id ?? null)
+      ? queryFilter.state
+      : "closed"
 
-  const setQueryVisible = useCallback(
-    (v: boolean) => {
-      setFilterOpenRequestId(v ? (selectedRequest?.id ?? null) : null)
+  const onQueryStateChange = useCallback(
+    (state: ResponseQueryState) => {
+      setQueryFilter(
+        state === "closed"
+          ? null
+          : { requestId: selectedRequest?.id ?? null, state },
+      )
     },
     [selectedRequest?.id],
   )
@@ -1368,7 +1378,8 @@ export function AppInner({
         bodyType: draft.draft?.bodyType,
         sendState: responseState,
         collectionError: collectionErrorCount > 0,
-        queryVisible,
+        queryVisible: queryState === "input",
+        queryResultsFocused: queryState === "results",
         responseBodyEditorAvailable,
         responseBodyView,
         responseFileSaved: !!responseFileActions.savedPath,
@@ -1388,7 +1399,7 @@ export function AppInner({
       draft.draft?.bodyType,
       responseState,
       collectionErrorCount,
-      queryVisible,
+      queryState,
       responseBodyEditorAvailable,
       responseBodyView,
       responseFileActions.savedPath,
@@ -2168,9 +2179,10 @@ export function AppInner({
             urlbarInteractive={
               activeOverlay === "none" && !isReadOnly && !runnerBusy
             }
+            overlayActive={activeOverlay !== "none"}
             responseQueryRef={responseQueryRef}
             responseBodyForCopyRef={responseBodyForCopyRef}
-            onQueryVisibleChange={setQueryVisible}
+            onQueryStateChange={onQueryStateChange}
             onResponseBodyEditorAvailableChange={setResponseBodyEditorAvailable}
             onInitialize={() => overlays.setInitPending(true)}
             onCreateRequest={() => overlays.setNewRequestVisible(true)}

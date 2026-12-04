@@ -11,7 +11,10 @@ import type { UrlBarSubFocus } from "./focus"
 import type { ResponseTabKind } from "./tabs/uiState"
 import type { SendState } from "./sendState"
 import { useRef, type RefObject } from "react"
-import type { ResponseQueryController } from "./responseQuery"
+import type {
+  ResponseQueryController,
+  ResponseQueryState,
+} from "./responseQuery"
 import type { FieldKind, FieldSubfield } from "./editMode"
 import type { Keybinds } from "./keybind"
 
@@ -40,11 +43,12 @@ interface RequestResponseViewProps {
   setSelectOpen: (open: boolean) => void
   urlbarSubFocus: UrlBarSubFocus
   urlbarInteractive: boolean
+  overlayActive?: boolean
   responseKey?: string | null
   responseQueryRef?: RefObject<ResponseQueryController | null>
   responseBodyForCopyRef?: RefObject<string | null>
   jumpMode?: boolean
-  onQueryVisibleChange?: (v: boolean) => void
+  onQueryStateChange?: (state: ResponseQueryState) => void
   onResponseBodyEditorAvailableChange?: (available: boolean) => void
   onPaneFocus?: (focus: Focus) => void
   onUrlbarFocus?: (subFocus: UrlBarSubFocus) => void
@@ -88,11 +92,12 @@ export function RequestResponseView({
   setSelectOpen,
   urlbarSubFocus,
   urlbarInteractive,
+  overlayActive,
   responseKey,
   responseQueryRef,
   responseBodyForCopyRef,
   jumpMode = false,
-  onQueryVisibleChange,
+  onQueryStateChange,
   onResponseBodyEditorAvailableChange,
   onPaneFocus = () => {},
   onUrlbarFocus,
@@ -174,6 +179,7 @@ export function RequestResponseView({
       onBodyViewChange={onResponseBodyViewChange}
       visible={responseVisible}
       focused={responseVisible && focus === "response"}
+      overlayActive={overlayActive}
       timelineEntries={timelineEntries}
       initialTab={initialResponseTab}
       onTabChange={onResponseTabChange}
@@ -184,7 +190,7 @@ export function RequestResponseView({
       layout={layout}
       expanded={expanded}
       jumpMode={jumpMode && draft.draft !== null}
-      onQueryVisibleChange={onQueryVisibleChange}
+      onQueryStateChange={onQueryStateChange}
       onBodyEditorAvailableChange={onResponseBodyEditorAvailableChange}
       onPaneFocus={() => onPaneFocus("response")}
     />

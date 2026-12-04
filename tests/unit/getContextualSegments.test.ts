@@ -339,6 +339,24 @@ describe("getContextualSegments", () => {
     })
     expect(r.footer).toMatchObject([
       seg("click", "source"),
+      seg("Tab", "results"),
+      seg("Esc", "close filter"),
+      seg("^alt+b", "copy"),
+      seg("f2", "expand"),
+    ])
+  })
+
+  it("keeps close and return hints while filter results are focused", () => {
+    const r = base({
+      focus: "response",
+      sendState: done,
+      tab: "body",
+      queryResultsFocused: true,
+    })
+    expect(r.footer).toMatchObject([
+      seg("m", "visual"),
+      seg("^g", "fold"),
+      seg("Tab", "filter"),
       seg("Esc", "close filter"),
       seg("^alt+b", "copy"),
       seg("f2", "expand"),

@@ -45,6 +45,7 @@ import {
   parseResponseBody,
   queryParsedResponseBody,
   type ResponseQueryController,
+  type ResponseQueryState,
 } from "./responseQuery"
 
 import { HeaderTable } from "./HeaderTable"
@@ -154,7 +155,8 @@ export function ResponsePane({
   layout,
   expanded,
   jumpMode = false,
-  onQueryVisibleChange,
+  onQueryStateChange,
+  overlayActive = false,
   onBodyEditorAvailableChange,
   onPaneFocus,
   bodyView: controlledBodyView,
@@ -175,7 +177,8 @@ export function ResponsePane({
   layout?: "stacked" | "side-by-side"
   expanded?: "request" | "response" | null
   jumpMode?: boolean
-  onQueryVisibleChange?: (v: boolean) => void
+  onQueryStateChange?: (state: ResponseQueryState) => void
+  overlayActive?: boolean
   onBodyEditorAvailableChange?: (available: boolean) => void
   onPaneFocus?: () => void
   bodyView?: "source" | "visual"
@@ -219,6 +222,8 @@ export function ResponsePane({
   }, [activeTab, hasConsole])
   const [spinnerIdx, setSpinnerIdx] = useState(0)
   const [queryVisible, setQueryVisible] = useState(false)
+  // The filter can stay visible while focus moves into the filtered body.
+  const [queryEditing, setQueryEditing] = useState(false)
   const [localBodyView, setLocalBodyView] = useState<"source" | "visual">(
     "source",
   )
@@ -230,7 +235,9 @@ export function ResponsePane({
     },
     [onBodyViewChange],
   )
-  const [visualSearchFocused, setVisualSearchFocused] = useState(false)
+  const [visualSearchState, setVisualSearchState] =
+    useState<ResponseQueryState>("closed")
+  const visualSearchFocused = visualSearchState === "input"
   const visualSearchRef = useRef<VisualSearchController | null>(null)
   const [query, setQuery] = useState("")
   const [hoveringRawBody, setHoveringRawBody] = useState(false)
@@ -318,14 +325,22 @@ export function ResponsePane({
     [syncFoldSigns],
   )
 
-  const onQueryVisibleChangeRef = useRef(onQueryVisibleChange)
-  onQueryVisibleChangeRef.current = onQueryVisibleChange
+  const onQueryStateChangeRef = useRef(onQueryStateChange)
+  onQueryStateChangeRef.current = onQueryStateChange
 
   useEffect(() => {
-    onQueryVisibleChangeRef.current?.(
-      !isBinary && (bodyView === "visual" ? visualSearchFocused : queryVisible),
+    onQueryStateChangeRef.current?.(
+      isBinary
+        ? "closed"
+        : bodyView === "visual"
+          ? visualSearchState
+          : !queryVisible
+            ? "closed"
+            : queryEditing
+              ? "input"
+              : "results",
     )
-  }, [queryVisible, bodyView, visualSearchFocused, isBinary])
+  }, [queryVisible, queryEditing, bodyView, visualSearchState, isBinary])
 
   useEffect(() => {
     setSelectedCookieIdx(0)
@@ -337,7 +352,7 @@ export function ResponsePane({
     if (!focusedRef.current) return
     if (!isActiveRef.current) return
     if (keymap.getData("app.overlay") !== "none") return
-    if (bodyView === "visual" ? visualSearchFocused : queryVisible) return
+    if (bodyView === "visual" ? visualSearchFocused : queryEditing) return
     if (!key.shift && key.name === "left") {
       key.preventDefault()
       setActiveTab((prev) => {
@@ -442,10 +457,30 @@ export function ResponsePane({
     const dispose = keymap.intercept(
       "key",
       (ctx) => {
-        if (ctx.event.name !== "escape") return
-        ctx.event.preventDefault()
-        ctx.event.stopPropagation()
+        if (
+          keymap.getData("app.overlay") !== "none" ||
+          keymap.getData("app.jump") === "active"
+        )
+          return
+        const key = ctx.event
+        if (
+          key.name === "tab" &&
+          !key.ctrl &&
+          !key.meta &&
+          !key.option &&
+          bodyEditorRef.current
+        ) {
+          // Tab and Shift+Tab switch between the filter and its results.
+          key.preventDefault()
+          key.stopPropagation()
+          setQueryEditing((editing) => !editing)
+          return
+        }
+        if (key.name !== "escape") return
+        key.preventDefault()
+        key.stopPropagation()
         setQueryVisible(false)
+        setQueryEditing(false)
         setQuery("")
         setSettledQuery("")
         if (responseBodyForCopyRef) {
@@ -461,6 +496,7 @@ export function ResponsePane({
     focused,
     activeTab,
     queryVisible,
+    queryEditing,
     responseBodyForCopyRef,
     isDone,
     isDone ? state.response.body : null,
@@ -505,6 +541,7 @@ export function ResponsePane({
 
   useEffect(() => {
     setQueryVisible(false)
+    setQueryEditing(false)
     setQuery("")
     setSettledQuery("")
     setShowLargeBody(false)
@@ -512,14 +549,14 @@ export function ResponsePane({
 
   useEffect(() => {
     if (
-      !queryVisible ||
+      !queryEditing ||
       bodyView !== "source" ||
       !focused ||
       activeTab !== "body"
     )
       return
     queryInputRef.current?.focus()
-  }, [queryVisible, bodyView, focused, activeTab])
+  }, [queryEditing, bodyView, focused, activeTab])
 
   useEffect(() => {
     if (!queryVisible) return
@@ -613,12 +650,20 @@ export function ResponsePane({
   useEffect(() => {
     const editor = bodyEditor
     if (!editor) return
-    if (focused && activeTab === "body" && !queryVisible && displayedBody) {
-      editor.focus()
+    if (focused && activeTab === "body" && !queryEditing && displayedBody) {
+      // Wait for overlays to close; this effect reruns when they do.
+      if (!overlayActive) editor.focus()
     } else {
       editor.blur()
     }
-  }, [bodyEditor, focused, activeTab, queryVisible, displayedBody])
+  }, [
+    overlayActive,
+    bodyEditor,
+    focused,
+    activeTab,
+    queryEditing,
+    displayedBody,
+  ])
 
   useEffect(() => {
     if (!responseBodyForCopyRef) return
@@ -645,16 +690,19 @@ export function ResponsePane({
         activeTab === "body" &&
         (bodyView === "visual"
           ? visualSearchRef.current !== null && !visualSearchFocused
-          : !queryVisible),
+          : !queryEditing),
       isOpen: () =>
         !isBinary &&
         focused &&
         activeTab === "body" &&
-        (bodyView === "visual" ? visualSearchFocused : queryVisible),
+        (bodyView === "visual" ? visualSearchFocused : queryEditing),
       open: () => {
         if (!isDone || isBinary || activeTab !== "body") return false
         if (bodyView === "visual") visualSearchRef.current?.focus()
-        else setQueryVisible(true)
+        else {
+          setQueryVisible(true)
+          setQueryEditing(true)
+        }
         return true
       },
       canToggleView: () => isDone && !isBinary && activeTab === "body",
@@ -669,7 +717,7 @@ export function ResponsePane({
     responseQueryRef,
     isDone,
     activeTab,
-    queryVisible,
+    queryEditing,
     isBinary,
     bodyView,
     visualSearchFocused,
@@ -854,6 +902,7 @@ export function ResponsePane({
                     value={query}
                     placeholder="$.data.items[*].id"
                     onInput={setQuery}
+                    onMouseDown={() => setQueryEditing(true)}
                   >
                     {queryResult?.kind === "success" ? (
                       <text fg={theme.success}>
@@ -910,7 +959,7 @@ export function ResponsePane({
                     focused={focused && visible}
                     searchRef={visualSearchRef}
                     sessionRef={visualSessionRef}
-                    onSearchFocusChange={setVisualSearchFocused}
+                    onSearchFocusChange={setVisualSearchState}
                     onPaneFocus={onPaneFocus}
                   />
                 ) : displayedBody === "" ? (
@@ -949,7 +998,10 @@ export function ResponsePane({
                       onMouseDown={(event) => {
                         const editor = bodyEditorRef.current
                         if (event.button !== MouseButton.LEFT || !editor) return
-                        if (event.x >= editor.x) return
+                        if (event.x >= editor.x) {
+                          setQueryEditing(false)
+                          return
+                        }
                         const displayLine =
                           editor.lineInfo.lineSources[
                             event.y - editor.y + editor.scrollY

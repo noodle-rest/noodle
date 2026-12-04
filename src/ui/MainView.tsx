@@ -15,7 +15,10 @@ import { RequestResponseView } from "./RequestResponseView"
 import { EmptyState } from "./EmptyState"
 import { FullBorder } from "./borders"
 import { useRef, useState, type RefObject } from "react"
-import type { ResponseQueryController } from "./responseQuery"
+import type {
+  ResponseQueryController,
+  ResponseQueryState,
+} from "./responseQuery"
 import { extractFileErrors } from "../filestore/load"
 import { CollectionErrorView } from "./CollectionErrorView"
 
@@ -55,12 +58,13 @@ interface MainViewProps {
   setSelectOpen: (open: boolean) => void
   urlbarSubFocus: UrlBarSubFocus
   urlbarInteractive: boolean
+  overlayActive?: boolean
   responseQueryRef?: RefObject<ResponseQueryController | null>
   responseBodyForCopyRef?: RefObject<string | null>
   mode?: "collection" | "browse" | "empty" | "invalid"
   readOnly?: boolean
   jumpMode?: boolean
-  onQueryVisibleChange?: (v: boolean) => void
+  onQueryStateChange?: (state: ResponseQueryState) => void
   onResponseBodyEditorAvailableChange?: (available: boolean) => void
   onInitialize: () => void
   onCreateRequest: () => void
@@ -146,12 +150,13 @@ export function MainView({
   setSelectOpen,
   urlbarSubFocus,
   urlbarInteractive,
+  overlayActive,
   responseQueryRef,
   responseBodyForCopyRef,
   mode = "collection",
   readOnly = false,
   jumpMode = false,
-  onQueryVisibleChange,
+  onQueryStateChange,
   onResponseBodyEditorAvailableChange,
   onInitialize,
   onCreateRequest,
@@ -431,11 +436,12 @@ export function MainView({
             setSelectOpen={setSelectOpen}
             urlbarSubFocus={urlbarSubFocus}
             urlbarInteractive={urlbarInteractive && interactive}
+            overlayActive={overlayActive}
             responseKey={selectedId}
             responseQueryRef={responseQueryRef}
             responseBodyForCopyRef={responseBodyForCopyRef}
             jumpMode={jumpMode}
-            onQueryVisibleChange={onQueryVisibleChange}
+            onQueryStateChange={onQueryStateChange}
             onResponseBodyEditorAvailableChange={
               onResponseBodyEditorAvailableChange
             }

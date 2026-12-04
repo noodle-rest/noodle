@@ -171,6 +171,11 @@ export function getHelpSections(keybinds: Keybinds): HelpSection[] {
           description: "Filter response (Source: JSONPath; Visual: text)",
         },
         {
+          key: "Tab",
+          description:
+            "Switch between the open response filter and its results",
+        },
+        {
           key: displayKey(keybinds.response_body_view),
           description: "Toggle Source / Visual response body",
         },
