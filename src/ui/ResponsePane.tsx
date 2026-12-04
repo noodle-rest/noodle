@@ -45,6 +45,7 @@ import {
   parseResponseBody,
   queryParsedResponseBody,
   type ResponseQueryController,
+  type ResponseQueryState,
 } from "./responseQuery"
 
 import { HeaderTable } from "./HeaderTable"
@@ -154,7 +155,7 @@ export function ResponsePane({
   layout,
   expanded,
   jumpMode = false,
-  onQueryVisibleChange,
+  onQueryStateChange,
   onBodyEditorAvailableChange,
   onPaneFocus,
   bodyView: controlledBodyView,
@@ -175,7 +176,7 @@ export function ResponsePane({
   layout?: "stacked" | "side-by-side"
   expanded?: "request" | "response" | null
   jumpMode?: boolean
-  onQueryVisibleChange?: (v: boolean) => void
+  onQueryStateChange?: (state: ResponseQueryState) => void
   onBodyEditorAvailableChange?: (available: boolean) => void
   onPaneFocus?: () => void
   bodyView?: "source" | "visual"
@@ -232,7 +233,9 @@ export function ResponsePane({
     },
     [onBodyViewChange],
   )
-  const [visualSearchFocused, setVisualSearchFocused] = useState(false)
+  const [visualSearchState, setVisualSearchState] =
+    useState<ResponseQueryState>("closed")
+  const visualSearchFocused = visualSearchState === "input"
   const visualSearchRef = useRef<VisualSearchController | null>(null)
   const [query, setQuery] = useState("")
   const [hoveringRawBody, setHoveringRawBody] = useState(false)
@@ -320,14 +323,22 @@ export function ResponsePane({
     [syncFoldSigns],
   )
 
-  const onQueryVisibleChangeRef = useRef(onQueryVisibleChange)
-  onQueryVisibleChangeRef.current = onQueryVisibleChange
+  const onQueryStateChangeRef = useRef(onQueryStateChange)
+  onQueryStateChangeRef.current = onQueryStateChange
 
   useEffect(() => {
-    onQueryVisibleChangeRef.current?.(
-      !isBinary && (bodyView === "visual" ? visualSearchFocused : queryEditing),
+    onQueryStateChangeRef.current?.(
+      isBinary
+        ? "closed"
+        : bodyView === "visual"
+          ? visualSearchState
+          : !queryVisible
+            ? "closed"
+            : queryEditing
+              ? "input"
+              : "results",
     )
-  }, [queryEditing, bodyView, visualSearchFocused, isBinary])
+  }, [queryVisible, queryEditing, bodyView, visualSearchState, isBinary])
 
   useEffect(() => {
     setSelectedCookieIdx(0)
@@ -638,11 +649,12 @@ export function ResponsePane({
     const editor = bodyEditor
     if (!editor) return
     if (focused && activeTab === "body" && !queryEditing && displayedBody) {
-      editor.focus()
+      // A settling filter or response must not take focus from an overlay.
+      if (keymap.getData("app.overlay") === "none") editor.focus()
     } else {
       editor.blur()
     }
-  }, [bodyEditor, focused, activeTab, queryEditing, displayedBody])
+  }, [keymap, bodyEditor, focused, activeTab, queryEditing, displayedBody])
 
   useEffect(() => {
     if (!responseBodyForCopyRef) return
@@ -938,7 +950,7 @@ export function ResponsePane({
                     focused={focused && visible}
                     searchRef={visualSearchRef}
                     sessionRef={visualSessionRef}
-                    onSearchFocusChange={setVisualSearchFocused}
+                    onSearchFocusChange={setVisualSearchState}
                     onPaneFocus={onPaneFocus}
                   />
                 ) : displayedBody === "" ? (

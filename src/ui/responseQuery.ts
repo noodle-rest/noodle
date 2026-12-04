@@ -6,6 +6,9 @@ export type ResponseQueryResult =
   | { kind: "invalid-json"; message: string }
   | { kind: "invalid-expression"; message: string }
 
+/** Whether the Body filter is closed, or open with focus in its input or results. */
+export type ResponseQueryState = "closed" | "input" | "results"
+
 export interface ResponseQueryController {
   canOpen: () => boolean
   isOpen: () => boolean

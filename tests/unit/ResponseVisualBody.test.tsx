@@ -25,7 +25,10 @@ import type { Focus } from "../../src/ui/focus"
 import type { UseRequestDraftResult } from "../../src/hooks/useRequestDraft"
 import type { UseEditBrowseResult } from "../../src/hooks/useEditBrowse"
 import { initialEditState } from "../../src/ui/editMode"
-import type { ResponseQueryController } from "../../src/ui/responseQuery"
+import type {
+  ResponseQueryController,
+  ResponseQueryState,
+} from "../../src/ui/responseQuery"
 import type { SendState } from "../../src/ui/sendState"
 import {
   CodeEditorRenderable,
@@ -73,7 +76,7 @@ async function mount(
     const [focused, setFocused] = useState(true)
     const [activeTab, setTab] = useState<"body" | "headers">("body")
     const [bodyView, setBodyView] = useState<"source" | "visual">("source")
-    const [queryVisible, setQueryVisible] = useState(false)
+    const [queryState, setQueryState] = useState<ResponseQueryState>("closed")
     replace = setValue
     focus = setFocused
     tab = setTab
@@ -98,7 +101,7 @@ async function mount(
             responseBodyForCopyRef={copy}
             bodyView={bodyView}
             onBodyViewChange={setBodyView}
-            onQueryVisibleChange={setQueryVisible}
+            onQueryStateChange={setQueryState}
           />
           {withFooter && (
             <StatusBar
@@ -114,7 +117,8 @@ async function mount(
                   jumpMode: false,
                   tab: activeTab,
                   sendState: state,
-                  queryVisible,
+                  queryVisible: queryState === "input",
+                  queryResultsFocused: queryState === "results",
                   responseBodyView: bodyView,
                   responseBodyEditorAvailable: bodyView === "source",
                   keybinds: bindingDefaults(),
@@ -261,6 +265,12 @@ describe("visual response body", () => {
     expect(source.controller.current?.isOpen()).toBe(false)
     expect(source.captureCharFrame()).toContain("40 matches")
     expect(source.captureCharFrame()).toContain("$[*].name")
+    expect(source.captureCharFrame()).not.toContain("item-39")
+    await act(async () => {
+      for (let line = 0; line < 41; line++) source.mockInput.pressArrow("down")
+    })
+    await source.render()
+    expect(source.captureCharFrame()).toContain("item-39")
     await source.press("tab", { shift: true })
     expect(source.controller.current?.isOpen()).toBe(true)
     expect(source.captureCharFrame()).toContain("$[*].name")
@@ -277,18 +287,21 @@ describe("visual response body", () => {
 
     const visual = await mount(body)
     await visual.visual()
-    await visual.search("item-3")
+    await visual.search("item")
     await visual.press("tab", { shift: true })
     expect(visual.renderer.currentFocusedRenderable?.id).not.toBe(
       "response-visual-search",
     )
     expect(visual.controller.current?.isOpen()).toBe(false)
-    expect(visual.captureCharFrame()).toContain("item-3")
+    expect(visual.captureCharFrame()).not.toContain("item-39")
+    await visual.press("end")
+    expect(visual.captureCharFrame()).toContain("item-39")
     await visual.press("tab")
     expect(visual.renderer.currentFocusedRenderable?.id).toBe(
       "response-visual-search",
     )
     expect(visual.controller.current?.isOpen()).toBe(true)
+    expect(visual.captureCharFrame()).toContain("item")
     await visual.press("tab")
     await visual.press("/")
     expect(visual.renderer.currentFocusedRenderable?.id).toBe(

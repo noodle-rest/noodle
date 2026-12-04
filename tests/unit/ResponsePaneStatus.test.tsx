@@ -256,7 +256,9 @@ describe("ResponsePane status text truncation and layout tests", () => {
     const { renderer, renderOnce } = await testRender(
       <KeymapProvider
         keymap={
-          keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+          keymap.keymap as unknown as Parameters<
+            typeof KeymapProvider
+          >[0]["keymap"]
         }
       >
         <ThemeProvider activeIndex={0} previewIndex={null}>
@@ -311,7 +313,9 @@ describe("ResponsePane status text truncation and layout tests", () => {
     const { renderOnce, captureCharFrame } = await testRender(
       <KeymapProvider
         keymap={
-          keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+          keymap.keymap as unknown as Parameters<
+            typeof KeymapProvider
+          >[0]["keymap"]
         }
       >
         <ThemeProvider activeIndex={0} previewIndex={null}>
@@ -508,7 +512,9 @@ describe("ResponsePane status text truncation and layout tests", () => {
       await testRender(
         <KeymapProvider
           keymap={
-            keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+            keymap.keymap as unknown as Parameters<
+              typeof KeymapProvider
+            >[0]["keymap"]
           }
         >
           <ThemeProvider activeIndex={0} previewIndex={null}>
@@ -596,7 +602,9 @@ describe("ResponsePane status text truncation and layout tests", () => {
     const { renderOnce, captureCharFrame } = await testRender(
       <KeymapProvider
         keymap={
-          keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+          keymap.keymap as unknown as Parameters<
+            typeof KeymapProvider
+          >[0]["keymap"]
         }
       >
         <ThemeProvider activeIndex={0} previewIndex={null}>
@@ -648,7 +656,9 @@ describe("ResponsePane status text truncation and layout tests", () => {
     const { renderOnce, captureCharFrame } = await testRender(
       <KeymapProvider
         keymap={
-          keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+          keymap.keymap as unknown as Parameters<
+            typeof KeymapProvider
+          >[0]["keymap"]
         }
       >
         <ThemeProvider activeIndex={0} previewIndex={null}>
@@ -696,7 +706,9 @@ describe("ResponsePane status text truncation and layout tests", () => {
       const { renderOnce, captureCharFrame } = await testRender(
         <KeymapProvider
           keymap={
-            keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+            keymap.keymap as unknown as Parameters<
+              typeof KeymapProvider
+            >[0]["keymap"]
           }
         >
           <ThemeProvider activeIndex={0} previewIndex={null}>
@@ -780,7 +792,9 @@ describe("ResponsePane status text truncation and layout tests", () => {
       const { renderOnce, captureCharFrame } = await testRender(
         <KeymapProvider
           keymap={
-            keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+            keymap.keymap as unknown as Parameters<
+              typeof KeymapProvider
+            >[0]["keymap"]
           }
         >
           <ThemeProvider activeIndex={0} previewIndex={null}>
@@ -829,7 +843,9 @@ describe("ResponsePane status text truncation and layout tests", () => {
     const { renderOnce, captureSpans } = await testRender(
       <KeymapProvider
         keymap={
-          keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+          keymap.keymap as unknown as Parameters<
+            typeof KeymapProvider
+          >[0]["keymap"]
         }
       >
         <ThemeProvider activeIndex={0} previewIndex={null}>
@@ -944,7 +960,9 @@ describe("ResponsePane status text truncation and layout tests", () => {
     const { renderOnce } = await testRender(
       <KeymapProvider
         keymap={
-          keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+          keymap.keymap as unknown as Parameters<
+            typeof KeymapProvider
+          >[0]["keymap"]
         }
       >
         <ThemeProvider activeIndex={0} previewIndex={null}>

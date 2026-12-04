@@ -346,6 +346,23 @@ describe("getContextualSegments", () => {
     ])
   })
 
+  it("keeps close and return hints while filter results are focused", () => {
+    const r = base({
+      focus: "response",
+      sendState: done,
+      tab: "body",
+      queryResultsFocused: true,
+    })
+    expect(r.footer).toMatchObject([
+      seg("m", "visual"),
+      seg("^g", "fold"),
+      seg("Tab", "filter"),
+      seg("Esc", "close filter"),
+      seg("^alt+b", "copy"),
+      seg("f2", "expand"),
+    ])
+  })
+
   it("response when done with closed query shows filter", () => {
     const r = base({
       focus: "response",

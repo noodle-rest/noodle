@@ -17,6 +17,7 @@ import {
   type VisualBody,
   type VisualNode,
 } from "./responseVisual"
+import type { ResponseQueryState } from "./responseQuery"
 
 export interface VisualSearchController {
   focus: () => void
@@ -221,7 +222,7 @@ export function ResponseVisualBody({
   focused: boolean
   searchRef: RefObject<VisualSearchController | null>
   sessionRef: RefObject<VisualSession | null>
-  onSearchFocusChange: (focused: boolean) => void
+  onSearchFocusChange: (state: ResponseQueryState) => void
   onPaneFocus?: () => void
 }) {
   const theme = useTheme()
@@ -355,10 +356,12 @@ export function ResponseVisualBody({
     scrollRef.current?.scrollTo({ x: 0, y: 0 })
   }, [settled])
   useEffect(() => {
-    onSearchFocusChange(active && searching && searchVisible)
+    onSearchFocusChange(
+      active && searchVisible ? (searching ? "input" : "results") : "closed",
+    )
     if (active && searching && searchVisible) inputRef.current?.focus()
     else inputRef.current?.blur()
-    return () => onSearchFocusChange(false)
+    return () => onSearchFocusChange("closed")
   }, [active, searching, searchVisible, onSearchFocusChange])
   useEffect(() => {
     searchRef.current = {

@@ -20,6 +20,7 @@ export interface KeybindingHintsContext {
   bodyType?: string
   sendState: SendState
   queryVisible?: boolean
+  queryResultsFocused?: boolean
   responseBodyEditorAvailable?: boolean
   responseBodyView?: "source" | "visual"
   responseFileSaved?: boolean
@@ -444,11 +445,16 @@ function getFooterHints(ctx: KeybindingHintsContext): HintSegment[] {
           command: "response.body-view",
         },
         ...foldSegments,
-        ...(ctx.queryVisible
+        ...(ctx.queryVisible || ctx.queryResultsFocused
           ? [
               ...(ctx.responseBodyView === "visual" ||
               ctx.responseBodyEditorAvailable !== false
-                ? [{ key: "Tab", word: "results" }]
+                ? [
+                    {
+                      key: "Tab",
+                      word: ctx.queryResultsFocused ? "filter" : "results",
+                    },
+                  ]
                 : []),
               {
                 key: "Esc",
