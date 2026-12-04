@@ -446,6 +446,10 @@ function getFooterHints(ctx: KeybindingHintsContext): HintSegment[] {
         ...foldSegments,
         ...(ctx.queryVisible
           ? [
+              ...(ctx.responseBodyView === "visual" ||
+              ctx.responseBodyEditorAvailable !== false
+                ? [{ key: "Tab", word: "results" }]
+                : []),
               {
                 key: "Esc",
                 word: "close filter",

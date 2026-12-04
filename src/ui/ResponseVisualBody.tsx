@@ -355,7 +355,7 @@ export function ResponseVisualBody({
     scrollRef.current?.scrollTo({ x: 0, y: 0 })
   }, [settled])
   useEffect(() => {
-    onSearchFocusChange(active && searchVisible)
+    onSearchFocusChange(active && searching && searchVisible)
     if (active && searching && searchVisible) inputRef.current?.focus()
     else inputRef.current?.blur()
     return () => onSearchFocusChange(false)
@@ -435,6 +435,9 @@ export function ResponseVisualBody({
             setSearching(false)
             setQuery("")
             setSettled("")
+          } else if (searchVisible && key.name === "tab") {
+            // Tab and Shift+Tab switch between the search and its results.
+            setSearching(!searching)
           } else if (searching) {
             return
           } else if (

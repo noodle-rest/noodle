@@ -247,6 +247,77 @@ describe("visual response body", () => {
     expect(visual.captureCharFrame()).toContain("No matches")
   })
 
+  it("switches between the open filter and its results with Tab and Shift+Tab", async () => {
+    const body = JSON.stringify(
+      Array.from({ length: 40 }, (_, id) => ({ id, name: `item-${id}` })),
+    )
+    const source = await mount(body)
+    await source.search("$[*].name")
+    expect(source.captureCharFrame()).toContain("40 matches")
+    await source.press("tab")
+    expect(source.renderer.currentFocusedRenderable?.id).toBe(
+      "response-body-editor",
+    )
+    expect(source.controller.current?.isOpen()).toBe(false)
+    expect(source.captureCharFrame()).toContain("40 matches")
+    expect(source.captureCharFrame()).toContain("$[*].name")
+    await source.press("tab", { shift: true })
+    expect(source.controller.current?.isOpen()).toBe(true)
+    expect(source.captureCharFrame()).toContain("$[*].name")
+    await source.press("tab", { shift: true })
+    expect(source.renderer.currentFocusedRenderable?.id).toBe(
+      "response-body-editor",
+    )
+    await source.press("/")
+    expect(source.controller.current?.isOpen()).toBe(true)
+    await source.press("tab")
+    await source.press("escape")
+    expect(source.captureCharFrame()).not.toContain("40 matches")
+    expect(source.controller.current?.isOpen()).toBe(false)
+
+    const visual = await mount(body)
+    await visual.visual()
+    await visual.search("item-3")
+    await visual.press("tab", { shift: true })
+    expect(visual.renderer.currentFocusedRenderable?.id).not.toBe(
+      "response-visual-search",
+    )
+    expect(visual.controller.current?.isOpen()).toBe(false)
+    expect(visual.captureCharFrame()).toContain("item-3")
+    await visual.press("tab")
+    expect(visual.renderer.currentFocusedRenderable?.id).toBe(
+      "response-visual-search",
+    )
+    expect(visual.controller.current?.isOpen()).toBe(true)
+    await visual.press("tab")
+    await visual.press("/")
+    expect(visual.renderer.currentFocusedRenderable?.id).toBe(
+      "response-visual-search",
+    )
+  })
+
+  it("leaves Tab and Escape to overlays and jump mode while the Source filter is open", async () => {
+    const view = await mount('{"name":"Alice"}')
+    await view.search("$.name")
+    let tabs = 0
+    view.keymap.registerLayer({
+      commands: [{ name: "test.tab", run: () => void tabs++ }],
+      bindings: [{ key: "tab", cmd: "test.tab" }],
+    })
+    for (const [name, value] of [
+      ["app.overlay", "new-request"],
+      ["app.jump", "active"],
+    ] as const) {
+      view.keymap.setData(name, value)
+      await view.press("tab")
+      await view.press("escape")
+      expect(view.captureCharFrame()).toContain("1 match")
+      expect(view.controller.current?.isOpen()).toBe(true)
+      view.keymap.setData(name, "none")
+    }
+    expect(tabs).toBe(2)
+  })
+
   it("only offers expansion for children or truncated values", async () => {
     const view = await mount(
       JSON.stringify({
@@ -423,7 +494,7 @@ describe("visual response body", () => {
     expect(view.captureCharFrame()).toContain("nested")
   })
 
-  it("leaves modified Enter and focus keys to application bindings while search is focused", async () => {
+  it("leaves modified Enter to application bindings and keeps Tab in an open search", async () => {
     const view = await mount('{"name":"Alice"}')
     await view.visual()
     await view.press("/")
@@ -452,8 +523,11 @@ describe("visual response body", () => {
     await view.press("return", { ctrl: true })
     await view.press("tab")
     expect(sends).toBe(1)
+    expect(tabs).toBe(0)
+    expect(view.controller.current?.isOpen()).toBe(false)
+    await view.press("escape")
+    await view.press("tab")
     expect(tabs).toBe(1)
-    expect(view.controller.current?.isOpen()).toBe(true)
   })
 
   it("renders aligned accordion names and muted previews, including wide characters", async () => {
