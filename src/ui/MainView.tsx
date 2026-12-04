@@ -58,6 +58,7 @@ interface MainViewProps {
   setSelectOpen: (open: boolean) => void
   urlbarSubFocus: UrlBarSubFocus
   urlbarInteractive: boolean
+  overlayActive?: boolean
   responseQueryRef?: RefObject<ResponseQueryController | null>
   responseBodyForCopyRef?: RefObject<string | null>
   mode?: "collection" | "browse" | "empty" | "invalid"
@@ -149,6 +150,7 @@ export function MainView({
   setSelectOpen,
   urlbarSubFocus,
   urlbarInteractive,
+  overlayActive,
   responseQueryRef,
   responseBodyForCopyRef,
   mode = "collection",
@@ -434,6 +436,7 @@ export function MainView({
             setSelectOpen={setSelectOpen}
             urlbarSubFocus={urlbarSubFocus}
             urlbarInteractive={urlbarInteractive && interactive}
+            overlayActive={overlayActive}
             responseKey={selectedId}
             responseQueryRef={responseQueryRef}
             responseBodyForCopyRef={responseBodyForCopyRef}

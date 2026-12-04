@@ -156,6 +156,7 @@ export function ResponsePane({
   expanded,
   jumpMode = false,
   onQueryStateChange,
+  overlayActive = false,
   onBodyEditorAvailableChange,
   onPaneFocus,
   bodyView: controlledBodyView,
@@ -177,6 +178,7 @@ export function ResponsePane({
   expanded?: "request" | "response" | null
   jumpMode?: boolean
   onQueryStateChange?: (state: ResponseQueryState) => void
+  overlayActive?: boolean
   onBodyEditorAvailableChange?: (available: boolean) => void
   onPaneFocus?: () => void
   bodyView?: "source" | "visual"
@@ -649,12 +651,19 @@ export function ResponsePane({
     const editor = bodyEditor
     if (!editor) return
     if (focused && activeTab === "body" && !queryEditing && displayedBody) {
-      // A settling filter or response must not take focus from an overlay.
-      if (keymap.getData("app.overlay") === "none") editor.focus()
+      // Wait for overlays to close; this effect reruns when they do.
+      if (!overlayActive) editor.focus()
     } else {
       editor.blur()
     }
-  }, [keymap, bodyEditor, focused, activeTab, queryEditing, displayedBody])
+  }, [
+    overlayActive,
+    bodyEditor,
+    focused,
+    activeTab,
+    queryEditing,
+    displayedBody,
+  ])
 
   useEffect(() => {
     if (!responseBodyForCopyRef) return

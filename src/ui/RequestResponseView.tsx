@@ -43,6 +43,7 @@ interface RequestResponseViewProps {
   setSelectOpen: (open: boolean) => void
   urlbarSubFocus: UrlBarSubFocus
   urlbarInteractive: boolean
+  overlayActive?: boolean
   responseKey?: string | null
   responseQueryRef?: RefObject<ResponseQueryController | null>
   responseBodyForCopyRef?: RefObject<string | null>
@@ -91,6 +92,7 @@ export function RequestResponseView({
   setSelectOpen,
   urlbarSubFocus,
   urlbarInteractive,
+  overlayActive,
   responseKey,
   responseQueryRef,
   responseBodyForCopyRef,
@@ -177,6 +179,7 @@ export function RequestResponseView({
       onBodyViewChange={onResponseBodyViewChange}
       visible={responseVisible}
       focused={responseVisible && focus === "response"}
+      overlayActive={overlayActive}
       timelineEntries={timelineEntries}
       initialTab={initialResponseTab}
       onTabChange={onResponseTabChange}

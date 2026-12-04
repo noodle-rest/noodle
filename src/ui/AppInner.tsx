@@ -2179,6 +2179,7 @@ export function AppInner({
             urlbarInteractive={
               activeOverlay === "none" && !isReadOnly && !runnerBusy
             }
+            overlayActive={activeOverlay !== "none"}
             responseQueryRef={responseQueryRef}
             responseBodyForCopyRef={responseBodyForCopyRef}
             onQueryStateChange={onQueryStateChange}

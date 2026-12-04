@@ -71,10 +71,13 @@ async function mount(
   let replace!: (body: string) => void
   let focus!: (focused: boolean) => void
   let tab!: (tab: "body" | "headers") => void
+  let overlay!: (active: boolean) => void
   function Harness() {
     const [value, setValue] = useState(body)
     const [focused, setFocused] = useState(true)
     const [activeTab, setTab] = useState<"body" | "headers">("body")
+    const [overlayActive, setOverlayActive] = useState(false)
+    overlay = setOverlayActive
     const [bodyView, setBodyView] = useState<"source" | "visual">("source")
     const [queryState, setQueryState] = useState<ResponseQueryState>("closed")
     replace = setValue
@@ -102,6 +105,7 @@ async function mount(
             bodyView={bodyView}
             onBodyViewChange={setBodyView}
             onQueryStateChange={setQueryState}
+            overlayActive={overlayActive}
           />
           {withFooter && (
             <StatusBar
@@ -187,6 +191,10 @@ async function mount(
     replace: (body: string) => replace(body),
     focus: (value: boolean) => focus(value),
     tab: (value: "body" | "headers") => tab(value),
+    overlay: async (value: boolean) => {
+      await act(async () => overlay(value))
+      await render()
+    },
   }
 }
 
@@ -306,6 +314,24 @@ describe("visual response body", () => {
     await visual.press("/")
     expect(visual.renderer.currentFocusedRenderable?.id).toBe(
       "response-visual-search",
+    )
+  })
+
+  it("does not take focus from an overlay and restores body focus when it closes", async () => {
+    const view = await mount('{"name":"Alice"}')
+    expect(view.renderer.currentFocusedRenderable?.id).toBe(
+      "response-body-editor",
+    )
+    await view.overlay(true)
+    await act(async () => view.renderer.currentFocusedRenderable?.blur())
+    await act(async () => view.replace('{"name":"Bob"}'))
+    await view.render()
+    expect(view.renderer.currentFocusedRenderable?.id).not.toBe(
+      "response-body-editor",
+    )
+    await view.overlay(false)
+    expect(view.renderer.currentFocusedRenderable?.id).toBe(
+      "response-body-editor",
     )
   })
 
