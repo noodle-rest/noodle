@@ -5,6 +5,7 @@ import type {
   NetworkEvent,
   Request,
   Response,
+  SseEvent,
 } from "./schema"
 import { executor } from "./requests"
 import { ScriptEvaluationError } from "./scriptAsync"
@@ -513,6 +514,21 @@ export async function executeRequestLifecycle(options: {
               ]),
             )
         : undefined,
+      // Live SSE events leave the lifecycle redacted, like network events; raw chunks do not.
+      onBodyProgress: transport.onBodyProgress
+        ? (progress) =>
+            transport.onBodyProgress?.(
+              progress.events
+                ? {
+                    ...progress,
+                    events: redactSseEvents(progress.events, [
+                      ...secretValues,
+                      ...runtimeSecrets,
+                    ]),
+                  }
+                : progress,
+            )
+        : undefined,
       onSensitiveValues: (values) => {
         runtimeSecrets.push(...values)
         transport.onSensitiveValues?.(values)
@@ -712,6 +728,9 @@ function lifecycleResponse(
     ...(rawResponse.network
       ? { network: redactNetworkEvents(rawResponse.network, secretValues) }
       : {}),
+    ...(rawResponse.events
+      ? { events: redactSseEvents(rawResponse.events, secretValues) }
+      : {}),
   }
   if (rawResponse.bodyBytes)
     Object.defineProperty(response, "bodyBytes", {
@@ -748,6 +767,18 @@ function redactNetworkEvents(
   return network.map((event) => ({
     ...event,
     message: redactKnownSecrets(event.message, secretValues),
+  }))
+}
+
+function redactSseEvents(
+  events: readonly SseEvent[],
+  secretValues: readonly RedactionSecret[],
+): SseEvent[] {
+  return events.map((event) => ({
+    ...event,
+    event: redactKnownSecrets(event.event, secretValues),
+    id: redactKnownSecrets(event.id, secretValues),
+    data: redactKnownSecrets(event.data, secretValues),
   }))
 }
 

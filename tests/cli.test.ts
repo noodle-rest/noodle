@@ -275,7 +275,13 @@ describe("CLI integration", () => {
     const proc = Bun.spawnSync(["bun", CLI, "request", "run", "--help"])
     expect(proc.exitCode).toBe(0)
     const output = proc.stdout.toString()
-    for (const flag of ["--body", "--headers", "--cookies", "--json"])
+    for (const flag of [
+      "--body",
+      "--headers",
+      "--cookies",
+      "--stream",
+      "--json",
+    ])
       expect(output).toContain(flag)
     expect(output).toContain("redacted")
   })

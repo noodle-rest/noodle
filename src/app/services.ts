@@ -45,8 +45,10 @@ import type {
   Environment,
   Request,
   ResponseCookie,
+  SseEvent,
   TimelineEntry,
 } from "../schema"
+import type { TransportExecutionOptions } from "../requests/send"
 import {
   deleteStoredSecret,
   ensureCollectionId,
@@ -704,6 +706,9 @@ export interface RequestRunResult {
     contentType?: string
     filename?: string
     outputFile?: string
+    events?: SseEvent[]
+    bodyTruncated?: boolean
+    receivedBytes?: number
     timeMs: number
   }
   error?: string
@@ -804,7 +809,12 @@ export type CollectionRunEvent =
 export interface CollectionRunOptions {
   signal?: AbortSignal
   onEvent?: (event: CollectionRunEvent) => void
+  maxStreamBytes?: number
 }
+export type ResponseStreamOptions = Pick<
+  TransportExecutionOptions,
+  "onBodyProgress" | "maxStreamBytes"
+>
 export type RunProgress = (completed: number, total: number) => void
 export type RequestRunDetail = {
   stage?: RunStage
@@ -829,6 +839,7 @@ async function runRequest(
   scriptSources?: ScriptSourceResolver,
   consoleTiming = false,
   signal?: AbortSignal,
+  stream?: ResponseStreamOptions,
 ): Promise<RequestRunResult> {
   const lifecycle = await executeRequestLifecycle({
     request,
@@ -859,6 +870,7 @@ async function runRequest(
       cookies,
       collectionDir,
       oauthMode: "cached-only",
+      ...stream,
     },
   })
   const redact = (value: string) =>
@@ -970,6 +982,19 @@ async function runRequest(
               : {}),
           }
         : { body: redactKnownSecrets(response.body, responseSecretValues) }),
+      ...(response.events
+        ? {
+            events: response.events.map((event) => ({
+              ...event,
+              event: redactKnownSecrets(event.event, responseSecretValues),
+              id: redactKnownSecrets(event.id, responseSecretValues),
+              data: redactKnownSecrets(event.data, responseSecretValues),
+            })),
+          }
+        : {}),
+      ...(response.bodyTruncated
+        ? { bodyTruncated: true, receivedBytes: response.receivedBytes }
+        : {}),
       timeMs: response.timeMs,
     },
     ok:
@@ -1260,7 +1285,7 @@ export async function collectionRun(
   delayMs = 0,
   dataPath?: string,
   syntaxPreflight = false,
-  { signal, onEvent }: CollectionRunOptions = {},
+  { signal, onEvent, maxStreamBytes }: CollectionRunOptions = {},
 ): Promise<CollectionRunResult> {
   const startedAt = performance.now()
   const plan = await prepareCollectionRun(path, {
@@ -1394,6 +1419,7 @@ export async function collectionRun(
               scriptSources,
               syntaxPreflight,
               signal,
+              { maxStreamBytes },
             )),
             durationMs: Math.max(0, performance.now() - executionStartedAt),
             ...(stage ? { stage } : {}),
@@ -1469,6 +1495,7 @@ export async function requestRun(
   systemProxy?: SystemProxySettings,
   insecure = false,
   output?: string,
+  options: { signal?: AbortSignal; stream?: ResponseStreamOptions } = {},
 ): Promise<{ result: RequestRunResult; failed: boolean }> {
   const destination =
     output === undefined ? undefined : await prepareResponseOutput(output)
@@ -1506,6 +1533,9 @@ export async function requestRun(
         undefined,
         destination,
         scriptSources,
+        false,
+        options.signal,
+        options.stream,
       )
     } finally {
       await closeCookieJar(cookies)

@@ -49,6 +49,8 @@ import {
 } from "../services"
 import type { Method } from "../../schema"
 import { takeSystemProxyFromEnv } from "../../proxy"
+import { STREAM_RETAIN_LIMIT } from "../../executionBounds"
+import type { BodyProgress } from "../../requests/send"
 
 const jsonArg = {
   type: "boolean" as const,
@@ -69,6 +71,37 @@ const methods: Method[] = [
   "HEAD",
   "OPTIONS",
 ]
+
+// First SIGINT/SIGTERM cancels through the signal; a second one exits at once.
+async function withCancellation<T>(
+  run: (signal: AbortSignal) => Promise<T>,
+  beforeExit?: () => void,
+): Promise<T> {
+  const controller = new AbortController()
+  const cancel = () => {
+    if (controller.signal.aborted) {
+      beforeExit?.()
+      process.exit(130)
+    }
+    controller.abort()
+  }
+  process.on("SIGINT", cancel)
+  process.on("SIGTERM", cancel)
+  try {
+    return await run(controller.signal)
+  } finally {
+    process.off("SIGINT", cancel)
+    process.off("SIGTERM", cancel)
+  }
+}
+
+// shortcut: ignores stdout backpressure; a slow pipe reader buffers in memory until the stream ends.
+function writeStreamProgress(progress: BodyProgress) {
+  if (progress.events)
+    for (const event of progress.events)
+      process.stdout.write(`${JSON.stringify(event)}\n`)
+  else if (progress.chunk.byteLength) process.stdout.write(progress.chunk)
+}
 
 async function readSecretInput(fromStdin: boolean): Promise<string> {
   if (fromStdin) {
@@ -361,33 +394,27 @@ const collection = defineCommand({
           args.json,
           async () => {
             const progress = args.json ? undefined : createRunProgressReporter()
-            const controller = new AbortController()
-            const cancel = () => {
-              if (controller.signal.aborted) {
-                progress?.finish()
-                process.exit(130)
-              }
-              controller.abort()
-            }
-            process.on("SIGINT", cancel)
-            process.on("SIGTERM", cancel)
             try {
-              const data = await collectionRun(
-                args.path,
-                selection.environmentName,
-                progress?.update,
-                args.noproxy,
-                takeSystemProxyFromEnv(),
-                args.insecure,
-                selection.targets,
-                selection.includeTags,
-                selection.excludeTags,
-                args["fail-fast"],
-                undefined,
-                selection.delayMs,
-                selection.dataPath,
-                false,
-                { signal: controller.signal },
+              const data = await withCancellation(
+                (signal) =>
+                  collectionRun(
+                    args.path,
+                    selection.environmentName,
+                    progress?.update,
+                    args.noproxy,
+                    takeSystemProxyFromEnv(),
+                    args.insecure,
+                    selection.targets,
+                    selection.includeTags,
+                    selection.excludeTags,
+                    args["fail-fast"],
+                    undefined,
+                    selection.delayMs,
+                    selection.dataPath,
+                    false,
+                    { signal },
+                  ),
+                () => progress?.finish(),
               )
               const result = {
                 data,
@@ -429,8 +456,6 @@ const collection = defineCommand({
               }
               return result
             } finally {
-              process.off("SIGINT", cancel)
-              process.off("SIGTERM", cancel)
               progress?.finish()
               await output?.close()
             }
@@ -499,32 +524,73 @@ const request = defineCommand({
           default: false,
           description: "Include redacted response cookies in human output",
         },
+        stream: {
+          type: "boolean",
+          default: false,
+          description:
+            "Write the response body to stdout as it arrives (NDJSON events for SSE)",
+        },
         json: jsonArg,
       },
-      run: ({ args }) =>
-        emitCommand(
+      run: ({ args }) => {
+        if (args.stream && (args.json || args.output !== undefined))
+          return emitCommand(
+            args.json,
+            async () => {
+              throw new Error(
+                "--stream cannot be combined with --json or --output",
+              )
+            },
+            undefined,
+            2,
+          )
+        return emitCommand(
           args.json,
           async () => {
-            const progress = args.json ? undefined : createRunProgressReporter()
+            const progress =
+              args.json || args.stream ? undefined : createRunProgressReporter()
             try {
-              const data = await requestRun(
-                args.id,
-                args.collection,
-                args.env,
-                progress?.update,
-                args.noproxy,
-                takeSystemProxyFromEnv(),
-                args.insecure,
-                args.output,
+              const data = await withCancellation(
+                (signal) =>
+                  requestRun(
+                    args.id,
+                    args.collection,
+                    args.env,
+                    progress?.update,
+                    args.noproxy,
+                    takeSystemProxyFromEnv(),
+                    args.insecure,
+                    args.output,
+                    {
+                      signal,
+                      ...(args.stream && {
+                        stream: {
+                          onBodyProgress: writeStreamProgress,
+                          maxStreamBytes: STREAM_RETAIN_LIMIT,
+                        },
+                      }),
+                    },
+                  ),
+                () => progress?.finish(),
               )
-              return { data, failed: data.failed }
+              // Stream mode keeps stdout for the body; diagnostics go to stderr.
+              if (args.stream && data.failed && !data.result.cancelled)
+                process.stderr.write(`${formatRequestRun(data)}\n`)
+              return {
+                data,
+                failed: data.failed,
+                ...(data.result.cancelled
+                  ? { errors: ["Request cancelled"], exitCode: 130 }
+                  : {}),
+              }
             } finally {
               progress?.finish()
             }
           },
-          (data) => formatRequestRun(data, args),
+          (data) => (args.stream ? undefined : formatRequestRun(data, args)),
           2,
-        ),
+        )
+      },
     }),
   },
 })
