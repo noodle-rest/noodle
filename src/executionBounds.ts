@@ -7,6 +7,8 @@ import type { JsonValue } from "./schema"
 import type { ResponseExecutionResults } from "./executionResults"
 
 export const INLINE_BODY_LIMIT = 10_000
+// Retained-bytes cap for streamed bodies in the TUI, its Runner, and `request run --stream`.
+export const STREAM_RETAIN_LIMIT = 64 * 1024 * 1024
 
 export function byteSize(body: string): number {
   return new TextEncoder().encode(body).length

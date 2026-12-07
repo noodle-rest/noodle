@@ -10,6 +10,7 @@ import type {
   ParamEntry,
   Request,
   Response,
+  SseEvent,
 } from "../schema"
 import { substitute, type SubstitutedRequest } from "./substitute"
 import { createBodyValueResolver } from "../bodyTemplate"
@@ -17,7 +18,8 @@ import { mergeFolderOverrides } from "./mergeFolderOverrides"
 import { PATH_TOKEN_RE } from "./pathParams"
 import { withDefaultHttpsScheme } from "./url"
 import { expandUserPath } from "../userPath"
-import { classifyResponseBody } from "../responseBody"
+import { classifyResponseBody, responseContentType } from "../responseBody"
+import { createSseParser } from "../sse"
 import { proxyForUrl, type ProxyPolicy } from "../proxy"
 import { tlsForUrl, type TlsPolicy } from "../tls"
 import { clearAwsSignerHeaders, signAwsRequest } from "./awsSigV4"
@@ -80,6 +82,22 @@ export interface TransportExecutionOptions {
   openOAuthBrowser?: OAuthBrowserLauncher
   allowCrossOriginRedirects?: boolean
   knownSensitiveValues?: readonly RedactionSecret[]
+  onBodyProgress?: (progress: BodyProgress) => void
+  // Retained-bytes cap for stream bodies (event streams or no Content-Length).
+  maxStreamBytes?: number
+}
+
+export interface BodyProgress {
+  status: number
+  statusText: string
+  headers: Record<string, string>
+  bytes: number
+  chunks: number
+  // Every received chunk, including bytes past the retained cap.
+  chunk: Uint8Array
+  truncated: boolean
+  // Newly parsed text/event-stream events in this chunk.
+  events?: SseEvent[]
 }
 
 export interface RequestExecutionOptions extends TransportExecutionOptions {
@@ -195,6 +213,8 @@ export async function sendPrepared(
     openOAuthBrowser,
     allowCrossOriginRedirects = true,
     knownSensitiveValues = [],
+    onBodyProgress,
+    maxStreamBytes,
   } = options
 
   const signal =
@@ -752,12 +772,105 @@ export async function sendPrepared(
     }
   }
 
-  let bodyBytes: Uint8Array
+  // NTLM bodies arrive here already buffered in memory, so they report one chunk.
+  const responseHeaders = headersToObject(res.headers)
+  const eventStream =
+    responseContentType(responseHeaders) === "text/event-stream"
+  const cap =
+    maxStreamBytes !== undefined &&
+    (eventStream || !res.headers.has("content-length"))
+      ? maxStreamBytes
+      : Infinity
+  const retainedChunks: Uint8Array[] = []
+  const events: SseEvent[] = []
+  const sse = eventStream
+    ? { parser: createSseParser(), decoder: new TextDecoder() }
+    : undefined
+  let received = 0
+  let retained = 0
+  let chunkCount = 0
+  let truncated = false
+  const reportProgress = (chunk: Uint8Array, newEvents?: SseEvent[]) =>
+    onBodyProgress?.({
+      status: res.status,
+      statusText: res.statusText,
+      headers: responseHeaders,
+      bytes: received,
+      chunks: chunkCount,
+      chunk,
+      truncated,
+      ...(newEvents && { events: newEvents }),
+    })
+  const buildResponse = (): Response => {
+    const bodyBytes = new Uint8Array(retained)
+    let offset = 0
+    for (const chunk of retainedChunks) {
+      bodyBytes.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    const bodyKind = classifyResponseBody(bodyBytes, responseHeaders)
+    const response: Response = {
+      status: res.status,
+      statusText: res.statusText,
+      headers: responseHeaders,
+      body: bodyKind === "text" ? new TextDecoder().decode(bodyBytes) : "",
+      bodyKind,
+      timeMs: performance.now() - start,
+      network,
+      sentCookies,
+      cookies: parseResponseCookies(res.headers),
+      ...(sse && { events }),
+      ...(truncated && { bodyTruncated: true, receivedBytes: received }),
+    }
+    // Keep raw payloads out of object diagnostics, including React's prop profiler.
+    return Object.defineProperty(response, "bodyBytes", { value: bodyBytes })
+  }
+
   try {
-    bodyBytes = new Uint8Array(await res.arrayBuffer())
+    reportProgress(new Uint8Array())
+    const reader = res.body?.getReader()
+    while (reader) {
+      const { done, value } = await reader.read()
+      if (done) break
+      received += value.byteLength
+      chunkCount++
+      const retainEvents = !truncated
+      if (!truncated) {
+        const room = cap - retained
+        const kept = value.byteLength > room ? value.slice(0, room) : value
+        truncated = kept !== value
+        retainedChunks.push(kept)
+        retained += kept.byteLength
+      }
+      let newEvents: SseEvent[] | undefined
+      if (sse) {
+        const timeMs = performance.now() - start
+        newEvents = sse.parser
+          .push(sse.decoder.decode(value, { stream: true }))
+          .map((event) => ({ ...event, timeMs }))
+        if (retainEvents) events.push(...newEvents)
+      }
+      reportProgress(value, newEvents)
+    }
+    if (sse) {
+      const timeMs = performance.now() - start
+      const tail = [
+        ...sse.parser.push(sse.decoder.decode()),
+        ...sse.parser.end(),
+      ].map((event) => ({ ...event, timeMs }))
+      if (!truncated) events.push(...tail)
+      if (tail.length) reportProgress(new Uint8Array(), tail)
+    }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
-    checkAbort(e, effectiveSignal)
+    try {
+      checkAbort(e, effectiveSignal)
+    } catch (abort) {
+      // Caller cancellation keeps the bytes received so far; timeouts do not.
+      if (abort instanceof DOMException && abort.name === "AbortError")
+        Object.assign(abort, { partialResponse: buildResponse() })
+      throw abort
+    }
     throw networkFailure(
       `requests.send: failed to read response body: ${msg}`,
       e,
@@ -771,7 +884,9 @@ export async function sendPrepared(
     network,
     start,
     "body",
-    `Body received - ${bodyBytes.byteLength} bytes`,
+    truncated
+      ? `Body received - ${received} bytes (retained first ${retained} bytes)`
+      : `Body received - ${received} bytes`,
     onNetworkEvent,
   )
   recordNetworkEvent(
@@ -782,21 +897,7 @@ export async function sendPrepared(
     onNetworkEvent,
   )
 
-  const responseHeaders = headersToObject(res.headers)
-  const bodyKind = classifyResponseBody(bodyBytes, responseHeaders)
-  const completed: Response = {
-    status: res.status,
-    statusText: res.statusText,
-    headers: responseHeaders,
-    body: bodyKind === "text" ? new TextDecoder().decode(bodyBytes) : "",
-    bodyKind,
-    timeMs: performance.now() - start,
-    network,
-    sentCookies,
-    cookies: parseResponseCookies(res.headers),
-  }
-  // Keep raw payloads out of object diagnostics, including React's prop profiler.
-  return Object.defineProperty(completed, "bodyBytes", { value: bodyBytes })
+  return buildResponse()
 }
 
 function parseCookieHeader(header: string | null): CookiePair[] {

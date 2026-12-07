@@ -261,6 +261,7 @@ export async function executeRequestLifecycle(options: {
             oauthMode: "cached-only",
             onNetworkEvent: undefined,
             onPreparedRequest: undefined,
+            onBodyProgress: undefined,
             knownSensitiveValues: [
               ...(transport.knownSensitiveValues ?? []),
               ...scope.secretValues(),
@@ -663,6 +664,13 @@ export async function executeRequestLifecycle(options: {
       ? withScriptResults(partial, scriptResults, secretValues)
       : partial
     if (isCallerCancellation(normalized, cancellationSignal)) {
+      // A body read cancelled mid-stream carries the bytes received so far.
+      const partialResponse = (normalized as { partialResponse?: Response })
+        .partialResponse
+      if (!retainedResponse && partialResponse) {
+        retainedResponse = partialResponse
+        secretValues.push(...responseSensitiveValues(partialResponse))
+      }
       return {
         status: "cancelled",
         request: timeline,

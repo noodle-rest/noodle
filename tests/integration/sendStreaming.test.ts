@@ -1,0 +1,162 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test"
+import { sendPrepared, type BodyProgress } from "../../src/requests/send"
+import { executeRequestLifecycle } from "../../src/requestLifecycle"
+import { RunScope } from "../../src/runScope"
+import type { Request } from "../../src/schema"
+import type { TransportRequest } from "../../src/requests/send"
+
+const encoder = new TextEncoder()
+let server: ReturnType<typeof Bun.serve>
+let release: PromiseWithResolvers<void>
+
+const request = (path: string): Request => ({
+  id: "stream",
+  name: "Stream",
+  method: "GET",
+  url: `http://127.0.0.1:${server.port}${path}`,
+  headers: {},
+  params: [],
+  timeout: 0,
+})
+const transportRequest = (path: string) =>
+  ({ ...request(path), bodyType: "none" }) as unknown as TransportRequest
+
+function stream(first: string, rest?: string, close = true) {
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      controller.enqueue(encoder.encode(first))
+      await release.promise
+      if (rest !== undefined) controller.enqueue(encoder.encode(rest))
+      if (close) controller.close()
+    },
+  })
+}
+
+beforeEach(() => {
+  release = Promise.withResolvers<void>()
+  server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(req) {
+      const path = new URL(req.url).pathname
+      if (path === "/sse")
+        return new Response(
+          stream(
+            "id: 1\ndata: one\n\n",
+            "event: tick\ndata: two\ndata: lines\n\n",
+          ),
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
+      if (path === "/chunked")
+        return new Response(stream("01234567", "89abcdef"), {
+          headers: { "Content-Type": "text/plain" },
+        })
+      if (path === "/fixed")
+        return new Response("0123456789abcdef", {
+          headers: { "Content-Type": "text/plain" },
+        })
+      if (path === "/hold")
+        return new Response(stream("partial", undefined, false), {
+          headers: { "Content-Type": "text/plain" },
+        })
+      return new Response("not found", { status: 404 })
+    },
+  })
+})
+
+afterEach(() => {
+  release.resolve()
+  server.stop(true)
+})
+
+describe("incremental body reading", () => {
+  it("reports SSE progress before the stream completes", async () => {
+    const progress: BodyProgress[] = []
+    const firstEvent = Promise.withResolvers<void>()
+    const sending = sendPrepared(transportRequest("/sse"), {
+      onBodyProgress: (update) => {
+        progress.push(update)
+        if (update.events?.length) firstEvent.resolve()
+      },
+    })
+    await firstEvent.promise
+    expect(progress[0]).toMatchObject({ status: 200, bytes: 0, chunks: 0 })
+    expect(progress.flatMap((update) => update.events ?? [])).toMatchObject([
+      { event: "message", data: "one", id: "1" },
+    ])
+    release.resolve()
+    const response = await sending
+    const body = "id: 1\ndata: one\n\nevent: tick\ndata: two\ndata: lines\n\n"
+    expect(response.body).toBe(body)
+    expect(response.bodyBytes).toEqual(encoder.encode(body))
+    expect(Object.keys(response)).not.toContain("bodyBytes")
+    expect(response.bodyTruncated).toBeUndefined()
+    expect(response.events).toMatchObject([
+      { event: "message", data: "one", id: "1" },
+      { event: "tick", data: "two\nlines", id: "1" },
+    ])
+    expect(response.events?.every((event) => event.timeMs! >= 0)).toBe(true)
+  })
+
+  it("keeps the response shape for buffered callers", async () => {
+    release.resolve()
+    const response = await sendPrepared(transportRequest("/fixed"))
+    expect(response.body).toBe("0123456789abcdef")
+    expect(response.events).toBeUndefined()
+    expect(response.bodyTruncated).toBeUndefined()
+    expect(response.network?.find((e) => e.type === "body")?.message).toBe(
+      "Body received - 16 bytes",
+    )
+  })
+
+  it("caps stream bodies but keeps reading and reporting every chunk", async () => {
+    const chunks: Uint8Array[] = []
+    const response = await sendPrepared(transportRequest("/chunked"), {
+      maxStreamBytes: 10,
+      onBodyProgress: (update) => {
+        chunks.push(update.chunk)
+        if (update.bytes > 0) release.resolve()
+      },
+    })
+    expect(response.body).toBe("0123456789")
+    expect(response.bodyBytes?.byteLength).toBe(10)
+    expect(response).toMatchObject({ bodyTruncated: true, receivedBytes: 16 })
+    expect(Buffer.concat(chunks).toString()).toBe("0123456789abcdef")
+    expect(response.network?.find((e) => e.type === "body")?.message).toBe(
+      "Body received - 16 bytes (retained first 10 bytes)",
+    )
+  })
+
+  it("does not cap bodies with a declared Content-Length", async () => {
+    release.resolve()
+    const response = await sendPrepared(transportRequest("/fixed"), {
+      maxStreamBytes: 10,
+    })
+    expect(response.body).toBe("0123456789abcdef")
+    expect(response.bodyTruncated).toBeUndefined()
+  })
+
+  it("keeps received bytes when the caller cancels mid-stream", async () => {
+    const controller = new AbortController()
+    const received = Promise.withResolvers<void>()
+    const running = executeRequestLifecycle({
+      request: request("/hold"),
+      runScope: new RunScope(),
+      transport: {
+        signal: controller.signal,
+        proxyPolicy: { kind: "direct", source: "cli" },
+        onBodyProgress: (update) => {
+          if (update.bytes > 0) received.resolve()
+        },
+      },
+    })
+    await received.promise
+    controller.abort()
+    const result = await running
+    expect(result.status).toBe("cancelled")
+    if (result.status !== "cancelled") return
+    expect(result.response?.body).toBe("partial")
+    expect(result.response?.bodyBytes).toEqual(encoder.encode("partial"))
+    expect(result.execution.assertions?.evaluated ?? false).toBe(false)
+  })
+})

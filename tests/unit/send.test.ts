@@ -47,6 +47,16 @@ function proxyUrl(proxy: BunFetchRequestInit["proxy"]): string | undefined {
   return proxy.url.toString()
 }
 
+// The transport reads bodies through a stream reader; fail the first read.
+const failingBody = (read: () => Promise<unknown>) =>
+  new Response(
+    new ReadableStream({
+      async pull() {
+        await read()
+      },
+    }),
+  )
+
 describe("send — environment substitution", () => {
   it("rejects unresolved variables before fetch without an environment", async () => {
     const originalFetch = globalThis.fetch
@@ -748,9 +758,7 @@ describe("send — network trace", () => {
             throw init.signal.reason
           }
           if (phase === "fetch") return interrupt()
-          const response = new Response("ok")
-          response.arrayBuffer = interrupt
-          return response
+          return failingBody(interrupt)
         }) as unknown as typeof globalThis.fetch
         try {
           await expect(
@@ -1419,9 +1427,7 @@ describe("send — network trace", () => {
       }
       globalThis.fetch = mock(async () => {
         if (phase === "fetch") return cancel()
-        const response = new Response("ok")
-        response.arrayBuffer = cancel
-        return response
+        return failingBody(cancel)
       }) as unknown as typeof globalThis.fetch
       try {
         let error: NetworkError | undefined
@@ -1466,9 +1472,7 @@ describe("send — network trace", () => {
         }
         globalThis.fetch = mock(async () => {
           if (phase === "fetch") return fail()
-          const response = new Response("ok")
-          response.arrayBuffer = fail
-          return response
+          return failingBody(fail)
         }) as unknown as typeof globalThis.fetch
         try {
           let error: NetworkError | undefined
@@ -1509,9 +1513,7 @@ describe("send — network trace", () => {
               })
           })
           if (phase === "fetch") return interrupted
-          const response = new Response("ok")
-          response.arrayBuffer = () => interrupted
-          return response
+          return failingBody(() => interrupted)
         }) as unknown as typeof globalThis.fetch
         try {
           let error: NetworkError | undefined
