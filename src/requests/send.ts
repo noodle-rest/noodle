@@ -829,9 +829,10 @@ export async function sendPrepared(
     return Object.defineProperty(response, "bodyBytes", { value: bodyBytes })
   }
 
-  const reader = res.body?.getReader()
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   try {
     reportProgress(new Uint8Array())
+    reader = res.body?.getReader()
     while (reader) {
       const { done, value } = await reader.read()
       if (done) break

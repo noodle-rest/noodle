@@ -258,7 +258,7 @@ The TUI keeps live progress in `SendState.sending.stream`, flushed at most every
 100 ms. Text streams render through the done-response views, keeping filter,
 scroll, and Visual state between flushes; the existing 5 MiB render guard still
 applies. The response header shows `connecting`, `streaming · <size>`, `closed`
-(stream responses), `cancelled` (`done.cancelled`), or `error` (failure after
+(event streams and truncated streams), `cancelled` (`done.cancelled`), or `error` (failure after
 headers). `m` toggles Source and an SSE Visual view with one row per event.
 Timeline entries keep the retained body under the existing redaction and size
 rules and do not persist parsed events.

@@ -65,11 +65,7 @@ import { parseVisualBody, sseVisualBody } from "./responseVisual"
 import { parseSseBody } from "../sse"
 import { STREAM_RETAIN_LIMIT } from "../executionBounds"
 import { scriptExecutionSucceeded } from "../preRequestScript"
-import {
-  isStreamResponse,
-  responseByteSize,
-  responseContentType,
-} from "../responseBody"
+import { responseByteSize, responseContentType } from "../responseBody"
 import { ResponseBinaryBody } from "./ResponseBinaryBody"
 import { ResponseFileContext } from "./responseFileContext"
 import { ActionButton } from "./ActionButton"
@@ -802,7 +798,9 @@ export function ResponsePane({
       : sendState.status === "done"
         ? sendState.cancelled
           ? { label: "cancelled", color: theme.warning }
-          : isStreamResponse(sendState.response.headers)
+          : responseContentType(sendState.response.headers) ===
+                "text/event-stream" ||
+              sendState.response.receivedBytes !== undefined
             ? { label: "closed", color: theme.textMuted }
             : null
         : sendState.status === "error" &&
