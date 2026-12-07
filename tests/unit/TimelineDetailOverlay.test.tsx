@@ -518,6 +518,31 @@ describe("TimelineDetailOverlay", () => {
     cleanup()
   })
 
+  it("keeps the 5MB guard for a truncated stream body in a sidecar", async () => {
+    const size = 64 * 1024 * 1024
+    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+      makeEntry({
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          bodyRef: { file: "stream-response.gz", encoding: "gzip", size },
+          bodyTruncated: true,
+          timeMs: 12,
+          size,
+        },
+      }),
+      () => {},
+    )
+    await renderOnce()
+    await act(async () => host.press("right"))
+    await renderOnce()
+    const text = captureCharFrame()
+    expect(text).toContain("full body was not retained")
+    expect(text).toContain("not rendered automatically")
+    cleanup()
+  })
+
   it("reuses line metadata for a 2.5 MB response body", async () => {
     const item = `{"id":1,"payload":"${"x".repeat(80)}"}`
     const body = `{"data":[${`${item},`.repeat(26_000)}${item}]}`

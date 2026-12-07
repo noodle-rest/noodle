@@ -243,6 +243,15 @@ describe("Save response overlay", () => {
           },
         ),
       ).toBe(false)
+      expect(
+        beginResponseFileSave(
+          { status: "done", response: pending.response, cancelled: true },
+          "Cancelled stream",
+          () => {
+            throw new Error("Must not open a cancelled body")
+          },
+        ),
+      ).toBe(false)
       const path = await completeResponseFileSave(
         selected!,
         join(root, "nested", "report.pdf"),

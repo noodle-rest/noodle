@@ -154,6 +154,28 @@ describe("ResponsePane streaming", () => {
     expect(text).toContain("Stopped retaining after 64.0MB; received 70.0MB.")
   })
 
+  it("names the event limit when it stopped retention", async () => {
+    const text = await frame({
+      status: "done",
+      response: {
+        status: 200,
+        statusText: "OK",
+        headers: sseHeaders,
+        body: "data: x\n\n",
+        timeMs: 5,
+        events: Array.from({ length: 100_000 }, () => ({
+          event: "message",
+          id: "",
+          data: "x",
+          timeMs: 1,
+        })),
+        bodyTruncated: true,
+        receivedBytes: 2 * 1024 * 1024,
+      },
+    })
+    expect(text).toContain("Stopped retaining after 100,000 events")
+  })
+
   it("labels closed, cancelled, and failed streams", async () => {
     const response = {
       status: 200,
@@ -283,6 +305,23 @@ describe("live SSE Visual state", () => {
     const after = render.captureCharFrame()
     expect(after).toMatch(/data\s+payload 1/)
     expect(after).toContain("+30ms")
+    // The settled response continues the live one, so expansion survives the close.
+    await act(async () =>
+      push({
+        status: "done",
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: sseHeaders,
+          body: "x",
+          timeMs: 40,
+          events: Array.from({ length: 3 }, (_, index) => event(index + 1)),
+        },
+      }),
+    )
+    await render.renderOnce()
+    await render.renderOnce()
+    expect(render.captureCharFrame()).toMatch(/data\s+payload 1/)
     cleanup()
   })
 })

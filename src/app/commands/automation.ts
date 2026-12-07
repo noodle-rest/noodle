@@ -98,7 +98,10 @@ async function withCancellation<T>(
 
 // A closed stdout (EPIPE) stops the stream like a cancellation. Raw chunks to a
 // terminal are decoded and control-escaped; pipes receive the original bytes.
-function createStreamWriter(onBrokenPipe: () => void) {
+export function createStreamWriter(
+  onBrokenPipe: () => void,
+  signal: AbortSignal,
+) {
   let broken = false
   const terminal = process.stdout.isTTY
     ? new TextDecoder("utf-8", { fatal: false })
@@ -119,18 +122,22 @@ function createStreamWriter(onBrokenPipe: () => void) {
       // Other stdout errors surface through the next write.
     }
   }
-  // Waits for stdout to drain so a slow reader pauses body reading instead of buffering it.
+  // Waits for stdout to drain so a slow reader pauses body reading instead of
+  // buffering it. Cancellation also ends the wait, so a stalled reader cannot block it.
   const drained = () =>
     new Promise<void>((resolve) => {
       const done = () => {
         process.stdout.off("drain", done)
         process.stdout.off("close", done)
         process.stdout.off("error", done)
+        signal.removeEventListener("abort", done)
         resolve()
       }
       process.stdout.on("drain", done)
       process.stdout.on("close", done)
       process.stdout.on("error", done)
+      signal.addEventListener("abort", done)
+      if (signal.aborted) done()
     })
   return {
     get broken() {
@@ -154,6 +161,16 @@ function createStreamWriter(onBrokenPipe: () => void) {
               : progress.chunk,
           )
         return flushed ? undefined : drained()
+      } catch (error) {
+        fail(error)
+      }
+    },
+    // Writes a trailing incomplete UTF-8 sequence that the terminal decoder still holds.
+    finish() {
+      const tail = terminal?.decode()
+      if (!tail || broken) return
+      try {
+        process.stdout.write(escapeTerminalControls(tail))
       } catch (error) {
         fail(error)
       }
@@ -612,7 +629,7 @@ const request = defineCommand({
               const data = await withCancellation(
                 (signal, abort) => {
                   if (args.stream) {
-                    stream = createStreamWriter(abort)
+                    stream = createStreamWriter(abort, signal)
                     stream.listen()
                   }
                   return requestRun(
@@ -637,6 +654,7 @@ const request = defineCommand({
                 },
                 () => progress?.finish(),
               )
+              stream?.finish()
               // Stream mode keeps stdout for the body; diagnostics go to stderr.
               if (stream && data.failed && !data.result.cancelled)
                 process.stderr.write(`${formatRequestRun(data)}\n`)

@@ -146,6 +146,25 @@ describe("loadTimeline", () => {
     expect(result[0]?.request.body).toBe(body)
     expect(result[0]?.request.bodyTruncated).toBeUndefined()
   })
+
+  it("keeps the truncation flag of a stream body stored in a sidecar", async () => {
+    const entry = makeEntry({
+      response: {
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        body: "y".repeat(20_000),
+        bodyTruncated: true,
+        timeMs: 1,
+        size: 20_000,
+      },
+    })
+    await saveTimelineEntry(dir, "stream", entry)
+
+    const [loaded] = await loadTimeline(dir, "stream")
+    expect(loaded?.response?.bodyRef).toBeDefined()
+    expect(loaded?.response?.bodyTruncated).toBe(true)
+  })
 })
 
 describe("saveTimelineEntry", () => {

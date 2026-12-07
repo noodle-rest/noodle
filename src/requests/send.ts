@@ -860,8 +860,10 @@ export async function sendPrepared(
         const kept = value.byteLength > room ? value.slice(0, room) : value
         retainedChunks.push(kept)
         retained += kept.byteLength
+        // A loop, not push(...spread): about 1M spread arguments throw RangeError. Bun chunks stay below that today.
         if (newEvents)
-          events.push(...newEvents.slice(0, eventCap - events.length))
+          for (const event of newEvents.slice(0, eventCap - events.length))
+            events.push(event)
         truncated =
           kept !== value ||
           (newEvents !== undefined && events.length >= eventCap)
@@ -873,7 +875,9 @@ export async function sendPrepared(
         ...event,
         timeMs: performance.now() - start,
       }))
-      if (!truncated) events.push(...tail.slice(0, eventCap - events.length))
+      if (!truncated)
+        for (const event of tail.slice(0, eventCap - events.length))
+          events.push(event)
       if (tail.length) await reportProgress(new Uint8Array(), tail)
     }
   } catch (e) {

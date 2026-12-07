@@ -285,7 +285,8 @@ async function runSend(
         : progress.chunk
     if (decoder && !stream.truncated && chunk.byteLength)
       stream.text += decoder.decode(chunk, { stream: true })
-    if (progress.events && !stream.truncated) events.push(...progress.events)
+    if (progress.events && !stream.truncated)
+      for (const event of progress.events) events.push(event)
     stream.bytes = progress.bytes
     stream.truncated = progress.truncated
     publishStream()

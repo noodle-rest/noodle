@@ -188,7 +188,10 @@ export function TimelineDetailOverlay({
     entry && (activeTab === "request" || activeTab === "response")
       ? bodyInfo(entry, activeTab)
       : null
-  const isLarge = !info?.truncated && (info?.size ?? 0) > AUTO_RENDER_LIMIT
+  // Legacy truncated previews are small inline bodies; truncated stream bodies use a sidecar.
+  const isLarge =
+    (!info?.truncated || info.ref !== undefined) &&
+    (info?.size ?? 0) > AUTO_RENDER_LIMIT
   const binaryResponse =
     activeTab === "response" && entry?.response?.bodyKind === "binary"
 

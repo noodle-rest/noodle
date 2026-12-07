@@ -66,7 +66,7 @@ import {
 } from "./ResponseVisualBody"
 import { parseVisualBody, sseVisualBody } from "./responseVisual"
 import { parseSseBody } from "../sse"
-import { STREAM_RETAIN_LIMIT } from "../executionBounds"
+import { STREAM_EVENT_LIMIT, STREAM_RETAIN_LIMIT } from "../executionBounds"
 import { scriptExecutionSucceeded } from "../preRequestScript"
 import { responseByteSize, responseContentType } from "../responseBody"
 import { ResponseBinaryBody } from "./ResponseBinaryBody"
@@ -266,12 +266,23 @@ export function ResponsePane({
       key: binaryIdentity.current.key + 1,
     }
   }
-  // Live updates keep one identity so filters, scroll, and Visual state survive each flush.
-  const bodyIdentity = liveResponse
-    ? "\u0000live"
-    : isDone
-      ? state.response.body
-      : null
+  // Live updates keep one identity so filters, scroll, and Visual state survive
+  // each flush. The response that settles a live stream keeps it too.
+  const settledLive = useRef<{
+    key?: string | null
+    live?: boolean
+    response?: Response
+  }>({})
+  if (liveResponse) settledLive.current = { key: responseKey, live: true }
+  else if (!isDone) settledLive.current = {}
+  else if (settledLive.current.live && settledLive.current.key === responseKey)
+    settledLive.current = { response: state.response }
+  const bodyIdentity =
+    liveResponse || (isDone && settledLive.current.response === state.response)
+      ? "\u0000live"
+      : isDone
+        ? state.response.body
+        : null
   const visualSessionRef = useMemo<RefObject<VisualSession | null>>(
     () => ({ current: null }),
     [responseKey, state.status, bodyIdentity],
@@ -778,10 +789,15 @@ export function ResponsePane({
     setBodyView,
   ])
 
+  // The event cap can stop retention long before the byte cap.
+  const retentionLimit =
+    isDone && (state.response.events?.length ?? 0) >= STREAM_EVENT_LIMIT
+      ? `${STREAM_EVENT_LIMIT.toLocaleString("en-US")} events`
+      : formatSize(bodySize)
   const truncationNotice =
     isDone && state.response.receivedBytes !== undefined ? (
       <text fg={theme.warning}>
-        {`Stopped retaining after ${formatSize(STREAM_RETAIN_LIMIT)}; received ${formatSize(state.response.receivedBytes)}.`}
+        {`Stopped retaining after ${retentionLimit}; received ${formatSize(state.response.receivedBytes)}.`}
       </text>
     ) : null
   const streamIndicator =

@@ -93,6 +93,13 @@ export function beginResponseFileSave(
   setPending: (pending: ResponseFilePending) => void,
 ): boolean {
   if (state.status !== "done" || !state.response.bodyBytes) return false
+  if (state.cancelled) {
+    showToast(
+      "This body was cancelled before it finished and cannot be saved",
+      "error",
+    )
+    return false
+  }
   if (state.response.bodyTruncated) {
     showToast(
       "This body was truncated at the stream limit and cannot be saved whole",

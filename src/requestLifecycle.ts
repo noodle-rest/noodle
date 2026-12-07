@@ -524,6 +524,7 @@ export async function executeRequestLifecycle(options: {
                     events: redactSseEvents(progress.events, [
                       ...secretValues,
                       ...runtimeSecrets,
+                      ...responseSensitiveValues(progress),
                     ]),
                   }
                 : progress,

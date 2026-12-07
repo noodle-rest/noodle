@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { requestRun } from "../../src/app/services"
+import { lang } from "../../src/lang"
 import { sendPrepared, type BodyProgress } from "../../src/requests/send"
 import { executeRequestLifecycle } from "../../src/requestLifecycle"
 import { RunScope } from "../../src/runScope"
@@ -6,6 +11,7 @@ import type { Request } from "../../src/schema"
 import type { TransportRequest } from "../../src/requests/send"
 
 const encoder = new TextEncoder()
+const sessionCookie = "session-cookie-value-0123456789"
 let server: ReturnType<typeof Bun.serve>
 let release: PromiseWithResolvers<void>
 let cancelled: PromiseWithResolvers<void>
@@ -73,6 +79,13 @@ beforeEach(() => {
           }),
           { headers: { "Content-Type": "text/plain" } },
         )
+      if (path === "/cookie-sse")
+        return new Response(stream(`data: ${sessionCookie}\n\n`), {
+          headers: {
+            "Content-Type": "text/event-stream",
+            "Set-Cookie": `session=${sessionCookie}`,
+          },
+        })
       if (path === "/hold")
         return new Response(stream("partial", undefined, false), {
           headers: { "Content-Type": "text/plain" },
@@ -228,5 +241,58 @@ describe("incremental body reading", () => {
     expect(result.response?.body).toBe("partial")
     expect(result.response?.bodyBytes).toEqual(encoder.encode("partial"))
     expect(result.execution.assertions?.evaluated ?? false).toBe(false)
+  })
+
+  it("redacts received cookie values in live SSE events", async () => {
+    release.resolve()
+    const live: string[] = []
+    const result = await executeRequestLifecycle({
+      request: request("/cookie-sse"),
+      runScope: new RunScope(),
+      transport: {
+        proxyPolicy: { kind: "direct", source: "cli" },
+        onBodyProgress: (update) => {
+          for (const event of update.events ?? []) live.push(event.data)
+        },
+      },
+    })
+    expect(result.status).toBe("done")
+    expect(live).toHaveLength(1)
+    expect(live[0]).not.toContain(sessionCookie)
+  })
+
+  it("writes no output file when request run is cancelled mid-body", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "noodle-stream-cancel-"))
+    try {
+      await writeFile(join(dir, "settings.yml"), "cookies:\n  enabled: false\n")
+      await writeFile(
+        join(dir, "stream.yml"),
+        lang.serializeRequest(request("/hold")),
+      )
+      const controller = new AbortController()
+      const { result } = await requestRun(
+        "stream",
+        dir,
+        undefined,
+        undefined,
+        true,
+        undefined,
+        false,
+        join(dir, "out", "body.txt"),
+        {
+          signal: controller.signal,
+          stream: {
+            onBodyProgress: (update) => {
+              if (update.bytes > 0) controller.abort()
+            },
+          },
+        },
+      )
+      expect(result.cancelled).toBe(true)
+      expect(result.response?.outputFile).toBeUndefined()
+      expect(await readdir(join(dir, "out")).catch(() => [])).toEqual([])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

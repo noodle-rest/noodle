@@ -264,7 +264,7 @@ turns a live text stream into the done view used by `ResponsePane`, keymap
 gating, and footer hints, so `/`, `m`, and copy work while streaming. Live text
 is shown unformatted and keeps filter and scroll state between flushes; the SSE
 Visual view passes a stable `resetKey` so expansion survives new events. The
-existing 5 MiB render guard still applies. Save As refuses a truncated body.
+existing 5 MiB render guard still applies. Save As refuses a truncated or cancelled body.
 Read-only `CodeEditorRenderable` keeps folds when new text only appends. Live
 progress carries cookies, so the Cookies tab works while streaming. The header
 measures the pane and drops the label, then size/time, then the indicator. The response header shows `connecting`, `streaming · <size>`, `closed`
@@ -287,7 +287,7 @@ spreads omit it. History and result envelopes must construct metadata explicitly
 `request run --output/-o` validates a new destination before sending (invalid or
 existing paths exit 2), writes unredacted received bytes after all available
 diagnostics even on completed response failures, and reports `outputFile`.
-Pre-script/transport failures produce no file; later write failures preserve
+Pre-script/transport failures and cancellations produce no file; later write failures preserve
 diagnostics and exit 1. `responseFile.ts` owns exclusive creation, parent creation,
 partial-file cleanup, and direct platform-opener argument handling.
 CLI downloads pin an existing output directory before HTTP; TUI Save As pins it

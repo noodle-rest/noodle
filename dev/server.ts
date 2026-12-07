@@ -38,6 +38,32 @@ const initialUsers = [
   },
 ]
 
+// Pipes chunks as they arrive so streaming endpoints reach the client
+// incrementally. Headers are already out when a body fails midway, so the
+// connection closes instead of reporting an error status.
+export async function pipeResponse(
+  res: ServerResponse,
+  response: Response,
+  method?: string,
+) {
+  const outgoing: Record<string, string | string[]> = Object.fromEntries(
+    response.headers,
+  )
+  const cookies = response.headers.getSetCookie()
+  if (cookies.length) outgoing["set-cookie"] = cookies
+  res.writeHead(response.status, outgoing)
+  try {
+    if (response.body && method !== "HEAD")
+      for await (const chunk of response.body) {
+        if (res.destroyed) break
+        res.write(chunk)
+      }
+    res.end()
+  } catch (error) {
+    res.destroy(error instanceof Error ? error : new Error(String(error)))
+  }
+}
+
 export async function startDevServer(
   ports: typeof defaultPorts & { selfsigned?: number } = defaultPorts,
 ) {
@@ -464,20 +490,7 @@ export async function startDevServer(
             signal: controller.signal,
           },
         )
-        const response = await handler(request)
-        const outgoing: Record<string, string | string[]> = Object.fromEntries(
-          response.headers,
-        )
-        const cookies = response.headers.getSetCookie()
-        if (cookies.length) outgoing["set-cookie"] = cookies
-        res.writeHead(response.status, outgoing)
-        // Pipe chunks as they arrive so streaming endpoints reach the client incrementally.
-        if (response.body && req.method !== "HEAD")
-          for await (const chunk of response.body) {
-            if (res.destroyed) break
-            res.write(chunk)
-          }
-        res.end()
+        await pipeResponse(res, await handler(request), req.method)
       } catch (error) {
         if (!res.destroyed) {
           res.writeHead(400, { "content-type": "application/json" })
