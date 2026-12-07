@@ -4,6 +4,15 @@ All notable changes to Noodle are documented in this file.
 
 ## [Unreleased]
 
+### ✨ Features
+
+- Read response bodies incrementally. The response pane renders text bodies while chunks arrive, with updates throttled to 100 ms, and the header shows a connecting, streaming, closed, cancelled, or error indicator. Cancelling a send keeps the bytes received so far and records the cancelled entry in the timeline as before.
+- Parse Server-Sent Events (`text/event-stream`) as the WHATWG specification defines, including multiline data, ids, retry values, and comments. Press `m` on the Body tab to switch between the raw stream and a Visual view with one row for each event: arrival time, event, id, and data. Noodle does not reconnect automatically.
+- Stop retaining a stream after 64 MiB in the TUI, the Runner, and `request run --stream`, and show a notice. Noodle keeps reading and counting the stream; bodies with a declared `Content-Length` are retained in full as before.
+- Add `noodle request run --stream`. It writes the body to stdout as it arrives, or one NDJSON object for each SSE event with known secrets redacted. `--stream` cannot be combined with `--json` or `--output` (exit `2`). In `--json`, SSE responses add a parsed `events` array.
+- Press Ctrl+C (SIGINT) or send SIGTERM during `noodle request run` to end the request cleanly and exit `130`. A stream whose stdout reader closes exits `141`.
+- Add SSE and slow chunked endpoints to the local development server, with matching requests in `dev/collection/streaming/`.
+
 ## [1.0.3] - 2026-12-07
 
 Noodle 1.0.3 lets you reach filtered response results from the keyboard. While the response Body filter is open, Tab and Shift+Tab move focus between the filter and its results in both Source and Visual views. The response body also gets keyboard focus back when an overlay closes.

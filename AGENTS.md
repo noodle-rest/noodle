@@ -34,6 +34,7 @@ noodle collection <create|init|list|inspect|format|audit> ... [--json]
 noodle request <create|run> ... [--noproxy] [--insecure] [--json]
 noodle request run <id> --collection <dir> [--body] [--headers] [--cookies] ...
 noodle request run <id> --collection <dir> [--output/-o <file>] ...
+noodle request run <id> --collection <dir> --stream ...
 noodle cookie <list|clear> --collection <dir> [--json]
 noodle environment set <key> <value> --env <name> [--collection <dir>] [--json]
 noodle secret <set|list|delete> ... --env <name> [--collection <dir>] [--json]
@@ -46,6 +47,7 @@ noodle secret <set|list|delete> ... --env <name> [--collection <dir>] [--json]
 - **Agent subcommand**: `agent install` writes the embedded `noodle-use` skill to `~/.agents/skills/noodle-use` and links detected Claude, Cursor, Codex, and OpenCode installations to that managed copy. It preserves unmanaged targets by default and reports every conflict; `--force` deliberately replaces all reported paths with backup-backed rollback if any target fails. Existing managed installations refresh after successful standalone, TUI standalone, and curl-installer updates. After a Homebrew upgrade, run `noodle agent install` to refresh the managed skill; refresh failures do not roll back Noodle and include a retry command.
 - **Automation commands**: `workspace list`, `workspace audit [--fix]`; `collection create`, `init`, `list`, `inspect`, `format`, `audit [--fix]`, `run [<target>...] [--env] [--tag]... [--exclude-tag]... [--fail-fast] [--delay <milliseconds>] [--data <file>] [--dry-run] [--noproxy] [--insecure]`; `request create --url --method --collection`, `run [--env] [--noproxy] [--insecure]`; `environment set`; `secret set|list|delete`; and `cookie list|clear --collection`. They are non-interactive and support `--json`, which writes one `{ status, data, errors }` envelope and uses a nonzero exit status for invalid input, failed pre/post scripts, failed HTTP responses, failed captures, failed assertions, or failed scripted tests. Collection-run targets are request IDs or folder paths ending in `/`; folders include nested requests, overlapping targets run once in collection order, and omitting targets runs the whole collection. Request and non-root folder tags form case-sensitive dynamic suites; repeated include tags all must match, any repeated exclude tag removes a request, exclusion wins, and fail-fast records later selected requests as skipped. Collection CLI SIGINT/SIGTERM cancellation returns a partial result and exits 130; existing exit codes 0/1/2 remain success/completed failure/configuration failure. Interrupted executions carry `cancelled: true`; unstarted executions use skip reason `cancelled`. Summary `completed`, `cancelled`, and `unstarted` satisfy selected = completed + cancelled + unstarted and executed = completed + cancelled; cancelled executions do not count as request failures. Finished response phases are retained, unfinished script writes roll back, and timeout remains an ordinary transport/script failure. `--delay` accepts a non-negative safe integer number of milliseconds and waits only between selected requests. `cookie list` prints jar contents grouped by domain (values included); `cookie clear` empties the jar. `secret set` prompts without echo in a TTY or accepts `--stdin`. `collection format` canonicalizes request YAML and pretty-prints valid JSON bodies without lossy numeric conversion; imports run it automatically. `collection init` bootstraps missing collection markers in an existing directory and registers it. `workspace audit --fix` removes invalid registered paths.
 - **Collection hooks:** Optional `hooks: { setup?: requestId, teardown?: requestId }` in collection `settings.yml` runs saved requests around each nonempty main selection, once per dataset row. IDs must exist and differ. Resolve references and preflight all stage sources before HTTP; reuse the shared lifecycle and inherited scripts. Targets/tags exclude hooks from main selection. Setup failure skips mains (`setup-failed`), then attempts teardown; ordinary failures and fail-fast also attempt teardown for the started row. Cancellation never starts cleanup HTTP. Each row shares its RunScope and cookie jar across stages; later rows are isolated and fail-fast prevents starting them. Hook-enabled results/events/details expose stage and summaries include stage counts; hooks count toward execution limits. Settings > General edits both IDs; manual sends and `request run` remain unchanged.
+- **Request run streaming:** `request run --stream` writes the body to stdout as it arrives, or one NDJSON `{ event, data, id, retry?, timeMs }` line per SSE event with known secrets redacted; non-SSE bytes stay unredacted like `--output`. Reject `--stream` with `--json` or `--output` before HTTP (exit 2). Default and `--json` output keep buffering; `--json` adds redacted `response.events` for SSE. SIGINT/SIGTERM cancels through the shared lifecycle and exits 130 (a second signal exits at once); a closed stdout reader (EPIPE) cancels the stream and exits 141. Stream-mode failures print the human summary to stderr. The contract lives in `.agents/skills/noodle-use/workflows/automation.md`.
 - **Collection preview:** `collection run --dry-run` shares selection and dataset validation with execution, without reading environment values or external scripts, opening cookie jars, running scripts, or sending HTTP. Human output shows the plan; JSON returns `dryRun`, `environment` (name or null), one iteration's ordered `sequence: { id, stage }[]`, `iterations`, and `totalExecutions`, including hooks per row. Runtime failures may shorten execution and scripts can send additional requests. Reject `--output` and `--reporter` with exit 2; save previews by redirecting stdout.
 - **OpenAPI imports:** Accept OpenAPI 3.0 and 3.1 JSON/YAML. A 3.1 document without servers creates a default environment with empty `base_url`. Resolve local JSON Pointers, preserve supported examples or derive editable JSON body templates, and report unsupported references, schema constructs, security requirements, callbacks, and webhooks through import warnings. Require a supported outgoing path operation. OpenAPI export remains 3.0.3.
 - **Iteration data**: `collection run --data <file>` and the Runner Data file field repeat selected requests for each CSV/JSON row. CLI relative paths use the current directory; Runner paths use the collection root and support completion plus `@/` home paths. Validate the whole file before sending: 5 MiB, 1,000 rows, and 10,000 selected executions maximum. CSV cells remain strings; JSON preserves types. Row values override environment substitution and `noodle.run.get`, while `noodle.env.get` stays a snapshot. Read-only `noodle.iteration` exposes zero-based `index`, `count`, and original `data`, or null without data. Each row gets a fresh RunScope and a transient copy of the initial cookie jar; row changes never persist. Delay and fail-fast span row boundaries. Results/skips/details carry `iteration`; collection results add `iterations`. No-data behavior and result shapes remain unchanged.
@@ -102,6 +104,7 @@ src/
 ├── scriptInheritance.ts # Collection/folder/request blocks and diagnostic origins
 ├── scriptSchemaValidator.ts # JSON Schema validator bundled for QuickJS
 ├── iterationData.ts # CSV/JSON validation, execution limits, result keys
+├── sse.ts         # Incremental WHATWG text/event-stream parser
 ├── requestLifecycle.ts # Shared merge → scope → substitute → pre → HTTP → capture → post → assert → tests
 ├── response.ts    # Shared response expression parser and resolver
 ├── runScope.ts    # Transient capture values and capture result evaluation
@@ -231,6 +234,34 @@ tests/integration/ # Integration tests
 ```
 
 ## Response bodies and downloads
+
+`sendPrepared` reads bodies with a stream reader and reports `onBodyProgress`
+(`status`, `headers`, `bytes`, `chunks`, every raw `chunk`, `truncated`, and new
+SSE `events`) after headers and for each chunk. The final `Response`, including
+non-enumerable `bodyBytes`, keeps its shape; captures, assertions, post scripts,
+and tests still run on the complete retained body. `text/event-stream` bodies
+are parsed once in the transport (`src/sse.ts`, WHATWG rules, no reconnect) into
+`response.events` with request-relative `timeMs`. `maxStreamBytes`
+(`STREAM_RETAIN_LIMIT`, 64 MiB) caps only stream responses (event streams or no
+`Content-Length`); past the cap the reader keeps reading and reporting chunks,
+stops retaining bytes and events, and sets `bodyTruncated`/`receivedBytes`. The
+TUI send, the TUI Runner, and `request run --stream` pass the cap; CLI default,
+`--json`, and `collection run` stay unbounded. Caller cancellation during the
+body read attaches the partial response to the AbortError, so the lifecycle
+returns `cancelled` with the received bytes; timeouts discard them. A failing
+progress callback cancels the reader. The lifecycle redacts live and final SSE
+events like network events; raw chunks are not redacted, and child script
+requests never report progress. NTLM bodies stay buffered on the
+connection-bound socket and report one chunk.
+
+The TUI keeps live progress in `SendState.sending.stream`, flushed at most every
+100 ms. Text streams render through the done-response views, keeping filter,
+scroll, and Visual state between flushes; the existing 5 MiB render guard still
+applies. The response header shows `connecting`, `streaming · <size>`, `closed`
+(stream responses), `cancelled` (`done.cancelled`), or `error` (failure after
+headers). `m` toggles Source and an SSE Visual view with one row per event.
+Timeline entries keep the retained body under the existing redaction and size
+rules and do not persist parsed events.
 
 Live responses retain optional original, non-enumerable `bodyBytes` and `bodyKind: text|binary`;
 missing classification remains text-compatible. `responseBody.ts` owns MIME,

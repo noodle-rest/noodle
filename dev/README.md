@@ -49,6 +49,9 @@ to restore known users, posts, comments, albums, photos, and todos. GET `/reques
 reports method/path and proxy destinations without recording credentials or bodies.
 POST `/oauth/expire` with a form field `token` expires an issued OAuth token
 immediately, so expiration checks do not need to wait for a clock deadline.
+GET `/stream/sse` and `/stream/chunked` send events or text lines without a
+Content-Length. `count` sets the number of chunks (`0` streams until the client
+disconnects) and `interval` sets the milliseconds between them.
 
 | Capability                                                       | Collection scenarios                                                 | Automated validation                                                                                              |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -57,6 +60,7 @@ immediately, so expiration checks do not need to wait for a clock deadline.
 | JSON, XML, forms, binary uploads                                 | `bodies/`                                                            | `smoke`                                                                                                           |
 | Response formats, sizes, empty bodies, repeated headers          | `responses/`                                                         | `smoke`, byte-for-byte download check                                                                             |
 | HTTP failures, slow responses, timeout, disconnect, cancellation | `timing/`, `negative/`, `interactive/cancellation`                   | Expected categories, cancellation check                                                                           |
+| Streaming bodies and Server-Sent Events | `streaming/`, `interactive/sse-endless` | `smoke`, `request run --stream`, live TUI rendering |
 | Basic, Bearer, API key, inheritance                              | `auth/basic/`, `auth/tokens/`, `negative/`                           | `smoke`, rejection cases                                                                                          |
 | OAuth 1 signatures and placements                                | `auth/oauth1/`                                                       | `smoke`, invalid-signature case                                                                                   |
 | OAuth 2 grants, PKCE, discovery, JWT client auth                 | `auth/oauth2/`, `interactive/oauth-*`                                | `smoke`, five real Noodle callbacks, denial/state/PKCE/replay/expiry/refresh checks                               |

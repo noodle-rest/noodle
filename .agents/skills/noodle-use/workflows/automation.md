@@ -25,6 +25,7 @@ Use Noodle's non-interactive CLI for supported collection operations. Never star
 | Clear cookies or recover unreadable cookie storage | `noodle cookie clear --collection <dir> --json` |
 | Inspect redacted response details | `noodle request run <id> --collection <dir> --body --headers --cookies` |
 | Download an original response body | `noodle request run <id> --collection <dir> --output <file> --json` |
+| Pipe a streamed body or SSE events as they arrive | `noodle request run <id> --collection <dir> --stream` |
 | Run one, selected, or all requests | `noodle request run <id> ... --json` or `noodle collection run <dir> [<target>...] [--tag <tag>]... [--exclude-tag <tag>]... [--fail-fast] [--delay <milliseconds>] [--data <csv-or-json>] ... --json` |
 | Preview the selected requests | `noodle collection run ./api users/ --tag smoke --data rows.csv --dry-run --json` |
 
@@ -50,6 +51,8 @@ Use stdout redirection to save it. Combining `--dry-run` with `--output` or
 - Interrupt `collection run` with Ctrl+C (SIGINT) or SIGTERM to return a partial result and exit `130`. Completed request rows stay in `data.results`; an interrupted row has `cancelled: true`, and unstarted executions appear in `data.skipped` with reason `cancelled`. `data.cancelled` identifies the cancelled run. Summary `completed`, `cancelled`, and `unstarted` satisfy `selected = completed + cancelled + unstarted` and `executed = completed + cancelled`. Cancelled executions are excluded from request failure counts. Finished response diagnostics survive, unfinished script writes roll back, and later phases remain unevaluated. Timeouts remain ordinary failures; exit codes `0`, `1`, and `2` retain their existing meanings. Cancellation cannot undo HTTP effects already sent.
 
 - `request run --output/-o <file>` downloads original received bytes (after normal HTTP decompression), without diagnostic redaction. Use a user-authorized destination. Missing parents are created; existing files are never overwritten. Invalid/existing paths exit `2` before sending. Completed HTTP, post-script, capture, assertion, or test failures still save the body and retain exit `1`; pre-script and transport failures create no file. Write failures preserve response diagnostics and exit `1`. Successful downloads report `data.result.response.outputFile`.
+- `request run --stream` writes the response body to stdout as it arrives. See [the stream contract](#request-run-stream-contract).
+- Interrupt `request run` with Ctrl+C (SIGINT) or SIGTERM to end the request cleanly and exit `130`. Bytes already received stay in the result: `--json` returns one envelope with `data.result.cancelled: true` and `errors: ["Request cancelled"]`. A second signal exits at once.
 - `request run --body`, `--headers`, and `--cookies` opt into human-readable response sections. They display the existing redacted result and escape terminal controls; arbitrary unknown server data remains visible. Received-cookie values are always masked, including `response.cookies` in JSON. These flags do not change the JSON envelope, success criteria, or download behavior.
 - Binary responses omit `body` in JSON and report `bodyKind: "binary"`, byte `size`, normalized `contentType`, and optional sanitized `filename`. No bytes or base64 appear in result envelopes. Text results retain the existing redacted body; collection runs and Runner details report binary metadata only. JSON body captures/assertions fail clearly for binary responses, while status, headers, and timing work normally.
 - Read `status`, `data`, and `errors` from the one JSON envelope. A successful run exits `0`, any completed request failure exits `1`, and a pre-run configuration failure exits `2`, including `request run` failures before execution.
@@ -324,6 +327,24 @@ The API test step retains its failure status. `always()` allows the artifact ste
 to run after failure or cancellation; no `continue-on-error` is needed. Use a fresh
 report path for each invocation. See [upload-artifact](https://github.com/actions/upload-artifact)
 and [GitHub status checks](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#always).
+
+## Request run stream contract
+
+`noodle request run` has three output modes:
+
+| Mode | Body handling | stdout |
+| --- | --- | --- |
+| Default (human) | Buffers the full response | Human summary; `--body` adds the redacted body |
+| `--json` | Buffers the full response | One envelope; SSE responses add `data.result.response.events` |
+| `--stream` | Writes each chunk as it arrives | The body only, no summary |
+
+- For `text/event-stream` responses, `--stream` writes one NDJSON line for each event: `{ "event": string, "data": string, "id": string, "retry"?: number, "timeMs": number }`. `event` defaults to `"message"`, `id` is the last event id (empty when none), multiline `data` is joined with `\n`, and `timeMs` counts from the request start. Known secrets in `event`, `id`, and `data` are replaced by `[REDACTED]`.
+- For all other content types, `--stream` writes the original received bytes without redaction, like `--output`. Use it only with a user-authorized destination.
+- `--stream` cannot be combined with `--json` or `--output`. The command exits `2` before sending.
+- `--stream` stops retaining bytes after 64 MiB but keeps writing. Captures, assertions, post scripts, and tests then run on the retained prefix. The other modes retain the full body.
+- In `--json`, SSE `events` use the same object shape, with known secrets redacted. A body above the cap is never truncated in `--json`.
+- Exit codes: `0` success, `1` completed request failure, `2` configuration failure, `130` for SIGINT/SIGTERM, and `141` when the stdout reader closes during `--stream`. In stream mode, a completed failure writes the human summary to stderr.
+- Noodle never reconnects an event stream automatically.
 
 ## Fall back to files
 
