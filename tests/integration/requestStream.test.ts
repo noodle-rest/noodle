@@ -56,6 +56,23 @@ beforeEach(async () => {
           headers: { "Content-Type": "application/octet-stream" },
         })
       if (path === "/missing") return new Response("gone", { status: 404 })
+      if (path === "/endless") {
+        let timer: ReturnType<typeof setInterval> | undefined
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              timer = setInterval(
+                () => controller.enqueue(encoder.encode("tick\n")),
+                5,
+              )
+            },
+            cancel() {
+              clearInterval(timer)
+            },
+          }),
+          { headers: { "Content-Type": "text/plain" } },
+        )
+      }
       if (path === "/hold")
         return new Response(
           new ReadableStream({
@@ -159,6 +176,37 @@ describe("request run --stream", () => {
       )
         rest += new TextDecoder().decode(next.value)
       expect(rest).toBe("")
+    },
+  )
+})
+
+describe("request run --stream with a closed reader", () => {
+  it.skipIf(process.platform === "win32")(
+    "stops the stream and exits 141 when stdout closes",
+    async () => {
+      await save("/endless")
+      child = Bun.spawn(
+        [
+          ...command,
+          "request",
+          "run",
+          "get",
+          "--collection",
+          dir,
+          "--noproxy",
+          "--stream",
+        ],
+        { stdout: "pipe", stderr: "pipe", stdin: "ignore" },
+      )
+      const reader = child.stdout.getReader()
+      await reader.read()
+      await reader.cancel()
+      const [code, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stderr).text(),
+      ])
+      expect(code).toBe(141)
+      expect(stderr).not.toContain("EPIPE")
     },
   )
 })

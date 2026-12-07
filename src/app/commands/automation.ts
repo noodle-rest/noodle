@@ -74,7 +74,7 @@ const methods: Method[] = [
 
 // First SIGINT/SIGTERM cancels through the signal; a second one exits at once.
 async function withCancellation<T>(
-  run: (signal: AbortSignal) => Promise<T>,
+  run: (signal: AbortSignal, abort: () => void) => Promise<T>,
   beforeExit?: () => void,
 ): Promise<T> {
   const controller = new AbortController()
@@ -88,7 +88,7 @@ async function withCancellation<T>(
   process.on("SIGINT", cancel)
   process.on("SIGTERM", cancel)
   try {
-    return await run(controller.signal)
+    return await run(controller.signal, () => controller.abort())
   } finally {
     process.off("SIGINT", cancel)
     process.off("SIGTERM", cancel)
@@ -96,11 +96,43 @@ async function withCancellation<T>(
 }
 
 // shortcut: ignores stdout backpressure; a slow pipe reader buffers in memory until the stream ends.
-function writeStreamProgress(progress: BodyProgress) {
-  if (progress.events)
-    for (const event of progress.events)
-      process.stdout.write(`${JSON.stringify(event)}\n`)
-  else if (progress.chunk.byteLength) process.stdout.write(progress.chunk)
+// A closed stdout (EPIPE) stops the stream like a cancellation.
+function createStreamWriter(onBrokenPipe: () => void) {
+  let broken = false
+  const isBrokenPipe = (error: unknown) =>
+    (error as { code?: string } | null)?.code === "EPIPE"
+  const fail = (error: unknown) => {
+    if (!isBrokenPipe(error)) throw error
+    if (!broken) {
+      broken = true
+      onBrokenPipe()
+    }
+  }
+  const onError = (error: unknown) => {
+    try {
+      fail(error)
+    } catch {
+      // Other stdout errors surface through the next write.
+    }
+  }
+  return {
+    get broken() {
+      return broken
+    },
+    listen: () => process.stdout.on("error", onError),
+    unlisten: () => process.stdout.off("error", onError),
+    write(progress: BodyProgress) {
+      if (broken) return
+      try {
+        if (progress.events)
+          for (const event of progress.events)
+            process.stdout.write(`${JSON.stringify(event)}\n`)
+        else if (progress.chunk.byteLength) process.stdout.write(progress.chunk)
+      } catch (error) {
+        fail(error)
+      }
+    },
+  }
 }
 
 async function readSecretInput(fromStdin: boolean): Promise<string> {
@@ -549,10 +581,15 @@ const request = defineCommand({
           async () => {
             const progress =
               args.json || args.stream ? undefined : createRunProgressReporter()
+            let stream: ReturnType<typeof createStreamWriter> | undefined
             try {
               const data = await withCancellation(
-                (signal) =>
-                  requestRun(
+                (signal, abort) => {
+                  if (args.stream) {
+                    stream = createStreamWriter(abort)
+                    stream.listen()
+                  }
+                  return requestRun(
                     args.id,
                     args.collection,
                     args.env,
@@ -563,27 +600,33 @@ const request = defineCommand({
                     args.output,
                     {
                       signal,
-                      ...(args.stream && {
+                      ...(stream && {
                         stream: {
-                          onBodyProgress: writeStreamProgress,
+                          onBodyProgress: stream.write,
                           maxStreamBytes: STREAM_RETAIN_LIMIT,
                         },
                       }),
                     },
-                  ),
+                  )
+                },
                 () => progress?.finish(),
               )
               // Stream mode keeps stdout for the body; diagnostics go to stderr.
-              if (args.stream && data.failed && !data.result.cancelled)
+              if (stream && data.failed && !data.result.cancelled)
                 process.stderr.write(`${formatRequestRun(data)}\n`)
               return {
                 data,
                 failed: data.failed,
                 ...(data.result.cancelled
-                  ? { errors: ["Request cancelled"], exitCode: 130 }
+                  ? {
+                      errors: ["Request cancelled"],
+                      // 141 follows the SIGPIPE convention for a closed reader.
+                      exitCode: stream?.broken ? 141 : 130,
+                    }
                   : {}),
               }
             } finally {
+              stream?.unlisten()
               progress?.finish()
             }
           },

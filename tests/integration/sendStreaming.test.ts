@@ -8,6 +8,7 @@ import type { TransportRequest } from "../../src/requests/send"
 const encoder = new TextEncoder()
 let server: ReturnType<typeof Bun.serve>
 let release: PromiseWithResolvers<void>
+let cancelled: PromiseWithResolvers<void>
 
 const request = (path: string): Request => ({
   id: "stream",
@@ -34,6 +35,7 @@ function stream(first: string, rest?: string, close = true) {
 
 beforeEach(() => {
   release = Promise.withResolvers<void>()
+  cancelled = Promise.withResolvers<void>()
   server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -55,6 +57,18 @@ beforeEach(() => {
         return new Response("0123456789abcdef", {
           headers: { "Content-Type": "text/plain" },
         })
+      if (path === "/open")
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode("first"))
+            },
+            cancel() {
+              cancelled.resolve()
+            },
+          }),
+          { headers: { "Content-Type": "text/plain" } },
+        )
       if (path === "/hold")
         return new Response(stream("partial", undefined, false), {
           headers: { "Content-Type": "text/plain" },
@@ -134,6 +148,17 @@ describe("incremental body reading", () => {
     })
     expect(response.body).toBe("0123456789abcdef")
     expect(response.bodyTruncated).toBeUndefined()
+  })
+
+  it("releases the connection when a progress callback fails", async () => {
+    await expect(
+      sendPrepared(transportRequest("/open"), {
+        onBodyProgress: (update) => {
+          if (update.bytes > 0) throw new Error("stdout closed")
+        },
+      }),
+    ).rejects.toThrow("failed to read response body: stdout closed")
+    await cancelled.promise
   })
 
   it("keeps received bytes when the caller cancels mid-stream", async () => {

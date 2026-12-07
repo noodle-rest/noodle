@@ -97,6 +97,57 @@ export async function startDevServer(
   }
   reset()
   const ntlm = createNtlmHandler()
+  const stream = (
+    request: Request,
+    contentType: string,
+    count: number,
+    interval: number,
+    chunk: (index: number) => string,
+    prefix = "",
+  ) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const encoder = new TextEncoder()
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          let index = 0
+          const stop = () => {
+            clearTimeout(timer)
+            try {
+              controller.close()
+            } catch {
+              // Already closed.
+            }
+          }
+          request.signal.addEventListener("abort", stop, { once: true })
+          if (prefix) controller.enqueue(encoder.encode(prefix))
+          const next = () => {
+            if (request.signal.aborted) return
+            if (count > 0 && index >= count) return stop()
+            controller.enqueue(encoder.encode(chunk(++index)))
+            timer = setTimeout(next, interval)
+          }
+          next()
+        },
+        cancel() {
+          clearTimeout(timer)
+        },
+      }),
+      { headers: { "content-type": contentType, "cache-control": "no-cache" } },
+    )
+  }
+  const streamParams = (url: URL) => {
+    const count = Number(url.searchParams.get("count") ?? 5)
+    const interval = Number(url.searchParams.get("interval") ?? 300)
+    return Number.isInteger(count) &&
+      count >= 0 &&
+      count <= 10_000 &&
+      Number.isInteger(interval) &&
+      interval >= 0 &&
+      interval <= 10_000
+      ? { count, interval }
+      : undefined
+  }
   async function handler(request: Request): Promise<Response> {
     const url = new URL(request.url),
       path = url.pathname.replace(/\/$/, "") || "/"
@@ -128,6 +179,35 @@ export async function startDevServer(
         [204, 205, 304].includes(status) ? null : JSON.stringify({ status }),
         { status, headers: { "content-type": "application/json" } },
       )
+    }
+    if (path === "/stream/sse" || path === "/stream/chunked") {
+      const params = streamParams(url)
+      if (!params)
+        return new Response("Invalid stream parameters", { status: 400 })
+      // count=0 streams until the client disconnects.
+      return path === "/stream/sse"
+        ? stream(
+            request,
+            "text/event-stream",
+            params.count,
+            params.interval,
+            (index) =>
+              `${index === 1 ? "retry: 3000\n" : ""}id: ${index}\n${
+                index % 2 === 0 ? "event: tick\n" : ""
+              }${
+                index % 3 === 0
+                  ? `data: line one of ${index}\ndata: line two of ${index}\n`
+                  : `data: {"n":${index}}\n`
+              }\n`,
+            ": connected\n\n",
+          )
+        : stream(
+            request,
+            "text/plain; charset=utf-8",
+            params.count,
+            params.interval,
+            (index) => `chunk ${index}\n`,
+          )
     }
     if (path.startsWith("/delay/")) {
       const ms = Number(path.split("/").at(-1))
@@ -391,11 +471,13 @@ export async function startDevServer(
         const cookies = response.headers.getSetCookie()
         if (cookies.length) outgoing["set-cookie"] = cookies
         res.writeHead(response.status, outgoing)
-        res.end(
-          req.method === "HEAD"
-            ? undefined
-            : Buffer.from(await response.arrayBuffer()),
-        )
+        // Pipe chunks as they arrive so streaming endpoints reach the client incrementally.
+        if (response.body && req.method !== "HEAD")
+          for await (const chunk of response.body) {
+            if (res.destroyed) break
+            res.write(chunk)
+          }
+        res.end()
       } catch (error) {
         if (!res.destroyed) {
           res.writeHead(400, { "content-type": "application/json" })

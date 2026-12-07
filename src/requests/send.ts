@@ -829,9 +829,9 @@ export async function sendPrepared(
     return Object.defineProperty(response, "bodyBytes", { value: bodyBytes })
   }
 
+  const reader = res.body?.getReader()
   try {
     reportProgress(new Uint8Array())
-    const reader = res.body?.getReader()
     while (reader) {
       const { done, value } = await reader.read()
       if (done) break
@@ -865,6 +865,8 @@ export async function sendPrepared(
       if (tail.length) reportProgress(new Uint8Array(), tail)
     }
   } catch (e) {
+    // Release the connection when a progress callback fails or the read stops early.
+    void reader?.cancel().catch(() => {})
     const msg = e instanceof Error ? e.message : String(e)
     try {
       checkAbort(e, effectiveSignal)
