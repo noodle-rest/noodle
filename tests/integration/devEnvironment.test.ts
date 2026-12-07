@@ -373,7 +373,9 @@ describe("development streaming endpoints", () => {
     }
     expect(first).toStartWith("chunk 1\n")
     await reader.cancel()
-    const invalid = await fetch(`${server.urls.base_url}/stream/sse?count=-1`)
-    expect(invalid.status).toBe(400)
+    for (const query of ["count=-1", "count=", "interval=%20"]) {
+      const invalid = await fetch(`${server.urls.base_url}/stream/sse?${query}`)
+      expect(invalid.status).toBe(400)
+    }
   })
 })

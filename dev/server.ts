@@ -184,8 +184,13 @@ export async function startDevServer(
     )
   }
   const streamParams = (url: URL) => {
-    const count = Number(url.searchParams.get("count") ?? 5)
-    const interval = Number(url.searchParams.get("interval") ?? 300)
+    // Number("") is 0, so an empty or blank value must not select an endless stream.
+    const param = (name: string, fallback: number) => {
+      const value = url.searchParams.get(name)
+      return value === null ? fallback : value.trim() ? Number(value) : NaN
+    }
+    const count = param("count", 5)
+    const interval = param("interval", 300)
     return Number.isInteger(count) &&
       count >= 0 &&
       count <= 10_000 &&

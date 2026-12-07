@@ -188,11 +188,17 @@ export function TimelineDetailOverlay({
     entry && (activeTab === "request" || activeTab === "response")
       ? bodyInfo(entry, activeTab)
       : null
-  // An inline body is judged by its own length: legacy truncated previews are
-  // small, while live Runner entries can hold a large truncated stream body.
-  const isLarge =
-    (info?.body !== undefined ? info.body.length : (info?.size ?? 0)) >
-    AUTO_RENDER_LIMIT
+  // An inline body is judged by its own UTF-8 size: legacy truncated previews
+  // are small, while live Runner entries can hold a large complete or truncated body.
+  const inlineBody = info?.body
+  const inlineBytes = useMemo(
+    () =>
+      inlineBody === undefined
+        ? undefined
+        : Buffer.byteLength(inlineBody, "utf8"),
+    [inlineBody],
+  )
+  const isLarge = (inlineBytes ?? info?.size ?? 0) > AUTO_RENDER_LIMIT
   const binaryResponse =
     activeTab === "response" && entry?.response?.bodyKind === "binary"
 

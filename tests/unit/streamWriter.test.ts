@@ -42,17 +42,18 @@ describe("request run stream writer", () => {
     await writer.write(progress(new Uint8Array([120])))
   })
 
-  it("writes an incomplete trailing UTF-8 sequence to a terminal", () => {
+  it("writes an incomplete trailing UTF-8 sequence to a terminal", async () => {
     Object.defineProperty(stdout, "isTTY", { value: true, configurable: true })
     const written: string[] = []
-    stdout.write = ((chunk: string) => {
+    stdout.write = ((chunk: string, done?: (error?: Error) => void) => {
       written.push(chunk)
+      done?.()
       return true
     }) as typeof stdout.write
     const writer = createStreamWriter(() => {}, new AbortController().signal)
     // "a" followed by the first two of the three bytes of "€".
     writer.write(progress(new Uint8Array([0x61, 0xe2, 0x82])))
-    writer.finish()
+    await writer.finish()
     expect(written.join("")).toBe("a�")
   })
 
@@ -108,5 +109,44 @@ describe("request run stream writer", () => {
     } finally {
       writer.unlisten()
     }
+  })
+
+  it("observes a final write that fails after the body ended", async () => {
+    const pending: Array<(error?: Error) => void> = []
+    stdout.write = ((_chunk: string, done?: (error?: Error) => void) => {
+      if (done) pending.push(done)
+      return true
+    }) as typeof stdout.write
+    const writer = createStreamWriter(() => {}, new AbortController().signal)
+    writer.listen()
+    try {
+      await writer.write(progress(new TextEncoder().encode("last")))
+      const finishing = writer.finish()
+      expect(writer.failure).toBeUndefined()
+      // stdout reports the failed flush after the body already ended.
+      pending.shift()?.(
+        Object.assign(new Error("disk full"), { code: "ENOSPC" }),
+      )
+      await finishing
+      expect((writer.failure as Error).message).toBe("disk full")
+    } finally {
+      writer.unlisten()
+    }
+  })
+
+  it("reports a reader that closes after the body ended as a broken pipe", async () => {
+    let brokenPipes = 0
+    stdout.write = ((_chunk: string, done?: (error?: Error) => void) => {
+      done?.(Object.assign(new Error("write EPIPE"), { code: "EPIPE" }))
+      return true
+    }) as typeof stdout.write
+    const writer = createStreamWriter(
+      () => brokenPipes++,
+      new AbortController().signal,
+    )
+    await writer.finish()
+    expect(writer.broken).toBe(true)
+    expect(writer.failure).toBeUndefined()
+    expect(brokenPipes).toBe(1)
   })
 })

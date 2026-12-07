@@ -15,7 +15,10 @@ import { startSend, type SendState, type SendStream } from "../ui/sendState"
 import type { BodyProgress } from "../requests/send"
 import type { SseEvent } from "../schema"
 import { STREAM_EVENT_LIMIT, STREAM_RETAIN_LIMIT } from "../executionBounds"
-import { classifyResponseBody, responseContentType } from "../responseBody"
+import {
+  classifyResponseBody,
+  parsedResponseContentType,
+} from "../responseBody"
 import type { ResponseExecutionResults } from "../executionResults"
 import { RunScope } from "../runScope"
 import { persistResponseCaptures, persistScriptChanges } from "../app/services"
@@ -222,6 +225,7 @@ async function runSend(
   let streamDirty = false
   let stream: SendStream | undefined
   let decoder: TextDecoder | undefined
+  let textDecided = false
   const events: SseEvent[] = []
   const flushStream = () => {
     if (!stream || latestSignalsRef.current.get(req.id) !== signal) return
@@ -254,11 +258,7 @@ async function runSend(
   const onBodyProgress = (progress: BodyProgress) => {
     if (signal.aborted || latestSignalsRef.current.get(req.id) !== signal)
       return
-    if (!stream) {
-      const liveText =
-        responseContentType(progress.headers) !== "application/octet-stream" &&
-        classifyResponseBody(new Uint8Array(), progress.headers) === "text"
-      if (liveText) decoder = new TextDecoder()
+    if (!stream)
       stream = {
         status: progress.status,
         statusText: progress.statusText,
@@ -267,8 +267,19 @@ async function runSend(
         truncated: false,
         sentCookies: progress.sentCookies,
         cookies: progress.cookies,
-        ...(liveText && { text: "" }),
         ...(progress.events && { events }),
+      }
+    // Classify like the settled response: by a usable Content-Type at once,
+    // otherwise by sniffing the first bytes.
+    // shortcut: a first chunk that ends inside a UTF-8 sequence sniffs as binary; sniff more bytes if that shows up.
+    if (
+      !textDecided &&
+      (progress.chunk.byteLength || parsedResponseContentType(progress.headers))
+    ) {
+      textDecided = true
+      if (classifyResponseBody(progress.chunk, progress.headers) === "text") {
+        decoder = new TextDecoder()
+        stream.text = ""
       }
     }
     // The chunk that crosses the byte cap is retained only up to the cap.

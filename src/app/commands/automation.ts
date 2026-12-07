@@ -187,16 +187,26 @@ export function createStreamWriter(
         fail(error)
       }
     },
-    // Writes a trailing incomplete UTF-8 sequence that the terminal decoder still holds.
-    finish() {
-      if (failure) return
+    // Writes a trailing incomplete UTF-8 sequence that the terminal decoder
+    // still holds, then waits for the write callback: stdout handles writes in
+    // order, so a late EPIPE or write error arrives while onError still listens.
+    async finish() {
+      if (failure || broken) return
       const tail = terminal?.decode()
-      if (!tail || broken) return
-      try {
-        process.stdout.write(escapeTerminalControls(tail))
-      } catch (error) {
-        fail(error)
-      }
+      await new Promise<void>((resolve) => {
+        try {
+          process.stdout.write(
+            tail ? escapeTerminalControls(tail) : "",
+            (error) => {
+              if (error) onError(error)
+              resolve()
+            },
+          )
+        } catch (error) {
+          onError(error)
+          resolve()
+        }
+      })
     },
   }
 }
@@ -680,7 +690,7 @@ const request = defineCommand({
                 },
                 () => progress?.finish(),
               )
-              stream?.finish()
+              await stream?.finish()
               // A reader can close, or stdout can fail, after the body completed.
               const closed = stream?.broken === true
               const writeError =
@@ -699,10 +709,11 @@ const request = defineCommand({
                 failed: data.failed || closed || writeError !== undefined,
                 ...(data.result.cancelled || closed
                   ? {
+                      // A closed reader also aborts the request, so it is named first.
                       errors: [
-                        data.result.cancelled
-                          ? "Request cancelled"
-                          : "stdout closed during --stream",
+                        closed
+                          ? "stdout closed during --stream"
+                          : "Request cancelled",
                       ],
                       // 141 follows the SIGPIPE convention for a closed reader.
                       exitCode: closed ? 141 : 130,

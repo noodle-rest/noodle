@@ -518,6 +518,29 @@ describe("TimelineDetailOverlay", () => {
     cleanup()
   })
 
+  it("measures an inline multibyte body in UTF-8 bytes for the 5MB guard", async () => {
+    // 2 Mi characters, but 6 MiB of UTF-8.
+    const body = "界".repeat(2 * 1024 * 1024)
+    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+      makeEntry({
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          body,
+          timeMs: 12,
+          size: Buffer.byteLength(body),
+        },
+      }),
+      () => {},
+    )
+    await renderOnce()
+    await act(async () => host.press("right"))
+    await renderOnce()
+    expect(captureCharFrame()).toContain("not rendered automatically")
+    cleanup()
+  })
+
   it("keeps the 5MB guard for a large truncated body held inline", async () => {
     const body = "x".repeat(5 * 1024 * 1024 + 1)
     const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(

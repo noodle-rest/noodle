@@ -1,6 +1,6 @@
 import type { Response } from "./schema"
 
-function parsedResponseContentType(
+export function parsedResponseContentType(
   headers: Record<string, string>,
 ): string | undefined {
   const mime =
