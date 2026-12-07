@@ -1,4 +1,11 @@
-import type { NetworkEvent, Request, Response, SseEvent } from "../schema"
+import type {
+  CookiePair,
+  NetworkEvent,
+  Request,
+  Response,
+  ResponseCookie,
+  SseEvent,
+} from "../schema"
 import type { ResponseExecutionResults } from "../executionResults"
 
 // Live body progress after response headers arrive; text is set only for textual content types.
@@ -10,6 +17,8 @@ export interface SendStream {
   text?: string
   events?: SseEvent[]
   truncated: boolean
+  sentCookies?: CookiePair[]
+  cookies?: ResponseCookie[]
 }
 
 export type SendState =
@@ -47,6 +56,8 @@ export function responseView(state: SendState): SendState {
       body: stream.text,
       bodyKind: "text",
       timeMs: 0,
+      sentCookies: stream.sentCookies,
+      cookies: stream.cookies,
       ...(stream.events && { events: stream.events }),
       ...(stream.truncated && {
         bodyTruncated: true,

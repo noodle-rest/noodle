@@ -8,11 +8,13 @@ import {
   useState,
 } from "react"
 import { useKeyboard } from "@opentui/react"
+import { stringWidth } from "bun"
 import { useKeymap } from "@opentui/keymap/react"
 import {
   MouseButton,
   type InputRenderable,
   type LineNumberRenderable,
+  type BoxRenderable,
   type ScrollBoxRenderable,
 } from "@opentui/core"
 import type { RefObject } from "react"
@@ -230,6 +232,9 @@ export function ResponsePane({
     if (activeTab === "console" && !hasConsole) setActiveTab("body")
   }, [activeTab, hasConsole])
   const [spinnerIdx, setSpinnerIdx] = useState(0)
+  // The title row spans the content width (frame minus borders and padding).
+  const contentRef = useRef<BoxRenderable | null>(null)
+  const [headerWidth, setHeaderWidth] = useState(Number.POSITIVE_INFINITY)
   const [queryVisible, setQueryVisible] = useState(false)
   // The filter can stay visible while focus moves into the filtered body.
   const [queryEditing, setQueryEditing] = useState(false)
@@ -804,47 +809,63 @@ export function ResponsePane({
             )
           ? { label: "error", color: theme.error }
           : null
+  const statusText = isDone
+    ? (() => {
+        const rawText = state.response.statusText
+        const truncatedStatusText =
+          rawText.length > 13 ? `${rawText.slice(0, 13)}…` : rawText
+        return `${state.response.status}${truncatedStatusText !== "" ? ` ${truncatedStatusText}` : ""}`
+      })()
+    : null
+  const sizeText =
+    isDone && !liveResponse
+      ? `${formatSize(bodySize)} in ${Math.round(state.response.timeMs)}ms`
+      : null
+  // Narrow panes drop the label, then size and time, then the stream indicator.
+  const badgeWidth = (text: string | null | undefined) =>
+    text ? stringWidth(text) + 2 : 0
+  const fitsHeader = (...texts: (string | null | undefined)[]) =>
+    texts.reduce((total, text) => total + badgeWidth(text), 0) <= headerWidth
+  const label = jumpMode ? null : "Response"
+  const showLabel = fitsHeader(
+    label,
+    streamIndicator?.label,
+    sizeText,
+    statusText,
+  )
+  const showSize = fitsHeader(streamIndicator?.label, sizeText, statusText)
+  const showIndicator = fitsHeader(streamIndicator?.label, statusText)
   const headerRight = (
     <box style={{ flexDirection: "row" }}>
-      {!jumpMode ? (
+      {label && showLabel ? (
         <Badge
           bg={theme.backgroundPanel}
           fg={focused ? theme.primary : theme.textMuted}
         >
-          Response
+          {label}
         </Badge>
       ) : null}
-      {streamIndicator ? (
+      {streamIndicator && showIndicator ? (
         <Badge bg={theme.backgroundElement} fg={streamIndicator.color}>
           {streamIndicator.label}
         </Badge>
       ) : null}
-      {isDone
-        ? (() => {
-            const rawText = state.response.statusText
-            const truncatedStatusText =
-              rawText.length > 13 ? `${rawText.slice(0, 13)}…` : rawText
-            const statusStr = `${state.response.status}${truncatedStatusText !== "" ? ` ${truncatedStatusText}` : ""}`
-            return (
-              <box style={{ flexDirection: "row" }}>
-                {liveResponse ? null : (
-                  <Badge
-                    bg={theme.backgroundElement}
-                    fg={focused ? theme.text : theme.textMuted}
-                  >
-                    {`${formatSize(bodySize)} in ${Math.round(state.response.timeMs)}ms`}
-                  </Badge>
-                )}
-                <Badge
-                  bg={statusColor(state.response.status, theme)}
-                  fg={theme.backgroundPanel}
-                >
-                  {statusStr}
-                </Badge>
-              </box>
-            )
-          })()
-        : null}
+      {sizeText && showSize ? (
+        <Badge
+          bg={theme.backgroundElement}
+          fg={focused ? theme.text : theme.textMuted}
+        >
+          {sizeText}
+        </Badge>
+      ) : null}
+      {isDone && statusText ? (
+        <Badge
+          bg={statusColor(state.response.status, theme)}
+          fg={theme.backgroundPanel}
+        >
+          {statusText}
+        </Badge>
+      ) : null}
     </box>
   )
 
@@ -872,7 +893,13 @@ export function ResponsePane({
         bodyEditorRef.current?.finishSelectionDrag()
       }}
     >
-      <box style={{ flexDirection: "column", flexGrow: 1, minHeight: 0 }}>
+      <box
+        ref={contentRef}
+        onSizeChange={() =>
+          setHeaderWidth(contentRef.current?.width ?? Number.POSITIVE_INFINITY)
+        }
+        style={{ flexDirection: "column", flexGrow: 1, minHeight: 0 }}
+      >
         <Tabs
           tabs={tabs}
           activeId={activeTab}

@@ -34,6 +34,8 @@ const sseHeaders = { "content-type": "text/event-stream" }
 async function frame(
   state: SendState,
   bodyView: "source" | "visual" = "source",
+  width = 100,
+  initialTab?: "cookies",
 ) {
   const { keymap, cleanup } = createTestKeymap()
   keymap.setData("app.overlay", "none")
@@ -44,11 +46,16 @@ async function frame(
       }
     >
       <ThemeProvider activeIndex={0} previewIndex={null}>
-        <ResponsePane state={state} bodyView={bodyView} />
+        <ResponsePane
+          state={state}
+          bodyView={bodyView}
+          initialTab={initialTab}
+        />
       </ThemeProvider>
     </KeymapProvider>,
-    { width: 100, height: 14 },
+    { width, height: 14 },
   )
+  await render.renderOnce()
   await render.renderOnce()
   await render.renderOnce()
   const text = render.captureCharFrame()
@@ -80,6 +87,38 @@ describe("ResponsePane streaming", () => {
     expect(text).toContain("streaming · 2.0KB")
     expect(text).toContain("second line")
     expect(text).toContain("200 OK")
+  })
+
+  it("lists received cookies while the stream is open", async () => {
+    const text = await frame(
+      {
+        status: "sending",
+        request,
+        network: [],
+        stream: {
+          status: 200,
+          statusText: "OK",
+          headers: { "content-type": "text/plain" },
+          bytes: 4,
+          text: "live",
+          truncated: false,
+          cookies: [
+            {
+              name: "session",
+              value: "abc",
+              expires: null,
+              secure: false,
+              httpOnly: true,
+            },
+          ],
+        },
+      },
+      "source",
+      100,
+      "cookies",
+    )
+    expect(text).toContain("session")
+    expect(text).not.toContain("No cookies")
   })
 
   it("shows received bytes for a non-text stream", async () => {
@@ -142,6 +181,29 @@ describe("ResponsePane streaming", () => {
         }),
       }),
     ).toMatch(/error[\s\S]*connection reset/)
+  })
+
+  it("drops lower-priority header badges on narrow panes", async () => {
+    const state: SendState = {
+      status: "done",
+      cancelled: true,
+      response: {
+        status: 200,
+        statusText: "OK",
+        headers: sseHeaders,
+        body: "data: x\n\n",
+        timeMs: 5234,
+      },
+    }
+    const wide = (await frame(state)).split("\n")[0]!
+    expect(wide).toContain("Response")
+    expect(wide).toContain("in 5234ms")
+    const narrow = (await frame(state, "source", 30)).split("\n")[0]!
+    expect(narrow.startsWith("┌")).toBe(true)
+    expect(narrow).toContain("cancelled")
+    expect(narrow).toContain("200 OK")
+    expect(narrow).not.toContain("Response")
+    expect(narrow).not.toContain("5234ms")
   })
 
   it("shows one Visual row per SSE event while streaming", async () => {

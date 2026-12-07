@@ -10,6 +10,7 @@ import type {
   ParamEntry,
   Request,
   Response,
+  ResponseCookie,
   SseEvent,
 } from "../schema"
 import { substitute, type SubstitutedRequest } from "./substitute"
@@ -102,6 +103,8 @@ export interface BodyProgress {
   // Every received chunk, including bytes past the retained cap.
   chunk: Uint8Array
   truncated: boolean
+  sentCookies?: CookiePair[]
+  cookies: ResponseCookie[]
   // Newly parsed text/event-stream events in this chunk.
   events?: SseEvent[]
 }
@@ -793,6 +796,7 @@ export async function sendPrepared(
   const sse = eventStream
     ? { parser: createSseParser(cap), decoder: new TextDecoder() }
     : undefined
+  const responseCookies = parseResponseCookies(res.headers)
   let received = 0
   let retained = 0
   let chunkCount = 0
@@ -806,6 +810,8 @@ export async function sendPrepared(
       chunks: chunkCount,
       chunk,
       truncated,
+      sentCookies,
+      cookies: responseCookies,
       ...(newEvents && { events: newEvents }),
     })
   const buildResponse = (): Response => {
@@ -825,7 +831,7 @@ export async function sendPrepared(
       timeMs: performance.now() - start,
       network,
       sentCookies,
-      cookies: parseResponseCookies(res.headers),
+      cookies: responseCookies,
       ...(sse && { events }),
       ...(truncated && { bodyTruncated: true, receivedBytes: received }),
     }

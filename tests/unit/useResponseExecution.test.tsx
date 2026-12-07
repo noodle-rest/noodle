@@ -1082,6 +1082,15 @@ describe("useResponse streaming", () => {
             chunks: bytes ? 1 : 0,
             chunk: new TextEncoder().encode(text),
             truncated: false,
+            cookies: [
+              {
+                name: "session",
+                value: "live",
+                expires: null,
+                secure: false,
+                httpOnly: true,
+              },
+            ],
             events: data ? [{ event: "message", id: "", data }] : [],
           })
         progress(0, "")
@@ -1138,6 +1147,7 @@ describe("useResponse streaming", () => {
           text: "data: a\n\ndata: b\n\n",
           events: [{ data: "a" }, { data: "b" }],
           truncated: false,
+          cookies: [{ name: "session", value: "live" }],
         },
       })
       await act(async () => manual.cancelSend())
