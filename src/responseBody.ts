@@ -18,6 +18,16 @@ export function responseContentType(headers: Record<string, string>): string {
   return parsedResponseContentType(headers) ?? "application/octet-stream"
 }
 
+// Streams have no declared length or are event streams; only these are byte-capped.
+export function isStreamResponse(headers: Record<string, string>): boolean {
+  return (
+    responseContentType(headers) === "text/event-stream" ||
+    !Object.keys(headers).some(
+      (name) => name.toLowerCase() === "content-length",
+    )
+  )
+}
+
 export function classifyResponseBody(
   bytes: Uint8Array,
   headers: Record<string, string>,

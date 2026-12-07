@@ -1064,3 +1064,95 @@ describe("useResponse execution results", () => {
     }
   })
 })
+
+describe("useResponse streaming", () => {
+  it("publishes throttled live progress and keeps partial bytes on cancel", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    const completed: SendCompleteResult[] = []
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        const headers = { "content-type": "text/event-stream" }
+        const progress = (bytes: number, text: string, data?: string) =>
+          options!.onBodyProgress!({
+            status: 200,
+            statusText: "OK",
+            headers,
+            bytes,
+            chunks: bytes ? 1 : 0,
+            chunk: new TextEncoder().encode(text),
+            truncated: false,
+            events: data ? [{ event: "message", id: "", data }] : [],
+          })
+        progress(0, "")
+        progress(9, "data: a\n\n", "a")
+        progress(18, "data: b\n\n", "b")
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () =>
+            reject(
+              Object.assign(
+                new DOMException("Request cancelled", "AbortError"),
+                {
+                  partialResponse: {
+                    status: 200,
+                    statusText: "OK",
+                    headers,
+                    body: "data: a\n\ndata: b\n\n",
+                    timeMs: 3,
+                  },
+                },
+              ),
+            ),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request(), undefined, (_req, result) =>
+        completed.push(result),
+      )
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      // The leading flush shows the first progress at once; later chunks wait for the throttle.
+      expect(manual.state).toMatchObject({
+        status: "sending",
+        stream: { bytes: 0, text: "", events: [] },
+      })
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" &&
+          manual.state.stream?.bytes === 18,
+      )
+      expect(manual.state).toMatchObject({
+        stream: {
+          status: 200,
+          text: "data: a\n\ndata: b\n\n",
+          events: [{ data: "a" }, { data: "b" }],
+          truncated: false,
+        },
+      })
+      await act(async () => manual.cancelSend())
+      await waitForHookState(render, () => manual.state.status === "done")
+      expect(manual.state).toMatchObject({
+        status: "done",
+        cancelled: true,
+        response: { body: "data: a\n\ndata: b\n\n" },
+      })
+      expect(completed).toMatchObject([
+        { status: "cancelled", response: { body: "data: a\n\ndata: b\n\n" } },
+      ])
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
+    }
+  })
+})

@@ -31,6 +31,7 @@ import { findFolderByPath, flattenRequests } from "../ui/tree"
 import { nextIndex } from "../ui/selection"
 import { effectiveRequestTags } from "../tags"
 import { resolve } from "node:path"
+import { STREAM_RETAIN_LIMIT } from "../executionBounds"
 import { expandUserPath } from "../userPath"
 import { DATA_LIMITS, loadIterationData, runResultKey } from "../iterationData"
 
@@ -820,6 +821,7 @@ export function useCollectionRunner({
         true,
         {
           signal: controller.signal,
+          maxStreamBytes: STREAM_RETAIN_LIMIT,
           onEvent: (event) => {
             if (!current()) return
             if (event.type === "run-start") {

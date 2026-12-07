@@ -11,12 +11,18 @@ import type {
 import type { ProxyPolicy } from "../proxy"
 import type { TlsPolicy } from "../tls"
 import type { CollectionCookieJar } from "../cookies"
-import { startSend, type SendState } from "../ui/sendState"
+import { startSend, type SendState, type SendStream } from "../ui/sendState"
+import type { BodyProgress } from "../requests/send"
+import type { SseEvent } from "../schema"
+import { STREAM_RETAIN_LIMIT } from "../executionBounds"
+import { classifyResponseBody, responseContentType } from "../responseBody"
 import type { ResponseExecutionResults } from "../executionResults"
 import { RunScope } from "../runScope"
 import { persistResponseCaptures, persistScriptChanges } from "../app/services"
 import type { RedactionSecret } from "../secrets/redact"
 import { executeRequestLifecycle } from "../requestLifecycle"
+
+const STREAM_PUBLISH_MS = 100
 
 type CachedResult =
   | {
@@ -24,6 +30,7 @@ type CachedResult =
       requestId: string
       response: Response
       execution?: ResponseExecutionResults
+      cancelled?: true
     }
   | {
       status: "error"
@@ -204,6 +211,62 @@ async function runSend(
         : prev,
     )
   }
+  // Throttled live body: publish at most every STREAM_PUBLISH_MS, always including the latest progress.
+  let streamTimer: ReturnType<typeof setTimeout> | undefined
+  let streamDirty = false
+  let stream: SendStream | undefined
+  let decoder: TextDecoder | undefined
+  const events: SseEvent[] = []
+  const flushStream = () => {
+    if (!stream || latestSignalsRef.current.get(req.id) !== signal) return
+    const next = { ...stream, ...(stream.events && { events: [...events] }) }
+    setState((prev) =>
+      latestSignalsRef.current.get(req.id) === signal &&
+      selectedRequestIdRef.current === req.id &&
+      prev.status === "sending" &&
+      prev.request.id === req.id
+        ? { ...prev, stream: next }
+        : prev,
+    )
+  }
+  const publishStream = () => {
+    if (streamTimer) {
+      streamDirty = true
+      return
+    }
+    flushStream()
+    streamTimer = setTimeout(() => {
+      streamTimer = undefined
+      if (!streamDirty) return
+      streamDirty = false
+      publishStream()
+    }, STREAM_PUBLISH_MS)
+  }
+  const onBodyProgress = (progress: BodyProgress) => {
+    if (signal.aborted || latestSignalsRef.current.get(req.id) !== signal)
+      return
+    if (!stream) {
+      const liveText =
+        responseContentType(progress.headers) !== "application/octet-stream" &&
+        classifyResponseBody(new Uint8Array(), progress.headers) === "text"
+      if (liveText) decoder = new TextDecoder()
+      stream = {
+        status: progress.status,
+        statusText: progress.statusText,
+        headers: progress.headers,
+        bytes: 0,
+        truncated: false,
+        ...(liveText && { text: "" }),
+        ...(progress.events && { events }),
+      }
+    }
+    if (decoder && !stream.truncated && progress.chunk.byteLength)
+      stream.text += decoder.decode(progress.chunk, { stream: true })
+    if (progress.events && !stream.truncated) events.push(...progress.events)
+    stream.bytes = progress.bytes
+    stream.truncated = progress.truncated
+    publishStream()
+  }
   try {
     const lifecycle = await executeRequestLifecycle({
       scriptSources: createScriptSourceResolver(collectionDir, true),
@@ -237,6 +300,8 @@ async function runSend(
               : prev,
           )
         },
+        onBodyProgress,
+        maxStreamBytes: STREAM_RETAIN_LIMIT,
         proxyPolicy,
         tlsPolicy,
         collectionDir,
@@ -244,6 +309,7 @@ async function runSend(
         ...(cookies ? { cookies } : {}),
       },
     })
+    clearTimeout(streamTimer)
 
     if (lifecycle.status === "error") {
       const result = {
@@ -270,6 +336,7 @@ async function runSend(
           requestId: req.id,
           response: lifecycle.response,
           execution: lifecycle.execution,
+          cancelled: true,
         })
       } else {
         resetCancelled()
@@ -319,6 +386,7 @@ async function runSend(
     publishResult(result)
     onCompleteRef.current?.(req, result, env, undefined, false)
   } finally {
+    clearTimeout(streamTimer)
     if (visibleSignalRef.current === signal) visibleSignalRef.current = null
     if (abortRef.current?.signal === signal) abortRef.current = null
   }

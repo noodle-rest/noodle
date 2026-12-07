@@ -18,7 +18,11 @@ import { mergeFolderOverrides } from "./mergeFolderOverrides"
 import { PATH_TOKEN_RE } from "./pathParams"
 import { withDefaultHttpsScheme } from "./url"
 import { expandUserPath } from "../userPath"
-import { classifyResponseBody, responseContentType } from "../responseBody"
+import {
+  classifyResponseBody,
+  isStreamResponse,
+  responseContentType,
+} from "../responseBody"
 import { createSseParser } from "../sse"
 import { proxyForUrl, type ProxyPolicy } from "../proxy"
 import { tlsForUrl, type TlsPolicy } from "../tls"
@@ -777,8 +781,7 @@ export async function sendPrepared(
   const eventStream =
     responseContentType(responseHeaders) === "text/event-stream"
   const cap =
-    maxStreamBytes !== undefined &&
-    (eventStream || !res.headers.has("content-length"))
+    maxStreamBytes !== undefined && isStreamResponse(responseHeaders)
       ? maxStreamBytes
       : Infinity
   const retainedChunks: Uint8Array[] = []

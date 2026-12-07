@@ -1,0 +1,192 @@
+import { describe, expect, it } from "bun:test"
+import { extend } from "@opentui/react"
+import { KeymapProvider } from "@opentui/keymap/react"
+import { createTestKeymap } from "@opentui/keymap/testing"
+import { createTestRender } from "../testRender"
+import { ThemeProvider } from "../../src/ui/theme"
+import { ResponsePane } from "../../src/ui/ResponsePane"
+import {
+  CodeEditorRenderable,
+  CodeEditorScrollBarRenderable,
+} from "../../src/ui/editor/CodeEditor"
+import type { SendState } from "../../src/ui/sendState"
+import type { Request } from "../../src/schema"
+import { sseVisualBody } from "../../src/ui/responseVisual"
+
+extend({
+  "code-editor": CodeEditorRenderable,
+  "code-editor-scrollbar": CodeEditorScrollBarRenderable,
+})
+
+const testRender = createTestRender()
+const request: Request = {
+  id: "stream",
+  name: "Stream",
+  method: "GET",
+  url: "https://example.com/stream",
+  headers: {},
+  params: [],
+  timeout: 0,
+}
+const sseHeaders = { "content-type": "text/event-stream" }
+
+async function frame(
+  state: SendState,
+  bodyView: "source" | "visual" = "source",
+) {
+  const { keymap, cleanup } = createTestKeymap()
+  keymap.setData("app.overlay", "none")
+  const render = await testRender(
+    <KeymapProvider
+      keymap={
+        keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+      }
+    >
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <ResponsePane state={state} bodyView={bodyView} />
+      </ThemeProvider>
+    </KeymapProvider>,
+    { width: 100, height: 14 },
+  )
+  await render.renderOnce()
+  await render.renderOnce()
+  const text = render.captureCharFrame()
+  cleanup()
+  return text
+}
+
+describe("ResponsePane streaming", () => {
+  it("shows connecting before response headers arrive", async () => {
+    const text = await frame({ status: "sending", request, network: [] })
+    expect(text).toContain("connecting")
+    expect(text).toContain("Sending")
+  })
+
+  it("renders live text with a streaming indicator", async () => {
+    const text = await frame({
+      status: "sending",
+      request,
+      network: [],
+      stream: {
+        status: 200,
+        statusText: "OK",
+        headers: { "content-type": "text/plain" },
+        bytes: 2048,
+        text: "first line\nsecond line",
+        truncated: false,
+      },
+    })
+    expect(text).toContain("streaming · 2.0KB")
+    expect(text).toContain("second line")
+    expect(text).toContain("200 OK")
+  })
+
+  it("shows received bytes for a non-text stream", async () => {
+    const text = await frame({
+      status: "sending",
+      request,
+      network: [],
+      stream: {
+        status: 200,
+        statusText: "OK",
+        headers: { "content-type": "application/octet-stream" },
+        bytes: 10,
+        truncated: false,
+      },
+    })
+    expect(text).toContain("Receiving 10B")
+  })
+
+  it("warns when the stream stopped retaining bytes", async () => {
+    const text = await frame({
+      status: "sending",
+      request,
+      network: [],
+      stream: {
+        status: 200,
+        statusText: "OK",
+        headers: { "content-type": "text/plain" },
+        bytes: 70 * 1024 * 1024,
+        text: "kept",
+        truncated: true,
+      },
+    })
+    expect(text).toContain("Stopped retaining after 64.0MB; received 70.0MB.")
+  })
+
+  it("labels closed, cancelled, and failed streams", async () => {
+    const response = {
+      status: 200,
+      statusText: "OK",
+      headers: sseHeaders,
+      body: "data: x\n\n",
+      timeMs: 5,
+    }
+    expect(await frame({ status: "done", response })).toContain("closed")
+    expect(
+      await frame({ status: "done", response, cancelled: true }),
+    ).toContain("cancelled")
+    expect(
+      await frame({
+        status: "done",
+        response: { ...response, headers: { "content-length": "9" } },
+      }),
+    ).not.toMatch(/closed|cancelled/)
+    expect(
+      await frame({
+        status: "error",
+        request,
+        error: Object.assign(new Error("connection reset"), {
+          network: [{ timeMs: 1, type: "response", message: "200 OK" }],
+        }),
+      }),
+    ).toMatch(/error[\s\S]*connection reset/)
+  })
+
+  it("shows one Visual row per SSE event while streaming", async () => {
+    const text = await frame(
+      {
+        status: "sending",
+        request,
+        network: [],
+        stream: {
+          status: 200,
+          statusText: "OK",
+          headers: sseHeaders,
+          bytes: 40,
+          text: "event: tick\nid: 4\ndata: hello\n\n",
+          events: [{ event: "tick", id: "4", data: "hello", timeMs: 12 }],
+          truncated: false,
+        },
+      },
+      "visual",
+    )
+    expect(text).toContain("+12ms")
+    expect(text).toMatch(/event: tick · id: 4 · data: hello/)
+  })
+})
+
+describe("sseVisualBody", () => {
+  it("builds labelled records and an empty state", () => {
+    expect(sseVisualBody([])).toEqual({ kind: "empty", message: "(no events)" })
+    const parsed = sseVisualBody([
+      { event: "message", id: "", data: "a\nb" },
+      { event: "tick", id: "2", data: "c", timeMs: 3.6 },
+    ])
+    if (parsed.kind !== "success") throw new Error("expected success")
+    expect(parsed.root.children.map((child) => child.label)).toEqual([
+      "#1",
+      "+4ms",
+    ])
+    expect(
+      parsed.root.children[0]!.children.map((child) => [
+        child.label,
+        child.value,
+      ]),
+    ).toEqual([
+      ["event", "message"],
+      ["id", ""],
+      ["data", "a\nb"],
+    ])
+  })
+})
