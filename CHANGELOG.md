@@ -4,6 +4,17 @@ All notable changes to Noodle are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-07
+
+Noodle 1.0.3 lets you reach filtered response results from the keyboard. While the response Body filter is open, Tab and Shift+Tab move focus between the filter and its results in both Source and Visual views. The response body also gets keyboard focus back when an overlay closes.
+
+[Read the release post.](https://noodlerest.dev/blog/noodle-1-0-3/)
+
+### 🐞 Fixes
+
+- Move focus between the open response Body filter and its filtered results with Tab and Shift+Tab in Source and Visual views, so you can scroll the matches without the mouse. The filter stays visible, `/` returns to the filter input, Esc still closes the filter, and the footer keeps the Tab and Esc hints while the results have focus. Thanks to [@Ox7C5](https://github.com/Ox7C5) for reporting this ([#299](https://github.com/noodle-rest/noodle/issues/299)).
+- Give keyboard focus back to the response body after an overlay closes. A response or filter result that arrives while an overlay is open no longer takes focus from that overlay.
+
 ## [1.0.2] - 2026-12-01
 
 Noodle 1.0.2 removes a 1,000-character limit from text fields in the terminal UI. Long environment values, headers, URLs, and other field values are no longer cut off when you type or paste them.

@@ -46,6 +46,7 @@ const TIPS = [
   "press {m} in the response Body tab to switch between Source and Visual",
   "press {/} in Visual to search response labels and values; {Esc} clears the filter",
   "expand Visual response rows with {Enter}, {Space}, or a click",
+  "with the response Body filter open, press {Tab} to scroll its results; {Tab} again returns to the filter",
   "save a live binary response with {^Alt+S} in its Body tab; {^Alt+O} opens it after saving",
   "hide or show the sidebar with {^B}; {g} then {s} reopens and focuses it",
   "open the Network response tab to follow requests, redirects, and responses",
