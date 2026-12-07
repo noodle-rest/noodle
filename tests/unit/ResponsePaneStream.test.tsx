@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test"
 import { extend } from "@opentui/react"
 import { KeymapProvider } from "@opentui/keymap/react"
 import { createTestKeymap } from "@opentui/keymap/testing"
+import { act, useState } from "react"
 import { createTestRender } from "../testRender"
 import { ThemeProvider } from "../../src/ui/theme"
 import { ResponsePane } from "../../src/ui/ResponsePane"
@@ -163,6 +164,64 @@ describe("ResponsePane streaming", () => {
     )
     expect(text).toContain("+12ms")
     expect(text).toMatch(/event: tick · id: 4 · data: hello/)
+  })
+})
+
+describe("live SSE Visual state", () => {
+  it("keeps an expanded event open when later events arrive", async () => {
+    const { keymap, cleanup } = createTestKeymap()
+    keymap.setData("app.overlay", "none")
+    const event = (n: number) => ({
+      event: "tick",
+      id: String(n),
+      data: `payload ${n}`,
+      timeMs: n * 10,
+    })
+    const live = (count: number): SendState => ({
+      status: "sending",
+      request,
+      network: [],
+      stream: {
+        status: 200,
+        statusText: "OK",
+        headers: sseHeaders,
+        bytes: count * 30,
+        text: "x",
+        events: Array.from({ length: count }, (_, index) => event(index + 1)),
+        truncated: false,
+      },
+    })
+    let push!: (state: SendState) => void
+    function Harness() {
+      const [state, setState] = useState(live(2))
+      push = setState
+      return <ResponsePane state={state} bodyView="visual" focused />
+    }
+    const render = await testRender(
+      <KeymapProvider
+        keymap={
+          keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+        }
+      >
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <Harness />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 100, height: 16 },
+    )
+    await render.renderOnce()
+    await render.mockMouse.click(10, 4)
+    await render.renderOnce()
+    await render.renderOnce()
+    const expanded = render.captureCharFrame()
+    expect(expanded).toMatch(/data\s+payload 1/)
+    await act(async () => push(live(3)))
+    await render.renderOnce()
+    await render.renderOnce()
+    const after = render.captureCharFrame()
+    expect(after).toMatch(/data\s+payload 1/)
+    expect(after).toContain("+30ms")
+    cleanup()
   })
 })
 

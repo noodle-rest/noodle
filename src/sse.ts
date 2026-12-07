@@ -2,27 +2,33 @@ import type { SseEvent } from "./schema"
 
 export interface SseParser {
   push(text: string): SseEvent[]
-  end(): SseEvent[]
 }
 
 // Incremental text/event-stream parser following the WHATWG HTML event-stream rules.
-export function createSseParser(): SseParser {
-  let buffer = ""
+// Work is linear in the input: only new text is scanned. A line or event data longer
+// than maxLength characters is discarded, which bounds memory for hostile streams.
+export function createSseParser(maxLength = Infinity): SseParser {
+  const pending: string[] = []
+  let pendingLength = 0
+  let discardingLine = false
+  let skipLf = false
   let started = false
   let data = ""
+  let oversized = false
   let eventType = ""
   let lastEventId = ""
   let retry: number | undefined
 
   const reset = () => {
     data = ""
+    oversized = false
     eventType = ""
     retry = undefined
   }
 
   const processLine = (line: string, events: SseEvent[]) => {
     if (line === "") {
-      if (data !== "") {
+      if (data !== "" && !oversized) {
         events.push({
           event: eventType || "message",
           data: data.endsWith("\n") ? data.slice(0, -1) : data,
@@ -39,31 +45,28 @@ export function createSseParser(): SseParser {
     let value = colon < 0 ? "" : line.slice(colon + 1)
     if (value.startsWith(" ")) value = value.slice(1)
     if (field === "event") eventType = value
-    else if (field === "data") data += `${value}\n`
-    else if (field === "id") {
+    else if (field === "data") {
+      if (oversized) return
+      data += `${value}\n`
+      if (data.length > maxLength) {
+        oversized = true
+        data = ""
+      }
+    } else if (field === "id") {
       if (!value.includes("\0")) lastEventId = value
     } else if (field === "retry" && /^[0-9]+$/.test(value))
       retry = Number(value)
   }
 
-  const drain = (final: boolean): SseEvent[] => {
-    const events: SseEvent[] = []
-    let start = 0
-    let index = 0
-    while (index < buffer.length) {
-      const char = buffer[index]
-      if (char !== "\n" && char !== "\r") {
-        index++
-        continue
-      }
-      // A trailing CR may be the first half of CRLF; wait for the next chunk.
-      if (char === "\r" && index + 1 === buffer.length && !final) break
-      processLine(buffer.slice(start, index), events)
-      index += char === "\r" && buffer[index + 1] === "\n" ? 2 : 1
-      start = index
+  const appendPending = (text: string) => {
+    if (discardingLine || !text) return
+    pending.push(text)
+    pendingLength += text.length
+    if (pendingLength > maxLength) {
+      discardingLine = true
+      pending.length = 0
+      pendingLength = 0
     }
-    buffer = buffer.slice(start)
-    return events
   }
 
   return {
@@ -72,20 +75,39 @@ export function createSseParser(): SseParser {
         started = true
         if (text.startsWith("﻿")) text = text.slice(1)
       }
-      buffer += text
-      return drain(false)
-    },
-    end() {
-      const events = drain(true)
-      // An event without its terminating blank line is discarded.
-      buffer = ""
-      reset()
+      const events: SseEvent[] = []
+      const terminator = /[\r\n]/g
+      let index = 0
+      while (index < text.length) {
+        // CR already ended the previous line; a following LF completes CRLF.
+        if (skipLf) {
+          skipLf = false
+          if (text[index] === "\n") {
+            index++
+            continue
+          }
+        }
+        terminator.lastIndex = index
+        const match = terminator.exec(text)
+        if (!match) {
+          appendPending(text.slice(index))
+          break
+        }
+        const end = match.index
+        appendPending(text.slice(index, end))
+        if (discardingLine) discardingLine = false
+        else processLine(pending.join(""), events)
+        pending.length = 0
+        pendingLength = 0
+        index = end + 1
+        if (text[end] === "\r") skipLf = true
+      }
       return events
     },
   }
 }
 
+// An event without its terminating blank line is never dispatched.
 export function parseSseBody(text: string): SseEvent[] {
-  const parser = createSseParser()
-  return [...parser.push(text), ...parser.end()]
+  return createSseParser().push(text)
 }

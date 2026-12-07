@@ -34,6 +34,28 @@ export type SendState =
       execution?: ResponseExecutionResults
     }
 
+// A live text stream is shown and gated like a done response until the send settles.
+export function responseView(state: SendState): SendState {
+  const stream = state.status === "sending" ? state.stream : undefined
+  if (stream?.text === undefined) return state
+  return {
+    status: "done",
+    response: {
+      status: stream.status,
+      statusText: stream.statusText,
+      headers: stream.headers,
+      body: stream.text,
+      bodyKind: "text",
+      timeMs: 0,
+      ...(stream.events && { events: stream.events }),
+      ...(stream.truncated && {
+        bodyTruncated: true,
+        receivedBytes: stream.bytes,
+      }),
+    },
+  }
+}
+
 export function startSend(state: SendState, req: Request): SendState {
   if (state.status === "sending") return state
   return { status: "sending", request: req, network: [] }

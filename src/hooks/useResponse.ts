@@ -22,7 +22,13 @@ import { persistResponseCaptures, persistScriptChanges } from "../app/services"
 import type { RedactionSecret } from "../secrets/redact"
 import { executeRequestLifecycle } from "../requestLifecycle"
 
+// Live flushes start at 100 ms and slow to 1 s as the text grows, bounding re-render cost.
 const STREAM_PUBLISH_MS = 100
+const streamPublishMs = (stream: SendStream) =>
+  Math.min(
+    1000,
+    STREAM_PUBLISH_MS + Math.floor((stream.text?.length ?? 0) / 10_000),
+  )
 
 type CachedResult =
   | {
@@ -235,12 +241,15 @@ async function runSend(
       return
     }
     flushStream()
-    streamTimer = setTimeout(() => {
-      streamTimer = undefined
-      if (!streamDirty) return
-      streamDirty = false
-      publishStream()
-    }, STREAM_PUBLISH_MS)
+    streamTimer = setTimeout(
+      () => {
+        streamTimer = undefined
+        if (!streamDirty) return
+        streamDirty = false
+        publishStream()
+      },
+      stream ? streamPublishMs(stream) : STREAM_PUBLISH_MS,
+    )
   }
   const onBodyProgress = (progress: BodyProgress) => {
     if (signal.aborted || latestSignalsRef.current.get(req.id) !== signal)
@@ -260,8 +269,20 @@ async function runSend(
         ...(progress.events && { events }),
       }
     }
-    if (decoder && !stream.truncated && progress.chunk.byteLength)
-      stream.text += decoder.decode(progress.chunk, { stream: true })
+    // The chunk that crosses the byte cap is retained only up to the cap.
+    const chunk =
+      progress.truncated && !stream.truncated
+        ? progress.chunk.subarray(
+            0,
+            Math.max(
+              0,
+              STREAM_RETAIN_LIMIT -
+                (progress.bytes - progress.chunk.byteLength),
+            ),
+          )
+        : progress.chunk
+    if (decoder && !stream.truncated && chunk.byteLength)
+      stream.text += decoder.decode(chunk, { stream: true })
     if (progress.events && !stream.truncated) events.push(...progress.events)
     stream.bytes = progress.bytes
     stream.truncated = progress.truncated

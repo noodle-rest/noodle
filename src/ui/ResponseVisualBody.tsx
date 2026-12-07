@@ -212,6 +212,7 @@ function rowText(row: Row, width: number, left: number, query: string) {
 
 export function ResponseVisualBody({
   parsed,
+  resetKey,
   focused,
   searchRef,
   sessionRef,
@@ -219,6 +220,8 @@ export function ResponseVisualBody({
   onPaneFocus,
 }: {
   parsed: VisualBody
+  // When set, view state resets only when this key or the parse kind changes (append-only live data).
+  resetKey?: unknown
   focused: boolean
   searchRef: RefObject<VisualSearchController | null>
   sessionRef: RefObject<VisualSession | null>
@@ -307,7 +310,7 @@ export function ResponseVisualBody({
       ),
     [rows],
   )
-  const lastParsed = useRef(parsed)
+  const lastParsed = useRef({ identity: resetKey ?? parsed, kind: parsed.kind })
   const lastQuery = useRef(settled)
   useEffect(() => {
     sessionRef.current = {
@@ -331,8 +334,13 @@ export function ResponseVisualBody({
   ])
 
   useEffect(() => {
-    if (lastParsed.current === parsed) return
-    lastParsed.current = parsed
+    const identity = resetKey ?? parsed
+    if (
+      lastParsed.current.identity === identity &&
+      lastParsed.current.kind === parsed.kind
+    )
+      return
+    lastParsed.current = { identity, kind: parsed.kind }
     setSearchOverrides(new Map())
     setQuery("")
     setSettled("")
@@ -342,7 +350,7 @@ export function ResponseVisualBody({
     setSearchVisible(false)
     setSearching(false)
     scrollRef.current?.scrollTo({ x: 0, y: 0 })
-  }, [parsed])
+  }, [parsed, resetKey])
   useEffect(() => {
     const timer = setTimeout(() => setSettled(query.trim()), 150)
     return () => clearTimeout(timer)

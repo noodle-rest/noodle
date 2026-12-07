@@ -16,10 +16,11 @@ import {
   type ScrollBoxRenderable,
 } from "@opentui/core"
 import type { RefObject } from "react"
-import type { SendState } from "./sendState"
+import { responseView, type SendState } from "./sendState"
 import type {
   NetworkError,
   Response,
+  SseEvent,
   ResponseCookie,
   TimelineEntry,
 } from "../schema"
@@ -190,30 +191,9 @@ export function ResponsePane({
   // A live text stream renders through the done-response views until the send settles.
   const liveStream =
     sendState.status === "sending" ? sendState.stream : undefined
-  const liveResponse = useMemo<Response | undefined>(
-    () =>
-      liveStream?.text === undefined
-        ? undefined
-        : {
-            status: liveStream.status,
-            statusText: liveStream.statusText,
-            headers: liveStream.headers,
-            body: liveStream.text,
-            bodyKind: "text",
-            timeMs: 0,
-            ...(liveStream.events && { events: liveStream.events }),
-            ...(liveStream.truncated && {
-              bodyTruncated: true,
-              receivedBytes: liveStream.bytes,
-            }),
-          },
-    [liveStream],
-  )
-  const state = useMemo<SendState>(
-    () =>
-      liveResponse ? { status: "done", response: liveResponse } : sendState,
-    [liveResponse, sendState],
-  )
+  const state = useMemo(() => responseView(sendState), [sendState])
+  const liveResponse =
+    state !== sendState && state.status === "done" ? state.response : undefined
   const fileActions = useContext(ResponseFileContext)
   const keymap = useKeymap()
   const focusedRef = useRef(focused)
@@ -631,8 +611,10 @@ export function ResponsePane({
     if (bodySize > AUTO_RENDER_LIMIT) {
       return showLargeBody ? state.response.body : ""
     }
-    return formatBody(state.response)
+    // Partial bodies are shown as received; formatting runs once the stream settles.
+    return liveResponse ? state.response.body : formatBody(state.response)
   }, [
+    liveResponse !== undefined,
     state.status,
     state.status === "done" ? state.response.body : null,
     bodySize,
@@ -646,6 +628,7 @@ export function ResponsePane({
 
   const visualCache = useRef<{
     body: string
+    events?: SseEvent[]
     parsed: ReturnType<typeof parseVisualBody>
   } | null>(null)
   const visualBody = useMemo(() => {
@@ -658,9 +641,14 @@ export function ResponsePane({
     )
       return null
     const body = state.response.body
-    if (visualCache.current?.body !== body)
+    const events = state.response.events
+    if (
+      visualCache.current?.body !== body ||
+      visualCache.current.events !== events
+    )
       visualCache.current = {
         body,
+        events,
         parsed: eventStream
           ? sseVisualBody(state.response.events ?? parseSseBody(body))
           : parseVisualBody(body),
@@ -675,6 +663,7 @@ export function ResponsePane({
     showLargeBody,
     eventStream,
     isDone ? state.response.body : null,
+    isDone ? state.response.events : null,
   ])
 
   const queryResult = useMemo(() => {
@@ -784,6 +773,12 @@ export function ResponsePane({
     setBodyView,
   ])
 
+  const truncationNotice =
+    isDone && state.response.receivedBytes !== undefined ? (
+      <text fg={theme.warning}>
+        {`Stopped retaining after ${formatSize(STREAM_RETAIN_LIMIT)}; received ${formatSize(state.response.receivedBytes)}.`}
+      </text>
+    ) : null
   const streamIndicator =
     sendState.status === "sending"
       ? sendState.stream
@@ -971,12 +966,17 @@ export function ResponsePane({
               </box>
             ) : isBinary && state.status === "done" ? (
               visible ? (
-                <ResponseBinaryBody
-                  key={binaryIdentity.current.key}
-                  response={state.response}
-                  requestName={requestName}
-                  focused={focused}
-                />
+                <box
+                  style={{ flexDirection: "column", flexGrow: 1, minHeight: 0 }}
+                >
+                  {truncationNotice}
+                  <ResponseBinaryBody
+                    key={binaryIdentity.current.key}
+                    response={state.response}
+                    requestName={requestName}
+                    focused={focused}
+                  />
+                </box>
               ) : null
             ) : (
               <box
@@ -989,11 +989,7 @@ export function ResponsePane({
                   overflow: "hidden",
                 }}
               >
-                {isDone && state.response.receivedBytes !== undefined ? (
-                  <text fg={theme.warning}>
-                    {`Stopped retaining after ${formatSize(STREAM_RETAIN_LIMIT)}; received ${formatSize(state.response.receivedBytes)}.`}
-                  </text>
-                ) : null}
+                {truncationNotice}
                 {queryVisible && bodyView === "source" && (
                   <ResponseFilter
                     inputRef={queryInputRef}
@@ -1054,6 +1050,7 @@ export function ResponsePane({
                   <ResponseVisualBody
                     key={responseKey}
                     parsed={visualBody}
+                    resetKey={eventStream ? bodyIdentity : undefined}
                     focused={focused && visible}
                     searchRef={visualSearchRef}
                     sessionRef={visualSessionRef}

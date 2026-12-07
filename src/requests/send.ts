@@ -24,6 +24,7 @@ import {
   responseContentType,
 } from "../responseBody"
 import { createSseParser } from "../sse"
+import { STREAM_EVENT_LIMIT } from "../executionBounds"
 import { proxyForUrl, type ProxyPolicy } from "../proxy"
 import { tlsForUrl, type TlsPolicy } from "../tls"
 import { clearAwsSignerHeaders, signAwsRequest } from "./awsSigV4"
@@ -86,7 +87,8 @@ export interface TransportExecutionOptions {
   openOAuthBrowser?: OAuthBrowserLauncher
   allowCrossOriginRedirects?: boolean
   knownSensitiveValues?: readonly RedactionSecret[]
-  onBodyProgress?: (progress: BodyProgress) => void
+  // A returned promise pauses body reading until it settles (stdout backpressure).
+  onBodyProgress?: (progress: BodyProgress) => void | Promise<void>
   // Retained-bytes cap for stream bodies (event streams or no Content-Length).
   maxStreamBytes?: number
 }
@@ -786,8 +788,10 @@ export async function sendPrepared(
       : Infinity
   const retainedChunks: Uint8Array[] = []
   const events: SseEvent[] = []
+  // Capped streams also cap retained events, since tiny events cost far more than their bytes.
+  const eventCap = cap === Infinity ? Infinity : STREAM_EVENT_LIMIT
   const sse = eventStream
-    ? { parser: createSseParser(), decoder: new TextDecoder() }
+    ? { parser: createSseParser(cap), decoder: new TextDecoder() }
     : undefined
   let received = 0
   let retained = 0
@@ -831,39 +835,40 @@ export async function sendPrepared(
 
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   try {
-    reportProgress(new Uint8Array())
     reader = res.body?.getReader()
+    await reportProgress(new Uint8Array(), sse ? [] : undefined)
     while (reader) {
       const { done, value } = await reader.read()
       if (done) break
       received += value.byteLength
       chunkCount++
-      const retainEvents = !truncated
-      if (!truncated) {
-        const room = cap - retained
-        const kept = value.byteLength > room ? value.slice(0, room) : value
-        truncated = kept !== value
-        retainedChunks.push(kept)
-        retained += kept.byteLength
-      }
       let newEvents: SseEvent[] | undefined
       if (sse) {
         const timeMs = performance.now() - start
         newEvents = sse.parser
           .push(sse.decoder.decode(value, { stream: true }))
           .map((event) => ({ ...event, timeMs }))
-        if (retainEvents) events.push(...newEvents)
       }
-      reportProgress(value, newEvents)
+      if (!truncated) {
+        const room = cap - retained
+        const kept = value.byteLength > room ? value.slice(0, room) : value
+        retainedChunks.push(kept)
+        retained += kept.byteLength
+        if (newEvents)
+          events.push(...newEvents.slice(0, eventCap - events.length))
+        truncated =
+          kept !== value ||
+          (newEvents !== undefined && events.length >= eventCap)
+      }
+      await reportProgress(value, newEvents)
     }
     if (sse) {
-      const timeMs = performance.now() - start
-      const tail = [
-        ...sse.parser.push(sse.decoder.decode()),
-        ...sse.parser.end(),
-      ].map((event) => ({ ...event, timeMs }))
-      if (!truncated) events.push(...tail)
-      if (tail.length) reportProgress(new Uint8Array(), tail)
+      const tail = sse.parser.push(sse.decoder.decode()).map((event) => ({
+        ...event,
+        timeMs: performance.now() - start,
+      }))
+      if (!truncated) events.push(...tail.slice(0, eventCap - events.length))
+      if (tail.length) await reportProgress(new Uint8Array(), tail)
     }
   } catch (e) {
     // Release the connection when a progress callback fails or the read stops early.

@@ -339,9 +339,10 @@ and [GitHub status checks](https://docs.github.com/en/actions/reference/workflow
 | `--stream` | Writes each chunk as it arrives | The body only, no summary |
 
 - For `text/event-stream` responses, `--stream` writes one NDJSON line for each event: `{ "event": string, "data": string, "id": string, "retry"?: number, "timeMs": number }`. `event` defaults to `"message"`, `id` is the last event id (empty when none), multiline `data` is joined with `\n`, and `timeMs` counts from the request start. Known secrets in `event`, `id`, and `data` are replaced by `[REDACTED]`.
-- For all other content types, `--stream` writes the original received bytes without redaction, like `--output`. Use it only with a user-authorized destination.
+- For all other content types, `--stream` writes the original received bytes without redaction, like `--output`. Use it only with a user-authorized destination. When stdout is a terminal, Noodle decodes the bytes as UTF-8 and escapes terminal control characters; pipes and files receive the bytes unchanged.
+- A slow reader pauses body reading instead of growing memory.
 - `--stream` cannot be combined with `--json` or `--output`. The command exits `2` before sending.
-- `--stream` stops retaining bytes after 64 MiB but keeps writing. Captures, assertions, post scripts, and tests then run on the retained prefix. The other modes retain the full body.
+- `--stream` stops retaining bytes after 64 MiB or 100,000 SSE events but keeps writing. Lines or event data longer than 64 MiB are dropped. Captures, assertions, post scripts, and tests then run on the retained prefix. The other modes retain the full body.
 - In `--json`, SSE `events` use the same object shape, with known secrets redacted. A body above the cap is never truncated in `--json`.
 - Exit codes: `0` success, `1` completed request failure, `2` configuration failure, `130` for SIGINT/SIGTERM, and `141` when the stdout reader closes during `--stream`. In stream mode, a completed failure writes the human summary to stderr.
 - Noodle never reconnects an event stream automatically.

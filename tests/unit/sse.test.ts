@@ -6,7 +6,7 @@ function chunked(text: string, size: number) {
   const events = []
   for (let index = 0; index < text.length; index += size)
     events.push(...parser.push(text.slice(index, index + size)))
-  return [...events, ...parser.end()]
+  return events
 }
 
 describe("parseSseBody", () => {
@@ -97,14 +97,32 @@ describe("createSseParser", () => {
       expect(chunked(stream, size)).toEqual(expected)
   })
 
-  it("waits for the LF after a CR at a chunk end", () => {
+  it("treats a CR at a chunk end as a line end and joins a following LF", () => {
     const parser = createSseParser()
-    expect(parser.push("data: a\r\n\r")).toEqual([])
-    expect(parser.push("\ndata: b\r\n")).toEqual([
+    expect(parser.push("data: a\r\n\r")).toEqual([
       { event: "message", data: "a", id: "" },
     ])
-    expect(parser.push("\r\n")).toEqual([
-      { event: "message", data: "b", id: "" },
+    expect(parser.push("\ndata: b\r")).toEqual([])
+    expect(parser.push("\r")).toEqual([{ event: "message", data: "b", id: "" }])
+  })
+
+  it("discards lines and event data longer than the limit", () => {
+    const parser = createSseParser(10)
+    expect(parser.push(`data: ${"x".repeat(5)}`)).toEqual([])
+    expect(parser.push(`${"x".repeat(20)}\n\ndata: ok\n\n`)).toEqual([
+      { event: "message", data: "ok", id: "" },
     ])
+    expect(parser.push("data: 12345\ndata: 67890\n\ndata: ok\n\n")).toEqual([
+      { event: "message", data: "ok", id: "" },
+    ])
+  })
+
+  it("scans long unterminated lines in linear time", () => {
+    const parser = createSseParser()
+    const chunk = "x".repeat(64 * 1024)
+    const started = performance.now()
+    for (let index = 0; index < 256; index++) parser.push(chunk)
+    // 16 MiB took about two seconds with the earlier quadratic rescan.
+    expect(performance.now() - started).toBeLessThan(500)
   })
 })

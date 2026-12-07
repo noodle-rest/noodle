@@ -57,6 +57,10 @@ beforeEach(() => {
         return new Response("0123456789abcdef", {
           headers: { "Content-Type": "text/plain" },
         })
+      if (path === "/many-events")
+        return new Response(stream("data: x\n\n".repeat(100_005)), {
+          headers: { "Content-Type": "text/event-stream" },
+        })
       if (path === "/open")
         return new Response(
           new ReadableStream({
@@ -110,6 +114,47 @@ describe("incremental body reading", () => {
       { event: "tick", data: "two\nlines", id: "1" },
     ])
     expect(response.events?.every((event) => event.timeMs! >= 0)).toBe(true)
+  })
+
+  it("starts SSE progress with an empty event list", async () => {
+    release.resolve()
+    const first: BodyProgress[] = []
+    await sendPrepared(transportRequest("/sse"), {
+      onBodyProgress: (update) => {
+        if (!first.length) first.push(update)
+      },
+    })
+    expect(first[0]).toMatchObject({ bytes: 0, events: [] })
+  })
+
+  it("pauses body reading while a progress promise is pending", async () => {
+    release.resolve()
+    const gate = Promise.withResolvers<void>()
+    const gated = Promise.withResolvers<void>()
+    const order: string[] = []
+    const sending = sendPrepared(transportRequest("/many-events"), {
+      onBodyProgress: (update) => {
+        order.push("progress")
+        if (update.bytes > 0 && order.length === 2) {
+          gated.resolve()
+          return gate.promise
+        }
+      },
+    })
+    await gated.promise
+    order.push("released")
+    gate.resolve()
+    await sending
+    expect(order.slice(0, 3)).toEqual(["progress", "progress", "released"])
+  })
+
+  it("stops retaining SSE events at the event limit for capped streams", async () => {
+    release.resolve()
+    const response = await sendPrepared(transportRequest("/many-events"), {
+      maxStreamBytes: 64 * 1024 * 1024,
+    })
+    expect(response.events).toHaveLength(100_000)
+    expect(response.bodyTruncated).toBe(true)
   })
 
   it("keeps the response shape for buffered callers", async () => {

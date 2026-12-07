@@ -54,6 +54,39 @@ const configuration: RunnerConfiguration = {
 }
 
 describe("Runner snapshots", () => {
+  it("drops parsed SSE events from retained rows", () => {
+    const results: RequestRunResult[] = [
+      {
+        id: request.id,
+        method: "GET",
+        url: request.url,
+        ok: true,
+        failureCategories: [],
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          body: "data: x\n\n",
+          events: [{ event: "message", id: "", data: "x".repeat(1000) }],
+          timeMs: 1,
+        },
+      },
+    ]
+    const retained = retainRunnerSnapshot({
+      configuration,
+      items: runnerDisplayItems(collection.items),
+      selectedKey: undefined,
+      result: {
+        results,
+        skipped: [],
+        failed: false,
+        summary: summarizeRun(results, 1, 0, performance.now()),
+      },
+      details: new Map(),
+    })
+    expect(retained.result.results[0]!.response?.events).toBeUndefined()
+  })
+
   it.each([400, 1000])(
     "shares one payload budget across %i results and detail previews while keeping every row",
     (count) => {

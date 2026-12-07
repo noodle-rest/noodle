@@ -8,6 +8,7 @@ import {
 } from "../../responseFile"
 import {
   createRunProgressReporter,
+  escapeTerminalControls,
   formatCollectionAudit,
   formatCollectionCreate,
   formatCollectionFormat,
@@ -95,10 +96,13 @@ async function withCancellation<T>(
   }
 }
 
-// shortcut: ignores stdout backpressure; a slow pipe reader buffers in memory until the stream ends.
-// A closed stdout (EPIPE) stops the stream like a cancellation.
+// A closed stdout (EPIPE) stops the stream like a cancellation. Raw chunks to a
+// terminal are decoded and control-escaped; pipes receive the original bytes.
 function createStreamWriter(onBrokenPipe: () => void) {
   let broken = false
+  const terminal = process.stdout.isTTY
+    ? new TextDecoder("utf-8", { fatal: false })
+    : undefined
   const isBrokenPipe = (error: unknown) =>
     (error as { code?: string } | null)?.code === "EPIPE"
   const fail = (error: unknown) => {
@@ -115,19 +119,41 @@ function createStreamWriter(onBrokenPipe: () => void) {
       // Other stdout errors surface through the next write.
     }
   }
+  // Waits for stdout to drain so a slow reader pauses body reading instead of buffering it.
+  const drained = () =>
+    new Promise<void>((resolve) => {
+      const done = () => {
+        process.stdout.off("drain", done)
+        process.stdout.off("close", done)
+        process.stdout.off("error", done)
+        resolve()
+      }
+      process.stdout.on("drain", done)
+      process.stdout.on("close", done)
+      process.stdout.on("error", done)
+    })
   return {
     get broken() {
       return broken
     },
     listen: () => process.stdout.on("error", onError),
     unlisten: () => process.stdout.off("error", onError),
-    write(progress: BodyProgress) {
+    write(progress: BodyProgress): Promise<void> | undefined {
       if (broken) return
       try {
+        let flushed = true
         if (progress.events)
           for (const event of progress.events)
-            process.stdout.write(`${JSON.stringify(event)}\n`)
-        else if (progress.chunk.byteLength) process.stdout.write(progress.chunk)
+            flushed = process.stdout.write(`${JSON.stringify(event)}\n`)
+        else if (progress.chunk.byteLength)
+          flushed = process.stdout.write(
+            terminal
+              ? escapeTerminalControls(
+                  terminal.decode(progress.chunk, { stream: true }),
+                )
+              : progress.chunk,
+          )
+        return flushed ? undefined : drained()
       } catch (error) {
         fail(error)
       }
