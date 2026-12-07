@@ -35,7 +35,9 @@ interface Row {
 }
 
 export interface VisualSession {
-  parsed: VisualBody
+  // resetKey when set (append-only live data), otherwise the parsed body.
+  identity: unknown
+  kind: VisualBody["kind"]
   query: string
   searchVisible: boolean
   settled: string
@@ -232,8 +234,13 @@ export function ResponseVisualBody({
   const keymap = useKeymap()
   const inputRef = useRef<InputRenderable | null>(null)
   const scrollRef = useRef<ScrollBoxRenderable | null>(null)
+  // Live data parses into a new object on every flush; the reset identity
+  // decides whether the saved session still applies.
   const saved =
-    sessionRef.current?.parsed === parsed ? sessionRef.current : null
+    sessionRef.current?.identity === (resetKey ?? parsed) &&
+    sessionRef.current.kind === parsed.kind
+      ? sessionRef.current
+      : null
   const [query, setQuery] = useState(saved?.query ?? "")
   const [settled, setSettled] = useState(saved?.settled ?? "")
   const [searchVisible, setSearchVisible] = useState(
@@ -314,7 +321,8 @@ export function ResponseVisualBody({
   const lastQuery = useRef(settled)
   useEffect(() => {
     sessionRef.current = {
-      parsed,
+      identity: resetKey ?? parsed,
+      kind: parsed.kind,
       query,
       searchVisible,
       settled,
@@ -325,6 +333,7 @@ export function ResponseVisualBody({
   }, [
     sessionRef,
     parsed,
+    resetKey,
     query,
     searchVisible,
     settled,

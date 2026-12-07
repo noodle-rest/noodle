@@ -363,8 +363,15 @@ describe("development streaming endpoints", () => {
       `${server.urls.base_url}/stream/chunked?count=0&interval=0`,
     )
     const reader = chunked.body!.getReader()
-    const first = await reader.read()
-    expect(new TextDecoder().decode(first.value)).toStartWith("chunk 1\n")
+    // Chunk boundaries are not line boundaries, so read through the first newline.
+    const decoder = new TextDecoder()
+    let first = ""
+    while (!first.includes("\n")) {
+      const next = await reader.read()
+      if (next.done) break
+      first += decoder.decode(next.value, { stream: true })
+    }
+    expect(first).toStartWith("chunk 1\n")
     await reader.cancel()
     const invalid = await fetch(`${server.urls.base_url}/stream/sse?count=-1`)
     expect(invalid.status).toBe(400)

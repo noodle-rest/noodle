@@ -518,6 +518,29 @@ describe("TimelineDetailOverlay", () => {
     cleanup()
   })
 
+  it("keeps the 5MB guard for a large truncated body held inline", async () => {
+    const body = "x".repeat(5 * 1024 * 1024 + 1)
+    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+      makeEntry({
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          body,
+          bodyTruncated: true,
+          timeMs: 12,
+          size: body.length,
+        },
+      }),
+      () => {},
+    )
+    await renderOnce()
+    await act(async () => host.press("right"))
+    await renderOnce()
+    expect(captureCharFrame()).toContain("not rendered automatically")
+    cleanup()
+  })
+
   it("keeps the 5MB guard for a truncated stream body in a sidecar", async () => {
     const size = 64 * 1024 * 1024
     const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(

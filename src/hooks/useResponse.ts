@@ -14,7 +14,7 @@ import type { CollectionCookieJar } from "../cookies"
 import { startSend, type SendState, type SendStream } from "../ui/sendState"
 import type { BodyProgress } from "../requests/send"
 import type { SseEvent } from "../schema"
-import { STREAM_RETAIN_LIMIT } from "../executionBounds"
+import { STREAM_EVENT_LIMIT, STREAM_RETAIN_LIMIT } from "../executionBounds"
 import { classifyResponseBody, responseContentType } from "../responseBody"
 import type { ResponseExecutionResults } from "../executionResults"
 import { RunScope } from "../runScope"
@@ -285,8 +285,13 @@ async function runSend(
         : progress.chunk
     if (decoder && !stream.truncated && chunk.byteLength)
       stream.text += decoder.decode(chunk, { stream: true })
+    // The chunk that reaches the event limit also reports events past it.
     if (progress.events && !stream.truncated)
-      for (const event of progress.events) events.push(event)
+      for (const event of progress.events.slice(
+        0,
+        STREAM_EVENT_LIMIT - events.length,
+      ))
+        events.push(event)
     stream.bytes = progress.bytes
     stream.truncated = progress.truncated
     publishStream()

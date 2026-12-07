@@ -117,6 +117,20 @@ describe("createSseParser", () => {
     ])
   })
 
+  it("drops the whole event when one of its lines is discarded", () => {
+    const parser = createSseParser(10)
+    expect(
+      parser.push("data: ok\ndata: 12345678901\n\ndata: next\n\n"),
+    ).toEqual([{ event: "message", data: "next", id: "" }])
+  })
+
+  it("reports a retry sent without an event on the next event", () => {
+    expect(parseSseBody("retry: 5000\n\ndata: a\n\ndata: b\n\n")).toEqual([
+      { event: "message", data: "a", id: "", retry: 5000 },
+      { event: "message", data: "b", id: "" },
+    ])
+  })
+
   it("scans long unterminated lines in linear time", () => {
     const parser = createSseParser()
     const chunk = "x".repeat(64 * 1024)

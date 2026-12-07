@@ -848,25 +848,34 @@ export async function sendPrepared(
       if (done) break
       received += value.byteLength
       chunkCount++
+      const room: number = truncated ? 0 : cap - retained
+      const crossesCap: boolean = value.byteLength > room
       let newEvents: SseEvent[] | undefined
+      // Events completed within the retained bytes; parsing the chunk in two
+      // parts keeps retention independent of network chunk boundaries.
+      let retainable: SseEvent[] | undefined
       if (sse) {
         const timeMs = performance.now() - start
-        newEvents = sse.parser
-          .push(sse.decoder.decode(value, { stream: true }))
-          .map((event) => ({ ...event, timeMs }))
+        const parse = (bytes: Uint8Array) =>
+          sse.parser
+            .push(sse.decoder.decode(bytes, { stream: true }))
+            .map((event) => ({ ...event, timeMs }))
+        if (truncated || !crossesCap) newEvents = retainable = parse(value)
+        else {
+          retainable = parse(value.subarray(0, room))
+          newEvents = [...retainable, ...parse(value.subarray(room))]
+        }
       }
       if (!truncated) {
-        const room = cap - retained
-        const kept = value.byteLength > room ? value.slice(0, room) : value
+        const kept = crossesCap ? value.slice(0, room) : value
         retainedChunks.push(kept)
         retained += kept.byteLength
         // A loop, not push(...spread): about 1M spread arguments throw RangeError. Bun chunks stay below that today.
-        if (newEvents)
-          for (const event of newEvents.slice(0, eventCap - events.length))
+        if (retainable)
+          for (const event of retainable.slice(0, eventCap - events.length))
             events.push(event)
         truncated =
-          kept !== value ||
-          (newEvents !== undefined && events.length >= eventCap)
+          crossesCap || (retainable !== undefined && events.length >= eventCap)
       }
       await reportProgress(value, newEvents)
     }

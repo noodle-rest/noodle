@@ -164,8 +164,15 @@ describe("request run --stream", () => {
         },
       )
       const reader = child.stdout.getReader()
-      const first = await reader.read()
-      expect(new TextDecoder().decode(first.value)).toBe("partial\n")
+      // Chunk boundaries are not line boundaries, so read the whole held prefix.
+      const decoder = new TextDecoder()
+      let first = ""
+      while (!first.includes("\n")) {
+        const next = await reader.read()
+        if (next.done) break
+        first += decoder.decode(next.value, { stream: true })
+      }
+      expect(first).toBe("partial\n")
       child.kill("SIGINT")
       expect(await child.exited).toBe(130)
       let rest = ""

@@ -225,6 +225,8 @@ export function sseVisualBody(events: readonly SseEvent[]): VisualBody {
       node("id", "value", event.id),
       node("data", "value", event.data),
     )
+    if (event.retry !== undefined)
+      record.children.push(node("retry", "value", String(event.retry)))
     root.children.push(record)
   })
   return { kind: "success", root }

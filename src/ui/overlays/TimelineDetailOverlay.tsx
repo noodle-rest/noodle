@@ -188,10 +188,11 @@ export function TimelineDetailOverlay({
     entry && (activeTab === "request" || activeTab === "response")
       ? bodyInfo(entry, activeTab)
       : null
-  // Legacy truncated previews are small inline bodies; truncated stream bodies use a sidecar.
+  // An inline body is judged by its own length: legacy truncated previews are
+  // small, while live Runner entries can hold a large truncated stream body.
   const isLarge =
-    (!info?.truncated || info.ref !== undefined) &&
-    (info?.size ?? 0) > AUTO_RENDER_LIMIT
+    (info?.body !== undefined ? info.body.length : (info?.size ?? 0)) >
+    AUTO_RENDER_LIMIT
   const binaryResponse =
     activeTab === "response" && entry?.response?.bodyKind === "binary"
 

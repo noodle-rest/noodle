@@ -19,13 +19,6 @@ export function createSseParser(maxLength = Infinity): SseParser {
   let lastEventId = ""
   let retry: number | undefined
 
-  const reset = () => {
-    data = ""
-    oversized = false
-    eventType = ""
-    retry = undefined
-  }
-
   const processLine = (line: string, events: SseEvent[]) => {
     if (line === "") {
       if (data !== "" && !oversized) {
@@ -35,8 +28,12 @@ export function createSseParser(maxLength = Infinity): SseParser {
           id: lastEventId,
           ...(retry !== undefined && { retry }),
         })
+        // A retry sent without an event is reported on the next dispatched event.
+        retry = undefined
       }
-      reset()
+      data = ""
+      oversized = false
+      eventType = ""
       return
     }
     if (line.startsWith(":")) return
@@ -95,8 +92,11 @@ export function createSseParser(maxLength = Infinity): SseParser {
         }
         const end = match.index
         appendPending(text.slice(index, end))
-        if (discardingLine) discardingLine = false
-        else processLine(pending.join(""), events)
+        // A discarded line may have held event data, so its event is dropped too.
+        if (discardingLine) {
+          discardingLine = false
+          oversized = true
+        } else processLine(pending.join(""), events)
         pending.length = 0
         pendingLength = 0
         index = end + 1

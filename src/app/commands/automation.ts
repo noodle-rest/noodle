@@ -48,7 +48,7 @@ import {
   workspaceAudit,
   workspaceList,
 } from "../services"
-import type { Method } from "../../schema"
+import type { Method, SseEvent } from "../../schema"
 import { takeSystemProxyFromEnv } from "../../proxy"
 import { STREAM_RETAIN_LIMIT } from "../../executionBounds"
 import type { BodyProgress } from "../../requests/send"
@@ -103,6 +103,9 @@ export function createStreamWriter(
   signal: AbortSignal,
 ) {
   let broken = false
+  // A non-EPIPE stdout error that arrived asynchronously. The next write rethrows
+  // it and the command reports it, so incomplete output never ends as a success.
+  let failure: unknown
   const terminal = process.stdout.isTTY
     ? new TextDecoder("utf-8", { fatal: false })
     : undefined
@@ -118,10 +121,12 @@ export function createStreamWriter(
   const onError = (error: unknown) => {
     try {
       fail(error)
-    } catch {
-      // Other stdout errors surface through the next write.
+    } catch (other) {
+      failure ??= other
     }
   }
+  const out = (text: string) =>
+    process.stdout.write(terminal ? escapeTerminalControls(text) : text)
   // Waits for stdout to drain so a slow reader pauses body reading instead of
   // buffering it. Cancellation also ends the wait, so a stalled reader cannot block it.
   const drained = () =>
@@ -139,34 +144,52 @@ export function createStreamWriter(
       signal.addEventListener("abort", done)
       if (signal.aborted) done()
     })
+  // Waits after each event a full stdout reports, so one large batch cannot
+  // queue unbounded output for a stalled reader.
+  const writeEvents = async (events: SseEvent[]) => {
+    for (const event of events) {
+      if (broken || signal.aborted) return
+      if (failure) throw failure
+      try {
+        if (!out(`${JSON.stringify(event)}\n`)) await drained()
+      } catch (error) {
+        fail(error)
+      }
+    }
+  }
   return {
     get broken() {
       return broken
+    },
+    get failure() {
+      return failure
     },
     listen: () => process.stdout.on("error", onError),
     unlisten: () => process.stdout.off("error", onError),
     write(progress: BodyProgress): Promise<void> | undefined {
       if (broken) return
+      if (failure) throw failure
       try {
-        let flushed = true
-        if (progress.events)
-          for (const event of progress.events)
-            flushed = process.stdout.write(`${JSON.stringify(event)}\n`)
-        else if (progress.chunk.byteLength)
-          flushed = process.stdout.write(
+        // JSON.stringify leaves C1 controls raw, so terminal lines are escaped too.
+        if (progress.events) return writeEvents(progress.events)
+        if (
+          progress.chunk.byteLength &&
+          !process.stdout.write(
             terminal
               ? escapeTerminalControls(
                   terminal.decode(progress.chunk, { stream: true }),
                 )
               : progress.chunk,
           )
-        return flushed ? undefined : drained()
+        )
+          return drained()
       } catch (error) {
         fail(error)
       }
     },
     // Writes a trailing incomplete UTF-8 sequence that the terminal decoder still holds.
     finish() {
+      if (failure) return
       const tail = terminal?.decode()
       if (!tail || broken) return
       try {
@@ -470,9 +493,11 @@ const collection = defineCommand({
           async () => {
             const progress = args.json ? undefined : createRunProgressReporter()
             try {
-              const data = await withCancellation(
-                (signal) =>
-                  collectionRun(
+              // The report is saved while the signal handlers are installed, so a
+              // first Ctrl-C during the write cannot end the process before it publishes.
+              return await withCancellation(
+                async (signal) => {
+                  const data = await collectionRun(
                     args.path,
                     selection.environmentName,
                     progress?.update,
@@ -488,48 +513,49 @@ const collection = defineCommand({
                     selection.dataPath,
                     false,
                     { signal },
-                  ),
+                  )
+                  const result = {
+                    data,
+                    failed: data.failed,
+                    ...(data.cancelled
+                      ? { errors: ["Collection run cancelled"], exitCode: 130 }
+                      : {}),
+                    ...(data.failure
+                      ? {
+                          errors: [data.failure.message],
+                          exitCode: 2,
+                        }
+                      : {}),
+                  }
+                  if (output) {
+                    try {
+                      await output.save(
+                        new TextEncoder().encode(
+                          args.json
+                            ? serializeCommandResult(result)
+                            : renderJUnitReport(data),
+                        ),
+                      )
+                    } catch {
+                      const message = "Unable to write collection report"
+                      result.errors = [
+                        ...(result.failed
+                          ? (result.errors ?? ["command failed"])
+                          : []),
+                        message,
+                      ]
+                      result.failed = true
+                      result.exitCode ??= 1
+                      if (!args.json) {
+                        progress?.finish()
+                        process.stderr.write(`error: ${message}\n`)
+                      }
+                    }
+                  }
+                  return result
+                },
                 () => progress?.finish(),
               )
-              const result = {
-                data,
-                failed: data.failed,
-                ...(data.cancelled
-                  ? { errors: ["Collection run cancelled"], exitCode: 130 }
-                  : {}),
-                ...(data.failure
-                  ? {
-                      errors: [data.failure.message],
-                      exitCode: 2,
-                    }
-                  : {}),
-              }
-              if (output) {
-                try {
-                  await output.save(
-                    new TextEncoder().encode(
-                      args.json
-                        ? serializeCommandResult(result)
-                        : renderJUnitReport(data),
-                    ),
-                  )
-                } catch {
-                  const message = "Unable to write collection report"
-                  result.errors = [
-                    ...(result.failed
-                      ? (result.errors ?? ["command failed"])
-                      : []),
-                    message,
-                  ]
-                  result.failed = true
-                  result.exitCode ??= 1
-                  if (!args.json) {
-                    progress?.finish()
-                    process.stderr.write(`error: ${message}\n`)
-                  }
-                }
-              }
-              return result
             } finally {
               progress?.finish()
               await output?.close()
@@ -655,19 +681,35 @@ const request = defineCommand({
                 () => progress?.finish(),
               )
               stream?.finish()
+              // A reader can close, or stdout can fail, after the body completed.
+              const closed = stream?.broken === true
+              const writeError =
+                stream?.failure === undefined
+                  ? undefined
+                  : stream.failure instanceof Error
+                    ? stream.failure.message
+                    : String(stream.failure)
               // Stream mode keeps stdout for the body; diagnostics go to stderr.
               if (stream && data.failed && !data.result.cancelled)
                 process.stderr.write(`${formatRequestRun(data)}\n`)
+              if (writeError && !data.failed)
+                process.stderr.write(`error: ${writeError}\n`)
               return {
                 data,
-                failed: data.failed,
-                ...(data.result.cancelled
+                failed: data.failed || closed || writeError !== undefined,
+                ...(data.result.cancelled || closed
                   ? {
-                      errors: ["Request cancelled"],
+                      errors: [
+                        data.result.cancelled
+                          ? "Request cancelled"
+                          : "stdout closed during --stream",
+                      ],
                       // 141 follows the SIGPIPE convention for a closed reader.
-                      exitCode: stream?.broken ? 141 : 130,
+                      exitCode: closed ? 141 : 130,
                     }
-                  : {}),
+                  : writeError
+                    ? { errors: [writeError] }
+                    : {}),
               }
             } finally {
               stream?.unlisten()

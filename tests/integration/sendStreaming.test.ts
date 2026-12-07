@@ -86,6 +86,17 @@ beforeEach(() => {
             "Set-Cookie": `session=${sessionCookie}`,
           },
         })
+      if (path === "/two-events")
+        return new Response(stream("data: a\n\ndata: b\n\n"), {
+          headers: { "Content-Type": "text/event-stream" },
+        })
+      if (path === "/cookie-hold")
+        return new Response(stream("partial", undefined, false), {
+          headers: {
+            "Content-Type": "text/plain",
+            "Set-Cookie": `session=${sessionCookie}`,
+          },
+        })
       if (path === "/hold")
         return new Response(stream("partial", undefined, false), {
           headers: { "Content-Type": "text/plain" },
@@ -294,5 +305,43 @@ describe("incremental body reading", () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+
+  it("retains only events completed within the byte cap", async () => {
+    release.resolve()
+    const reported: string[] = []
+    const response = await sendPrepared(transportRequest("/two-events"), {
+      maxStreamBytes: 10,
+      onBodyProgress: (update) => {
+        for (const event of update.events ?? []) reported.push(event.data)
+      },
+    })
+    expect(response.body).toBe("data: a\n\nd")
+    expect(response.events?.map((event) => event.data)).toEqual(["a"])
+    expect(reported).toEqual(["a", "b"])
+  })
+
+  it("redacts received cookie values in pre-script logs of a cancelled send", async () => {
+    const controller = new AbortController()
+    const received = Promise.withResolvers<void>()
+    const running = executeRequestLifecycle({
+      request: {
+        ...request("/cookie-hold"),
+        scripts: { pre: `console.log("${sessionCookie}")` },
+      },
+      runScope: new RunScope(),
+      transport: {
+        signal: controller.signal,
+        proxyPolicy: { kind: "direct", source: "cli" },
+        onBodyProgress: (update) => {
+          if (update.bytes > 0) received.resolve()
+        },
+      },
+    })
+    await received.promise
+    controller.abort()
+    const result = await running
+    expect(result.status).toBe("cancelled")
+    expect(JSON.stringify(result.execution)).not.toContain(sessionCookie)
   })
 })

@@ -675,19 +675,22 @@ export async function executeRequestLifecycle(options: {
       error instanceof Error
         ? error
         : new Error(String(error), { cause: error })
+    const callerCancelled = isCallerCancellation(normalized, cancellationSignal)
+    // A body read cancelled mid-stream carries the bytes received so far. Its
+    // cookie and header values must be known before anything is redacted.
+    const partialResponse = callerCancelled
+      ? (normalized as { partialResponse?: Response }).partialResponse
+      : undefined
+    if (!retainedResponse && partialResponse) {
+      retainedResponse = partialResponse
+      secretValues.push(...responseSensitiveValues(partialResponse))
+    }
     const safeError = redactLifecycleError(normalized, secretValues)
     const partial = redactResponseExecution(responseExecution, secretValues)
     const execution = scriptResults.length
       ? withScriptResults(partial, scriptResults, secretValues)
       : partial
-    if (isCallerCancellation(normalized, cancellationSignal)) {
-      // A body read cancelled mid-stream carries the bytes received so far.
-      const partialResponse = (normalized as { partialResponse?: Response })
-        .partialResponse
-      if (!retainedResponse && partialResponse) {
-        retainedResponse = partialResponse
-        secretValues.push(...responseSensitiveValues(partialResponse))
-      }
+    if (callerCancelled) {
       return {
         status: "cancelled",
         request: timeline,

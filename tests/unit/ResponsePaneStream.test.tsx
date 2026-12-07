@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test"
 import { extend } from "@opentui/react"
 import { KeymapProvider } from "@opentui/keymap/react"
 import { createTestKeymap } from "@opentui/keymap/testing"
-import { act, useState } from "react"
+import { act, useMemo, useRef, useState } from "react"
 import { createTestRender } from "../testRender"
 import { ThemeProvider } from "../../src/ui/theme"
 import { ResponsePane } from "../../src/ui/ResponsePane"
@@ -13,6 +13,10 @@ import {
 import type { SendState } from "../../src/ui/sendState"
 import type { Request } from "../../src/schema"
 import { sseVisualBody } from "../../src/ui/responseVisual"
+import {
+  ResponseVisualBody,
+  type VisualSession,
+} from "../../src/ui/ResponseVisualBody"
 
 extend({
   "code-editor": CodeEditorRenderable,
@@ -326,6 +330,79 @@ describe("live SSE Visual state", () => {
   })
 })
 
+describe("live SSE Visual session", () => {
+  it("restores expansion after the view remounts with newer events", async () => {
+    const { keymap, cleanup } = createTestKeymap()
+    keymap.setData("app.overlay", "none")
+    const event = (n: number) => ({
+      event: "tick",
+      id: String(n),
+      data: `payload ${n}`,
+      timeMs: n * 10,
+    })
+    let setShown!: (shown: boolean) => void
+    let setCount!: (count: number) => void
+    function Harness() {
+      const [shown, show] = useState(true)
+      const [count, grow] = useState(2)
+      setShown = show
+      setCount = grow
+      const sessionRef = useMemo(
+        () => ({ current: null as VisualSession | null }),
+        [],
+      )
+      const searchRef = useRef(null)
+      const parsed = useMemo(
+        () =>
+          sseVisualBody(
+            Array.from({ length: count }, (_, index) => event(index + 1)),
+          ),
+        [count],
+      )
+      return shown ? (
+        <ResponseVisualBody
+          parsed={parsed}
+          resetKey="live"
+          focused
+          searchRef={searchRef}
+          sessionRef={sessionRef}
+          onSearchFocusChange={() => {}}
+        />
+      ) : (
+        <text>hidden</text>
+      )
+    }
+    const render = await testRender(
+      <KeymapProvider
+        keymap={
+          keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+        }
+      >
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <Harness />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 100, height: 16 },
+    )
+    await render.renderOnce()
+    const before = render.captureCharFrame()
+    const row = before.split("\n").findIndex((line) => line.includes("+10ms"))
+    await render.mockMouse.click(10, row)
+    await render.renderOnce()
+    await render.renderOnce()
+    expect(render.captureCharFrame()).toMatch(/data\s+payload 1/)
+    await act(async () => setShown(false))
+    await act(async () => setCount(3))
+    await act(async () => setShown(true))
+    await render.renderOnce()
+    await render.renderOnce()
+    const after = render.captureCharFrame()
+    expect(after).toContain("+30ms")
+    expect(after).toMatch(/data\s+payload 1/)
+    cleanup()
+  })
+})
+
 describe("sseVisualBody", () => {
   it("builds labelled records and an empty state", () => {
     expect(sseVisualBody([])).toEqual({ kind: "empty", message: "(no events)" })
@@ -348,5 +425,16 @@ describe("sseVisualBody", () => {
       ["id", ""],
       ["data", "a\nb"],
     ])
+  })
+
+  it("shows a retry value when the event has one", () => {
+    const parsed = sseVisualBody([
+      { event: "message", id: "", data: "a", retry: 5000 },
+    ])
+    if (parsed.kind !== "success") throw new Error("expected success")
+    expect(parsed.root.children[0]!.children.at(-1)).toMatchObject({
+      label: "retry",
+      value: "5000",
+    })
   })
 })

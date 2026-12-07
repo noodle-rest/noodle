@@ -55,4 +55,58 @@ describe("request run stream writer", () => {
     writer.finish()
     expect(written.join("")).toBe("a�")
   })
+
+  it("waits for drain after each event that fills stdout", async () => {
+    const written: string[] = []
+    stdout.write = ((chunk: string) => {
+      written.push(chunk)
+      return false
+    }) as typeof stdout.write
+    const controller = new AbortController()
+    const writer = createStreamWriter(() => {}, controller.signal)
+    const event = (data: string) => ({ event: "message", id: "", data })
+    const waiting = writer.write({
+      ...progress(new Uint8Array()),
+      events: [event("a"), event("b")],
+    })
+    await Promise.resolve()
+    expect(written).toHaveLength(1)
+    controller.abort()
+    await waiting
+    expect(written).toHaveLength(1)
+  })
+
+  it("escapes C1 controls in event lines written to a terminal", async () => {
+    Object.defineProperty(stdout, "isTTY", { value: true, configurable: true })
+    const written: string[] = []
+    stdout.write = ((chunk: string) => {
+      written.push(chunk)
+      return true
+    }) as typeof stdout.write
+    const writer = createStreamWriter(() => {}, new AbortController().signal)
+    await writer.write({
+      ...progress(new Uint8Array()),
+      events: [{ event: "message", id: "", data: "a\u009bb" }],
+    })
+    expect(written.join("")).not.toContain("\u009b")
+    expect(written.join("")).toContain("a\\u009bb")
+  })
+
+  it("keeps a non-EPIPE stdout error and fails the next write", () => {
+    stdout.write = (() => true) as typeof stdout.write
+    const writer = createStreamWriter(() => {}, new AbortController().signal)
+    writer.listen()
+    try {
+      stdout.emit(
+        "error",
+        Object.assign(new Error("disk full"), { code: "ENOSPC" }),
+      )
+      expect(writer.failure).toBeInstanceOf(Error)
+      expect(() => writer.write(progress(new Uint8Array([120])))).toThrow(
+        "disk full",
+      )
+    } finally {
+      writer.unlisten()
+    }
+  })
 })

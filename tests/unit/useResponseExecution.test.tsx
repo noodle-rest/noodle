@@ -1,3 +1,4 @@
+import { STREAM_EVENT_LIMIT } from "../../src/executionBounds"
 import { describe, expect, it } from "bun:test"
 import { act, StrictMode, useEffect, useState } from "react"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
@@ -1160,6 +1161,70 @@ describe("useResponse streaming", () => {
       expect(completed).toMatchObject([
         { status: "cancelled", response: { body: "data: a\n\ndata: b\n\n" } },
       ])
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
+    }
+  })
+
+  it("keeps live events within the event limit when one chunk crosses it", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        const base = {
+          status: 200,
+          statusText: "OK",
+          headers: { "content-type": "text/event-stream" },
+          cookies: [],
+        }
+        options!.onBodyProgress!({
+          ...base,
+          bytes: 0,
+          chunks: 0,
+          chunk: new Uint8Array(),
+          truncated: false,
+          events: [],
+        })
+        options!.onBodyProgress!({
+          ...base,
+          bytes: 10,
+          chunks: 1,
+          chunk: new TextEncoder().encode("data: x\n\n"),
+          truncated: true,
+          events: Array.from({ length: STREAM_EVENT_LIMIT + 5 }, () => ({
+            event: "message",
+            id: "",
+            data: "x",
+          })),
+        })
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () => reject(new DOMException("Request cancelled", "AbortError")),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request())
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" &&
+          manual.state.stream?.bytes === 10,
+      )
+      expect(
+        manual.state.status === "sending" && manual.state.stream?.events,
+      ).toHaveLength(STREAM_EVENT_LIMIT)
     } finally {
       await act(async () => manual?.cancelSend())
       executor.send = originalSend

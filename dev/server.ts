@@ -39,8 +39,9 @@ const initialUsers = [
 ]
 
 // Pipes chunks as they arrive so streaming endpoints reach the client
-// incrementally. Headers are already out when a body fails midway, so the
-// connection closes instead of reporting an error status.
+// incrementally, and waits for drain so a slow client does not queue unbounded
+// output. Headers are already out when a body fails midway, so the connection
+// closes instead of reporting an error status.
 export async function pipeResponse(
   res: ServerResponse,
   response: Response,
@@ -56,7 +57,16 @@ export async function pipeResponse(
     if (response.body && method !== "HEAD")
       for await (const chunk of response.body) {
         if (res.destroyed) break
-        res.write(chunk)
+        if (!res.write(chunk))
+          await new Promise<void>((resolve) => {
+            const done = () => {
+              res.off("drain", done)
+              res.off("close", done)
+              resolve()
+            }
+            res.on("drain", done)
+            res.on("close", done)
+          })
       }
     res.end()
   } catch (error) {
@@ -132,31 +142,42 @@ export async function startDevServer(
     prefix = "",
   ) => {
     let timer: ReturnType<typeof setTimeout> | undefined
+    let wake: (() => void) | undefined
+    let index = 0
     const encoder = new TextEncoder()
+    // Chunks are produced on demand (pull), so a client that stops reading
+    // stops production instead of filling the stream queue.
     return new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
-          let index = 0
-          const stop = () => {
-            clearTimeout(timer)
-            try {
-              controller.close()
-            } catch {
-              // Already closed.
-            }
-          }
-          request.signal.addEventListener("abort", stop, { once: true })
+          request.signal.addEventListener(
+            "abort",
+            () => {
+              clearTimeout(timer)
+              wake?.()
+              try {
+                controller.close()
+              } catch {
+                // Already closed.
+              }
+            },
+            { once: true },
+          )
           if (prefix) controller.enqueue(encoder.encode(prefix))
-          const next = () => {
-            if (request.signal.aborted) return
-            if (count > 0 && index >= count) return stop()
-            controller.enqueue(encoder.encode(chunk(++index)))
-            timer = setTimeout(next, interval)
-          }
-          next()
+        },
+        async pull(controller) {
+          if (index > 0)
+            await new Promise<void>((resolve) => {
+              wake = resolve
+              timer = setTimeout(resolve, interval)
+            })
+          if (request.signal.aborted) return
+          if (count > 0 && index >= count) return controller.close()
+          controller.enqueue(encoder.encode(chunk(++index)))
         },
         cancel() {
           clearTimeout(timer)
+          wake?.()
         },
       }),
       { headers: { "content-type": contentType, "cache-control": "no-cache" } },
