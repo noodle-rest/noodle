@@ -158,6 +158,27 @@ describe("ResponsePane streaming", () => {
     expect(text).toContain("Stopped retaining after 64.0MB; received 70.0MB.")
   })
 
+  it("warns when the live preview of an uncapped body stops", async () => {
+    const text = await frame({
+      status: "sending",
+      request,
+      network: [],
+      stream: {
+        status: 200,
+        statusText: "OK",
+        headers: {
+          "content-type": "text/plain",
+          "content-length": String(80 * 1024 * 1024),
+        },
+        bytes: 70 * 1024 * 1024,
+        text: "kept",
+        truncated: false,
+      },
+    })
+    expect(text).toContain("Stopped retaining after 64.0MB; received 70.0MB.")
+    expect(text).toContain("streaming")
+  })
+
   it("names the event limit when it stopped retention", async () => {
     const text = await frame({
       status: "done",
