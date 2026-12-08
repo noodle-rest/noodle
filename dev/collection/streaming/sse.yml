@@ -1,0 +1,13 @@
+name: sse
+method: GET
+url: $base_url/stream/sse?count=6&interval=300
+timeout: 10000
+auth:
+  type: none
+assert:
+  - expression: status
+    operator: equals
+    value: 200
+  - expression: headers.content-type
+    operator: contains
+    value: text/event-stream

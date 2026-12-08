@@ -121,10 +121,11 @@ function migrateEntry(entry: Record<string, unknown>): TimelineEntry {
       ? {
           ...response,
           bodyTruncated:
-            responseBody?.length === INLINE_BODY_LIMIT &&
-            typeof response.size === "number" &&
-            response.size > INLINE_BODY_LIMIT &&
-            response.bodyRef === undefined
+            response.bodyTruncated === true ||
+            (responseBody?.length === INLINE_BODY_LIMIT &&
+              typeof response.size === "number" &&
+              response.size > INLINE_BODY_LIMIT &&
+              response.bodyRef === undefined)
               ? true
               : undefined,
         }

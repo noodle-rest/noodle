@@ -199,6 +199,57 @@ describe("CodeEditorRenderable", () => {
     expect(getHighlightCount(editor!)).toBeGreaterThan(0)
   })
 
+  it("keeps read-only folds when text is appended, and clears them on replacement", async () => {
+    let editor: CodeEditorRenderable | null = null
+    const content = `{
+  "first": {
+    "nested": 1
+  },
+  "second": 2`
+    const { renderOnce, captureCharFrame } = await testRender(
+      <box width={40} height={10}>
+        <code-editor
+          ref={(r) => {
+            editor = r
+          }}
+          filetype="json"
+          theme={opencodeTheme}
+          initialValue={content}
+          readOnly
+          foldable
+          debounceMs={0}
+        />
+      </box>,
+      { width: 40, height: 10 },
+    )
+    await renderOnce()
+    computeFolds(editor!)
+    editor!.toggleFold(1)
+    await renderOnce()
+    expect(captureCharFrame()).not.toContain('"nested"')
+    const folds = (
+      editor as unknown as {
+        _foldManager: { computeFoldRanges(): void }
+      }
+    )._foldManager
+    const compute = spyOn(folds, "computeFoldRanges")
+    editor!.value = `${content},\n  "third": 3\n}`
+    await (
+      editor as unknown as { highlightReadonly(): Promise<void> }
+    ).highlightReadonly()
+    // One append computes folds once, not again in the deferred highlight.
+    expect(compute).toHaveBeenCalledTimes(1)
+    compute.mockRestore()
+    await renderOnce()
+    const appended = captureCharFrame()
+    expect(appended).not.toContain('"nested"')
+    expect(appended).toContain('"third"')
+    expect(editor!.plainText).toBe(`${content},\n  "third": 3\n}`)
+    editor!.value = '{\n  "first": {\n    "nested": 1\n  }\n}'
+    await renderOnce()
+    expect(captureCharFrame()).toContain('"nested"')
+  })
+
   it("copies original source across folded rows without unfolding", async () => {
     let editor: CodeEditorRenderable | null = null
     const content = `{

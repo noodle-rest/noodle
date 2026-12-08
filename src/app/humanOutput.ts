@@ -264,7 +264,7 @@ export function formatRunResult(result: RequestRunResult): string {
   ].join("\n")
 }
 
-function escapeTerminalControls(text: string): string {
+export function escapeTerminalControls(text: string): string {
   return text.replace(
     // eslint-disable-next-line no-control-regex
     /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g,

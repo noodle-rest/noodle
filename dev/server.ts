@@ -38,6 +38,42 @@ const initialUsers = [
   },
 ]
 
+// Pipes chunks as they arrive so streaming endpoints reach the client
+// incrementally, and waits for drain so a slow client does not queue unbounded
+// output. Headers are already out when a body fails midway, so the connection
+// closes instead of reporting an error status.
+export async function pipeResponse(
+  res: ServerResponse,
+  response: Response,
+  method?: string,
+) {
+  const outgoing: Record<string, string | string[]> = Object.fromEntries(
+    response.headers,
+  )
+  const cookies = response.headers.getSetCookie()
+  if (cookies.length) outgoing["set-cookie"] = cookies
+  res.writeHead(response.status, outgoing)
+  try {
+    if (response.body && method !== "HEAD")
+      for await (const chunk of response.body) {
+        if (res.destroyed) break
+        if (!res.write(chunk))
+          await new Promise<void>((resolve) => {
+            const done = () => {
+              res.off("drain", done)
+              res.off("close", done)
+              resolve()
+            }
+            res.on("drain", done)
+            res.on("close", done)
+          })
+      }
+    res.end()
+  } catch (error) {
+    res.destroy(error instanceof Error ? error : new Error(String(error)))
+  }
+}
+
 export async function startDevServer(
   ports: typeof defaultPorts & { selfsigned?: number } = defaultPorts,
 ) {
@@ -97,6 +133,75 @@ export async function startDevServer(
   }
   reset()
   const ntlm = createNtlmHandler()
+  const stream = (
+    request: Request,
+    contentType: string,
+    count: number,
+    interval: number,
+    chunk: (index: number) => string,
+    prefix = "",
+  ) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let wake: (() => void) | undefined
+    let index = 0
+    const encoder = new TextEncoder()
+    // Chunks are produced on demand (pull), so a client that stops reading
+    // stops production instead of filling the stream queue.
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          // A client that left before the stream existed never fires "abort".
+          if (request.signal.aborted) return controller.close()
+          request.signal.addEventListener(
+            "abort",
+            () => {
+              clearTimeout(timer)
+              wake?.()
+              try {
+                controller.close()
+              } catch {
+                // Already closed.
+              }
+            },
+            { once: true },
+          )
+          if (prefix) controller.enqueue(encoder.encode(prefix))
+        },
+        async pull(controller) {
+          if (index > 0)
+            await new Promise<void>((resolve) => {
+              wake = resolve
+              timer = setTimeout(resolve, interval)
+            })
+          if (request.signal.aborted) return
+          if (count > 0 && index >= count) return controller.close()
+          controller.enqueue(encoder.encode(chunk(++index)))
+        },
+        cancel() {
+          clearTimeout(timer)
+          wake?.()
+        },
+      }),
+      { headers: { "content-type": contentType, "cache-control": "no-cache" } },
+    )
+  }
+  const streamParams = (url: URL) => {
+    // Number("") is 0, so an empty or blank value must not select an endless stream.
+    const param = (name: string, fallback: number) => {
+      const value = url.searchParams.get(name)
+      return value === null ? fallback : value.trim() ? Number(value) : NaN
+    }
+    const count = param("count", 5)
+    const interval = param("interval", 300)
+    return Number.isInteger(count) &&
+      count >= 0 &&
+      count <= 10_000 &&
+      Number.isInteger(interval) &&
+      interval >= 0 &&
+      interval <= 10_000
+      ? { count, interval }
+      : undefined
+  }
   async function handler(request: Request): Promise<Response> {
     const url = new URL(request.url),
       path = url.pathname.replace(/\/$/, "") || "/"
@@ -128,6 +233,35 @@ export async function startDevServer(
         [204, 205, 304].includes(status) ? null : JSON.stringify({ status }),
         { status, headers: { "content-type": "application/json" } },
       )
+    }
+    if (path === "/stream/sse" || path === "/stream/chunked") {
+      const params = streamParams(url)
+      if (!params)
+        return new Response("Invalid stream parameters", { status: 400 })
+      // count=0 streams until the client disconnects.
+      return path === "/stream/sse"
+        ? stream(
+            request,
+            "text/event-stream",
+            params.count,
+            params.interval,
+            (index) =>
+              `${index === 1 ? "retry: 3000\n" : ""}id: ${index}\n${
+                index % 2 === 0 ? "event: tick\n" : ""
+              }${
+                index % 3 === 0
+                  ? `data: line one of ${index}\ndata: line two of ${index}\n`
+                  : `data: {"n":${index}}\n`
+              }\n`,
+            ": connected\n\n",
+          )
+        : stream(
+            request,
+            "text/plain; charset=utf-8",
+            params.count,
+            params.interval,
+            (index) => `chunk ${index}\n`,
+          )
     }
     if (path.startsWith("/delay/")) {
       const ms = Number(path.split("/").at(-1))
@@ -384,18 +518,7 @@ export async function startDevServer(
             signal: controller.signal,
           },
         )
-        const response = await handler(request)
-        const outgoing: Record<string, string | string[]> = Object.fromEntries(
-          response.headers,
-        )
-        const cookies = response.headers.getSetCookie()
-        if (cookies.length) outgoing["set-cookie"] = cookies
-        res.writeHead(response.status, outgoing)
-        res.end(
-          req.method === "HEAD"
-            ? undefined
-            : Buffer.from(await response.arrayBuffer()),
-        )
+        await pipeResponse(res, await handler(request), req.method)
       } catch (error) {
         if (!res.destroyed) {
           res.writeHead(400, { "content-type": "application/json" })

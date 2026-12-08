@@ -1,0 +1,10 @@
+name: chunked
+method: GET
+url: $base_url/stream/chunked?count=8&interval=250
+timeout: 10000
+auth:
+  type: none
+assert:
+  - expression: status
+    operator: equals
+    value: 200

@@ -11,12 +11,27 @@ import type {
 import type { ProxyPolicy } from "../proxy"
 import type { TlsPolicy } from "../tls"
 import type { CollectionCookieJar } from "../cookies"
-import { startSend, type SendState } from "../ui/sendState"
+import { startSend, type SendState, type SendStream } from "../ui/sendState"
+import type { BodyProgress } from "../requests/send"
+import type { SseEvent } from "../schema"
+import { STREAM_EVENT_LIMIT, STREAM_RETAIN_LIMIT } from "../executionBounds"
+import {
+  classifyResponseBody,
+  parsedResponseContentType,
+} from "../responseBody"
 import type { ResponseExecutionResults } from "../executionResults"
 import { RunScope } from "../runScope"
 import { persistResponseCaptures, persistScriptChanges } from "../app/services"
 import type { RedactionSecret } from "../secrets/redact"
 import { executeRequestLifecycle } from "../requestLifecycle"
+
+// Live flushes start at 100 ms and slow to 1 s as the text grows, bounding re-render cost.
+const STREAM_PUBLISH_MS = 100
+const streamPublishMs = (stream: SendStream) =>
+  Math.min(
+    1000,
+    STREAM_PUBLISH_MS + Math.floor((stream.text?.length ?? 0) / 10_000),
+  )
 
 type CachedResult =
   | {
@@ -24,6 +39,7 @@ type CachedResult =
       requestId: string
       response: Response
       execution?: ResponseExecutionResults
+      cancelled?: true
     }
   | {
       status: "error"
@@ -204,6 +220,95 @@ async function runSend(
         : prev,
     )
   }
+  // Throttled live body: publish at most every STREAM_PUBLISH_MS, always including the latest progress.
+  let streamTimer: ReturnType<typeof setTimeout> | undefined
+  let streamDirty = false
+  let stream: SendStream | undefined
+  let decoder: TextDecoder | undefined
+  let textDecided = false
+  const events: SseEvent[] = []
+  const flushStream = () => {
+    if (!stream || latestSignalsRef.current.get(req.id) !== signal) return
+    const next = { ...stream, ...(stream.events && { events: [...events] }) }
+    setState((prev) =>
+      latestSignalsRef.current.get(req.id) === signal &&
+      selectedRequestIdRef.current === req.id &&
+      prev.status === "sending" &&
+      prev.request.id === req.id
+        ? { ...prev, stream: next }
+        : prev,
+    )
+  }
+  const publishStream = () => {
+    if (streamTimer) {
+      streamDirty = true
+      return
+    }
+    flushStream()
+    streamTimer = setTimeout(
+      () => {
+        streamTimer = undefined
+        if (!streamDirty) return
+        streamDirty = false
+        publishStream()
+      },
+      stream ? streamPublishMs(stream) : STREAM_PUBLISH_MS,
+    )
+  }
+  const onBodyProgress = (progress: BodyProgress) => {
+    if (signal.aborted || latestSignalsRef.current.get(req.id) !== signal)
+      return
+    if (!stream)
+      stream = {
+        status: progress.status,
+        statusText: progress.statusText,
+        headers: progress.headers,
+        bytes: 0,
+        truncated: false,
+        sentCookies: progress.sentCookies,
+        cookies: progress.cookies,
+        ...(progress.events && { events }),
+      }
+    // Classify like the settled response: by a usable Content-Type at once,
+    // otherwise by sniffing the first bytes as a stream prefix.
+    if (
+      !textDecided &&
+      (progress.chunk.byteLength || parsedResponseContentType(progress.headers))
+    ) {
+      textDecided = true
+      if (
+        classifyResponseBody(progress.chunk, progress.headers, true) === "text"
+      ) {
+        decoder = new TextDecoder()
+        stream.text = ""
+      }
+    }
+    // Live text keeps at most STREAM_RETAIN_LIMIT bytes, also for responses the
+    // transport does not cap (with Content-Length). The settled response replaces it.
+    const room =
+      STREAM_RETAIN_LIMIT - (progress.bytes - progress.chunk.byteLength)
+    if (decoder && !stream.truncated && room > 0) {
+      const chunk = progress.chunk.subarray(0, room)
+      if (chunk.byteLength)
+        stream.text += decoder.decode(chunk, { stream: true })
+      // Retention ends here, so bytes held for an incomplete sequence are flushed.
+      if (progress.truncated || progress.chunk.byteLength >= room)
+        stream.text += decoder.decode()
+    }
+    // A chunk that reaches a cap also reports events the response does not retain.
+    if (progress.events && !stream.truncated)
+      for (const event of progress.events.slice(
+        0,
+        Math.min(
+          progress.retainedEvents ?? progress.events.length,
+          STREAM_EVENT_LIMIT - events.length,
+        ),
+      ))
+        events.push(event)
+    stream.bytes = progress.bytes
+    stream.truncated = progress.truncated
+    publishStream()
+  }
   try {
     const lifecycle = await executeRequestLifecycle({
       scriptSources: createScriptSourceResolver(collectionDir, true),
@@ -237,6 +342,8 @@ async function runSend(
               : prev,
           )
         },
+        onBodyProgress,
+        maxStreamBytes: STREAM_RETAIN_LIMIT,
         proxyPolicy,
         tlsPolicy,
         collectionDir,
@@ -244,6 +351,7 @@ async function runSend(
         ...(cookies ? { cookies } : {}),
       },
     })
+    clearTimeout(streamTimer)
 
     if (lifecycle.status === "error") {
       const result = {
@@ -270,6 +378,7 @@ async function runSend(
           requestId: req.id,
           response: lifecycle.response,
           execution: lifecycle.execution,
+          cancelled: true,
         })
       } else {
         resetCancelled()
@@ -319,6 +428,7 @@ async function runSend(
     publishResult(result)
     onCompleteRef.current?.(req, result, env, undefined, false)
   } finally {
+    clearTimeout(streamTimer)
     if (visibleSignalRef.current === signal) visibleSignalRef.current = null
     if (abortRef.current?.signal === signal) abortRef.current = null
   }

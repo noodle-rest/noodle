@@ -1,3 +1,4 @@
+import { responseView } from "./sendState"
 import { resolveRunnerSource, type RunnerSourceTarget } from "./runnerSource"
 import type { ScriptField } from "../scriptAuthoring"
 import type { RunnerSnapshot } from "../runnerSession"
@@ -871,8 +872,13 @@ export function AppInner({
     jumpTargetsRef.current = availableJumpTargets
   }, [availableJumpTargets])
 
-  const responseStateRef = useRef(responseState)
-  responseStateRef.current = responseState
+  // Commands and hints treat a live text stream like the done view the pane renders.
+  const responseViewState = useMemo(
+    () => responseView(responseState),
+    [responseState],
+  )
+  const responseStateRef = useRef(responseViewState)
+  responseStateRef.current = responseViewState
   const responseQueryRef = useRef<ResponseQueryController | null>(null)
   const [responseBodyView, setResponseBodyView] = useState<"source" | "visual">(
     "source",
@@ -1376,7 +1382,7 @@ export function AppInner({
         jumpMode,
         tab: displayTab,
         bodyType: draft.draft?.bodyType,
-        sendState: responseState,
+        sendState: responseViewState,
         collectionError: collectionErrorCount > 0,
         queryVisible: queryState === "input",
         queryResultsFocused: queryState === "results",
@@ -1397,7 +1403,7 @@ export function AppInner({
       jumpMode,
       displayTab,
       draft.draft?.bodyType,
-      responseState,
+      responseViewState,
       collectionErrorCount,
       queryState,
       responseBodyEditorAvailable,

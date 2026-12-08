@@ -8,18 +8,21 @@ import {
   useState,
 } from "react"
 import { useKeyboard } from "@opentui/react"
+import { stringWidth } from "bun"
 import { useKeymap } from "@opentui/keymap/react"
 import {
   MouseButton,
   type InputRenderable,
   type LineNumberRenderable,
+  type BoxRenderable,
   type ScrollBoxRenderable,
 } from "@opentui/core"
 import type { RefObject } from "react"
-import type { SendState } from "./sendState"
+import { responseView, type SendState } from "./sendState"
 import type {
   NetworkError,
   Response,
+  SseEvent,
   ResponseCookie,
   TimelineEntry,
 } from "../schema"
@@ -61,9 +64,11 @@ import {
   type VisualSearchController,
   type VisualSession,
 } from "./ResponseVisualBody"
-import { parseVisualBody } from "./responseVisual"
+import { parseVisualBody, sseVisualBody } from "./responseVisual"
+import { parseSseBody } from "../sse"
+import { STREAM_EVENT_LIMIT, STREAM_RETAIN_LIMIT } from "../executionBounds"
 import { scriptExecutionSucceeded } from "../preRequestScript"
-import { responseByteSize } from "../responseBody"
+import { responseByteSize, responseContentType } from "../responseBody"
 import { ResponseBinaryBody } from "./ResponseBinaryBody"
 import { ResponseFileContext } from "./responseFileContext"
 import { ActionButton } from "./ActionButton"
@@ -141,7 +146,7 @@ type CookieTimelineRow =
 
 export function ResponsePane({
   keybinds = bindingDefaults(),
-  state,
+  state: sendState,
   requestName = "response",
   visible = true,
   focused = false,
@@ -185,6 +190,12 @@ export function ResponsePane({
   onBodyViewChange?: (view: "source" | "visual") => void
 }) {
   const theme = useTheme()
+  // A live text stream renders through the done-response views until the send settles.
+  const liveStream =
+    sendState.status === "sending" ? sendState.stream : undefined
+  const state = useMemo(() => responseView(sendState), [sendState])
+  const liveResponse =
+    state !== sendState && state.status === "done" ? state.response : undefined
   const fileActions = useContext(ResponseFileContext)
   const keymap = useKeymap()
   const focusedRef = useRef(focused)
@@ -221,6 +232,9 @@ export function ResponsePane({
     if (activeTab === "console" && !hasConsole) setActiveTab("body")
   }, [activeTab, hasConsole])
   const [spinnerIdx, setSpinnerIdx] = useState(0)
+  // The title row spans the content width (frame minus borders and padding).
+  const contentRef = useRef<BoxRenderable | null>(null)
+  const [headerWidth, setHeaderWidth] = useState(Number.POSITIVE_INFINITY)
   const [queryVisible, setQueryVisible] = useState(false)
   // The filter can stay visible while focus moves into the filtered body.
   const [queryEditing, setQueryEditing] = useState(false)
@@ -252,9 +266,26 @@ export function ResponsePane({
       key: binaryIdentity.current.key + 1,
     }
   }
+  // Live updates keep one identity so filters, scroll, and Visual state survive
+  // each flush. The response that settles a live stream keeps it too.
+  const settledLive = useRef<{
+    key?: string | null
+    live?: boolean
+    response?: Response
+  }>({})
+  if (liveResponse) settledLive.current = { key: responseKey, live: true }
+  else if (!isDone) settledLive.current = {}
+  else if (settledLive.current.live && settledLive.current.key === responseKey)
+    settledLive.current = { response: state.response }
+  const bodyIdentity =
+    liveResponse || (isDone && settledLive.current.response === state.response)
+      ? "\u0000live"
+      : isDone
+        ? state.response.body
+        : null
   const visualSessionRef = useMemo<RefObject<VisualSession | null>>(
     () => ({ current: null }),
-    [responseKey, state.status, isDone ? state.response.body : null],
+    [responseKey, state.status, bodyIdentity],
   )
   const sentCookies = isDone ? (state.response.sentCookies ?? []) : []
   const responseCookies = isDone ? (state.response.cookies ?? []) : []
@@ -532,12 +563,12 @@ export function ResponsePane({
 
   // Spinner animation tick
   useEffect(() => {
-    if (state.status !== "sending") return
+    if (sendState.status !== "sending") return
     const id = setInterval(() => {
       setSpinnerIdx((i) => (i + 1) % SPINNER_FRAMES.length)
     }, 80)
     return () => clearInterval(id)
-  }, [state.status])
+  }, [sendState.status])
 
   useEffect(() => {
     setQueryVisible(false)
@@ -545,7 +576,7 @@ export function ResponsePane({
     setQuery("")
     setSettledQuery("")
     setShowLargeBody(false)
-  }, [responseKey, state.status, isBinary, isDone ? state.response.body : null])
+  }, [responseKey, state.status, isBinary, bodyIdentity])
 
   useEffect(() => {
     if (
@@ -570,8 +601,8 @@ export function ResponsePane({
 
   const responseHeaders = isDone ? formatHeaders(state.response) : []
   const networkEvents =
-    state.status === "sending"
-      ? state.network
+    sendState.status === "sending"
+      ? sendState.network
       : isDone
         ? state.response.network
         : state.status === "error"
@@ -579,17 +610,27 @@ export function ResponsePane({
           : undefined
 
   const bodySize = useMemo(() => {
+    if (liveStream) return Math.min(liveStream.bytes, STREAM_RETAIN_LIMIT)
     if (state.status !== "done") return 0
     return responseByteSize(state.response)
-  }, [state.status, state.status === "done" ? state.response : null])
+  }, [
+    liveStream,
+    state.status,
+    state.status === "done" ? state.response : null,
+  ])
+  const eventStream =
+    isDone &&
+    responseContentType(state.response.headers) === "text/event-stream"
 
   const formattedBody = useMemo(() => {
     if (state.status !== "done") return ""
     if (bodySize > AUTO_RENDER_LIMIT) {
       return showLargeBody ? state.response.body : ""
     }
-    return formatBody(state.response)
+    // Partial bodies are shown as received; formatting runs once the stream settles.
+    return liveResponse ? state.response.body : formatBody(state.response)
   }, [
+    liveResponse !== undefined,
     state.status,
     state.status === "done" ? state.response.body : null,
     bodySize,
@@ -603,6 +644,7 @@ export function ResponsePane({
 
   const visualCache = useRef<{
     body: string
+    events?: SseEvent[]
     parsed: ReturnType<typeof parseVisualBody>
   } | null>(null)
   const visualBody = useMemo(() => {
@@ -615,8 +657,18 @@ export function ResponsePane({
     )
       return null
     const body = state.response.body
-    if (visualCache.current?.body !== body)
-      visualCache.current = { body, parsed: parseVisualBody(body) }
+    const events = state.response.events
+    if (
+      visualCache.current?.body !== body ||
+      visualCache.current.events !== events
+    )
+      visualCache.current = {
+        body,
+        events,
+        parsed: eventStream
+          ? sseVisualBody(state.response.events ?? parseSseBody(body))
+          : parseVisualBody(body),
+      }
     return visualCache.current.parsed
   }, [
     isDone,
@@ -625,7 +677,9 @@ export function ResponsePane({
     visible,
     bodySize,
     showLargeBody,
+    eventStream,
     isDone ? state.response.body : null,
+    isDone ? state.response.events : null,
   ])
 
   const queryResult = useMemo(() => {
@@ -643,9 +697,19 @@ export function ResponsePane({
         ? bodyFiletype(state.response.headers)
         : "json"
 
+  // Live flushes and the final body after a stream keep the reader's scroll position.
+  const streamedRef = useRef(false)
   useEffect(() => {
+    if (liveResponse) {
+      streamedRef.current = true
+      return
+    }
+    if (streamedRef.current) {
+      streamedRef.current = false
+      return
+    }
     if (displayedBody) bodyEditorRef.current?.scrollTo(0)
-  }, [displayedBody])
+  }, [displayedBody, liveResponse])
 
   useEffect(() => {
     const editor = bodyEditor
@@ -725,40 +789,99 @@ export function ResponsePane({
     setBodyView,
   ])
 
+  // The event cap can stop retention long before the byte cap.
+  const retentionLimit =
+    isDone && (state.response.events?.length ?? 0) >= STREAM_EVENT_LIMIT
+      ? `${STREAM_EVENT_LIMIT.toLocaleString("en-US")} events`
+      : formatSize(bodySize)
+  const truncationNotice =
+    isDone && state.response.receivedBytes !== undefined ? (
+      <text fg={theme.warning}>
+        {`Stopped retaining after ${retentionLimit}; received ${formatSize(state.response.receivedBytes)}.`}
+      </text>
+    ) : null
+  const streamIndicator =
+    sendState.status === "sending"
+      ? sendState.stream
+        ? {
+            label: `${SPINNER_FRAMES[spinnerIdx]} streaming · ${formatSize(sendState.stream.bytes)}`,
+            color: theme.info,
+          }
+        : {
+            label: `${SPINNER_FRAMES[spinnerIdx]} connecting`,
+            color: theme.info,
+          }
+      : sendState.status === "done"
+        ? sendState.cancelled
+          ? { label: "cancelled", color: theme.warning }
+          : responseContentType(sendState.response.headers) ===
+                "text/event-stream" ||
+              sendState.response.receivedBytes !== undefined
+            ? { label: "closed", color: theme.textMuted }
+            : null
+        : sendState.status === "error" &&
+            (sendState.error as NetworkError).network?.some(
+              (event) => event.type === "response",
+            )
+          ? { label: "error", color: theme.error }
+          : null
+  const statusText = isDone
+    ? (() => {
+        const rawText = state.response.statusText
+        const truncatedStatusText =
+          rawText.length > 13 ? `${rawText.slice(0, 13)}…` : rawText
+        return `${state.response.status}${truncatedStatusText !== "" ? ` ${truncatedStatusText}` : ""}`
+      })()
+    : null
+  const sizeText =
+    isDone && !liveResponse
+      ? `${formatSize(bodySize)} in ${Math.round(state.response.timeMs)}ms`
+      : null
+  // Narrow panes drop the label, then size and time, then the stream indicator.
+  const badgeWidth = (text: string | null | undefined) =>
+    text ? stringWidth(text) + 2 : 0
+  const fitsHeader = (...texts: (string | null | undefined)[]) =>
+    texts.reduce((total, text) => total + badgeWidth(text), 0) <= headerWidth
+  const label = jumpMode ? null : "Response"
+  const showLabel = fitsHeader(
+    label,
+    streamIndicator?.label,
+    sizeText,
+    statusText,
+  )
+  const showSize = fitsHeader(streamIndicator?.label, sizeText, statusText)
+  const showIndicator = fitsHeader(streamIndicator?.label, statusText)
   const headerRight = (
     <box style={{ flexDirection: "row" }}>
-      {!jumpMode ? (
+      {label && showLabel ? (
         <Badge
           bg={theme.backgroundPanel}
           fg={focused ? theme.primary : theme.textMuted}
         >
-          Response
+          {label}
         </Badge>
       ) : null}
-      {isDone
-        ? (() => {
-            const rawText = state.response.statusText
-            const truncatedStatusText =
-              rawText.length > 13 ? `${rawText.slice(0, 13)}…` : rawText
-            const statusStr = `${state.response.status}${truncatedStatusText !== "" ? ` ${truncatedStatusText}` : ""}`
-            return (
-              <box style={{ flexDirection: "row" }}>
-                <Badge
-                  bg={theme.backgroundElement}
-                  fg={focused ? theme.text : theme.textMuted}
-                >
-                  {`${formatSize(bodySize)} in ${Math.round(state.response.timeMs)}ms`}
-                </Badge>
-                <Badge
-                  bg={statusColor(state.response.status, theme)}
-                  fg={theme.backgroundPanel}
-                >
-                  {statusStr}
-                </Badge>
-              </box>
-            )
-          })()
-        : null}
+      {streamIndicator && showIndicator ? (
+        <Badge bg={theme.backgroundElement} fg={streamIndicator.color}>
+          {streamIndicator.label}
+        </Badge>
+      ) : null}
+      {sizeText && showSize ? (
+        <Badge
+          bg={theme.backgroundElement}
+          fg={focused ? theme.text : theme.textMuted}
+        >
+          {sizeText}
+        </Badge>
+      ) : null}
+      {isDone && statusText ? (
+        <Badge
+          bg={statusColor(state.response.status, theme)}
+          fg={theme.backgroundPanel}
+        >
+          {statusText}
+        </Badge>
+      ) : null}
     </box>
   )
 
@@ -786,7 +909,13 @@ export function ResponsePane({
         bodyEditorRef.current?.finishSelectionDrag()
       }}
     >
-      <box style={{ flexDirection: "column", flexGrow: 1, minHeight: 0 }}>
+      <box
+        ref={contentRef}
+        onSizeChange={() =>
+          setHeaderWidth(contentRef.current?.width ?? Number.POSITIVE_INFINITY)
+        }
+        style={{ flexDirection: "column", flexGrow: 1, minHeight: 0 }}
+      >
         <Tabs
           tabs={tabs}
           activeId={activeTab}
@@ -816,7 +945,9 @@ export function ResponsePane({
               <box style={{ flexDirection: "row", gap: 1 }}>
                 <text fg={theme.info}>{SPINNER_FRAMES[spinnerIdx]}</text>
                 <text fg={focused ? theme.primary : theme.textMuted}>
-                  Sending
+                  {state.stream
+                    ? `Receiving ${formatSize(state.stream.bytes)}`
+                    : "Sending"}
                 </text>
               </box>
             </box>
@@ -878,12 +1009,17 @@ export function ResponsePane({
               </box>
             ) : isBinary && state.status === "done" ? (
               visible ? (
-                <ResponseBinaryBody
-                  key={binaryIdentity.current.key}
-                  response={state.response}
-                  requestName={requestName}
-                  focused={focused}
-                />
+                <box
+                  style={{ flexDirection: "column", flexGrow: 1, minHeight: 0 }}
+                >
+                  {truncationNotice}
+                  <ResponseBinaryBody
+                    key={binaryIdentity.current.key}
+                    response={state.response}
+                    requestName={requestName}
+                    focused={focused}
+                  />
+                </box>
               ) : null
             ) : (
               <box
@@ -896,6 +1032,7 @@ export function ResponsePane({
                   overflow: "hidden",
                 }}
               >
+                {truncationNotice}
                 {queryVisible && bodyView === "source" && (
                   <ResponseFilter
                     inputRef={queryInputRef}
@@ -956,6 +1093,11 @@ export function ResponsePane({
                   <ResponseVisualBody
                     key={responseKey}
                     parsed={visualBody}
+                    resetKey={
+                      eventStream || bodyIdentity === "\u0000live"
+                        ? bodyIdentity
+                        : undefined
+                    }
                     focused={focused && visible}
                     searchRef={visualSearchRef}
                     sessionRef={visualSessionRef}

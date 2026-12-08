@@ -255,6 +255,7 @@ export function retainRunnerSnapshot(snapshot: RunnerSnapshot): RunnerSnapshot {
         ? {
             ...row.response,
             body: undefined,
+            events: undefined,
             headers: {},
             cookies: undefined,
             statusText: shortText(row.response.statusText),
@@ -344,7 +345,9 @@ export function retainRunnerSnapshot(snapshot: RunnerSnapshot): RunnerSnapshot {
       error: row.error ? boundedDiagnosticText(row.error) : undefined,
       warnings: row.warnings?.map(boundedDiagnosticText),
       // The detail entry owns the sole retained body preview.
-      response: row.response ? { ...row.response, body: undefined } : undefined,
+      response: row.response
+        ? { ...row.response, body: undefined, events: undefined }
+        : undefined,
     })
     if (full === minimal)
       omittedResults.set(runResultKey(row.id, row.iteration), row)

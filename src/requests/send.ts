@@ -10,6 +10,8 @@ import type {
   ParamEntry,
   Request,
   Response,
+  ResponseCookie,
+  SseEvent,
 } from "../schema"
 import { substitute, type SubstitutedRequest } from "./substitute"
 import { createBodyValueResolver } from "../bodyTemplate"
@@ -17,7 +19,13 @@ import { mergeFolderOverrides } from "./mergeFolderOverrides"
 import { PATH_TOKEN_RE } from "./pathParams"
 import { withDefaultHttpsScheme } from "./url"
 import { expandUserPath } from "../userPath"
-import { classifyResponseBody } from "../responseBody"
+import {
+  classifyResponseBody,
+  isStreamResponse,
+  responseContentType,
+} from "../responseBody"
+import { createSseParser } from "../sse"
+import { STREAM_EVENT_LIMIT } from "../executionBounds"
 import { proxyForUrl, type ProxyPolicy } from "../proxy"
 import { tlsForUrl, type TlsPolicy } from "../tls"
 import { clearAwsSignerHeaders, signAwsRequest } from "./awsSigV4"
@@ -80,6 +88,27 @@ export interface TransportExecutionOptions {
   openOAuthBrowser?: OAuthBrowserLauncher
   allowCrossOriginRedirects?: boolean
   knownSensitiveValues?: readonly RedactionSecret[]
+  // A returned promise pauses body reading until it settles (stdout backpressure).
+  onBodyProgress?: (progress: BodyProgress) => void | Promise<void>
+  // Retained-bytes cap for stream bodies (event streams or no Content-Length).
+  maxStreamBytes?: number
+}
+
+export interface BodyProgress {
+  status: number
+  statusText: string
+  headers: Record<string, string>
+  bytes: number
+  chunks: number
+  // Every received chunk, including bytes past the retained cap.
+  chunk: Uint8Array
+  truncated: boolean
+  sentCookies?: CookiePair[]
+  cookies: ResponseCookie[]
+  // Newly parsed text/event-stream events in this chunk.
+  events?: SseEvent[]
+  // How many leading entries of events the response retains (byte or event cap).
+  retainedEvents?: number
 }
 
 export interface RequestExecutionOptions extends TransportExecutionOptions {
@@ -195,6 +224,8 @@ export async function sendPrepared(
     openOAuthBrowser,
     allowCrossOriginRedirects = true,
     knownSensitiveValues = [],
+    onBodyProgress,
+    maxStreamBytes,
   } = options
 
   const signal =
@@ -752,12 +783,156 @@ export async function sendPrepared(
     }
   }
 
-  let bodyBytes: Uint8Array
+  // NTLM bodies arrive here already buffered in memory, so they report one chunk.
+  const responseHeaders = headersToObject(res.headers)
+  const eventStream =
+    responseContentType(responseHeaders) === "text/event-stream"
+  const cap =
+    maxStreamBytes !== undefined && isStreamResponse(responseHeaders)
+      ? maxStreamBytes
+      : Infinity
+  const retainedChunks: Uint8Array[] = []
+  const events: SseEvent[] = []
+  // Capped streams also cap retained events, since tiny events cost far more than their bytes.
+  const eventCap = cap === Infinity ? Infinity : STREAM_EVENT_LIMIT
+  const sse = eventStream
+    ? { parser: createSseParser(cap), decoder: new TextDecoder() }
+    : undefined
+  const responseCookies = parseResponseCookies(res.headers)
+  let received = 0
+  let retained = 0
+  let chunkCount = 0
+  let truncated = false
+  const reportProgress = (
+    chunk: Uint8Array,
+    newEvents?: SseEvent[],
+    retainedEvents = 0,
+  ) =>
+    onBodyProgress?.({
+      status: res.status,
+      statusText: res.statusText,
+      headers: responseHeaders,
+      bytes: received,
+      chunks: chunkCount,
+      chunk,
+      truncated,
+      sentCookies,
+      cookies: responseCookies,
+      ...(newEvents && { events: newEvents, retainedEvents }),
+    })
+  // A pending progress promise (a slow consumer) must not outlive cancellation
+  // or the request timeout, so it is raced against the abort signal.
+  const untilProgressed = (pending: void | Promise<void>) => {
+    const abortSignal = effectiveSignal
+    if (!pending || !abortSignal) return pending
+    return new Promise<void>((resolve, reject) => {
+      const onAbort = () => reject(abortSignal.reason)
+      // Handle the progress promise first, so a later rejection is never unhandled.
+      pending
+        .then(resolve, reject)
+        .finally(() => abortSignal.removeEventListener("abort", onAbort))
+      if (abortSignal.aborted) return onAbort()
+      abortSignal.addEventListener("abort", onAbort, { once: true })
+    })
+  }
+  // partial: the retained bytes are a stream prefix (truncated or cancelled),
+  // so they are classified like the live view classifies them.
+  const buildResponse = (partial = truncated): Response => {
+    const bodyBytes = new Uint8Array(retained)
+    let offset = 0
+    for (const chunk of retainedChunks) {
+      bodyBytes.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    const bodyKind = classifyResponseBody(bodyBytes, responseHeaders, partial)
+    const response: Response = {
+      status: res.status,
+      statusText: res.statusText,
+      headers: responseHeaders,
+      body: bodyKind === "text" ? new TextDecoder().decode(bodyBytes) : "",
+      bodyKind,
+      timeMs: performance.now() - start,
+      network,
+      sentCookies,
+      cookies: responseCookies,
+      ...(sse && { events }),
+      ...(truncated && { bodyTruncated: true, receivedBytes: received }),
+    }
+    // Keep raw payloads out of object diagnostics, including React's prop profiler.
+    return Object.defineProperty(response, "bodyBytes", { value: bodyBytes })
+  }
+
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   try {
-    bodyBytes = new Uint8Array(await res.arrayBuffer())
+    reader = res.body?.getReader()
+    await untilProgressed(
+      reportProgress(new Uint8Array(), sse ? [] : undefined),
+    )
+    while (reader) {
+      const { done, value } = await reader.read()
+      if (done) break
+      received += value.byteLength
+      chunkCount++
+      const room: number = truncated ? 0 : cap - retained
+      const crossesCap: boolean = value.byteLength > room
+      let newEvents: SseEvent[] | undefined
+      // Events completed within the retained bytes; parsing the chunk in two
+      // parts keeps retention independent of network chunk boundaries.
+      let retainable: SseEvent[] | undefined
+      if (sse) {
+        const timeMs = performance.now() - start
+        const parse = (bytes: Uint8Array) =>
+          sse.parser
+            .push(sse.decoder.decode(bytes, { stream: true }))
+            .map((event) => ({ ...event, timeMs }))
+        if (truncated || !crossesCap) newEvents = retainable = parse(value)
+        else {
+          retainable = parse(value.subarray(0, room))
+          newEvents = [...retainable, ...parse(value.subarray(room))]
+        }
+      }
+      const eventsBefore = events.length
+      if (!truncated) {
+        const kept = crossesCap ? value.slice(0, room) : value
+        retainedChunks.push(kept)
+        retained += kept.byteLength
+        // A loop, not push(...spread): about 1M spread arguments throw RangeError. Bun chunks stay below that today.
+        if (retainable)
+          for (const event of retainable.slice(0, eventCap - events.length))
+            events.push(event)
+        truncated =
+          crossesCap || (retainable !== undefined && events.length >= eventCap)
+      }
+      await untilProgressed(
+        reportProgress(value, newEvents, events.length - eventsBefore),
+      )
+    }
+    if (sse) {
+      const tail = sse.parser.push(sse.decoder.decode()).map((event) => ({
+        ...event,
+        timeMs: performance.now() - start,
+      }))
+      const eventsBefore = events.length
+      if (!truncated)
+        for (const event of tail.slice(0, eventCap - events.length))
+          events.push(event)
+      if (tail.length)
+        await untilProgressed(
+          reportProgress(new Uint8Array(), tail, events.length - eventsBefore),
+        )
+    }
   } catch (e) {
+    // Release the connection when a progress callback fails or the read stops early.
+    void reader?.cancel().catch(() => {})
     const msg = e instanceof Error ? e.message : String(e)
-    checkAbort(e, effectiveSignal)
+    try {
+      checkAbort(e, effectiveSignal)
+    } catch (abort) {
+      // Caller cancellation keeps the bytes received so far; timeouts do not.
+      if (abort instanceof DOMException && abort.name === "AbortError")
+        Object.assign(abort, { partialResponse: buildResponse(true) })
+      throw abort
+    }
     throw networkFailure(
       `requests.send: failed to read response body: ${msg}`,
       e,
@@ -771,7 +946,9 @@ export async function sendPrepared(
     network,
     start,
     "body",
-    `Body received - ${bodyBytes.byteLength} bytes`,
+    truncated
+      ? `Body received - ${received} bytes (retained first ${retained} bytes)`
+      : `Body received - ${received} bytes`,
     onNetworkEvent,
   )
   recordNetworkEvent(
@@ -782,21 +959,7 @@ export async function sendPrepared(
     onNetworkEvent,
   )
 
-  const responseHeaders = headersToObject(res.headers)
-  const bodyKind = classifyResponseBody(bodyBytes, responseHeaders)
-  const completed: Response = {
-    status: res.status,
-    statusText: res.statusText,
-    headers: responseHeaders,
-    body: bodyKind === "text" ? new TextDecoder().decode(bodyBytes) : "",
-    bodyKind,
-    timeMs: performance.now() - start,
-    network,
-    sentCookies,
-    cookies: parseResponseCookies(res.headers),
-  }
-  // Keep raw payloads out of object diagnostics, including React's prop profiler.
-  return Object.defineProperty(completed, "bodyBytes", { value: bodyBytes })
+  return buildResponse()
 }
 
 function parseCookieHeader(header: string | null): CookiePair[] {

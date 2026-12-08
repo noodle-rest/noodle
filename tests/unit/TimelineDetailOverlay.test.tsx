@@ -518,6 +518,123 @@ describe("TimelineDetailOverlay", () => {
     cleanup()
   })
 
+  it("measures an inline multibyte body in UTF-8 bytes for the 5MB guard", async () => {
+    // 2 Mi characters, but 6 MiB of UTF-8.
+    const body = "界".repeat(2 * 1024 * 1024)
+    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+      makeEntry({
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          body,
+          timeMs: 12,
+          size: Buffer.byteLength(body),
+        },
+      }),
+      () => {},
+    )
+    await renderOnce()
+    await act(async () => host.press("right"))
+    await renderOnce()
+    expect(captureCharFrame()).toContain("not rendered automatically")
+    cleanup()
+  })
+
+  it("judges the guard by the sidecar when a small inline preview also exists", async () => {
+    const size = 64 * 1024 * 1024
+    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+      makeEntry({
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          body: "short preview",
+          bodyRef: { file: "big-response.gz", encoding: "gzip", size },
+          timeMs: 12,
+          size,
+        },
+      }),
+      () => {},
+    )
+    await renderOnce()
+    await act(async () => host.press("right"))
+    await renderOnce()
+    expect(captureCharFrame()).toContain("not rendered automatically")
+    cleanup()
+  })
+
+  for (const body of [123, { a: 1 }, [1, 2]])
+    it(`does not throw for a ${Array.isArray(body) ? "list" : typeof body} body from an edited timeline file`, async () => {
+      const { renderOnce, captureCharFrame, host, cleanup } =
+        await renderOverlay(
+          makeEntry({
+            response: {
+              status: 200,
+              statusText: "OK",
+              headers: {},
+              body: body as unknown as string,
+              timeMs: 12,
+              size: 3,
+            },
+          }),
+          () => {},
+        )
+      await renderOnce()
+      await act(async () => host.press("right"))
+      await renderOnce()
+      expect(captureCharFrame()).toContain("200")
+      cleanup()
+    })
+
+  it("keeps the 5MB guard for a large truncated body held inline", async () => {
+    const body = "x".repeat(5 * 1024 * 1024 + 1)
+    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+      makeEntry({
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          body,
+          bodyTruncated: true,
+          timeMs: 12,
+          size: body.length,
+        },
+      }),
+      () => {},
+    )
+    await renderOnce()
+    await act(async () => host.press("right"))
+    await renderOnce()
+    expect(captureCharFrame()).toContain("not rendered automatically")
+    cleanup()
+  })
+
+  it("keeps the 5MB guard for a truncated stream body in a sidecar", async () => {
+    const size = 64 * 1024 * 1024
+    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+      makeEntry({
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          bodyRef: { file: "stream-response.gz", encoding: "gzip", size },
+          bodyTruncated: true,
+          timeMs: 12,
+          size,
+        },
+      }),
+      () => {},
+    )
+    await renderOnce()
+    await act(async () => host.press("right"))
+    await renderOnce()
+    const text = captureCharFrame()
+    expect(text).toContain("full body was not retained")
+    expect(text).toContain("not rendered automatically")
+    cleanup()
+  })
+
   it("reuses line metadata for a 2.5 MB response body", async () => {
     const item = `{"id":1,"payload":"${"x".repeat(80)}"}`
     const body = `{"data":[${`${item},`.repeat(26_000)}${item}]}`

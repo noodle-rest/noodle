@@ -1,5 +1,6 @@
 import { parser } from "sax"
 import { isRawJsonNumber, parseJsonPreservingNumbers } from "../lang/formatJson"
+import type { SseEvent } from "../schema"
 
 export interface VisualNode {
   id: number
@@ -200,4 +201,33 @@ export function visualSummary(node: VisualNode): string {
   return node.kind === "array"
     ? `[${node.children.length} items]`
     : `{${node.children.length} fields}`
+}
+
+// One record per event: label is the arrival time, and the first three fields form the row preview.
+export function sseVisualBody(events: readonly SseEvent[]): VisualBody {
+  if (events.length === 0) return { kind: "empty", message: "(no events)" }
+  let nextId = 0
+  const node = (
+    label: string,
+    kind: VisualNode["kind"],
+    value = "",
+  ): VisualNode => ({ id: nextId++, label, kind, value, children: [] })
+  const root = node("Events", "array")
+  events.forEach((event, index) => {
+    const record = node(
+      event.timeMs === undefined
+        ? `#${index + 1}`
+        : `+${Math.round(event.timeMs)}ms`,
+      "object",
+    )
+    record.children.push(
+      node("event", "value", event.event),
+      node("id", "value", event.id),
+      node("data", "value", event.data),
+    )
+    if (event.retry !== undefined)
+      record.children.push(node("retry", "value", String(event.retry)))
+    root.children.push(record)
+  })
+  return { kind: "success", root }
 }

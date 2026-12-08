@@ -302,6 +302,20 @@ export interface Response {
   network?: NetworkEvent[]
   sentCookies?: CookiePair[]
   cookies?: ResponseCookie[]
+  // Parsed text/event-stream events, retained up to the stream byte cap.
+  events?: SseEvent[]
+  // Set when a stream exceeded the retained-bytes cap; body holds the first bytes.
+  bodyTruncated?: boolean
+  receivedBytes?: number
+}
+
+export interface SseEvent {
+  event: string
+  data: string
+  id: string
+  retry?: number
+  // Milliseconds since the request started; absent for bodies parsed after the fact.
+  timeMs?: number
 }
 
 export interface CookiePair {

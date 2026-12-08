@@ -1,6 +1,6 @@
 import type { Response } from "./schema"
 
-function parsedResponseContentType(
+export function parsedResponseContentType(
   headers: Record<string, string>,
 ): string | undefined {
   const mime =
@@ -18,9 +18,21 @@ export function responseContentType(headers: Record<string, string>): string {
   return parsedResponseContentType(headers) ?? "application/octet-stream"
 }
 
+// Streams have no declared length or are event streams; only these are byte-capped.
+export function isStreamResponse(headers: Record<string, string>): boolean {
+  return (
+    responseContentType(headers) === "text/event-stream" ||
+    !Object.keys(headers).some(
+      (name) => name.toLowerCase() === "content-length",
+    )
+  )
+}
+
+// partial: bytes are a stream prefix, so an incomplete final UTF-8 sequence is not binary.
 export function classifyResponseBody(
   bytes: Uint8Array,
   headers: Record<string, string>,
+  partial = false,
 ): "text" | "binary" {
   const mime = parsedResponseContentType(headers)
   if (mime) {
@@ -33,7 +45,9 @@ export function classifyResponseBody(
       : "binary"
   }
   try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes, {
+      stream: partial,
+    })
     // eslint-disable-next-line no-control-regex
     return /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text)
       ? "binary"

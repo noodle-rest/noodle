@@ -1,0 +1,6 @@
+name: sse-endless
+method: GET
+url: $base_url/stream/sse?count=0&interval=200
+timeout: 0
+auth:
+  type: none

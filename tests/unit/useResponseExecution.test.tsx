@@ -1,3 +1,7 @@
+import {
+  STREAM_EVENT_LIMIT,
+  STREAM_RETAIN_LIMIT,
+} from "../../src/executionBounds"
 import { describe, expect, it } from "bun:test"
 import { act, StrictMode, useEffect, useState } from "react"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
@@ -1061,6 +1065,486 @@ describe("useResponse execution results", () => {
     } finally {
       executor.send = originalSend
       await rm(collectionDir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe("useResponse streaming", () => {
+  it("publishes throttled live progress and keeps partial bytes on cancel", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    const completed: SendCompleteResult[] = []
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        const headers = { "content-type": "text/event-stream" }
+        const progress = (bytes: number, text: string, data?: string) =>
+          options!.onBodyProgress!({
+            status: 200,
+            statusText: "OK",
+            headers,
+            bytes,
+            chunks: bytes ? 1 : 0,
+            chunk: new TextEncoder().encode(text),
+            truncated: false,
+            cookies: [
+              {
+                name: "session",
+                value: "live",
+                expires: null,
+                secure: false,
+                httpOnly: true,
+              },
+            ],
+            events: data ? [{ event: "message", id: "", data }] : [],
+          })
+        progress(0, "")
+        progress(9, "data: a\n\n", "a")
+        progress(18, "data: b\n\n", "b")
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () =>
+            reject(
+              Object.assign(
+                new DOMException("Request cancelled", "AbortError"),
+                {
+                  partialResponse: {
+                    status: 200,
+                    statusText: "OK",
+                    headers,
+                    body: "data: a\n\ndata: b\n\n",
+                    timeMs: 3,
+                  },
+                },
+              ),
+            ),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request(), undefined, (_req, result) =>
+        completed.push(result),
+      )
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      // The leading flush shows the first progress at once; later chunks wait for the throttle.
+      expect(manual.state).toMatchObject({
+        status: "sending",
+        stream: { bytes: 0, text: "", events: [] },
+      })
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" &&
+          manual.state.stream?.bytes === 18,
+      )
+      expect(manual.state).toMatchObject({
+        stream: {
+          status: 200,
+          text: "data: a\n\ndata: b\n\n",
+          events: [{ data: "a" }, { data: "b" }],
+          truncated: false,
+          cookies: [{ name: "session", value: "live" }],
+        },
+      })
+      await act(async () => manual.cancelSend())
+      await waitForHookState(render, () => manual.state.status === "done")
+      expect(manual.state).toMatchObject({
+        status: "done",
+        cancelled: true,
+        response: { body: "data: a\n\ndata: b\n\n" },
+      })
+      expect(completed).toMatchObject([
+        { status: "cancelled", response: { body: "data: a\n\ndata: b\n\n" } },
+      ])
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
+    }
+  })
+
+  it("keeps live events within the event limit when one chunk crosses it", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        const base = {
+          status: 200,
+          statusText: "OK",
+          headers: { "content-type": "text/event-stream" },
+          cookies: [],
+        }
+        options!.onBodyProgress!({
+          ...base,
+          bytes: 0,
+          chunks: 0,
+          chunk: new Uint8Array(),
+          truncated: false,
+          events: [],
+        })
+        options!.onBodyProgress!({
+          ...base,
+          bytes: 10,
+          chunks: 1,
+          chunk: new TextEncoder().encode("data: x\n\n"),
+          truncated: true,
+          events: Array.from({ length: STREAM_EVENT_LIMIT + 5 }, () => ({
+            event: "message",
+            id: "",
+            data: "x",
+          })),
+        })
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () => reject(new DOMException("Request cancelled", "AbortError")),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request())
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" &&
+          manual.state.stream?.bytes === 10,
+      )
+      expect(
+        manual.state.status === "sending" && manual.state.stream?.events,
+      ).toHaveLength(STREAM_EVENT_LIMIT)
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
+    }
+  })
+
+  it("shows live text for a textual body without a Content-Type", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        const base = {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          cookies: [],
+          truncated: false,
+        }
+        options!.onBodyProgress!({
+          ...base,
+          bytes: 0,
+          chunks: 0,
+          chunk: new Uint8Array(),
+        })
+        options!.onBodyProgress!({
+          ...base,
+          bytes: 5,
+          chunks: 1,
+          chunk: new TextEncoder().encode("hello"),
+        })
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () => reject(new DOMException("Request cancelled", "AbortError")),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request())
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" && manual.state.stream?.bytes === 5,
+      )
+      expect(
+        manual.state.status === "sending" && manual.state.stream?.text,
+      ).toBe("hello")
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
+    }
+  })
+
+  it("sniffs live text from a first chunk that ends inside a character", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    // "h€" split after the first byte of the three-byte "€".
+    const bytes = new TextEncoder().encode("h€llo")
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        const base = {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          cookies: [],
+          truncated: false,
+        }
+        options!.onBodyProgress!({
+          ...base,
+          bytes: 2,
+          chunks: 1,
+          chunk: bytes.subarray(0, 2),
+        })
+        options!.onBodyProgress!({
+          ...base,
+          bytes: bytes.byteLength,
+          chunks: 2,
+          chunk: bytes.subarray(2),
+        })
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () => reject(new DOMException("Request cancelled", "AbortError")),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request())
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" &&
+          manual.state.stream?.bytes === bytes.byteLength,
+      )
+      expect(
+        manual.state.status === "sending" && manual.state.stream?.text,
+      ).toBe("h€llo")
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
+    }
+  })
+
+  it("flushes a held partial character when retention stops", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        const base = {
+          status: 200,
+          statusText: "OK",
+          headers: { "content-type": "text/plain" },
+          cookies: [],
+        }
+        const head = new TextEncoder().encode("a€").subarray(0, 2)
+        options!.onBodyProgress!({
+          ...base,
+          bytes: STREAM_RETAIN_LIMIT - 2,
+          chunks: 1,
+          chunk: new Uint8Array(),
+          truncated: false,
+        })
+        // This chunk crosses the cap: "a" and the first byte of "€" are retained.
+        options!.onBodyProgress!({
+          ...base,
+          bytes: STREAM_RETAIN_LIMIT + 1,
+          chunks: 2,
+          chunk: new Uint8Array([...head, 0x82, 0xac]),
+          truncated: true,
+        })
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () => reject(new DOMException("Request cancelled", "AbortError")),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request())
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" &&
+          manual.state.stream?.truncated === true,
+      )
+      expect(
+        manual.state.status === "sending" && manual.state.stream?.text,
+      ).toBe("a\ufffd")
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
+    }
+  })
+
+  it("caps live text for a response the transport does not cap", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        // A declared length: the transport does not cap or truncate this body.
+        const base = {
+          status: 200,
+          statusText: "OK",
+          headers: {
+            "content-type": "text/plain",
+            "content-length": String(STREAM_RETAIN_LIMIT + 10),
+          },
+          cookies: [],
+        }
+        options!.onBodyProgress!({
+          ...base,
+          bytes: STREAM_RETAIN_LIMIT - 1,
+          chunks: 1,
+          chunk: new Uint8Array(),
+          truncated: false,
+        })
+        options!.onBodyProgress!({
+          ...base,
+          bytes: STREAM_RETAIN_LIMIT + 2,
+          chunks: 2,
+          chunk: new TextEncoder().encode("abc"),
+          truncated: false,
+        })
+        options!.onBodyProgress!({
+          ...base,
+          bytes: STREAM_RETAIN_LIMIT + 5,
+          chunks: 3,
+          chunk: new TextEncoder().encode("def"),
+          truncated: false,
+        })
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () => reject(new DOMException("Request cancelled", "AbortError")),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request())
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" &&
+          manual.state.stream?.bytes === STREAM_RETAIN_LIMIT + 5,
+      )
+      expect(
+        manual.state.status === "sending" && manual.state.stream,
+      ).toMatchObject({
+        text: "a",
+        truncated: false,
+      })
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
+    }
+  })
+
+  it("keeps only the live events that the response retains", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        const base = {
+          status: 200,
+          statusText: "OK",
+          headers: { "content-type": "text/event-stream" },
+          cookies: [],
+        }
+        options!.onBodyProgress!({
+          ...base,
+          bytes: 0,
+          chunks: 0,
+          chunk: new Uint8Array(),
+          truncated: false,
+          events: [],
+          retainedEvents: 0,
+        })
+        // The chunk crosses the byte cap: the response keeps only event "a".
+        options!.onBodyProgress!({
+          ...base,
+          bytes: 20,
+          chunks: 1,
+          chunk: new TextEncoder().encode("data: a\n\ndata: b\n\n"),
+          truncated: true,
+          events: [
+            { event: "message", id: "", data: "a" },
+            { event: "message", id: "", data: "b" },
+          ],
+          retainedEvents: 1,
+        })
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () => reject(new DOMException("Request cancelled", "AbortError")),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request())
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" &&
+          manual.state.stream?.truncated === true,
+      )
+      expect(
+        manual.state.status === "sending" &&
+          manual.state.stream?.events?.map((event) => event.data),
+      ).toEqual(["a"])
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
     }
   })
 })

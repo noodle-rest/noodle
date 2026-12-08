@@ -35,7 +35,9 @@ interface Row {
 }
 
 export interface VisualSession {
-  parsed: VisualBody
+  // resetKey when set (append-only live data), otherwise the parsed body.
+  identity: unknown
+  kind: VisualBody["kind"]
   query: string
   searchVisible: boolean
   settled: string
@@ -212,6 +214,7 @@ function rowText(row: Row, width: number, left: number, query: string) {
 
 export function ResponseVisualBody({
   parsed,
+  resetKey,
   focused,
   searchRef,
   sessionRef,
@@ -219,6 +222,8 @@ export function ResponseVisualBody({
   onPaneFocus,
 }: {
   parsed: VisualBody
+  // When set, view state resets only when this key or the parse kind changes (append-only live data).
+  resetKey?: unknown
   focused: boolean
   searchRef: RefObject<VisualSearchController | null>
   sessionRef: RefObject<VisualSession | null>
@@ -229,8 +234,13 @@ export function ResponseVisualBody({
   const keymap = useKeymap()
   const inputRef = useRef<InputRenderable | null>(null)
   const scrollRef = useRef<ScrollBoxRenderable | null>(null)
+  // Live data parses into a new object on every flush; the reset identity
+  // decides whether the saved session still applies.
   const saved =
-    sessionRef.current?.parsed === parsed ? sessionRef.current : null
+    sessionRef.current?.identity === (resetKey ?? parsed) &&
+    sessionRef.current.kind === parsed.kind
+      ? sessionRef.current
+      : null
   const [query, setQuery] = useState(saved?.query ?? "")
   const [settled, setSettled] = useState(saved?.settled ?? "")
   const [searchVisible, setSearchVisible] = useState(
@@ -307,11 +317,12 @@ export function ResponseVisualBody({
       ),
     [rows],
   )
-  const lastParsed = useRef(parsed)
+  const lastParsed = useRef({ identity: resetKey ?? parsed, kind: parsed.kind })
   const lastQuery = useRef(settled)
   useEffect(() => {
     sessionRef.current = {
-      parsed,
+      identity: resetKey ?? parsed,
+      kind: parsed.kind,
       query,
       searchVisible,
       settled,
@@ -322,6 +333,7 @@ export function ResponseVisualBody({
   }, [
     sessionRef,
     parsed,
+    resetKey,
     query,
     searchVisible,
     settled,
@@ -331,8 +343,13 @@ export function ResponseVisualBody({
   ])
 
   useEffect(() => {
-    if (lastParsed.current === parsed) return
-    lastParsed.current = parsed
+    const identity = resetKey ?? parsed
+    if (
+      lastParsed.current.identity === identity &&
+      lastParsed.current.kind === parsed.kind
+    )
+      return
+    lastParsed.current = { identity, kind: parsed.kind }
     setSearchOverrides(new Map())
     setQuery("")
     setSettled("")
@@ -342,7 +359,7 @@ export function ResponseVisualBody({
     setSearchVisible(false)
     setSearching(false)
     scrollRef.current?.scrollTo({ x: 0, y: 0 })
-  }, [parsed])
+  }, [parsed, resetKey])
   useEffect(() => {
     const timer = setTimeout(() => setSettled(query.trim()), 150)
     return () => clearTimeout(timer)

@@ -5,7 +5,8 @@ export interface CommandResult<T> {
   exitCode?: number
 }
 
-export type HumanFormatter<T> = (data: T) => string
+// Returning undefined writes nothing to stdout.
+export type HumanFormatter<T> = (data: T) => string | undefined
 
 export function serializeCommandResult<T>(result: CommandResult<T>): string {
   return `${JSON.stringify({
@@ -24,8 +25,15 @@ export async function emitCommand<T>(
   try {
     const result = await action()
     if (json) process.stdout.write(serializeCommandResult(result))
-    else if (formatHuman) process.stdout.write(`${formatHuman(result.data)}\n`)
-    else
+    else if (formatHuman) {
+      const text = formatHuman(result.data)
+      if (text !== undefined) process.stdout.write(`${text}\n`)
+      // A formatter with no output must not hide why the command failed.
+      else if (result.failed)
+        process.stderr.write(
+          `error: ${(result.errors?.length ? result.errors : ["command failed"]).join("\nerror: ")}\n`,
+        )
+    } else
       process.stdout.write(
         `${result.failed ? "error: " : ""}${JSON.stringify(result.data, null, 2)}\n`,
       )

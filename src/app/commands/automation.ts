@@ -8,6 +8,7 @@ import {
 } from "../../responseFile"
 import {
   createRunProgressReporter,
+  escapeTerminalControls,
   formatCollectionAudit,
   formatCollectionCreate,
   formatCollectionFormat,
@@ -47,8 +48,10 @@ import {
   workspaceAudit,
   workspaceList,
 } from "../services"
-import type { Method } from "../../schema"
+import type { Method, SseEvent } from "../../schema"
 import { takeSystemProxyFromEnv } from "../../proxy"
+import { STREAM_RETAIN_LIMIT } from "../../executionBounds"
+import type { BodyProgress } from "../../requests/send"
 
 const jsonArg = {
   type: "boolean" as const,
@@ -69,6 +72,167 @@ const methods: Method[] = [
   "HEAD",
   "OPTIONS",
 ]
+
+// First SIGINT/SIGTERM cancels through the signal; a second one exits at once.
+async function withCancellation<T>(
+  run: (signal: AbortSignal, abort: () => void) => Promise<T>,
+  beforeExit?: () => void,
+): Promise<T> {
+  const controller = new AbortController()
+  const cancel = () => {
+    if (controller.signal.aborted) {
+      beforeExit?.()
+      process.exit(130)
+    }
+    controller.abort()
+  }
+  process.on("SIGINT", cancel)
+  process.on("SIGTERM", cancel)
+  try {
+    return await run(controller.signal, () => controller.abort())
+  } finally {
+    process.off("SIGINT", cancel)
+    process.off("SIGTERM", cancel)
+  }
+}
+
+// A closed stdout (EPIPE) stops the stream like a cancellation. Raw chunks to a
+// terminal are decoded and control-escaped; pipes receive the original bytes.
+export function createStreamWriter(
+  onBrokenPipe: () => void,
+  signal: AbortSignal,
+) {
+  let broken = false
+  // A non-EPIPE stdout error that arrived asynchronously. The next write rethrows
+  // it and the command reports it, so incomplete output never ends as a success.
+  let failure: unknown
+  const terminal = process.stdout.isTTY
+    ? new TextDecoder("utf-8", { fatal: false })
+    : undefined
+  const isBrokenPipe = (error: unknown) =>
+    (error as { code?: string } | null)?.code === "EPIPE"
+  const fail = (error: unknown) => {
+    if (!isBrokenPipe(error)) throw error
+    if (!broken) {
+      broken = true
+      onBrokenPipe()
+    }
+  }
+  const onError = (error: unknown) => {
+    try {
+      fail(error)
+    } catch (other) {
+      failure ??= other
+    }
+  }
+  const out = (text: string) =>
+    process.stdout.write(terminal ? escapeTerminalControls(text) : text)
+  // Waits for stdout to drain so a slow reader pauses body reading instead of
+  // buffering it. Cancellation also ends the wait, so a stalled reader cannot block it.
+  const drained = () =>
+    new Promise<void>((resolve) => {
+      const done = () => {
+        process.stdout.off("drain", done)
+        process.stdout.off("close", done)
+        process.stdout.off("error", done)
+        signal.removeEventListener("abort", done)
+        resolve()
+      }
+      process.stdout.on("drain", done)
+      process.stdout.on("close", done)
+      process.stdout.on("error", done)
+      signal.addEventListener("abort", done)
+      if (signal.aborted) done()
+    })
+  // Waits after each event a full stdout reports, so one large batch cannot
+  // queue unbounded output for a stalled reader.
+  const writeEvents = async (events: SseEvent[]) => {
+    for (const event of events) {
+      if (broken || signal.aborted) return
+      if (failure) throw failure
+      try {
+        if (!out(`${JSON.stringify(event)}\n`)) await drained()
+      } catch (error) {
+        fail(error)
+      }
+    }
+  }
+  return {
+    get broken() {
+      return broken
+    },
+    get failure() {
+      return failure
+    },
+    listen: () => process.stdout.on("error", onError),
+    unlisten: () => process.stdout.off("error", onError),
+    write(progress: BodyProgress): Promise<void> | undefined {
+      if (broken) return
+      if (failure) throw failure
+      try {
+        // JSON.stringify leaves C1 controls raw, so terminal lines are escaped too.
+        if (progress.events) return writeEvents(progress.events)
+        if (
+          progress.chunk.byteLength &&
+          !process.stdout.write(
+            terminal
+              ? escapeTerminalControls(
+                  terminal.decode(progress.chunk, { stream: true }),
+                )
+              : progress.chunk,
+          )
+        )
+          return drained()
+      } catch (error) {
+        fail(error)
+      }
+    },
+    // Writes a trailing incomplete UTF-8 sequence that the terminal decoder
+    // still holds, then waits for the write callback: stdout handles writes in
+    // order, so a late EPIPE or write error arrives while onError still listens.
+    // A cancelled run skips the flush, and cancellation ends the wait, because
+    // a stalled reader would never call back.
+    async finish() {
+      if (failure || broken || signal.aborted) return
+      const tail = terminal?.decode()
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          signal.removeEventListener("abort", done)
+          resolve()
+        }
+        signal.addEventListener("abort", done)
+        try {
+          process.stdout.write(
+            tail ? escapeTerminalControls(tail) : "",
+            (error) => {
+              if (error) onError(error)
+              done()
+            },
+          )
+        } catch (error) {
+          onError(error)
+          done()
+        }
+      })
+    },
+  }
+}
+
+// Bytes can stay queued in stdout after a stream run ends. A reader that closes
+// or fails later then sets the exit code instead of crashing the process.
+export function reportLateStdoutErrors(): () => void {
+  const onError = (error: unknown) => {
+    const brokenPipe = (error as { code?: string } | null)?.code === "EPIPE"
+    if (!brokenPipe)
+      process.stderr.write(
+        `error: ${error instanceof Error ? error.message : String(error)}\n`,
+      )
+    // An exit code the run already set is more specific; keep it.
+    if (!process.exitCode) process.exitCode = brokenPipe ? 141 : 1
+  }
+  process.stdout.on("error", onError)
+  return () => process.stdout.off("error", onError)
+}
 
 async function readSecretInput(fromStdin: boolean): Promise<string> {
   if (fromStdin) {
@@ -361,76 +525,71 @@ const collection = defineCommand({
           args.json,
           async () => {
             const progress = args.json ? undefined : createRunProgressReporter()
-            const controller = new AbortController()
-            const cancel = () => {
-              if (controller.signal.aborted) {
-                progress?.finish()
-                process.exit(130)
-              }
-              controller.abort()
-            }
-            process.on("SIGINT", cancel)
-            process.on("SIGTERM", cancel)
             try {
-              const data = await collectionRun(
-                args.path,
-                selection.environmentName,
-                progress?.update,
-                args.noproxy,
-                takeSystemProxyFromEnv(),
-                args.insecure,
-                selection.targets,
-                selection.includeTags,
-                selection.excludeTags,
-                args["fail-fast"],
-                undefined,
-                selection.delayMs,
-                selection.dataPath,
-                false,
-                { signal: controller.signal },
-              )
-              const result = {
-                data,
-                failed: data.failed,
-                ...(data.cancelled
-                  ? { errors: ["Collection run cancelled"], exitCode: 130 }
-                  : {}),
-                ...(data.failure
-                  ? {
-                      errors: [data.failure.message],
-                      exitCode: 2,
-                    }
-                  : {}),
-              }
-              if (output) {
-                try {
-                  await output.save(
-                    new TextEncoder().encode(
-                      args.json
-                        ? serializeCommandResult(result)
-                        : renderJUnitReport(data),
-                    ),
+              // The report is saved while the signal handlers are installed, so a
+              // first Ctrl-C during the write cannot end the process before it publishes.
+              return await withCancellation(
+                async (signal) => {
+                  const data = await collectionRun(
+                    args.path,
+                    selection.environmentName,
+                    progress?.update,
+                    args.noproxy,
+                    takeSystemProxyFromEnv(),
+                    args.insecure,
+                    selection.targets,
+                    selection.includeTags,
+                    selection.excludeTags,
+                    args["fail-fast"],
+                    undefined,
+                    selection.delayMs,
+                    selection.dataPath,
+                    false,
+                    { signal },
                   )
-                } catch {
-                  const message = "Unable to write collection report"
-                  result.errors = [
-                    ...(result.failed
-                      ? (result.errors ?? ["command failed"])
-                      : []),
-                    message,
-                  ]
-                  result.failed = true
-                  result.exitCode ??= 1
-                  if (!args.json) {
-                    progress?.finish()
-                    process.stderr.write(`error: ${message}\n`)
+                  const result = {
+                    data,
+                    failed: data.failed,
+                    ...(data.cancelled
+                      ? { errors: ["Collection run cancelled"], exitCode: 130 }
+                      : {}),
+                    ...(data.failure
+                      ? {
+                          errors: [data.failure.message],
+                          exitCode: 2,
+                        }
+                      : {}),
                   }
-                }
-              }
-              return result
+                  if (output) {
+                    try {
+                      await output.save(
+                        new TextEncoder().encode(
+                          args.json
+                            ? serializeCommandResult(result)
+                            : renderJUnitReport(data),
+                        ),
+                      )
+                    } catch {
+                      const message = "Unable to write collection report"
+                      result.errors = [
+                        ...(result.failed
+                          ? (result.errors ?? ["command failed"])
+                          : []),
+                        message,
+                      ]
+                      result.failed = true
+                      result.exitCode ??= 1
+                      if (!args.json) {
+                        progress?.finish()
+                        process.stderr.write(`error: ${message}\n`)
+                      }
+                    }
+                  }
+                  return result
+                },
+                () => progress?.finish(),
+              )
             } finally {
-              process.off("SIGINT", cancel)
-              process.off("SIGTERM", cancel)
               progress?.finish()
               await output?.close()
             }
@@ -499,32 +658,141 @@ const request = defineCommand({
           default: false,
           description: "Include redacted response cookies in human output",
         },
+        stream: {
+          type: "boolean",
+          default: false,
+          description:
+            "Write the response body to stdout as it arrives (NDJSON events for SSE)",
+        },
         json: jsonArg,
       },
-      run: ({ args }) =>
-        emitCommand(
+      run: ({ args }) => {
+        // Stream mode owns stdout, so the other output options cannot apply.
+        if (
+          args.stream &&
+          (args.json ||
+            args.output !== undefined ||
+            args.body ||
+            args.headers ||
+            args.cookies)
+        )
+          return emitCommand(
+            args.json,
+            async () => {
+              throw new Error(
+                "--stream cannot be combined with --json, --output, --body, --headers, or --cookies",
+              )
+            },
+            undefined,
+            2,
+          )
+        let exitNow = false
+        return emitCommand(
           args.json,
           async () => {
-            const progress = args.json ? undefined : createRunProgressReporter()
+            const progress =
+              args.json || args.stream ? undefined : createRunProgressReporter()
+            let stream: ReturnType<typeof createStreamWriter> | undefined
+            let flushCancelled = false
+            let transportFailed = false
             try {
-              const data = await requestRun(
-                args.id,
-                args.collection,
-                args.env,
-                progress?.update,
-                args.noproxy,
-                takeSystemProxyFromEnv(),
-                args.insecure,
-                args.output,
+              const data = await withCancellation(
+                async (signal, abort) => {
+                  if (args.stream) {
+                    stream = createStreamWriter(abort, signal)
+                    stream.listen()
+                  }
+                  const result = await requestRun(
+                    args.id,
+                    args.collection,
+                    args.env,
+                    progress?.update,
+                    args.noproxy,
+                    takeSystemProxyFromEnv(),
+                    args.insecure,
+                    args.output,
+                    {
+                      signal,
+                      ...(stream && {
+                        stream: {
+                          onBodyProgress: stream.write,
+                          maxStreamBytes: STREAM_RETAIN_LIMIT,
+                        },
+                      }),
+                    },
+                  )
+                  // A timeout does not abort the signal, so after a transport
+                  // failure the flush waits at most 1 s; then the run exits failed.
+                  transportFailed =
+                    stream !== undefined &&
+                    result.result.failureCategories.includes("transport")
+                  // The flush runs while the signal handlers are installed.
+                  await (transportFailed
+                    ? Promise.race([stream?.finish(), Bun.sleep(1000)])
+                    : stream?.finish())
+                  // In stream mode, Ctrl-C after the body ends still stops the output.
+                  flushCancelled =
+                    stream !== undefined &&
+                    signal.aborted &&
+                    !result.result.cancelled
+                  return result
+                },
+                () => progress?.finish(),
               )
-              return { data, failed: data.failed }
+              // A reader can close, or stdout can fail, after the body completed.
+              const closed = stream?.broken === true
+              const writeError =
+                stream?.failure === undefined
+                  ? undefined
+                  : stream.failure instanceof Error
+                    ? stream.failure.message
+                    : String(stream.failure)
+              // Stream mode keeps stdout for the body; diagnostics go to stderr.
+              if (stream && data.failed && !data.result.cancelled)
+                process.stderr.write(`${formatRequestRun(data)}\n`)
+              const cancelled = data.result.cancelled || flushCancelled
+              // Queued stdout bytes would keep the process alive for a stalled
+              // reader, so a cancelled or broken stream exits after reporting.
+              exitNow =
+                stream !== undefined &&
+                (cancelled ||
+                  closed ||
+                  transportFailed ||
+                  writeError !== undefined)
+              return {
+                data,
+                failed:
+                  data.failed ||
+                  cancelled ||
+                  closed ||
+                  writeError !== undefined,
+                ...(cancelled || closed
+                  ? {
+                      // A closed reader also aborts the request, so it is named first.
+                      errors: [
+                        closed
+                          ? "stdout closed during --stream"
+                          : "Request cancelled",
+                      ],
+                      // 141 follows the SIGPIPE convention for a closed reader.
+                      exitCode: closed ? 141 : 130,
+                    }
+                  : writeError
+                    ? { errors: [writeError] }
+                    : {}),
+              }
             } finally {
+              stream?.unlisten()
+              if (stream) reportLateStdoutErrors()
               progress?.finish()
             }
           },
-          (data) => formatRequestRun(data, args),
+          (data) => (args.stream ? undefined : formatRequestRun(data, args)),
           2,
-        ),
+        ).then(() => {
+          if (exitNow) process.exit()
+        })
+      },
     }),
   },
 })

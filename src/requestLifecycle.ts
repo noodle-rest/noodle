@@ -5,6 +5,7 @@ import type {
   NetworkEvent,
   Request,
   Response,
+  SseEvent,
 } from "./schema"
 import { executor } from "./requests"
 import { ScriptEvaluationError } from "./scriptAsync"
@@ -261,6 +262,7 @@ export async function executeRequestLifecycle(options: {
             oauthMode: "cached-only",
             onNetworkEvent: undefined,
             onPreparedRequest: undefined,
+            onBodyProgress: undefined,
             knownSensitiveValues: [
               ...(transport.knownSensitiveValues ?? []),
               ...scope.secretValues(),
@@ -512,6 +514,22 @@ export async function executeRequestLifecycle(options: {
               ]),
             )
         : undefined,
+      // Live SSE events leave the lifecycle redacted, like network events; raw chunks do not.
+      onBodyProgress: transport.onBodyProgress
+        ? (progress) =>
+            transport.onBodyProgress?.(
+              progress.events
+                ? {
+                    ...progress,
+                    events: redactSseEvents(progress.events, [
+                      ...secretValues,
+                      ...runtimeSecrets,
+                      ...responseSensitiveValues(progress),
+                    ]),
+                  }
+                : progress,
+            )
+        : undefined,
       onSensitiveValues: (values) => {
         runtimeSecrets.push(...values)
         transport.onSensitiveValues?.(values)
@@ -657,12 +675,22 @@ export async function executeRequestLifecycle(options: {
       error instanceof Error
         ? error
         : new Error(String(error), { cause: error })
+    const callerCancelled = isCallerCancellation(normalized, cancellationSignal)
+    // A body read cancelled mid-stream carries the bytes received so far. Its
+    // cookie and header values must be known before anything is redacted.
+    const partialResponse = callerCancelled
+      ? (normalized as { partialResponse?: Response }).partialResponse
+      : undefined
+    if (!retainedResponse && partialResponse) {
+      retainedResponse = partialResponse
+      secretValues.push(...responseSensitiveValues(partialResponse))
+    }
     const safeError = redactLifecycleError(normalized, secretValues)
     const partial = redactResponseExecution(responseExecution, secretValues)
     const execution = scriptResults.length
       ? withScriptResults(partial, scriptResults, secretValues)
       : partial
-    if (isCallerCancellation(normalized, cancellationSignal)) {
+    if (callerCancelled) {
       return {
         status: "cancelled",
         request: timeline,
@@ -704,6 +732,9 @@ function lifecycleResponse(
     ...(rawResponse.network
       ? { network: redactNetworkEvents(rawResponse.network, secretValues) }
       : {}),
+    ...(rawResponse.events
+      ? { events: redactSseEvents(rawResponse.events, secretValues) }
+      : {}),
   }
   if (rawResponse.bodyBytes)
     Object.defineProperty(response, "bodyBytes", {
@@ -740,6 +771,18 @@ function redactNetworkEvents(
   return network.map((event) => ({
     ...event,
     message: redactKnownSecrets(event.message, secretValues),
+  }))
+}
+
+function redactSseEvents(
+  events: readonly SseEvent[],
+  secretValues: readonly RedactionSecret[],
+): SseEvent[] {
+  return events.map((event) => ({
+    ...event,
+    event: redactKnownSecrets(event.event, secretValues),
+    id: redactKnownSecrets(event.id, secretValues),
+    data: redactKnownSecrets(event.data, secretValues),
   }))
 }
 

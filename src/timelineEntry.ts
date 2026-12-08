@@ -309,6 +309,7 @@ export function buildTimelineEntry(
                   : undefined,
               }
             : { body: redact(response.body) }),
+          ...(response.bodyTruncated && { bodyTruncated: true }),
           timeMs: response.timeMs,
           size: responseByteSize(response),
         }

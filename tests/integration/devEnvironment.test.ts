@@ -347,3 +347,35 @@ describe("local development environment", () => {
     expect(ledger).not.toContain("private-pass")
   })
 })
+
+describe("development streaming endpoints", () => {
+  it("streams SSE events and chunked text before the response completes", async () => {
+    const server = await start()
+    const sse = await fetch(
+      `${server.urls.base_url}/stream/sse?count=3&interval=0`,
+    )
+    expect(sse.headers.get("content-type")).toBe("text/event-stream")
+    expect(sse.headers.get("content-length")).toBeNull()
+    expect(await sse.text()).toBe(
+      ': connected\n\nretry: 3000\nid: 1\ndata: {"n":1}\n\nid: 2\nevent: tick\ndata: {"n":2}\n\nid: 3\ndata: line one of 3\ndata: line two of 3\n\n',
+    )
+    const chunked = await fetch(
+      `${server.urls.base_url}/stream/chunked?count=0&interval=0`,
+    )
+    const reader = chunked.body!.getReader()
+    // Chunk boundaries are not line boundaries, so read through the first newline.
+    const decoder = new TextDecoder()
+    let first = ""
+    while (!first.includes("\n")) {
+      const next = await reader.read()
+      if (next.done) break
+      first += decoder.decode(next.value, { stream: true })
+    }
+    expect(first).toStartWith("chunk 1\n")
+    await reader.cancel()
+    for (const query of ["count=-1", "count=", "interval=%20"]) {
+      const invalid = await fetch(`${server.urls.base_url}/stream/sse?${query}`)
+      expect(invalid.status).toBe(400)
+    }
+  })
+})

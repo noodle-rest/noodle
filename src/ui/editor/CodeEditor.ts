@@ -289,10 +289,17 @@ export class CodeEditorRenderable extends TextareaRenderable {
   }
   set value(value: string) {
     if (this.plainText === value) return
+    // Appended read-only text (a live response stream) keeps the reader's folds.
+    const appended =
+      this._readOnly &&
+      this._foldManager.hasFoldedRanges() &&
+      value.startsWith(this._foldManager.sourceText)
     this._foldManager.setSourceText(value)
-    this._foldManager.clearFolds()
-    this._readonlyNeedsFolds = true
+    if (!appended) this._foldManager.clearFolds()
+    // An append computes folds below; the deferred highlight must not repeat it.
+    this._readonlyNeedsFolds = !appended
     this.setDisplayedText(value)
+    if (appended) this._foldManager.computeFoldRanges()
     if (!this._readOnly) this._highlights.apply(value, this._filetype)
     this.scheduleHighlight()
   }
