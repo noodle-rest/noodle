@@ -74,6 +74,16 @@ beforeEach(async () => {
           { headers: { "Content-Type": "text/plain" } },
         )
       }
+      if (path === "/flood")
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              // More than a pipe buffer holds, then the response never ends.
+              controller.enqueue(new Uint8Array(4 * 1024 * 1024).fill(120))
+            },
+          }),
+          { headers: { "Content-Type": "application/octet-stream" } },
+        )
       if (path === "/hold")
         return new Response(
           new ReadableStream({
@@ -254,6 +264,46 @@ describe("request run --stream with a closed reader", () => {
       ])
       expect(code).toBe(141)
       expect(stderr).not.toContain("EPIPE")
+      expect(stderr).toContain("error: stdout closed during --stream")
+    },
+  )
+})
+
+describe("request run --stream with a stalled reader", () => {
+  it.skipIf(process.platform === "win32")(
+    "exits 1 after a timeout while stdout is not read",
+    async () => {
+      await writeFile(
+        join(dir, "get.yml"),
+        `name: Get\nmethod: GET\nurl: http://127.0.0.1:${server.port}/flood\ntimeout: 500\n`,
+      )
+      const fifo = join(dir, "stdout.fifo")
+      Bun.spawnSync(["mkfifo", fifo])
+      // Read-write open does not block, and nothing ever reads the FIFO.
+      const fd = openSync(fifo, "r+")
+      try {
+        child = Bun.spawn(
+          [
+            ...command,
+            "request",
+            "run",
+            "get",
+            "--collection",
+            dir,
+            "--noproxy",
+            "--stream",
+          ],
+          { stdout: fd, stderr: "pipe", stdin: "ignore" },
+        ) as unknown as Bun.Subprocess<"ignore", "pipe", "pipe">
+        const [code, stderr] = await Promise.all([
+          child.exited,
+          new Response(child.stderr).text(),
+        ])
+        expect(code).toBe(1)
+        expect(stderr).toMatch(/timed out|timeout/i)
+      } finally {
+        closeSync(fd)
+      }
     },
   )
 })

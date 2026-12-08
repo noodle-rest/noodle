@@ -298,7 +298,7 @@ describe("live SSE Visual state", () => {
       { width: 100, height: 16 },
     )
     await render.renderOnce()
-    await render.mockMouse.click(10, 4)
+    await act(async () => render.mockMouse.click(10, 4))
     await render.renderOnce()
     await render.renderOnce()
     const expanded = render.captureCharFrame()
@@ -326,6 +326,57 @@ describe("live SSE Visual state", () => {
     await render.renderOnce()
     await render.renderOnce()
     expect(render.captureCharFrame()).toMatch(/data\s+payload 1/)
+    cleanup()
+  })
+})
+
+describe("live JSON Visual view", () => {
+  it("keeps an expanded node open when more text arrives", async () => {
+    const { keymap, cleanup } = createTestKeymap()
+    keymap.setData("app.overlay", "none")
+    const live = (text: string): SendState => ({
+      status: "sending",
+      request,
+      network: [],
+      stream: {
+        status: 200,
+        statusText: "OK",
+        headers: { "content-type": "application/json" },
+        bytes: text.length,
+        text,
+        truncated: false,
+      },
+    })
+    let push!: (state: SendState) => void
+    function Harness() {
+      const [state, setState] = useState(live('{"user":{"name":"first"}}'))
+      push = setState
+      return <ResponsePane state={state} bodyView="visual" focused />
+    }
+    const render = await testRender(
+      <KeymapProvider
+        keymap={
+          keymap as unknown as Parameters<typeof KeymapProvider>[0]["keymap"]
+        }
+      >
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <Harness />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 100, height: 16 },
+    )
+    await render.renderOnce()
+    await act(async () => render.mockMouse.click(10, 4))
+    await render.renderOnce()
+    await render.renderOnce()
+    const expanded = render.captureCharFrame()
+    expect(expanded).toMatch(/name\s+"first"/)
+    await act(async () => push(live('{"user":{"name":"first"},"more":1}')))
+    await render.renderOnce()
+    await render.renderOnce()
+    const after = render.captureCharFrame()
+    expect(after).toContain("more")
+    expect(after).toMatch(/name\s+"first"/)
     cleanup()
   })
 })
@@ -387,7 +438,7 @@ describe("live SSE Visual session", () => {
     await render.renderOnce()
     const before = render.captureCharFrame()
     const row = before.split("\n").findIndex((line) => line.includes("+10ms"))
-    await render.mockMouse.click(10, row)
+    await act(async () => render.mockMouse.click(10, row))
     await render.renderOnce()
     await render.renderOnce()
     expect(render.captureCharFrame()).toMatch(/data\s+payload 1/)

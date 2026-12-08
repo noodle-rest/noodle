@@ -222,12 +222,20 @@ describe("late stdout errors after a stream run", () => {
       )
       expect(process.exitCode).toBe(141)
       expect(messages).toEqual([])
+      process.exitCode = 0
       stdout.emit(
         "error",
         Object.assign(new Error("disk full"), { code: "ENOSPC" }),
       )
       expect(process.exitCode).toBe(1)
       expect(messages).toEqual(["error: disk full\n"])
+      // A code the run already set, such as 130 for a cancel, is kept.
+      process.exitCode = 130
+      stdout.emit(
+        "error",
+        Object.assign(new Error("write EPIPE"), { code: "EPIPE" }),
+      )
+      expect(process.exitCode).toBe(130)
     } finally {
       stop()
       process.stderr.write = originalStderr

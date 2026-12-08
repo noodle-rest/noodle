@@ -150,6 +150,8 @@ export async function startDevServer(
     return new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
+          // A client that left before the stream existed never fires "abort".
+          if (request.signal.aborted) return controller.close()
           request.signal.addEventListener(
             "abort",
             () => {

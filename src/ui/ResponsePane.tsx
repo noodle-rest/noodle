@@ -1093,7 +1093,11 @@ export function ResponsePane({
                   <ResponseVisualBody
                     key={responseKey}
                     parsed={visualBody}
-                    resetKey={eventStream ? bodyIdentity : undefined}
+                    resetKey={
+                      eventStream || bodyIdentity === "\u0000live"
+                        ? bodyIdentity
+                        : undefined
+                    }
                     focused={focused && visible}
                     searchRef={visualSearchRef}
                     sessionRef={visualSessionRef}

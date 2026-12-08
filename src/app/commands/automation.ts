@@ -227,7 +227,8 @@ export function reportLateStdoutErrors(): () => void {
       process.stderr.write(
         `error: ${error instanceof Error ? error.message : String(error)}\n`,
       )
-    process.exitCode = brokenPipe ? 141 : 1
+    // An exit code the run already set is more specific; keep it.
+    if (!process.exitCode) process.exitCode = brokenPipe ? 141 : 1
   }
   process.stdout.on("error", onError)
   return () => process.stdout.off("error", onError)
@@ -693,6 +694,7 @@ const request = defineCommand({
               args.json || args.stream ? undefined : createRunProgressReporter()
             let stream: ReturnType<typeof createStreamWriter> | undefined
             let flushCancelled = false
+            let transportFailed = false
             try {
               const data = await withCancellation(
                 async (signal, abort) => {
@@ -719,8 +721,15 @@ const request = defineCommand({
                       }),
                     },
                   )
+                  // A timeout does not abort the signal, so after a transport
+                  // failure the flush waits at most 1 s; then the run exits failed.
+                  transportFailed =
+                    stream !== undefined &&
+                    result.result.failureCategories.includes("transport")
                   // The flush runs while the signal handlers are installed.
-                  await stream?.finish()
+                  await (transportFailed
+                    ? Promise.race([stream?.finish(), Bun.sleep(1000)])
+                    : stream?.finish())
                   // In stream mode, Ctrl-C after the body ends still stops the output.
                   flushCancelled =
                     stream !== undefined &&
@@ -741,14 +750,15 @@ const request = defineCommand({
               // Stream mode keeps stdout for the body; diagnostics go to stderr.
               if (stream && data.failed && !data.result.cancelled)
                 process.stderr.write(`${formatRequestRun(data)}\n`)
-              if (writeError && !data.failed)
-                process.stderr.write(`error: ${writeError}\n`)
               const cancelled = data.result.cancelled || flushCancelled
               // Queued stdout bytes would keep the process alive for a stalled
               // reader, so a cancelled or broken stream exits after reporting.
               exitNow =
                 stream !== undefined &&
-                (cancelled || closed || writeError !== undefined)
+                (cancelled ||
+                  closed ||
+                  transportFailed ||
+                  writeError !== undefined)
               return {
                 data,
                 failed:

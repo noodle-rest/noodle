@@ -283,23 +283,17 @@ async function runSend(
         stream.text = ""
       }
     }
-    // The chunk that crosses the byte cap is retained only up to the cap.
-    const chunk =
-      progress.truncated && !stream.truncated
-        ? progress.chunk.subarray(
-            0,
-            Math.max(
-              0,
-              STREAM_RETAIN_LIMIT -
-                (progress.bytes - progress.chunk.byteLength),
-            ),
-          )
-        : progress.chunk
-    if (decoder && !stream.truncated) {
+    // Live text keeps at most STREAM_RETAIN_LIMIT bytes, also for responses the
+    // transport does not cap (with Content-Length). The settled response replaces it.
+    const room =
+      STREAM_RETAIN_LIMIT - (progress.bytes - progress.chunk.byteLength)
+    if (decoder && !stream.truncated && room > 0) {
+      const chunk = progress.chunk.subarray(0, room)
       if (chunk.byteLength)
         stream.text += decoder.decode(chunk, { stream: true })
       // Retention ends here, so bytes held for an incomplete sequence are flushed.
-      if (progress.truncated) stream.text += decoder.decode()
+      if (progress.truncated || progress.chunk.byteLength >= room)
+        stream.text += decoder.decode()
     }
     // A chunk that reaches a cap also reports events the response does not retain.
     if (progress.events && !stream.truncated)

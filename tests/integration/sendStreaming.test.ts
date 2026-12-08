@@ -319,19 +319,22 @@ describe("incremental body reading", () => {
   it("retains only events completed within the byte cap", async () => {
     release.resolve()
     const reported: string[] = []
-    const retained: number[] = []
+    const retained: string[] = []
     const response = await sendPrepared(transportRequest("/two-events"), {
       maxStreamBytes: 10,
       onBodyProgress: (update) => {
-        for (const event of update.events ?? []) reported.push(event.data)
-        if (update.events?.length) retained.push(update.retainedEvents ?? -1)
+        const events = update.events ?? []
+        for (const event of events) reported.push(event.data)
+        // Each update retains a prefix of its own events, whatever the chunking.
+        for (const event of events.slice(0, update.retainedEvents ?? 0))
+          retained.push(event.data)
       },
     })
     expect(response.body).toBe("data: a\n\nd")
     expect(response.events?.map((event) => event.data)).toEqual(["a"])
     expect(reported).toEqual(["a", "b"])
     // Progress tells live views that only the first event is retained.
-    expect(retained).toEqual([1])
+    expect(retained).toEqual(["a"])
   })
 
   it("redacts received cookie values in pre-script logs of a cancelled send", async () => {

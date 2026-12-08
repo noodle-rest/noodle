@@ -1409,6 +1409,78 @@ describe("useResponse streaming", () => {
     }
   })
 
+  it("caps live text for a response the transport does not cap", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        // A declared length: the transport does not cap or truncate this body.
+        const base = {
+          status: 200,
+          statusText: "OK",
+          headers: {
+            "content-type": "text/plain",
+            "content-length": String(STREAM_RETAIN_LIMIT + 10),
+          },
+          cookies: [],
+        }
+        options!.onBodyProgress!({
+          ...base,
+          bytes: STREAM_RETAIN_LIMIT - 1,
+          chunks: 1,
+          chunk: new Uint8Array(),
+          truncated: false,
+        })
+        options!.onBodyProgress!({
+          ...base,
+          bytes: STREAM_RETAIN_LIMIT + 2,
+          chunks: 2,
+          chunk: new TextEncoder().encode("abc"),
+          truncated: false,
+        })
+        options!.onBodyProgress!({
+          ...base,
+          bytes: STREAM_RETAIN_LIMIT + 5,
+          chunks: 3,
+          chunk: new TextEncoder().encode("def"),
+          truncated: false,
+        })
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () => reject(new DOMException("Request cancelled", "AbortError")),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request())
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" &&
+          manual.state.stream?.bytes === STREAM_RETAIN_LIMIT + 5,
+      )
+      expect(
+        manual.state.status === "sending" && manual.state.stream,
+      ).toMatchObject({
+        text: "a",
+        truncated: false,
+      })
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
+    }
+  })
+
   it("keeps only the live events that the response retains", async () => {
     const originalSend = executor.send
     const progressed = Promise.withResolvers<void>()
