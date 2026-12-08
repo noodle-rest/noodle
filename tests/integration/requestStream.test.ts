@@ -130,13 +130,20 @@ describe("request run --stream", () => {
     expect(result.stderr).toContain("404")
   })
 
-  for (const extra of [["--json"], ["--output", "out.bin"]])
+  for (const extra of [
+    ["--json"],
+    ["--output", "out.bin"],
+    ["--body"],
+    ["--headers"],
+    ["--cookies"],
+  ])
     it(`rejects --stream with ${extra[0]} before sending`, async () => {
       await save("/text")
       const result = await run("--stream", ...extra)
       expect(result.code).toBe(2)
       expect(hits).toBe(0)
-      const message = "--stream cannot be combined with --json or --output"
+      const message =
+        "--stream cannot be combined with --json, --output, --body, --headers, or --cookies"
       if (extra[0] === "--json")
         expect(JSON.parse(result.stdout).errors).toEqual([message])
       else expect(result.stderr).toContain(message)

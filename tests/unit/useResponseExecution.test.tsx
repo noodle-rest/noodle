@@ -1,4 +1,7 @@
-import { STREAM_EVENT_LIMIT } from "../../src/executionBounds"
+import {
+  STREAM_EVENT_LIMIT,
+  STREAM_RETAIN_LIMIT,
+} from "../../src/executionBounds"
 import { describe, expect, it } from "bun:test"
 import { act, StrictMode, useEffect, useState } from "react"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
@@ -1281,6 +1284,125 @@ describe("useResponse streaming", () => {
       expect(
         manual.state.status === "sending" && manual.state.stream?.text,
       ).toBe("hello")
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
+    }
+  })
+
+  it("sniffs live text from a first chunk that ends inside a character", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    // "h€" split after the first byte of the three-byte "€".
+    const bytes = new TextEncoder().encode("h€llo")
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        const base = {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          cookies: [],
+          truncated: false,
+        }
+        options!.onBodyProgress!({
+          ...base,
+          bytes: 2,
+          chunks: 1,
+          chunk: bytes.subarray(0, 2),
+        })
+        options!.onBodyProgress!({
+          ...base,
+          bytes: bytes.byteLength,
+          chunks: 2,
+          chunk: bytes.subarray(2),
+        })
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () => reject(new DOMException("Request cancelled", "AbortError")),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request())
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" &&
+          manual.state.stream?.bytes === bytes.byteLength,
+      )
+      expect(
+        manual.state.status === "sending" && manual.state.stream?.text,
+      ).toBe("h€llo")
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
+    }
+  })
+
+  it("flushes a held partial character when retention stops", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        const base = {
+          status: 200,
+          statusText: "OK",
+          headers: { "content-type": "text/plain" },
+          cookies: [],
+        }
+        const head = new TextEncoder().encode("a€").subarray(0, 2)
+        options!.onBodyProgress!({
+          ...base,
+          bytes: STREAM_RETAIN_LIMIT - 2,
+          chunks: 1,
+          chunk: new Uint8Array(),
+          truncated: false,
+        })
+        // This chunk crosses the cap: "a" and the first byte of "€" are retained.
+        options!.onBodyProgress!({
+          ...base,
+          bytes: STREAM_RETAIN_LIMIT + 1,
+          chunks: 2,
+          chunk: new Uint8Array([...head, 0x82, 0xac]),
+          truncated: true,
+        })
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () => reject(new DOMException("Request cancelled", "AbortError")),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request())
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" &&
+          manual.state.stream?.truncated === true,
+      )
+      expect(
+        manual.state.status === "sending" && manual.state.stream?.text,
+      ).toBe("a\ufffd")
     } finally {
       await act(async () => manual?.cancelSend())
       executor.send = originalSend

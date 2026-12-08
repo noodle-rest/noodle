@@ -270,14 +270,15 @@ async function runSend(
         ...(progress.events && { events }),
       }
     // Classify like the settled response: by a usable Content-Type at once,
-    // otherwise by sniffing the first bytes.
-    // shortcut: a first chunk that ends inside a UTF-8 sequence sniffs as binary; sniff more bytes if that shows up.
+    // otherwise by sniffing the first bytes as a stream prefix.
     if (
       !textDecided &&
       (progress.chunk.byteLength || parsedResponseContentType(progress.headers))
     ) {
       textDecided = true
-      if (classifyResponseBody(progress.chunk, progress.headers) === "text") {
+      if (
+        classifyResponseBody(progress.chunk, progress.headers, true) === "text"
+      ) {
         decoder = new TextDecoder()
         stream.text = ""
       }
@@ -294,8 +295,12 @@ async function runSend(
             ),
           )
         : progress.chunk
-    if (decoder && !stream.truncated && chunk.byteLength)
-      stream.text += decoder.decode(chunk, { stream: true })
+    if (decoder && !stream.truncated) {
+      if (chunk.byteLength)
+        stream.text += decoder.decode(chunk, { stream: true })
+      // Retention ends here, so bytes held for an incomplete sequence are flushed.
+      if (progress.truncated) stream.text += decoder.decode()
+    }
     // The chunk that reaches the event limit also reports events past it.
     if (progress.events && !stream.truncated)
       for (const event of progress.events.slice(

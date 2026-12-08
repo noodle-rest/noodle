@@ -124,6 +124,13 @@ describe("createSseParser", () => {
     ).toEqual([{ event: "message", data: "next", id: "" }])
   })
 
+  it("keeps the event when a discarded line is a comment or another field", () => {
+    const parser = createSseParser(10)
+    expect(
+      parser.push(`data: a\n:${"x".repeat(20)}\nfoo: ${"y".repeat(20)}\n\n`),
+    ).toEqual([{ event: "message", data: "a", id: "" }])
+  })
+
   it("reports a retry sent without an event on the next event", () => {
     expect(parseSseBody("retry: 5000\n\ndata: a\n\ndata: b\n\n")).toEqual([
       { event: "message", data: "a", id: "", retry: 5000 },

@@ -814,14 +814,16 @@ export async function sendPrepared(
       cookies: responseCookies,
       ...(newEvents && { events: newEvents }),
     })
-  const buildResponse = (): Response => {
+  // partial: the retained bytes are a stream prefix (truncated or cancelled),
+  // so they are classified like the live view classifies them.
+  const buildResponse = (partial = truncated): Response => {
     const bodyBytes = new Uint8Array(retained)
     let offset = 0
     for (const chunk of retainedChunks) {
       bodyBytes.set(chunk, offset)
       offset += chunk.byteLength
     }
-    const bodyKind = classifyResponseBody(bodyBytes, responseHeaders)
+    const bodyKind = classifyResponseBody(bodyBytes, responseHeaders, partial)
     const response: Response = {
       status: res.status,
       statusText: res.statusText,
@@ -898,7 +900,7 @@ export async function sendPrepared(
     } catch (abort) {
       // Caller cancellation keeps the bytes received so far; timeouts do not.
       if (abort instanceof DOMException && abort.name === "AbortError")
-        Object.assign(abort, { partialResponse: buildResponse() })
+        Object.assign(abort, { partialResponse: buildResponse(true) })
       throw abort
     }
     throw networkFailure(

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from "bun:test"
-import { createStreamWriter } from "../../src/app/commands/automation"
+import {
+  createStreamWriter,
+  reportLateStdoutErrors,
+} from "../../src/app/commands/automation"
 import type { BodyProgress } from "../../src/requests/send"
 
 const stdout = process.stdout
@@ -148,5 +151,88 @@ describe("request run stream writer", () => {
     expect(writer.broken).toBe(true)
     expect(writer.failure).toBeUndefined()
     expect(brokenPipes).toBe(1)
+  })
+
+  it("stops waiting for the final flush when the run is cancelled", async () => {
+    // A stalled reader: the write is accepted but never calls back.
+    stdout.write = (() => true) as typeof stdout.write
+    const controller = new AbortController()
+    const writer = createStreamWriter(() => {}, controller.signal)
+    const finishing = writer.finish()
+    controller.abort()
+    await finishing
+  })
+
+  it("skips the final flush after cancellation", async () => {
+    let writes = 0
+    stdout.write = (() => {
+      writes++
+      return true
+    }) as typeof stdout.write
+    const controller = new AbortController()
+    controller.abort()
+    const writer = createStreamWriter(() => {}, controller.signal)
+    await writer.finish()
+    expect(writes).toBe(0)
+  })
+
+  it("waits for an asynchronous error from the last body write", async () => {
+    const pending: Array<(error?: Error) => void> = []
+    stdout.write = ((_chunk: string, done?: (error?: Error) => void) => {
+      pending.push(done ?? (() => {}))
+      return true
+    }) as typeof stdout.write
+    const writer = createStreamWriter(() => {}, new AbortController().signal)
+    writer.listen()
+    try {
+      // The last body chunk is accepted; its failure is reported later.
+      await writer.write(progress(new TextEncoder().encode("last")))
+      let finished = false
+      const finishing = writer.finish().then(() => {
+        finished = true
+      })
+      await Promise.resolve()
+      expect(finished).toBe(false)
+      // stdout fails the body write, then every queued write after it.
+      const error = Object.assign(new Error("disk full"), { code: "ENOSPC" })
+      stdout.emit("error", error)
+      for (const done of pending.splice(0)) done(error)
+      await finishing
+      expect((writer.failure as Error).message).toBe("disk full")
+    } finally {
+      writer.unlisten()
+    }
+  })
+})
+
+describe("late stdout errors after a stream run", () => {
+  it("sets exit 141 for a closed reader and 1 for another error", () => {
+    const originalExitCode = process.exitCode
+    const originalStderr = process.stderr.write
+    const messages: string[] = []
+    process.stderr.write = ((text: string) => {
+      messages.push(text)
+      return true
+    }) as typeof process.stderr.write
+    const stop = reportLateStdoutErrors()
+    try {
+      stdout.emit(
+        "error",
+        Object.assign(new Error("write EPIPE"), { code: "EPIPE" }),
+      )
+      expect(process.exitCode).toBe(141)
+      expect(messages).toEqual([])
+      stdout.emit(
+        "error",
+        Object.assign(new Error("disk full"), { code: "ENOSPC" }),
+      )
+      expect(process.exitCode).toBe(1)
+      expect(messages).toEqual(["error: disk full\n"])
+    } finally {
+      stop()
+      process.stderr.write = originalStderr
+      // Assigning undefined does not clear the code in Bun.
+      process.exitCode = originalExitCode ?? 0
+    }
   })
 })

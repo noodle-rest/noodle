@@ -11,6 +11,9 @@ export function createSseParser(maxLength = Infinity): SseParser {
   const pending: string[] = []
   let pendingLength = 0
   let discardingLine = false
+  // The first characters of the current line, enough to name its field when
+  // the rest of the line is discarded.
+  let lineHead = ""
   let skipLf = false
   let started = false
   let data = ""
@@ -57,6 +60,7 @@ export function createSseParser(maxLength = Infinity): SseParser {
 
   const appendPending = (text: string) => {
     if (discardingLine || !text) return
+    if (lineHead.length < 6) lineHead += text.slice(0, 6 - lineHead.length)
     pending.push(text)
     pendingLength += text.length
     if (pendingLength > maxLength) {
@@ -92,13 +96,15 @@ export function createSseParser(maxLength = Infinity): SseParser {
         }
         const end = match.index
         appendPending(text.slice(index, end))
-        // A discarded line may have held event data, so its event is dropped too.
+        // A discarded data, event, or id line changes its event, so that event
+        // is dropped too; discarded comments and other fields are ignored.
         if (discardingLine) {
           discardingLine = false
-          oversized = true
+          if (/^(?:data|event|id):/.test(lineHead)) oversized = true
         } else processLine(pending.join(""), events)
         pending.length = 0
         pendingLength = 0
+        lineHead = ""
         index = end + 1
         if (text[end] === "\r") skipLf = true
       }

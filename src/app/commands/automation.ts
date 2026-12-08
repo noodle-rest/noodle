@@ -190,25 +190,47 @@ export function createStreamWriter(
     // Writes a trailing incomplete UTF-8 sequence that the terminal decoder
     // still holds, then waits for the write callback: stdout handles writes in
     // order, so a late EPIPE or write error arrives while onError still listens.
+    // A cancelled run skips the flush, and cancellation ends the wait, because
+    // a stalled reader would never call back.
     async finish() {
-      if (failure || broken) return
+      if (failure || broken || signal.aborted) return
       const tail = terminal?.decode()
       await new Promise<void>((resolve) => {
+        const done = () => {
+          signal.removeEventListener("abort", done)
+          resolve()
+        }
+        signal.addEventListener("abort", done)
         try {
           process.stdout.write(
             tail ? escapeTerminalControls(tail) : "",
             (error) => {
               if (error) onError(error)
-              resolve()
+              done()
             },
           )
         } catch (error) {
           onError(error)
-          resolve()
+          done()
         }
       })
     },
   }
+}
+
+// Bytes can stay queued in stdout after a stream run ends. A reader that closes
+// or fails later then sets the exit code instead of crashing the process.
+export function reportLateStdoutErrors(): () => void {
+  const onError = (error: unknown) => {
+    const brokenPipe = (error as { code?: string } | null)?.code === "EPIPE"
+    if (!brokenPipe)
+      process.stderr.write(
+        `error: ${error instanceof Error ? error.message : String(error)}\n`,
+      )
+    process.exitCode = brokenPipe ? 141 : 1
+  }
+  process.stdout.on("error", onError)
+  return () => process.stdout.off("error", onError)
 }
 
 async function readSecretInput(fromStdin: boolean): Promise<string> {
@@ -644,31 +666,41 @@ const request = defineCommand({
         json: jsonArg,
       },
       run: ({ args }) => {
-        if (args.stream && (args.json || args.output !== undefined))
+        // Stream mode owns stdout, so the other output options cannot apply.
+        if (
+          args.stream &&
+          (args.json ||
+            args.output !== undefined ||
+            args.body ||
+            args.headers ||
+            args.cookies)
+        )
           return emitCommand(
             args.json,
             async () => {
               throw new Error(
-                "--stream cannot be combined with --json or --output",
+                "--stream cannot be combined with --json, --output, --body, --headers, or --cookies",
               )
             },
             undefined,
             2,
           )
+        let exitNow = false
         return emitCommand(
           args.json,
           async () => {
             const progress =
               args.json || args.stream ? undefined : createRunProgressReporter()
             let stream: ReturnType<typeof createStreamWriter> | undefined
+            let flushCancelled = false
             try {
               const data = await withCancellation(
-                (signal, abort) => {
+                async (signal, abort) => {
                   if (args.stream) {
                     stream = createStreamWriter(abort, signal)
                     stream.listen()
                   }
-                  return requestRun(
+                  const result = await requestRun(
                     args.id,
                     args.collection,
                     args.env,
@@ -687,10 +719,17 @@ const request = defineCommand({
                       }),
                     },
                   )
+                  // The flush runs while the signal handlers are installed.
+                  await stream?.finish()
+                  // In stream mode, Ctrl-C after the body ends still stops the output.
+                  flushCancelled =
+                    stream !== undefined &&
+                    signal.aborted &&
+                    !result.result.cancelled
+                  return result
                 },
                 () => progress?.finish(),
               )
-              await stream?.finish()
               // A reader can close, or stdout can fail, after the body completed.
               const closed = stream?.broken === true
               const writeError =
@@ -704,10 +743,18 @@ const request = defineCommand({
                 process.stderr.write(`${formatRequestRun(data)}\n`)
               if (writeError && !data.failed)
                 process.stderr.write(`error: ${writeError}\n`)
+              const cancelled = data.result.cancelled || flushCancelled
+              // Queued stdout bytes would keep the process alive for a stalled
+              // reader, so a cancelled or broken stream exits after reporting.
+              exitNow = stream !== undefined && (cancelled || closed)
               return {
                 data,
-                failed: data.failed || closed || writeError !== undefined,
-                ...(data.result.cancelled || closed
+                failed:
+                  data.failed ||
+                  cancelled ||
+                  closed ||
+                  writeError !== undefined,
+                ...(cancelled || closed
                   ? {
                       // A closed reader also aborts the request, so it is named first.
                       errors: [
@@ -724,12 +771,15 @@ const request = defineCommand({
               }
             } finally {
               stream?.unlisten()
+              if (stream) reportLateStdoutErrors()
               progress?.finish()
             }
           },
           (data) => (args.stream ? undefined : formatRequestRun(data, args)),
           2,
-        )
+        ).then(() => {
+          if (exitNow) process.exit()
+        })
       },
     }),
   },

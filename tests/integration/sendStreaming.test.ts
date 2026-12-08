@@ -97,6 +97,15 @@ beforeEach(() => {
             "Set-Cookie": `session=${sessionCookie}`,
           },
         })
+      if (path === "/split-hold")
+        // No Content-Type; the body stops inside the three-byte "€".
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode("h€").subarray(0, 2))
+            },
+          }),
+        )
       if (path === "/hold")
         return new Response(stream("partial", undefined, false), {
           headers: { "Content-Type": "text/plain" },
@@ -343,5 +352,27 @@ describe("incremental body reading", () => {
     const result = await running
     expect(result.status).toBe("cancelled")
     expect(JSON.stringify(result.execution)).not.toContain(sessionCookie)
+  })
+
+  it("classifies a cancelled prefix that ends inside a character as text", async () => {
+    const controller = new AbortController()
+    const received = Promise.withResolvers<void>()
+    const running = executeRequestLifecycle({
+      request: request("/split-hold"),
+      runScope: new RunScope(),
+      transport: {
+        signal: controller.signal,
+        proxyPolicy: { kind: "direct", source: "cli" },
+        onBodyProgress: (update) => {
+          if (update.bytes > 0) received.resolve()
+        },
+      },
+    })
+    await received.promise
+    controller.abort()
+    const result = await running
+    expect(result.status).toBe("cancelled")
+    if (result.status !== "cancelled") return
+    expect(result.response?.bodyKind).toBe("text")
   })
 })
