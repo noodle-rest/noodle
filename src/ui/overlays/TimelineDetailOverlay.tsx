@@ -54,16 +54,19 @@ function bodyInfo(
   size: number
   truncated: boolean
 } {
+  // A hand-edited timeline file can hold a non-string body; it is not shown.
+  const text = (body: unknown) => (typeof body === "string" ? body : undefined)
   if (tab === "request") {
+    const body = text(entry.request.body)
     return {
-      body: entry.request.body,
+      body,
       ref: entry.request.bodyRef,
-      size: entry.request.bodyRef?.size ?? entry.request.body?.length ?? 0,
+      size: entry.request.bodyRef?.size ?? body?.length ?? 0,
       truncated: entry.request.bodyTruncated === true,
     }
   }
   return {
-    body: entry.response?.body,
+    body: text(entry.response?.body),
     ref: entry.response?.bodyRef,
     size: entry.response?.bodyRef?.size ?? entry.response?.size ?? 0,
     truncated: entry.response?.bodyTruncated === true,
@@ -190,6 +193,7 @@ export function TimelineDetailOverlay({
       : null
   // An inline body is judged by its own UTF-8 size: legacy truncated previews
   // are small, while live Runner entries can hold a large complete or truncated body.
+  // A sidecar's size decides when one exists.
   const inlineBody = info?.body
   const inlineBytes = useMemo(
     () =>
@@ -198,7 +202,9 @@ export function TimelineDetailOverlay({
         : Buffer.byteLength(inlineBody, "utf8"),
     [inlineBody],
   )
-  const isLarge = (inlineBytes ?? info?.size ?? 0) > AUTO_RENDER_LIMIT
+  const isLarge =
+    (info?.ref ? info.size : (inlineBytes ?? info?.size ?? 0)) >
+    AUTO_RENDER_LIMIT
   const binaryResponse =
     activeTab === "response" && entry?.response?.bodyKind === "binary"
 

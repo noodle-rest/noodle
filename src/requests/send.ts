@@ -107,6 +107,8 @@ export interface BodyProgress {
   cookies: ResponseCookie[]
   // Newly parsed text/event-stream events in this chunk.
   events?: SseEvent[]
+  // How many leading entries of events the response retains (byte or event cap).
+  retainedEvents?: number
 }
 
 export interface RequestExecutionOptions extends TransportExecutionOptions {
@@ -801,7 +803,11 @@ export async function sendPrepared(
   let retained = 0
   let chunkCount = 0
   let truncated = false
-  const reportProgress = (chunk: Uint8Array, newEvents?: SseEvent[]) =>
+  const reportProgress = (
+    chunk: Uint8Array,
+    newEvents?: SseEvent[],
+    retainedEvents = 0,
+  ) =>
     onBodyProgress?.({
       status: res.status,
       statusText: res.statusText,
@@ -812,8 +818,23 @@ export async function sendPrepared(
       truncated,
       sentCookies,
       cookies: responseCookies,
-      ...(newEvents && { events: newEvents }),
+      ...(newEvents && { events: newEvents, retainedEvents }),
     })
+  // A pending progress promise (a slow consumer) must not outlive cancellation
+  // or the request timeout, so it is raced against the abort signal.
+  const untilProgressed = (pending: void | Promise<void>) => {
+    const abortSignal = effectiveSignal
+    if (!pending || !abortSignal) return pending
+    return new Promise<void>((resolve, reject) => {
+      const onAbort = () => reject(abortSignal.reason)
+      // Handle the progress promise first, so a later rejection is never unhandled.
+      pending
+        .then(resolve, reject)
+        .finally(() => abortSignal.removeEventListener("abort", onAbort))
+      if (abortSignal.aborted) return onAbort()
+      abortSignal.addEventListener("abort", onAbort, { once: true })
+    })
+  }
   // partial: the retained bytes are a stream prefix (truncated or cancelled),
   // so they are classified like the live view classifies them.
   const buildResponse = (partial = truncated): Response => {
@@ -844,7 +865,9 @@ export async function sendPrepared(
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   try {
     reader = res.body?.getReader()
-    await reportProgress(new Uint8Array(), sse ? [] : undefined)
+    await untilProgressed(
+      reportProgress(new Uint8Array(), sse ? [] : undefined),
+    )
     while (reader) {
       const { done, value } = await reader.read()
       if (done) break
@@ -868,6 +891,7 @@ export async function sendPrepared(
           newEvents = [...retainable, ...parse(value.subarray(room))]
         }
       }
+      const eventsBefore = events.length
       if (!truncated) {
         const kept = crossesCap ? value.slice(0, room) : value
         retainedChunks.push(kept)
@@ -879,17 +903,23 @@ export async function sendPrepared(
         truncated =
           crossesCap || (retainable !== undefined && events.length >= eventCap)
       }
-      await reportProgress(value, newEvents)
+      await untilProgressed(
+        reportProgress(value, newEvents, events.length - eventsBefore),
+      )
     }
     if (sse) {
       const tail = sse.parser.push(sse.decoder.decode()).map((event) => ({
         ...event,
         timeMs: performance.now() - start,
       }))
+      const eventsBefore = events.length
       if (!truncated)
         for (const event of tail.slice(0, eventCap - events.length))
           events.push(event)
-      if (tail.length) await reportProgress(new Uint8Array(), tail)
+      if (tail.length)
+        await untilProgressed(
+          reportProgress(new Uint8Array(), tail, events.length - eventsBefore),
+        )
     }
   } catch (e) {
     // Release the connection when a progress callback fails or the read stops early.

@@ -319,15 +319,19 @@ describe("incremental body reading", () => {
   it("retains only events completed within the byte cap", async () => {
     release.resolve()
     const reported: string[] = []
+    const retained: number[] = []
     const response = await sendPrepared(transportRequest("/two-events"), {
       maxStreamBytes: 10,
       onBodyProgress: (update) => {
         for (const event of update.events ?? []) reported.push(event.data)
+        if (update.events?.length) retained.push(update.retainedEvents ?? -1)
       },
     })
     expect(response.body).toBe("data: a\n\nd")
     expect(response.events?.map((event) => event.data)).toEqual(["a"])
     expect(reported).toEqual(["a", "b"])
+    // Progress tells live views that only the first event is retained.
+    expect(retained).toEqual([1])
   })
 
   it("redacts received cookie values in pre-script logs of a cancelled send", async () => {
@@ -374,5 +378,30 @@ describe("incremental body reading", () => {
     expect(result.status).toBe("cancelled")
     if (result.status !== "cancelled") return
     expect(result.response?.bodyKind).toBe("text")
+  })
+
+  it("cancels while a progress promise is still pending", async () => {
+    const controller = new AbortController()
+    const received = Promise.withResolvers<void>()
+    const running = executeRequestLifecycle({
+      request: request("/hold"),
+      runScope: new RunScope(),
+      transport: {
+        signal: controller.signal,
+        proxyPolicy: { kind: "direct", source: "cli" },
+        // A consumer that never drains, like a stalled stdout reader.
+        onBodyProgress: (update) => {
+          if (update.bytes === 0) return
+          received.resolve()
+          return new Promise<void>(() => {})
+        },
+      },
+    })
+    await received.promise
+    controller.abort()
+    const result = await running
+    expect(result.status).toBe("cancelled")
+    if (result.status !== "cancelled") return
+    expect(result.response?.body).toBe("partial")
   })
 })

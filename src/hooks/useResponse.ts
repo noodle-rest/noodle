@@ -301,11 +301,14 @@ async function runSend(
       // Retention ends here, so bytes held for an incomplete sequence are flushed.
       if (progress.truncated) stream.text += decoder.decode()
     }
-    // The chunk that reaches the event limit also reports events past it.
+    // A chunk that reaches a cap also reports events the response does not retain.
     if (progress.events && !stream.truncated)
       for (const event of progress.events.slice(
         0,
-        STREAM_EVENT_LIMIT - events.length,
+        Math.min(
+          progress.retainedEvents ?? progress.events.length,
+          STREAM_EVENT_LIMIT - events.length,
+        ),
       ))
         events.push(event)
     stream.bytes = progress.bytes

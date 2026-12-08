@@ -746,7 +746,9 @@ const request = defineCommand({
               const cancelled = data.result.cancelled || flushCancelled
               // Queued stdout bytes would keep the process alive for a stalled
               // reader, so a cancelled or broken stream exits after reporting.
-              exitNow = stream !== undefined && (cancelled || closed)
+              exitNow =
+                stream !== undefined &&
+                (cancelled || closed || writeError !== undefined)
               return {
                 data,
                 failed:

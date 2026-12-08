@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
+import { closeSync, existsSync, openSync } from "node:fs"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -121,6 +122,38 @@ describe("request run --stream", () => {
     expect(events.every((event) => typeof event.timeMs === "number")).toBe(true)
     expect(result.stdout).not.toContain("known-stream-secret")
   })
+
+  it.skipIf(!existsSync("/dev/full"))(
+    "exits 1 when stdout fails with ENOSPC",
+    async () => {
+      await save("/text")
+      // Every write to /dev/full fails with ENOSPC.
+      const full = openSync("/dev/full", "w")
+      try {
+        const proc = Bun.spawn(
+          [
+            ...command,
+            "request",
+            "run",
+            "get",
+            "--collection",
+            dir,
+            "--noproxy",
+            "--stream",
+          ],
+          { stdout: full, stderr: "pipe", stdin: "ignore" },
+        )
+        const [code, stderr] = await Promise.all([
+          proc.exited,
+          new Response(proc.stderr).text(),
+        ])
+        expect(code).toBe(1)
+        expect(stderr).toMatch(/ENOSPC|no space/i)
+      } finally {
+        closeSync(full)
+      }
+    },
+  )
 
   it("reports failures on stderr and exits 1", async () => {
     await save("/missing")

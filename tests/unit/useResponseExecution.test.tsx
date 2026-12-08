@@ -1408,4 +1408,71 @@ describe("useResponse streaming", () => {
       executor.send = originalSend
     }
   })
+
+  it("keeps only the live events that the response retains", async () => {
+    const originalSend = executor.send
+    const progressed = Promise.withResolvers<void>()
+    executor.send = (_req, options) =>
+      new Promise((_resolve, reject) => {
+        const base = {
+          status: 200,
+          statusText: "OK",
+          headers: { "content-type": "text/event-stream" },
+          cookies: [],
+        }
+        options!.onBodyProgress!({
+          ...base,
+          bytes: 0,
+          chunks: 0,
+          chunk: new Uint8Array(),
+          truncated: false,
+          events: [],
+          retainedEvents: 0,
+        })
+        // The chunk crosses the byte cap: the response keeps only event "a".
+        options!.onBodyProgress!({
+          ...base,
+          bytes: 20,
+          chunks: 1,
+          chunk: new TextEncoder().encode("data: a\n\ndata: b\n\n"),
+          truncated: true,
+          events: [
+            { event: "message", id: "", data: "a" },
+            { event: "message", id: "", data: "b" },
+          ],
+          retainedEvents: 1,
+        })
+        progressed.resolve()
+        options!.signal!.addEventListener(
+          "abort",
+          () => reject(new DOMException("Request cancelled", "AbortError")),
+          { once: true },
+        )
+      })
+    let manual!: UseResponseResult
+    function Harness() {
+      manual = useResponse(request())
+      return null
+    }
+    try {
+      const render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await act(async () => manual.trySend())
+      await act(async () => progressed.promise)
+      await waitForHookState(
+        render,
+        () =>
+          manual.state.status === "sending" &&
+          manual.state.stream?.truncated === true,
+      )
+      expect(
+        manual.state.status === "sending" &&
+          manual.state.stream?.events?.map((event) => event.data),
+      ).toEqual(["a"])
+    } finally {
+      await act(async () => manual?.cancelSend())
+      executor.send = originalSend
+    }
+  })
 })
