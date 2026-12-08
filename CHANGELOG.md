@@ -4,6 +4,12 @@ All notable changes to Noodle are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-08
+
+Noodle 1.1.0 shows response bodies while they arrive and parses Server-Sent Events into a Visual view with one row per event. The new `noodle request run --stream` option pipes a body or SSE events to stdout as they arrive, and Ctrl+C now ends a running `request run` cleanly with exit `130`.
+
+[Read the release post.](https://noodlerest.dev/blog/noodle-1-1-0/)
+
 ### ✨ Features
 
 - Read response bodies incrementally. The response pane renders text bodies while chunks arrive, with updates throttled to 100 ms, and the header shows a connecting, streaming, closed, cancelled, or error indicator. Folds, scroll position, and the Cookies tab stay available while the stream is open, and narrow panes drop lower-priority header badges. Cancelling a send keeps the bytes received so far and records the cancelled entry in the timeline as before.
@@ -12,6 +18,11 @@ All notable changes to Noodle are documented in this file.
 - Add `noodle request run --stream`. It writes the body to stdout as it arrives, or one NDJSON object for each SSE event with known secrets redacted. Terminal control characters are escaped when stdout is a terminal, and a slow reader pauses the download. `--stream` cannot be combined with `--json`, `--output`, `--body`, `--headers`, or `--cookies` (exit `2`). In `--json`, SSE responses add a parsed `events` array.
 - Press Ctrl+C (SIGINT) or send SIGTERM during `noodle request run` to end the request cleanly and exit `130`. A stream whose stdout reader closes exits `141`.
 - Add SSE and slow chunked endpoints to the local development server, with matching requests in `dev/collection/streaming/`.
+
+### 📚 Documentation
+
+- Update the `noodle-use` skill with the `request run --stream` contract, SSE events in `--json`, and `request run` cancellation exit codes.
+- Update the `noodle-dev` skill with the streaming transport, retention caps, and live `SendState` architecture.
 
 ## [1.0.3] - 2026-12-07
 

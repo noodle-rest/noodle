@@ -413,11 +413,12 @@ Each layer only depends on layers above it. UI orchestration hooks and editor ov
      6. Emit the internal onPreparedRequest snapshot after signing and cookie/header preparation;
         the last completed leg supplies effective URL, method, query, headers, and supported body reads
      7. fetch() with proxy/TLS options; classify request timeouts as transport failures and preserve caller cancellation
-     8. Capture each response's Set-Cookie headers, including redirect and NTLM handshake responses
-     9. Manually follow HTTP(S) redirects; block downgrades, strip sensitive and known-secret headers across origins, disable auth signers, and reject preserved bodies containing known secrets while allowing body-dropping redirects
+     8. Read the body with a stream reader, reporting onBodyProgress (bytes, chunks, new SSE events) and honoring an optional retention cap
+     9. Capture each response's Set-Cookie headers, including redirect and NTLM handshake responses
+    10. Manually follow HTTP(S) redirects; block downgrades, strip sensitive and known-secret headers across origins, disable auth signers, and reject preserved bodies containing known secrets while allowing body-dropping redirects
   → ResponseExecutionResults contains optional script, capture, assertion, and test groups
      Manual timeline entries retain bounded, redacted script diagnostics and logs; source and RunScope values stay excluded, and successful request snapshots use the mutated prepared request
-  → useResponse: SendState FSM → idle → sending → done | error
+  → useResponse: SendState FSM → idle → sending (optional throttled live stream) → done | error; responseView() renders a live stream as a done view
   → ResponsePane: renders body (JSON highlighting), headers, network, timeline, and final-leg sent/received cookies
 ```
 
