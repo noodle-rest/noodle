@@ -29,8 +29,10 @@ export async function emitCommand<T>(
       const text = formatHuman(result.data)
       if (text !== undefined) process.stdout.write(`${text}\n`)
       // A formatter with no output must not hide why the command failed.
-      else if (result.failed && result.errors?.length)
-        process.stderr.write(`error: ${result.errors.join("\nerror: ")}\n`)
+      else if (result.failed)
+        process.stderr.write(
+          `error: ${(result.errors?.length ? result.errors : ["command failed"]).join("\nerror: ")}\n`,
+        )
     } else
       process.stdout.write(
         `${result.failed ? "error: " : ""}${JSON.stringify(result.data, null, 2)}\n`,
