@@ -227,7 +227,19 @@ describe("CodeEditorRenderable", () => {
     editor!.toggleFold(1)
     await renderOnce()
     expect(captureCharFrame()).not.toContain('"nested"')
+    const folds = (
+      editor as unknown as {
+        _foldManager: { computeFoldRanges(): void }
+      }
+    )._foldManager
+    const compute = spyOn(folds, "computeFoldRanges")
     editor!.value = `${content},\n  "third": 3\n}`
+    await (
+      editor as unknown as { highlightReadonly(): Promise<void> }
+    ).highlightReadonly()
+    // One append computes folds once, not again in the deferred highlight.
+    expect(compute).toHaveBeenCalledTimes(1)
+    compute.mockRestore()
     await renderOnce()
     const appended = captureCharFrame()
     expect(appended).not.toContain('"nested"')

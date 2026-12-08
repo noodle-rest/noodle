@@ -296,7 +296,8 @@ export class CodeEditorRenderable extends TextareaRenderable {
       value.startsWith(this._foldManager.sourceText)
     this._foldManager.setSourceText(value)
     if (!appended) this._foldManager.clearFolds()
-    this._readonlyNeedsFolds = true
+    // An append computes folds below; the deferred highlight must not repeat it.
+    this._readonlyNeedsFolds = !appended
     this.setDisplayedText(value)
     if (appended) this._foldManager.computeFoldRanges()
     if (!this._readOnly) this._highlights.apply(value, this._filetype)
