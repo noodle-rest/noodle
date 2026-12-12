@@ -43,8 +43,9 @@ export function CollectionAuth({
   // Keep the editor open when the save is refused so the draft is not lost.
   const commit = () => {
     const definition = authFieldAtRow(value, row)
+    // Only text rows take typed text; select and boolean rows save on change.
     if (
-      definition &&
+      (definition?.kind === "text" || definition?.kind === "parameters") &&
       !save(updateAuthField(value, definition.field, editValue))
     )
       return false
@@ -67,9 +68,23 @@ export function CollectionAuth({
     setRow((current) => Math.min(current, count - 1))
   }, [count])
 
+  // Save the open field when focus leaves or the editor unmounts.
+  const leave = useRef(() => {})
+  leave.current = () => {
+    if (editing) commit()
+  }
   useEffect(() => {
-    if (!focused) setEditing(false)
+    if (!focused) leave.current()
   }, [focused])
+  useEffect(() => () => leave.current(), [])
+  // Finish the open field before another row takes focus.
+  const focusRow = (next: number) => {
+    onFocus()
+    if (next === row) return true
+    if (editing && !commit()) return false
+    setRow(next)
+    return true
+  }
 
   useEffect(() => {
     onTextInputFocusChange?.(focused && editing)
@@ -173,13 +188,9 @@ export function CollectionAuth({
           save(updateAuthField(value, field, next))
         }
         onSelectOpenChange={setSelectOpen}
-        onFocusRow={(next) => {
-          onFocus()
-          setRow(next)
-        }}
+        onFocusRow={focusRow}
         onActivateRow={(next) => {
-          onFocus()
-          setRow(next)
+          if ((editing && next === row) || !focusRow(next)) return
           const definition = authFieldAtRow(value, next)
           if (
             definition &&

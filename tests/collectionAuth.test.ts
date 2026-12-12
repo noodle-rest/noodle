@@ -9,7 +9,11 @@ import {
   saveSettings,
 } from "../src/filestore"
 import { lang } from "../src/lang"
-import { collectionInspect } from "../src/app/services"
+import {
+  collectionAudit,
+  collectionInspect,
+  requestCreate,
+} from "../src/app/services"
 import { mergeFolderOverrides } from "../src/requests/mergeFolderOverrides"
 import type { Request } from "../src/schema"
 
@@ -174,5 +178,33 @@ describe("auth inheritance migration", () => {
       request,
     )
     expect((await loadSettings(dir)).schemaVersion).toBeUndefined()
+  })
+
+  it("migrates before CLI commands write requests", async () => {
+    await legacy()
+    await requestCreate("secure/created", "https://example.com", "GET", dir)
+    expect((await loadSettings(dir)).schemaVersion).toBe(2)
+    expect(await readFile(join(dir, "secure", "plain.yml"), "utf8")).toBe(
+      `${request}auth:\n  type: none\n`,
+    )
+    const collection = await filestore.loadCollection(dir)
+    expect(
+      mergeFolderOverrides(
+        find(collection)("secure/created"),
+        collection,
+        "secure/created",
+      ).auth,
+    ).toEqual({ type: "bearer", token: "tok" })
+  })
+
+  it("does not fix files when audit cannot migrate a legacy collection", async () => {
+    await legacy()
+    await writeFile(join(dir, "broken.yml"), "method: [")
+    const result = await collectionAudit(dir, true)
+    expect(result.valid).toBe(false)
+    expect(result.issues.some((issue) => issue.fixed)).toBe(false)
+    expect(await readFile(join(dir, "secure", "plain.yml"), "utf8")).toBe(
+      request,
+    )
   })
 })

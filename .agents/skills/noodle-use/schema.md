@@ -1085,7 +1085,9 @@ Keep credentials in secret environment variables. Postman import and export
 keep collection auth. When you import into an existing collection, Noodle copies
 the source collection auth, or `type: none` when the source has none, to the
 imported top-level folders and requests that would inherit. Imported requests
-never receive the destination collection's credentials. `collection inspect`
+never receive the destination collection's credentials. OpenAPI operations
+without declared security inherit; `security: []`, an empty requirement, or a
+requirement that Noodle cannot map imports as `type: none`. `collection inspect`
 does not print collection auth.
 
 #### Upgrade from earlier versions
@@ -1097,6 +1099,9 @@ collection, it rewrites it once so every request keeps its auth: it adds
 folder `type: none`, and adds `schema_version: 2` to `settings.yml`. Do not
 remove `schema_version`. `collection run --dry-run`, `collection list`,
 `collection inspect`, and read-only browse mode do not rewrite files.
+`request create`, `collection audit --fix`, and imports into an existing
+collection upgrade it first. They fail, or audit fixes nothing, when an older
+collection has invalid files; repair them and run the command again.
 
 ## Environment file (`.env`)
 

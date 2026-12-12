@@ -69,4 +69,58 @@ describe("CollectionAuth", () => {
     expect(exits).toBe(1)
     cleanup()
   })
+
+  it("saves the open field when focus leaves or the editor unmounts", async () => {
+    const { keymap, host, cleanup } = setupKeymap()
+    const changes: (Auth | undefined)[] = []
+    let setFocused: (focused: boolean) => void = () => {}
+    let setShown: (shown: boolean) => void = () => {}
+    function Harness() {
+      const [auth, setAuth] = useState<Auth | undefined>({
+        type: "bearer",
+        token: "",
+      })
+      const [focused, setFocusedState] = useState(true)
+      const [shown, setShownState] = useState(true)
+      setFocused = setFocusedState
+      setShown = setShownState
+      if (!shown) return null
+      return (
+        <CollectionAuth
+          auth={auth}
+          focused={focused}
+          onExit={() => {}}
+          onFocus={() => {}}
+          onChange={(next) => {
+            changes.push(next)
+            setAuth(next)
+            return true
+          }}
+        />
+      )
+    }
+    const { renderOnce, mockInput } = await testRender(
+      <KeymapProvider keymap={keymap}>
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <Harness />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 90, height: 24 },
+    )
+    await renderOnce()
+    await act(async () => host.press("down"))
+    await act(async () => host.press("return"))
+    await act(async () => mockInput.typeText("A"))
+    await act(async () => setFocused(false))
+    await renderOnce()
+    expect(changes).toEqual([{ type: "bearer", token: "A" }])
+
+    await act(async () => setFocused(true))
+    await act(async () => host.press("return"))
+    await act(async () => mockInput.typeText("B"))
+    await act(async () => setShown(false))
+    await renderOnce()
+    expect(changes.at(-1)).toEqual({ type: "bearer", token: "BA" })
+    cleanup()
+  })
 })

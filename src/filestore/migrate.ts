@@ -1,22 +1,25 @@
-import { readFile, writeFile } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
+import { readFile, rename, unlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import * as yaml from "../yaml"
 import { lang } from "../lang"
 import type { CollectionItem } from "../schema"
-import { loadSettings, parseCollectionSettings } from "./load"
+import { loadCollection, loadSettings, parseCollectionSettings } from "./load"
 import { saveFolder, saveRequest, saveSettings } from "./save"
 
 export const AUTH_INHERITANCE_VERSION = 2
 
 // Version 1 collections treated missing request auth as none and skipped
 // folder auth none. Rewrite them once so every request keeps its auth.
+// Returns false when it did not migrate, so callers that parsed items before
+// another process migrated can parse them again.
 export async function migrateAuthInheritance(
   dir: string,
   items: CollectionItem[],
-): Promise<void> {
+): Promise<boolean> {
   const settings = await loadSettings(dir).catch(() => undefined)
   if (!settings || (settings.schemaVersion ?? 1) >= AUTH_INHERITANCE_VERSION)
-    return
+    return false
   const visit = async (
     entries: CollectionItem[],
     inherited: boolean,
@@ -80,7 +83,10 @@ export async function migrateAuthInheritance(
   }
   await visit(items, false)
   const path = join(dir, "settings.yml")
-  const raw = await readFile(path, "utf8").catch(() => "")
+  const raw = await readFile(path, "utf8").catch((e: unknown) => {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return ""
+    throw e
+  })
   const marker = `schema_version: ${AUTH_INHERITANCE_VERSION}\n`
   const next = raw.trim() && raw.trim() !== "{}" ? marker + raw : marker
   if (
@@ -89,13 +95,29 @@ export async function migrateAuthInheritance(
         parseCollectionSettings(yaml.load(next)).schemaVersion ===
         AUTH_INHERITANCE_VERSION,
     )
-  )
-    await writeFile(path, next, "utf8")
-  else
+  ) {
+    const temporaryPath = join(dir, `.settings.${randomUUID()}.tmp`)
+    try {
+      await writeFile(temporaryPath, next, "utf8")
+      await rename(temporaryPath, path)
+    } catch (e) {
+      await unlink(temporaryPath).catch(() => {})
+      throw e
+    }
+  } else
     await saveSettings(dir, {
       ...settings,
       schemaVersion: AUTH_INHERITANCE_VERSION,
     })
+  return true
+}
+
+// Migrate a collection before a command writes into it without loading it.
+// Throws when an older collection cannot load, so writes never skip migration.
+export async function ensureAuthInheritance(dir: string): Promise<void> {
+  const settings = await loadSettings(dir)
+  if ((settings.schemaVersion ?? 1) >= AUTH_INHERITANCE_VERSION) return
+  await loadCollection(dir, { loadScripts: false })
 }
 
 function valid(check: () => boolean): boolean {

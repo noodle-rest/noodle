@@ -11,7 +11,7 @@ import type {
 import { parseCollectionHooks } from "../collectionHooks"
 import { parseScripts, parseTests } from "../lang/scriptSource"
 import { parseAuth } from "../lang/auth"
-import { migrateAuthInheritance } from "./migrate"
+import { AUTH_INHERITANCE_VERSION, migrateAuthInheritance } from "./migrate"
 import { parseCollectionProxyStrict } from "../proxy"
 import { parseCollectionTlsStrict } from "../tls"
 
@@ -269,7 +269,15 @@ export async function loadCollection(
   const id = basename(dir)
   const root = await realpath(dir)
   const fileErrors: CollectionFileError[] = []
-  const items = await walk(dir, "", new Set(), root, options, fileErrors)
+  // Read the marker before parsing: the migration writes it last.
+  const legacy =
+    !options.tolerant &&
+    options.migrate !== false &&
+    (await loadSettings(dir).then(
+      (s) => (s.schemaVersion ?? 1) < AUTH_INHERITANCE_VERSION,
+      () => false,
+    ))
+  let items = await walk(dir, "", new Set(), root, options, fileErrors)
   let settings: CollectionSettings = {}
   if (options.loadScripts !== false) {
     try {
@@ -296,16 +304,21 @@ export async function loadCollection(
       fileErrors
     throw err
   }
-  if (!options.tolerant && options.migrate !== false) {
-    await migrateAuthInheritance(dir, items).catch((e: unknown) => {
-      const msg = e instanceof Error ? e.message : String(e)
-      throw new Error(
-        `filestore.loadCollection: auth migration failed: ${msg}`,
-        {
-          cause: e,
-        },
-      )
-    })
+  if (legacy) {
+    const migrated = await migrateAuthInheritance(dir, items).catch(
+      (e: unknown) => {
+        const msg = e instanceof Error ? e.message : String(e)
+        throw new Error(
+          `filestore.loadCollection: auth migration failed: ${msg}`,
+          {
+            cause: e,
+          },
+        )
+      },
+    )
+    // Another process migrated after this load parsed the old files.
+    if (!migrated)
+      items = await walk(dir, "", new Set(), root, options, fileErrors)
   }
 
   return {

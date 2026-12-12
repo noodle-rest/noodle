@@ -945,7 +945,21 @@ export function App({
 
   const handleReloadCollection = useCallback(() => {
     setReloadKey((k) => k + 1)
-  }, [])
+    if (mode !== "collection") return
+    // Reload settings too, so requests never keep stale collection auth.
+    const dir = activeCollectionDir
+    void settingsSaveChainRef.current
+      .then(() => loadSettings(dir))
+      .then(
+        (next) => {
+          if (activeCollectionDirRef.current !== dir) return
+          settingsRef.current = next
+          persistedSettingsRef.current = next
+          setSettings(next)
+        },
+        () => showToast("Failed to reload collection settings", "error"),
+      )
+  }, [activeCollectionDir, mode, settingsPersistence])
 
   const handleCollectionBootstrapped = useCallback(
     (bootstrappedDir: string) => {

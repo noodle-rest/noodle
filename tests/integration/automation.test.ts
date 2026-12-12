@@ -2742,7 +2742,10 @@ capture:
     expect(await readFile(join(dir, "folder", "settings.yml"), "utf8")).toBe(
       "environment: prod\n",
     )
-    expect(await readFile(join(dir, "settings.yml"), "utf8")).toBe("{}\n")
+    // Audit fixes upgrade the collection first, which adds the marker.
+    expect(await readFile(join(dir, "settings.yml"), "utf8")).toBe(
+      "schema_version: 2\n",
+    )
   })
 
   it("audits and canonicalizes collection metadata and timeline retention", async () => {

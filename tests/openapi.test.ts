@@ -129,7 +129,6 @@ function makeNormalized(over: Partial<Normalized> = {}): Normalized {
     info: { title: "Test API" },
     servers: [{ url: "https://api.example.com" }],
     paths: {},
-    security: [],
     components: { securitySchemes: {} },
     ...over,
   } as Normalized
@@ -478,7 +477,7 @@ describe("mapCollection — auth resolution", () => {
     })
   })
 
-  it("maps unsupported oauth2 to inherit", () => {
+  it("maps unsupported oauth2 to none", () => {
     const c = mapCollection(
       makeNormalized({
         components: { securitySchemes: { oauth: oauth2 } },
@@ -486,7 +485,7 @@ describe("mapCollection — auth resolution", () => {
         paths: { "/x": { get: { operationId: "getX" } } },
       }),
     )
-    expect(reqs(c)[0].auth).toEqual({ type: "inherit" })
+    expect(reqs(c)[0].auth).toEqual({ type: "none" })
   })
 
   it("maps all four OAuth 2 flows with endpoints, scopes, and credential placeholders", () => {
@@ -667,6 +666,26 @@ describe("mapCollection — auth resolution", () => {
     expect(reqs(c)[0].auth).toEqual({ type: "bearer", token: "$token" })
   })
 
+  it("top-level security: [] means no auth required", () => {
+    const c = mapCollection(
+      makeNormalized({
+        security: [],
+        paths: { "/x": { get: { operationId: "getX" } } },
+      }),
+    )
+    expect(reqs(c)[0].auth).toEqual({ type: "none" })
+  })
+
+  it("security: [{}] means no auth required without a warning callback", () => {
+    const c = mapCollection(
+      makeNormalized({
+        security: [{}],
+        paths: { "/x": { get: { operationId: "getX" } } },
+      }),
+    )
+    expect(reqs(c)[0].auth).toEqual({ type: "none" })
+  })
+
   it("op.security: [] (empty array) means no auth required", () => {
     const c = mapCollection(
       makeNormalized({
@@ -678,7 +697,7 @@ describe("mapCollection — auth resolution", () => {
     expect(reqs(c)[0].auth).toEqual({ type: "none" })
   })
 
-  it("falls to inherit when security requirement references an unknown scheme", () => {
+  it("falls to none when security requirement references an unknown scheme", () => {
     const c = mapCollection(
       makeNormalized({
         components: { securitySchemes: {} },
@@ -686,10 +705,10 @@ describe("mapCollection — auth resolution", () => {
         paths: { "/x": { get: { operationId: "getX" } } },
       }),
     )
-    expect(reqs(c)[0].auth).toEqual({ type: "inherit" })
+    expect(reqs(c)[0].auth).toEqual({ type: "none" })
   })
 
-  it("falls to inherit when securitySchemes is missing entirely", () => {
+  it("falls to none when securitySchemes is missing entirely", () => {
     const c = mapCollection(
       makeNormalized({
         components: undefined,
@@ -697,7 +716,7 @@ describe("mapCollection — auth resolution", () => {
         paths: { "/x": { get: { operationId: "getX" } } },
       }),
     )
-    expect(reqs(c)[0].auth).toEqual({ type: "inherit" })
+    expect(reqs(c)[0].auth).toEqual({ type: "none" })
   })
 
   it("tries the next requirement when prior requirement has no usable scheme", () => {

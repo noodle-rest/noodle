@@ -27,13 +27,15 @@ import {
   formatImportWarning,
 } from "../converters/index"
 import {
-  filestore,
   loadSettings,
   saveRequest,
   saveFolder,
   saveSettings,
 } from "../filestore"
-import { AUTH_INHERITANCE_VERSION } from "../filestore/migrate"
+import {
+  AUTH_INHERITANCE_VERSION,
+  ensureAuthInheritance,
+} from "../filestore/migrate"
 import { publishImportFiles } from "./importFiles"
 import { formatJson } from "../lang/formatJson"
 import type {
@@ -434,9 +436,9 @@ export async function runImport(options: ImportOptions): Promise<{
         !lstatSync(collDir).isDirectory()
       )
         throw new Error("Import target is not a directory")
-      // Upgrade older collections before adding items that use new auth rules;
-      // invalid existing files keep the earlier import behavior.
-      await filestore.loadCollection(collDir).catch(() => {})
+      // Upgrade older collections before adding items that use new auth
+      // rules; a later upgrade would turn their inherited auth into none.
+      await ensureAuthInheritance(collDir)
       stage = await mkdtemp(join(collDir, ".noodle-import-"))
     }
     const output = stage ?? collDir
