@@ -816,6 +816,7 @@ export function App({
         | "cookies"
         | "scripts"
         | "tests"
+        | "auth"
       >,
       prepare?: PrepareScriptFields,
     ) => {
@@ -944,7 +945,21 @@ export function App({
 
   const handleReloadCollection = useCallback(() => {
     setReloadKey((k) => k + 1)
-  }, [])
+    if (mode !== "collection") return
+    // Reload settings too, so requests never keep stale collection auth.
+    const dir = activeCollectionDir
+    void settingsSaveChainRef.current
+      .then(() => loadSettings(dir))
+      .then(
+        (next) => {
+          if (activeCollectionDirRef.current !== dir) return
+          settingsRef.current = next
+          persistedSettingsRef.current = next
+          setSettings(next)
+        },
+        () => showToast("Failed to reload collection settings", "error"),
+      )
+  }, [activeCollectionDir, mode, settingsPersistence])
 
   const handleCollectionBootstrapped = useCallback(
     (bootstrappedDir: string) => {
@@ -1137,6 +1152,7 @@ export function App({
         collectionProxy={settings.proxy}
         collectionProxyCredentials={collectionProxyCredentials}
         collectionTls={settings.tls}
+        collectionAuth={settings.auth}
         tlsPassphrases={tlsPassphrases}
         collectionName={settings.name}
         collectionDescription={settings.description}
