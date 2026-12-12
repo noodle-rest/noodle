@@ -273,7 +273,7 @@ describe("mapCollection — operations & methods", () => {
     expect(reqs(c)[0].url).toBe("/users/:id")
   })
 
-  it("initializes headers, params as empty and body as undefined and auth as none", () => {
+  it("initializes headers, params as empty and body as undefined and auth as inherit", () => {
     const c = mapCollection(
       makeNormalized({
         paths: { "/x": { get: { operationId: "getX" } } },
@@ -283,7 +283,7 @@ describe("mapCollection — operations & methods", () => {
     expect(r.headers).toEqual({})
     expect(r.params).toEqual([])
     expect(r.body).toBeUndefined()
-    expect(r.auth).toEqual({ type: "none" })
+    expect(r.auth).toEqual({ type: "inherit" })
   })
 })
 
@@ -478,7 +478,7 @@ describe("mapCollection — auth resolution", () => {
     })
   })
 
-  it("maps oauth2 to none", () => {
+  it("maps unsupported oauth2 to inherit", () => {
     const c = mapCollection(
       makeNormalized({
         components: { securitySchemes: { oauth: oauth2 } },
@@ -486,7 +486,7 @@ describe("mapCollection — auth resolution", () => {
         paths: { "/x": { get: { operationId: "getX" } } },
       }),
     )
-    expect(reqs(c)[0].auth).toEqual({ type: "none" })
+    expect(reqs(c)[0].auth).toEqual({ type: "inherit" })
   })
 
   it("maps all four OAuth 2 flows with endpoints, scopes, and credential placeholders", () => {
@@ -678,7 +678,7 @@ describe("mapCollection — auth resolution", () => {
     expect(reqs(c)[0].auth).toEqual({ type: "none" })
   })
 
-  it("falls to none when security requirement references an unknown scheme", () => {
+  it("falls to inherit when security requirement references an unknown scheme", () => {
     const c = mapCollection(
       makeNormalized({
         components: { securitySchemes: {} },
@@ -686,10 +686,10 @@ describe("mapCollection — auth resolution", () => {
         paths: { "/x": { get: { operationId: "getX" } } },
       }),
     )
-    expect(reqs(c)[0].auth).toEqual({ type: "none" })
+    expect(reqs(c)[0].auth).toEqual({ type: "inherit" })
   })
 
-  it("falls to none when securitySchemes is missing entirely", () => {
+  it("falls to inherit when securitySchemes is missing entirely", () => {
     const c = mapCollection(
       makeNormalized({
         components: undefined,
@@ -697,7 +697,7 @@ describe("mapCollection — auth resolution", () => {
         paths: { "/x": { get: { operationId: "getX" } } },
       }),
     )
-    expect(reqs(c)[0].auth).toEqual({ type: "none" })
+    expect(reqs(c)[0].auth).toEqual({ type: "inherit" })
   })
 
   it("tries the next requirement when prior requirement has no usable scheme", () => {
@@ -713,7 +713,7 @@ describe("mapCollection — auth resolution", () => {
     expect(reqs(c)[0].auth).toEqual({ type: "bearer", token: "$token" })
   })
 
-  it("falls to none when no security anywhere", () => {
+  it("falls to inherit when no security anywhere", () => {
     const c = mapCollection(
       makeNormalized({
         components: { securitySchemes: { bearerAuth: bearer } },
@@ -721,7 +721,7 @@ describe("mapCollection — auth resolution", () => {
         paths: { "/x": { get: { operationId: "getX" } } },
       }),
     )
-    expect(reqs(c)[0].auth).toEqual({ type: "none" })
+    expect(reqs(c)[0].auth).toEqual({ type: "inherit" })
   })
 
   it("skips a security requirement that is not a mapping", () => {

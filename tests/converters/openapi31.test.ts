@@ -601,7 +601,15 @@ components:
       collection.items.map(
         (item) => item.type === "request" && item.data.auth?.type,
       ),
-    ).toEqual(["bearer", "none", "api_key", "none", "none", "none", "none"])
+    ).toEqual([
+      "bearer",
+      "none",
+      "api_key",
+      "none",
+      "inherit",
+      "inherit",
+      "inherit",
+    ])
     expect(warnings?.map((w) => w.itemPath[0])).toEqual([
       "GET /compound",
       "GET /cookie",

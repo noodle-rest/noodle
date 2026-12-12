@@ -816,6 +816,7 @@ export function App({
         | "cookies"
         | "scripts"
         | "tests"
+        | "auth"
       >,
       prepare?: PrepareScriptFields,
     ) => {
@@ -1137,6 +1138,7 @@ export function App({
         collectionProxy={settings.proxy}
         collectionProxyCredentials={collectionProxyCredentials}
         collectionTls={settings.tls}
+        collectionAuth={settings.auth}
         tlsPassphrases={tlsPassphrases}
         collectionName={settings.name}
         collectionDescription={settings.description}

@@ -463,6 +463,8 @@ function resolveAuth(
   warn?: Warn,
 ): Auth {
   const opSec = op.security
+  // An explicit empty requirement list removes inherited security.
+  if (Array.isArray(opSec) && opSec.length === 0) return { type: "none" }
   const security = Array.isArray(opSec)
     ? opSec
     : Array.isArray(n.security)
@@ -506,7 +508,7 @@ function resolveAuth(
     }
   }
   for (const message of problems) warn?.("security", message)
-  return { type: "none" }
+  return { type: "inherit" }
 }
 
 function collectionName(n: Normalized): string {

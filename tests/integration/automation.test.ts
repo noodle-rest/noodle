@@ -1780,7 +1780,7 @@ capture:
   it("creates, captures, fetches, asserts, and deletes a user in collection order", async () => {
     await writeFile(
       join(dir, "settings.yml"),
-      "environment: development\ncookies:\n  enabled: false\n",
+      "schema_version: 2\nenvironment: development\ncookies:\n  enabled: false\n",
     )
     const settingsBefore = await readFile(join(dir, "settings.yml"), "utf8")
     await env.saveEnvironment(join(dir, ".environments"), {

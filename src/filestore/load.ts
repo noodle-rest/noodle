@@ -10,6 +10,8 @@ import type {
 } from "../schema"
 import { parseCollectionHooks } from "../collectionHooks"
 import { parseScripts, parseTests } from "../lang/scriptSource"
+import { parseAuth } from "../lang/auth"
+import { migrateAuthInheritance } from "./migrate"
 import { parseCollectionProxyStrict } from "../proxy"
 import { parseCollectionTlsStrict } from "../tls"
 
@@ -103,6 +105,8 @@ const SKIP_DIRS = new Set([".noodle", ".timeline", ".git", "node_modules"])
 export interface LoadOptions {
   loadScripts?: boolean
   tolerant?: boolean
+  // Set false for read-only previews that must not rewrite files.
+  migrate?: boolean
 }
 
 async function walk(
@@ -292,12 +296,24 @@ export async function loadCollection(
       fileErrors
     throw err
   }
+  if (!options.tolerant && options.migrate !== false) {
+    await migrateAuthInheritance(dir, items).catch((e: unknown) => {
+      const msg = e instanceof Error ? e.message : String(e)
+      throw new Error(
+        `filestore.loadCollection: auth migration failed: ${msg}`,
+        {
+          cause: e,
+        },
+      )
+    })
+  }
 
   return {
     id,
     name: id,
     items,
     ...(settings.hooks ? { hooks: settings.hooks } : {}),
+    ...(settings.auth ? { auth: settings.auth } : {}),
     ...(settings.scripts ? { scripts: settings.scripts } : {}),
     ...(settings.tests !== undefined ? { tests: settings.tests } : {}),
   }
@@ -361,6 +377,8 @@ export function parseCollectionSettings(value: unknown): CollectionSettings {
     "cookies",
     "scripts",
     "tests",
+    "auth",
+    "schema_version",
   ])
   const unknownKey = Object.keys(obj).find((key) => !allowed.has(key))
   if (unknownKey) {
@@ -377,6 +395,18 @@ export function parseCollectionSettings(value: unknown): CollectionSettings {
     ...(obj.tests !== undefined
       ? { tests: parseTests(obj.tests, "settings.yml") }
       : {}),
+  }
+  if (obj.schema_version !== undefined) {
+    if (
+      !Number.isSafeInteger(obj.schema_version) ||
+      (obj.schema_version as number) < 1
+    )
+      throw new Error("settings.yml: schema_version must be a positive integer")
+    settings.schemaVersion = obj.schema_version as number
+  }
+  if (obj.auth !== undefined) {
+    const auth = parseAuth(obj.auth, "settings.yml", false)
+    if (auth.type !== "none") settings.auth = auth
   }
   if (obj.collection_id !== undefined) {
     if (

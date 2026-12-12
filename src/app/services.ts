@@ -449,6 +449,7 @@ export async function collectionList(
   }
   const collection = await filestore.loadCollection(absolutePath, {
     loadScripts: false,
+    migrate: false,
   })
   return { path: absolutePath, tree: collectionTree(collection.items) }
 }
@@ -456,8 +457,13 @@ export async function collectionInspect(
   path: string,
 ): Promise<CollectionInspectResult> {
   const absolutePath = await requireCollectionRoot(path)
-  const collection = await filestore.loadCollection(absolutePath)
+  const collection = await filestore.loadCollection(absolutePath, {
+    migrate: false,
+  })
   const requests = flattenRequests(collection.items)
+  const settings = await loadSettings(absolutePath)
+  // Collection auth can hold literal credentials; keep it out of output.
+  delete settings.auth
   const countFolders = (items: CollectionItem[]): number =>
     items.reduce(
       (n, item) =>
@@ -471,7 +477,7 @@ export async function collectionInspect(
     environments: await env.listEnvironments(
       join(absolutePath, ".environments"),
     ),
-    settings: await loadSettings(absolutePath),
+    settings,
     tree: collectionTree(collection.items),
   }
 }
@@ -1157,6 +1163,7 @@ async function prepareCollectionRun(
     delayMs = 0,
     dataPath,
   }: CollectionRunSelection,
+  preview = false,
 ) {
   let selected = 0
   try {
@@ -1165,6 +1172,7 @@ async function prepareCollectionRun(
     const dir = await requireCollectionRoot(path)
     const collection = await filestore.loadCollection(dir, {
       loadScripts: false,
+      migrate: !preview,
     })
     let settings: CollectionSettings
     try {
@@ -1215,6 +1223,7 @@ async function prepareCollectionRun(
       dir,
       collection: {
         ...collection,
+        auth: settings.auth,
         scripts: settings.scripts,
         tests: settings.tests,
       },
@@ -1242,7 +1251,7 @@ export async function previewCollectionRun(
   path: string,
   options: CollectionRunSelection,
 ): Promise<CollectionRunPreview> {
-  const plan = await prepareCollectionRun(path, options)
+  const plan = await prepareCollectionRun(path, options, true)
   if (!plan.ok) {
     // Parser diagnostics can quote request bodies, headers or settings.
     const error = plan.error

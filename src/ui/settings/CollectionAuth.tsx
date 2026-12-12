@@ -1,0 +1,195 @@
+import { useEffect, useRef, useState } from "react"
+import { useKeymap } from "@opentui/keymap/react"
+import type { Auth, Environment } from "../../schema"
+import { defaultAuth } from "../../auth/defaults"
+import { AuthEditor } from "../AuthEditor"
+import {
+  authFieldAtRow,
+  authFieldValue,
+  authRowCount,
+  updateAuthField,
+} from "../authRows"
+import { useTheme } from "../theme"
+
+export function CollectionAuth({
+  auth,
+  activeEnv,
+  focused,
+  onChange,
+  onExit,
+  onFocus,
+  onTextInputFocusChange,
+  onRowFocus,
+}: {
+  auth?: Auth
+  activeEnv?: Environment | null
+  onRowFocus?: (id: string) => void
+  focused: boolean
+  onChange: (auth: Auth | undefined) => boolean
+  onExit: () => void
+  onFocus: () => void
+  onTextInputFocusChange?: (focused: boolean) => void
+}) {
+  const theme = useTheme()
+  const keymap = useKeymap()
+  const value = auth ?? { type: "none" }
+  const [row, setRow] = useState(0)
+  const [editing, setEditing] = useState(false)
+  const [editValue, setEditValue] = useState("")
+  const [selectOpen, setSelectOpen] = useState(false)
+  const count = authRowCount(value)
+
+  const save = (next: Auth) => onChange(next.type === "none" ? undefined : next)
+  // Keep the editor open when the save is refused so the draft is not lost.
+  const commit = () => {
+    const definition = authFieldAtRow(value, row)
+    if (
+      definition &&
+      !save(updateAuthField(value, definition.field, editValue))
+    )
+      return false
+    setEditing(false)
+    return true
+  }
+  const move = (next: number) => {
+    if (next < 0 || next >= count) onExit()
+    else setRow(next)
+  }
+
+  const rowFocus = useRef(onRowFocus)
+  rowFocus.current = onRowFocus
+  useEffect(() => {
+    if (focused)
+      rowFocus.current?.(`settings-auth-${row === 0 ? "field" : row}`)
+  }, [focused, row])
+
+  useEffect(() => {
+    setRow((current) => Math.min(current, count - 1))
+  }, [count])
+
+  useEffect(() => {
+    if (!focused) setEditing(false)
+  }, [focused])
+
+  useEffect(() => {
+    onTextInputFocusChange?.(focused && editing)
+    return () => onTextInputFocusChange?.(false)
+  }, [focused, editing, onTextInputFocusChange])
+
+  useEffect(() => {
+    if (!focused || selectOpen) return
+    return keymap.intercept(
+      "key",
+      ({ event }) => {
+        if (keymap.getData("app.overlay") !== "none") return
+        if (editing) {
+          if (event.name === "escape") {
+            event.preventDefault()
+            event.stopPropagation()
+            setEditing(false)
+          } else if (event.name === "return" && !event.shift) {
+            event.preventDefault()
+            event.stopPropagation()
+            commit()
+          } else if (event.name === "tab") {
+            event.preventDefault()
+            event.stopPropagation()
+            if (commit()) move(row + (event.shift ? -1 : 1))
+          }
+          return
+        }
+        if (event.name === "escape") {
+          event.preventDefault()
+          event.stopPropagation()
+          onExit()
+          return
+        }
+        if (["up", "down", "home", "end"].includes(event.name)) {
+          event.preventDefault()
+          event.stopPropagation()
+          setRow(
+            event.name === "home"
+              ? 0
+              : event.name === "end"
+                ? count - 1
+                : Math.min(
+                    count - 1,
+                    Math.max(0, row + (event.name === "up" ? -1 : 1)),
+                  ),
+          )
+          return
+        }
+        if (event.name === "tab") {
+          event.preventDefault()
+          event.stopPropagation()
+          move(row + (event.shift ? -1 : 1))
+          return
+        }
+        if ((event.name !== "return" && event.name !== "space") || event.ctrl)
+          return
+        const definition = authFieldAtRow(value, row)
+        // The type row and select fields open through their Select.
+        if (!definition || definition.kind === "select") return
+        event.preventDefault()
+        event.stopPropagation()
+        if (definition.kind === "boolean") {
+          save(
+            updateAuthField(
+              value,
+              definition.field,
+              authFieldValue(value, definition.field) !== "true",
+            ),
+          )
+          return
+        }
+        setEditValue(authFieldValue(value, definition.field))
+        setEditing(true)
+      },
+      { priority: 100 },
+    )
+  })
+
+  return (
+    <box style={{ flexDirection: "column", gap: 1 }}>
+      <AuthEditor
+        auth={value}
+        editState={{
+          mode: editing ? "editing" : "browsing",
+          cursor: { field: "auth", row, addingRow: false },
+          editingRow: row,
+        }}
+        inEdit={editing}
+        browseActive={focused}
+        editValue={editValue}
+        setEditValue={setEditValue}
+        theme={theme}
+        activeEnv={activeEnv}
+        idPrefix="settings-auth"
+        onAuthTypeChange={(type) => save(defaultAuth(type))}
+        onApiKeyPlacementChange={(placement) =>
+          save(updateAuthField(value, "placement", placement))
+        }
+        onAuthFieldChange={(_, field, next) =>
+          save(updateAuthField(value, field, next))
+        }
+        onSelectOpenChange={setSelectOpen}
+        onFocusRow={(next) => {
+          onFocus()
+          setRow(next)
+        }}
+        onActivateRow={(next) => {
+          onFocus()
+          setRow(next)
+          const definition = authFieldAtRow(value, next)
+          if (
+            definition &&
+            (definition.kind === "text" || definition.kind === "parameters")
+          ) {
+            setEditValue(authFieldValue(value, definition.field))
+            setEditing(true)
+          }
+        }}
+      />
+    </box>
+  )
+}
