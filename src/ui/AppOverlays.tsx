@@ -27,6 +27,7 @@ import { NewFolderOverlay } from "./overlays/NewFolderOverlay"
 import { TagEditorOverlay } from "./overlays/TagEditorOverlay"
 import { ImportCurlOverlay } from "./overlays/ImportCurlOverlay"
 import { ExportCollectionOverlay } from "./overlays/ExportCollectionOverlay"
+import { formatImportCounts } from "../converters"
 import { ImportCollectionOverlay } from "./overlays/ImportCollectionOverlay"
 import { SaveResponseOverlay } from "./overlays/SaveResponseOverlay"
 import type {
@@ -349,7 +350,7 @@ export function AppOverlays({
         importOpenPending !== null && (
           <ConfirmOverlay
             visible
-            message={`Imported "${importOpenPending.name}". Open it now?`}
+            message={`Imported "${importOpenPending.name}": ${formatImportCounts(importOpenPending.counts)}. Open it now?`}
             onConfirm={onConfirmDialog}
             onCancel={onCancelDialog}
           />
@@ -522,6 +523,7 @@ export function AppOverlays({
           ref={importCollectionRef}
           initialParentDir={importCollectionInitialParent}
           pending={importCollectionPending}
+          preview={overlays.importPreview}
           onConfirm={importCollectionActions.confirm}
           onClose={importCollectionActions.cancel}
         />

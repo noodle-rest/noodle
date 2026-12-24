@@ -171,7 +171,17 @@ it("shows new-import warnings before the open confirmation, with no toast hiding
           })),
         ),
       )
-      overlays.setImportOpenPending({ path: "/tmp/imported", name: "Imported" })
+      overlays.setImportOpenPending({
+        path: "/tmp/imported",
+        name: "Imported",
+        counts: {
+          requests: 1,
+          folders: 0,
+          environments: 0,
+          warnings: 0,
+          skipped: 0,
+        },
+      })
     }
     return (
       <>

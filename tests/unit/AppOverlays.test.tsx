@@ -301,7 +301,17 @@ describe("AppOverlays routing", () => {
       name: "import-open-confirm",
       overrides: {
         activeOverlay: "import-open-confirm",
-        importOpenPending: { path: "/tmp/imported", name: "Imported API" },
+        importOpenPending: {
+          path: "/tmp/imported",
+          name: "Imported API",
+          counts: {
+            requests: 1,
+            folders: 0,
+            environments: 0,
+            warnings: 0,
+            skipped: 0,
+          },
+        },
       },
       expected: "Open it now?",
     },

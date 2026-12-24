@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react"
 import { useTheme } from "../theme"
 import { Overlay } from "./Overlay"
 import { EscapeClose } from "./EscapeClose"
+import { scrollByKey } from "./scrollByKey"
 
 export function NotificationOverlay({
   message,
@@ -23,32 +24,8 @@ export function NotificationOverlay({
       keymap.intercept(
         "key",
         ({ event }) => {
-          const scroll = scrollRef.current
-          switch (event.name) {
-            case "escape":
-              onClose()
-              break
-            case "up":
-              scroll?.scrollBy(-1)
-              break
-            case "down":
-              scroll?.scrollBy(1)
-              break
-            case "pageup":
-              scroll?.scrollBy(-1, "viewport")
-              break
-            case "pagedown":
-              scroll?.scrollBy(1, "viewport")
-              break
-            case "home":
-              scroll?.scrollTo(0)
-              break
-            case "end":
-              scroll?.scrollTo(scroll.scrollHeight)
-              break
-            default:
-              return
-          }
+          if (event.name === "escape") onClose()
+          else if (!scrollByKey(scrollRef.current, event.name)) return
           event.preventDefault()
           event.stopPropagation()
         },

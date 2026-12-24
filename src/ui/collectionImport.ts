@@ -1,10 +1,16 @@
 import { realpathSync } from "node:fs"
 import { isAbsolute, relative, resolve, sep } from "node:path"
-import type { ImportOptions } from "../app/import"
+import type { ImportOptions, ImportPlan } from "../app/import"
 import type { ProxyPolicy } from "../proxy"
 import { expandUserPath } from "../userPath"
 import { truncateToWidth } from "./format"
-import { formatImportWarning } from "../converters"
+import {
+  formatImportCounts,
+  formatImportWarning,
+  importWarningHelp,
+  type ImportCounts,
+  type ImportWarning,
+} from "../converters"
 
 export type CollectionImportDestination = "new" | "current"
 
@@ -14,31 +20,32 @@ export interface CollectionImportValues {
   parentDir: string
 }
 
-export interface CollectionImportResult {
-  path: string
-  name: string
-  formattedJsonBodies: number
-  warnings?: import("../converters").ImportWarning[]
-}
-
-type ImportRunner = (options: ImportOptions) => Promise<CollectionImportResult>
+type ImportPlanner = (options: ImportOptions) => Promise<ImportPlan>
 
 export function formatCollectionImportMessage(
-  warnings: CollectionImportResult["warnings"],
+  warnings: ImportWarning[] | undefined,
+  counts?: ImportCounts,
 ): string {
-  if (!warnings?.length) return "Collection imported"
+  const title = counts
+    ? `Imported ${formatImportCounts(counts)}`
+    : "Collection imported"
+  if (!warnings?.length) return title
+  const summary = counts ? [title] : []
   if (
     !warnings.every(
       (warning) => warning.code === "foreign-script-not-converted",
     )
   )
     return [
+      ...summary,
       `Imported with ${warnings.length} warning(s).`,
       ...warnings.map(formatImportWarning),
+      ...importWarningHelp(warnings),
     ].join("\n")
   const label = (value: string, width: number) =>
     truncateToWidth(JSON.stringify(value).slice(1, -1), width)
   return [
+    ...summary,
     `Imported with ${warnings.length} unconverted script(s).`,
     ...warnings.slice(0, 3).map((warning) => {
       const { itemPath, phase, unsupportedGlobals, reason } = warning
@@ -50,6 +57,7 @@ export function formatCollectionImportMessage(
     }),
     ...(warnings.length > 3 ? [`and ${warnings.length - 3} more`] : []),
     "Unconverted scripts were omitted. Review before sending.",
+    ...importWarningHelp(warnings),
   ].join("\n")
 }
 
@@ -69,23 +77,23 @@ function isInsideCollection(collectionDir: string, parentDir: string): boolean {
   )
 }
 
-export async function runCollectionImport({
+export async function planCollectionImport({
   values,
   collectionDir,
   hasUnsavedChanges,
   pending,
-  runImport,
+  planImport,
   ...download
 }: {
   values: CollectionImportValues
   collectionDir: string
   hasUnsavedChanges: boolean
   pending: { current: boolean }
-  runImport?: ImportRunner
+  planImport?: ImportPlanner
   proxyPolicy?: ProxyPolicy
   signal?: AbortSignal
   onDownloaded?: () => void
-}): Promise<CollectionImportResult | null> {
+}): Promise<ImportPlan | null> {
   if (values.destination === "current" && hasUnsavedChanges) {
     throw new Error("Save all changes before importing into this collection")
   }
@@ -100,10 +108,9 @@ export async function runCollectionImport({
 
   pending.current = true
   try {
-    const execute = runImport ?? (await import("../app/import")).runImport
-    return await execute({
+    const plan = planImport ?? (await import("../app/import")).planImport
+    return await plan({
       source: expandUserPath(values.source),
-      silent: true,
       destination:
         values.destination === "current"
           ? { kind: "current", collectionDir }

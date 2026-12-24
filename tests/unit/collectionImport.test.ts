@@ -2,19 +2,15 @@ import { describe, expect, it } from "bun:test"
 import { mkdir, mkdtemp, rm } from "node:fs/promises"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
-import type { ImportOptions } from "../../src/app/import"
+import type { ImportOptions, ImportPlan } from "../../src/app/import"
 import {
   formatCollectionImportMessage,
-  runCollectionImport,
+  planCollectionImport,
 } from "../../src/ui/collectionImport"
 
-const RESULT = {
-  path: "/collections/imported",
-  name: "Imported",
-  formattedJsonBodies: 0,
-}
+const RESULT = {} as ImportPlan
 
-describe("runCollectionImport", () => {
+describe("planCollectionImport", () => {
   it("shows bounded script warning locations and phases, including omitted counts", () => {
     const warnings = [
       "pre-request",
@@ -47,11 +43,25 @@ describe("runCollectionImport", () => {
       expect(Bun.stringWidth(line)).toBeLessThanOrEqual(64)
     expect(formatCollectionImportMessage(undefined)).toBe("Collection imported")
     expect(formatCollectionImportMessage([])).toBe("Collection imported")
+    const counts = {
+      requests: 3,
+      folders: 1,
+      environments: 0,
+      warnings: 4,
+      skipped: 0,
+    }
+    const summary = "Imported 3 requests, 1 folder, 0 environments, 4 warnings"
+    expect(formatCollectionImportMessage([], counts)).toBe(summary)
+    const withHelp = formatCollectionImportMessage(warnings, counts)
+    expect(withHelp).toStartWith(summary)
+    expect(withHelp).toEndWith(
+      "Help: https://noodlerest.dev/docs/import/postman/#scripts",
+    )
   })
 
   it("expands paths and builds a new-collection import", async () => {
     let received: ImportOptions | undefined
-    const result = await runCollectionImport({
+    const result = await planCollectionImport({
       values: {
         source: "@/specs/api.yml",
         destination: "new",
@@ -60,7 +70,7 @@ describe("runCollectionImport", () => {
       collectionDir: "/current",
       hasUnsavedChanges: false,
       pending: { current: false },
-      runImport: async (options) => {
+      planImport: async (options) => {
         received = options
         return RESULT
       },
@@ -69,7 +79,6 @@ describe("runCollectionImport", () => {
     expect(result).toBe(RESULT)
     expect(received).toEqual({
       source: join(homedir(), "specs/api.yml"),
-      silent: true,
       destination: {
         kind: "new",
         parentDir: join(homedir(), "collections"),
@@ -80,7 +89,7 @@ describe("runCollectionImport", () => {
   it("requires saved changes before importing into the current collection", async () => {
     let called = false
     await expect(
-      runCollectionImport({
+      planCollectionImport({
         values: {
           source: "/spec.yml",
           destination: "current",
@@ -89,7 +98,7 @@ describe("runCollectionImport", () => {
         collectionDir: "/current",
         hasUnsavedChanges: true,
         pending: { current: false },
-        runImport: async () => {
+        planImport: async () => {
           called = true
           return RESULT
         },
@@ -106,7 +115,7 @@ describe("runCollectionImport", () => {
 
     try {
       await expect(
-        runCollectionImport({
+        planCollectionImport({
           values: {
             source: "/spec.yml",
             destination: "new",
@@ -115,7 +124,7 @@ describe("runCollectionImport", () => {
           collectionDir,
           hasUnsavedChanges: false,
           pending: { current: false },
-          runImport: async () => {
+          planImport: async () => {
             called = true
             return RESULT
           },
@@ -130,7 +139,7 @@ describe("runCollectionImport", () => {
   it("ignores duplicate submissions while an import is pending", async () => {
     let called = false
     expect(
-      await runCollectionImport({
+      await planCollectionImport({
         values: {
           source: "/spec.yml",
           destination: "new",
@@ -139,7 +148,7 @@ describe("runCollectionImport", () => {
         collectionDir: "/current",
         hasUnsavedChanges: false,
         pending: { current: true },
-        runImport: async () => {
+        planImport: async () => {
           called = true
           return RESULT
         },

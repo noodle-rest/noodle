@@ -18,7 +18,8 @@ import { saveFolder, saveRequest } from "../src/filestore"
 import { validateId } from "../src/requestId"
 import { env } from "../src/env"
 import { runImport } from "../src/app/import"
-import { runCollectionImport } from "../src/ui/collectionImport"
+import type { ImportPlan } from "../src/app/import"
+import { planCollectionImport } from "../src/ui/collectionImport"
 
 const dirs: string[] = []
 async function temporaryDirectory() {
@@ -201,7 +202,7 @@ describe("Windows path portability", () => {
     "accepts a new import parent on a different Windows drive",
     async () => {
       let invoked = false
-      await runCollectionImport({
+      await planCollectionImport({
         values: {
           source: "D:\\spec.json",
           destination: "new",
@@ -210,13 +211,9 @@ describe("Windows path portability", () => {
         collectionDir: "C:\\Collections\\Main",
         hasUnsavedChanges: false,
         pending: { current: false },
-        runImport: async () => {
+        planImport: async () => {
           invoked = true
-          return {
-            path: "D:\\Imports\\new",
-            name: "New",
-            formattedJsonBodies: 0,
-          }
+          return {} as ImportPlan
         },
       })
       expect(invoked).toBe(true)

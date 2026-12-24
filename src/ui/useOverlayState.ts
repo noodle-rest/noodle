@@ -1,3 +1,5 @@
+import type { ImportPlan } from "../app/import"
+import type { ImportCounts } from "../converters"
 import type { RunnerSourceTarget } from "./runnerSource"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { TimelineEntry } from "../schema"
@@ -32,6 +34,7 @@ export interface ResponseFilePending {
 export interface ImportedCollectionPending {
   path: string
   name: string
+  counts: ImportCounts
 }
 
 export type TagEditPending =
@@ -174,6 +177,7 @@ export function useOverlayState({
   const importCollectionRef = useRef<ImportCollectionOverlayHandle>(null)
   const [importCollectionPending, setImportCollectionPending] =
     useState<ImportPending>(false)
+  const [importPreview, setImportPreview] = useState<ImportPlan | null>(null)
   const [importOpenPending, setImportOpenPending] =
     useState<ImportedCollectionPending | null>(null)
   const [requestFinderVisible, setRequestFinderVisible] = useState(false)
@@ -345,6 +349,8 @@ export function useOverlayState({
     importCollectionRef,
     importCollectionPending,
     setImportCollectionPending,
+    importPreview,
+    setImportPreview,
     importOpenPending,
     setImportOpenPending,
     requestFinderVisible,
