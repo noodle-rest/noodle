@@ -215,7 +215,7 @@ Each recipe follows: **Locate → Follow → Implement → Test → Verify**
 - `src/converters/swagger/`, `src/converters/insomnia/` — import-only examples
 - `src/app/import.ts` — where importers are registered + CLI import flow
 
-**Follow:** Importers implement `{ type, detect, import }`; `import(content, documentUrl?)` receives the final URL of a downloaded document for resolving relative servers. `runImport()` lazily registers built-in importers; detect format from source content before import.
+**Follow:** Importers implement `{ type, detect, import }`; `import(content, documentUrl?)` receives the final URL of a downloaded document for resolving relative servers. `planImport()` lazily registers built-in importers; detect format from source content before import. Report everything the format can express and Noodle cannot through `fieldWarner()`, and add the new format to `DOCS_PAGES` in `src/converters/index.ts`.
 
 **Implement:**
 1. Create `src/converters/yourformat/` directory
