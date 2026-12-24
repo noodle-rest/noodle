@@ -53,8 +53,15 @@ export default defineCommand({
         if (!args["dry-run"]) return { data: await runImport(options) }
         const plan = await planImport(options)
         error = plan.error
-        const { summary, paths, replaces, conflicts } = plan
-        const data = { dryRun: true, ...summary, paths, replaces, conflicts }
+        const { summary, paths, replaces, updates, conflicts } = plan
+        const data = {
+          dryRun: true,
+          ...summary,
+          paths,
+          replaces,
+          updates,
+          conflicts,
+        }
         return error ? { data, failed: true, errors: [error] } : { data }
       },
       (data) => formatImport({ ...data, error }),

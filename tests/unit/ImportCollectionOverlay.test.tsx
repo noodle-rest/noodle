@@ -39,6 +39,7 @@ function previewPlan(path: string): ImportPlan {
     },
     paths: [],
     replaces: [],
+    updates: [],
     conflicts: [],
     result: {
       collection: { id: "shop", name: "Shop", items: [] },

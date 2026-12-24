@@ -35,9 +35,9 @@ import {
   saveFolder,
   saveSettings,
 } from "../filestore"
-import { loadCollection } from "../filestore/load"
 import {
   AUTH_INHERITANCE_VERSION,
+  authInheritanceChanges,
   ensureAuthInheritance,
 } from "../filestore/migrate"
 import { publishImportFiles } from "./importFiles"
@@ -362,6 +362,8 @@ export interface ImportPlan {
   paths: string[]
   // The imported files that already exist; the CLI replaces them.
   replaces: string[]
+  // Existing files that keep their content but get new settings or auth.
+  updates: string[]
   conflicts: string[]
   // Why the import cannot be written, or undefined when it can.
   error?: string
@@ -451,20 +453,6 @@ function checkTarget(
   return conflicts.length
     ? { conflicts, error: `import conflicts:\n${conflicts.join("\n")}` }
     : { conflicts }
-}
-
-// Reads what writeImport() reads from an existing target before it writes.
-async function checkExistingCollection(
-  dir: string,
-): Promise<string | undefined> {
-  try {
-    const settings = await loadSettings(dir)
-    if ((settings.schemaVersion ?? 1) < AUTH_INHERITANCE_VERSION)
-      await loadCollection(dir, { loadScripts: false, migrate: false })
-    return undefined
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error)
-  }
 }
 
 // Loads and converts the source and checks the target. Writes nothing.
@@ -557,13 +545,26 @@ export async function planImport(options: ImportOptions): Promise<ImportPlan> {
 
   const target = checkTarget(destination, collDir, result)
   const { conflicts } = target
-  const error =
-    target.error ??
-    (intoExisting ? await checkExistingCollection(collDir) : undefined)
+  let { error } = target
   const importedPaths = importPaths(
     result.collection.items,
     result.environments,
   )
+  let replaces: string[] = []
+  let updates: string[] = []
+  if (!error && intoExisting) {
+    try {
+      const changed = new Set(await authInheritanceChanges(collDir))
+      if (destination.kind === "output") changed.add("settings.yml")
+      const exists = (path: string) => existsSync(join(collDir, path))
+      replaces = importedPaths.filter(exists)
+      updates = [...changed].filter(
+        (path) => exists(path) && !replaces.includes(path),
+      )
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause)
+    }
+  }
   return {
     summary: summarize(result, {
       path: collDir,
@@ -571,13 +572,15 @@ export async function planImport(options: ImportOptions): Promise<ImportPlan> {
       formattedJsonBodies: formatted.formattedJsonBodies,
     }),
     paths: [
-      ...(intoExisting ? [] : [".gitignore"]),
-      ...(destination.kind === "current" ? [] : ["settings.yml"]),
-      ...importedPaths,
+      ...new Set([
+        ...(intoExisting ? [] : [".gitignore"]),
+        ...(destination.kind === "current" ? [] : ["settings.yml"]),
+        ...updates,
+        ...importedPaths,
+      ]),
     ],
-    replaces: error
-      ? []
-      : importedPaths.filter((path) => existsSync(join(collDir, path))),
+    replaces,
+    updates,
     conflicts,
     ...(error ? { error } : {}),
     result,

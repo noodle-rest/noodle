@@ -88,6 +88,7 @@ it("previews a new and an existing target without writing, with the counts of th
     format: "postman",
     counts: COUNTS,
     replaces: [],
+    updates: [],
     conflicts: [],
   })
   const human = await cli("--dry-run", "-o", out)
@@ -126,6 +127,7 @@ it("previews a new and an existing target without writing, with the counts of th
     "items/folder.yml",
     "items/get-list.yml",
   ])
+  expect(again.updates).toEqual(["settings.yml"])
   expect(await snapshot(dir)).toEqual(after)
 })
 
@@ -269,3 +271,31 @@ it.if(process.platform !== "win32")(
     expect(stdout).not.toContain("\u001b[31mX")
   },
 )
+
+it("lists the files that upgrading an older collection changes", async () => {
+  const root = join(out, "shop")
+  const files: Record<string, string> = {
+    "settings.yml": "name: Old\n",
+    "a/folder.yml": "meta:\n  name: A\nauth:\n  type: bearer\n  token: t\n",
+    "a/inherits.yml": "name: Inherits\nmethod: GET\nurl: http://a.test\n",
+    "a/explicit.yml":
+      "name: Explicit\nmethod: GET\nurl: http://a.test\nauth:\n  type: inherit\n",
+    "a/none/folder.yml": "meta:\n  name: None\nauth:\n  type: none\n",
+    "a/none/nested.yml": "name: Nested\nmethod: GET\nurl: http://a.test\n",
+    "top.yml": "name: Top\nmethod: GET\nurl: http://a.test\n",
+  }
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(join(root, path, ".."), { recursive: true })
+    await writeFile(join(root, path), content)
+  }
+  const plan = await planImport({ source, outputDir: out })
+  expect(plan.error).toBeUndefined()
+  await writeImport(plan)
+  const changed: string[] = []
+  for (const [path, content] of Object.entries(files))
+    if ((await readFile(join(root, path), "utf8")) !== content)
+      changed.push(path)
+  expect(changed).toContain("a/inherits.yml")
+  expect(plan.updates.sort()).toEqual(changed.sort())
+  expect(plan.paths).toEqual(expect.arrayContaining(changed))
+})

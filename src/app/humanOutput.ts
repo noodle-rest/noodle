@@ -447,6 +447,7 @@ export function formatImport(data: {
   dryRun?: boolean
   paths?: string[]
   replaces?: string[]
+  updates?: string[]
   error?: string
 }): string {
   return [
@@ -463,10 +464,10 @@ export function formatImport(data: {
       : []),
     ...(data.paths
       ? [
-          `  Planned files (${data.paths.length}${data.replaces?.length ? `, replaces ${data.replaces.length}` : ""}):`,
+          `  Planned files (${data.paths.length}${data.replaces?.length ? `, replaces ${data.replaces.length}` : ""}${data.updates?.length ? `, updates ${data.updates.length}` : ""}):`,
           ...data.paths.map(
             (path) =>
-              `    ${escapeTerminalControls(path)}${data.replaces?.includes(path) ? " (replaces the existing file)" : ""}`,
+              `    ${escapeTerminalControls(path)}${data.replaces?.includes(path) ? " (replaces the existing file)" : data.updates?.includes(path) ? " (updates the existing file)" : ""}`,
           ),
         ]
       : []),

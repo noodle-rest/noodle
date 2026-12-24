@@ -42,7 +42,8 @@ noodle import <source-path-or-url> --output <target-dir> --dry-run --json
 
 Read `data.counts` (`requests`, `folders`, `environments`, `warnings`, `skipped`),
 `data.paths` (planned files), `data.replaces` (existing files that the CLI import
-would overwrite), and `data.warnings`. A nonzero exit with `errors` means the import
+would overwrite), `data.updates` (existing files that get new settings or an auth
+upgrade), and `data.warnings`. A nonzero exit with `errors` means the import
 could not be written; `data.conflicts` lists the files in the way. Warnings alone
 exit 0. Ask the user before importing over the files in `data.replaces`. Then run it:
 
