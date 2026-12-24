@@ -26,6 +26,12 @@ export default defineCommand({
       default: "./collections",
       description: "Output directory",
     },
+    "dry-run": {
+      type: "boolean",
+      default: false,
+      description:
+        "Show what the import would create, with its warnings, without writing files",
+    },
     json: {
       type: "boolean",
       default: false,
@@ -33,27 +39,25 @@ export default defineCommand({
     },
   },
   async run({ args }) {
-    const { runImport } = await import("../import")
-    if (args.json)
-      return emitCommand(true, async () => ({
-        data: await runImport({
-          source: args.source,
-          format: args.format,
-          outputDir: args.output,
-          silent: true,
-        }),
-      }))
+    const { planImport, runImport } = await import("../import")
+    const options = {
+      source: args.source,
+      format: args.format,
+      outputDir: args.output,
+      silent: true,
+    }
+    let error: string | undefined
     await emitCommand(
-      false,
-      async () => ({
-        data: await runImport({
-          source: args.source,
-          format: args.format,
-          outputDir: args.output,
-          silent: true,
-        }),
-      }),
-      formatImport,
+      args.json,
+      async () => {
+        if (!args["dry-run"]) return { data: await runImport(options) }
+        const plan = await planImport(options)
+        error = plan.error
+        const { summary, paths, replaces, conflicts } = plan
+        const data = { dryRun: true, ...summary, paths, replaces, conflicts }
+        return error ? { data, failed: true, errors: [error] } : { data }
+      },
+      (data) => formatImport({ ...data, error }),
     )
   },
 })

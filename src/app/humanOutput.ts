@@ -1,4 +1,10 @@
-import { formatImportWarning } from "../converters"
+import {
+  formatImportCounts,
+  formatImportWarning,
+  importWarningHelp,
+  type ImportCounts,
+  type ImportWarning,
+} from "../converters"
 import type {
   AuditIssue,
   CollectionInspectResult,
@@ -434,12 +440,36 @@ export function formatSecretDelete(data: {
 export function formatImport(data: {
   path: string
   name: string
+  format?: string
+  counts?: ImportCounts
   formattedJsonBodies?: number
-  warnings?: import("../converters").ImportWarning[]
+  warnings?: ImportWarning[]
+  dryRun?: boolean
+  paths?: string[]
+  replaces?: string[]
+  error?: string
 }): string {
   return [
-    `${color("✓", "green")} Imported ${data.name}`,
-    `  ${data.path}`,
+    data.dryRun
+      ? `${data.error ? color("✗", "red") : color("✓", "green")} Dry run: ${escapeTerminalControls(data.name)} was not imported`
+      : `${color("✓", "green")} Imported ${escapeTerminalControls(data.name)}`,
+    `  ${escapeTerminalControls(data.path)}`,
+    ...(data.format ? [`  Format: ${data.format}`] : []),
+    ...(data.counts ? [`  ${formatImportCounts(data.counts)}`] : []),
+    ...(data.error
+      ? data.error
+          .split("\n")
+          .map((line) => `  Error: ${escapeTerminalControls(line)}`)
+      : []),
+    ...(data.paths
+      ? [
+          `  Planned files (${data.paths.length}${data.replaces?.length ? `, replaces ${data.replaces.length}` : ""}):`,
+          ...data.paths.map(
+            (path) =>
+              `    ${escapeTerminalControls(path)}${data.replaces?.includes(path) ? " (replaces the existing file)" : ""}`,
+          ),
+        ]
+      : []),
     ...(data.warnings?.length
       ? [
           data.warnings.some(
@@ -452,7 +482,8 @@ export function formatImport(data: {
     ...(data.warnings ?? []).map(
       (warning) => `  Warning: ${formatImportWarning(warning)}`,
     ),
-    ...(data.formattedJsonBodies === undefined
+    ...importWarningHelp(data.warnings ?? []).map((line) => `  ${line}`),
+    ...(data.dryRun || data.formattedJsonBodies === undefined
       ? []
       : [
           `  Pretty-printed ${data.formattedJsonBodies} JSON bod${data.formattedJsonBodies === 1 ? "y" : "ies"}`,
