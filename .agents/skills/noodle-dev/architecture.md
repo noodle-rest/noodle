@@ -570,7 +570,7 @@ Browse and empty modes allow global inspection actions such as help, theme, layo
 - Creates renderer, keymap, Ctrl+C handler
 - Mounts root React component
 
-**Import mode** (`src/app/import.ts`): Called via `import` subcommand. Lazy-loads importers on first call (reduces startup cost). Detects format, converts, writes output.
+**Import mode** (`src/app/import.ts`): Called via `import` subcommand. Lazy-loads importers on first call (reduces startup cost). Loads a file, or a URL through `src/importSource.ts`, then detects format, converts, writes output.
 
 **Update mode** (`src/app/commands/update.ts`): Standalone release binaries read the Noodle update manifest and cache its validated version and checksums in `~/.config/noodle/update-cache.json`. A valid cached manifest avoids repeat checks for one hour and remains available for update fallback for seven days. Downloaded binaries must match the manifest SHA-256 before replacement. Windows x64 stages an `.exe` and returns `restart_required` with `log_path`; the detached PowerShell helper waits for the parent to exit, serializes destination replacement, verifies the installed version, and restores the prior executable on failure. Homebrew installs print `Run: brew upgrade noodle` and return successful `homebrew_managed` command guidance, even with `--force`; the TUI only notifies and the shared binary installer rejects replacement. Bun development runtimes cannot self-update. After a standalone update, when a managed `noodle-use` installation already exists, `updateInstall.ts` refreshes it with the updated executable and reports a retry without rolling back a successful Noodle update if refresh fails. After upgrading through Homebrew, run `noodle agent install` explicitly.
 
