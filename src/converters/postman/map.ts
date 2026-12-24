@@ -722,6 +722,10 @@ async function mapItems(
 ): Promise<CollectionItem[]> {
   if (!items) return []
   const result: CollectionItem[] = []
+  // The library drops null items.
+  const keptItems = Array.isArray(rawItems)
+    ? rawItems.filter((entry) => entry != null)
+    : []
   let idx = 0
 
   for (const item of items.all()) {
@@ -741,10 +745,7 @@ async function mapItems(
     }
     const json = item.toJSON()
     const fields = await mapEvents(json, names, !("items" in item), warnings)
-    // The library drops null items.
-    const raw = Array.isArray(rawItems)
-      ? rawItems.filter((entry) => entry != null)[idx - 1]
-      : undefined
+    const raw = keptItems[idx - 1]
     if (hasEntries(raw?.variable))
       warn(
         "unsupported-variable",
