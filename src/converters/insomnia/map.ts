@@ -154,7 +154,9 @@ function mapAuth(value: unknown, warn: FieldWarn): Auth {
   const warnAuth = (message: string) =>
     warn("unsupported-auth", "authentication", message)
   const type = stringValue(auth.type)
-  const lost = (LOST_AUTH_SETTINGS[type] ?? []).filter((name) => auth[name])
+  const lost = Object.hasOwn(LOST_AUTH_SETTINGS, type)
+    ? LOST_AUTH_SETTINGS[type]!.filter((name) => auth[name])
+    : []
   if (type === "bearer" && !/^(bearer)?$/i.test(stringValue(auth.prefix)))
     lost.push("prefix")
   if (lost.length)

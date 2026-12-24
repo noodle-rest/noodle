@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import type { ImportResult } from "../../src/converters"
+import { isSkippedItem, type ImportResult } from "../../src/converters"
 import { insomniaImporter } from "../../src/converters/insomnia"
 import { openApiImporter } from "../../src/converters/openapi"
 import { postmanImporter } from "../../src/converters/postman"
@@ -75,6 +75,26 @@ describe("Postman losses", () => {
     ])
     expect(requests(result.collection.items)[0]!.auth).toEqual({ type: "none" })
     expect(JSON.stringify(result)).not.toContain("SECRET")
+  })
+
+  it("keeps importing when names match built-in object properties", async () => {
+    const auth = { type: "constructor", constructor: [] }
+    const result = await load([
+      request({ auth }),
+      { name: "M", request: { method: "constructor", url: "http://a.test/" } },
+    ])
+    expect(brief(result)).toEqual([
+      "unsupported-auth postman C/R auth",
+      "unsupported-method postman C/M method",
+    ])
+  })
+
+  it("finds folder variables after a null item", async () => {
+    const result = await load([
+      null as never,
+      { name: "F", variable: [{ key: "a", value: "b" }], item: [request({})] },
+    ])
+    expect(brief(result)).toEqual(["unsupported-variable postman C/F variable"])
   })
 
   it("reports settings lost from supported auth types", async () => {
@@ -262,6 +282,17 @@ describe("Insomnia losses", () => {
     expect(requests(result.collection.items)[0]!.body).toBe(body.text)
   })
 
+  it("keeps importing when names match built-in object properties", async () => {
+    const result = await load(
+      request({ authentication: { type: "constructor" } }),
+      request({ _id: "m", name: "M", method: "constructor" }),
+    )
+    expect(brief(result)).toEqual([
+      "unsupported-auth insomnia W/Ok authentication",
+      "unsupported-method insomnia W/M method",
+    ])
+  })
+
   it("reports items in cyclic and missing folders", async () => {
     const result = await load(
       { _id: "a", _type: "request_group", parentId: "b", name: "A" },
@@ -325,6 +356,9 @@ describe("OpenAPI 3.0 and Swagger losses", () => {
     bearer: { type: "http", scheme: "bearer" },
     basic: { type: "http", scheme: "basic" },
   }
+  const json = (media: object) => ({
+    requestBody: { content: { "application/json": media } },
+  })
   const openapi = (operation: object, item: object = {}) =>
     openApiImporter.import(
       JSON.stringify({
@@ -367,9 +401,6 @@ describe("OpenAPI 3.0 and Swagger losses", () => {
   })
 
   it("reports unused body examples, external references, and object parameters", () => {
-    const json = (media: object) => ({
-      requestBody: { content: { "application/json": media } },
-    })
     const example = openapi(
       json({
         example: { a: "SECRET" },
@@ -382,11 +413,37 @@ describe("OpenAPI 3.0 and Swagger losses", () => {
       json({ schema: { $ref: "./SECRET" } }),
       json({ schema: { allOf: [{ type: "object" }] } }),
       { requestBody: { $ref: "./SECRET" } },
+      {
+        parameters: [{ name: "l", in: "query", schema: { $ref: "./SECRET" } }],
+      },
       { parameters: [{ $ref: "./SECRET" }] },
       { parameters: [{ name: "o", in: "query", example: { a: 1 } }] },
       { parameters: [{ name: "o", in: "query", example: [{ a: 1 }] }] },
     ])
       expect(brief(openapi(operation))).toHaveLength(1)
+  })
+
+  it("does not warn about an XML example that was imported", () => {
+    const result = openapi(
+      json({ "x-noodle-body-type": "xml", example: "<root/>" }),
+    )
+    expect(brief(result)).toEqual([])
+    expect(requests(result.collection.items)[0]!.body).toBe("<root/>")
+  })
+
+  it("counts a path as skipped only when no operation was imported", () => {
+    const skipped = (item: object) =>
+      openApiImporter
+        .import(
+          JSON.stringify({
+            openapi: "3.0.3",
+            info: { title: "T" },
+            paths: { "/ok": { get: {} }, "/p": { $ref: "./SECRET", ...item } },
+          }),
+        )
+        .warnings?.map(isSkippedItem)
+    expect(skipped({})).toEqual([true])
+    expect(skipped({ get: {} })).toEqual([false])
   })
 
   it("keeps usable fields beside an unresolved 3.0 reference", () => {

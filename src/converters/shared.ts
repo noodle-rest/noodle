@@ -17,15 +17,19 @@ export function fieldWarner(
     warnings.push({ code, format, itemPath, field, message })
 }
 
-export const METHOD_UPPER: Record<string, Method> = {
-  get: "GET",
-  post: "POST",
-  put: "PUT",
-  patch: "PATCH",
-  delete: "DELETE",
-  head: "HEAD",
-  options: "OPTIONS",
-}
+// No prototype: methods come from the source, such as "constructor".
+export const METHOD_UPPER: Record<string, Method> = Object.assign(
+  Object.create(null),
+  {
+    get: "GET",
+    post: "POST",
+    put: "PUT",
+    patch: "PATCH",
+    delete: "DELETE",
+    head: "HEAD",
+    options: "OPTIONS",
+  },
+)
 
 export function slugify(s: string): string {
   return s

@@ -150,7 +150,10 @@ function warnAuthSettings(
   params: Map<string, string> | undefined,
   warn: FieldWarn,
 ): void {
-  const names = (LOST_AUTH_SETTINGS[type] ?? []).filter((name) => {
+  const lost = Object.hasOwn(LOST_AUTH_SETTINGS, type)
+    ? LOST_AUTH_SETTINGS[type]!
+    : []
+  const names = lost.filter((name) => {
     const value = params?.get(name)
     return value && !["false", "null", "undefined"].includes(value)
   })
@@ -738,7 +741,10 @@ async function mapItems(
     }
     const json = item.toJSON()
     const fields = await mapEvents(json, names, !("items" in item), warnings)
-    const raw = Array.isArray(rawItems) ? rawItems[idx - 1] : undefined
+    // The library drops null items.
+    const raw = Array.isArray(rawItems)
+      ? rawItems.filter((entry) => entry != null)[idx - 1]
+      : undefined
     if (hasEntries(raw?.variable))
       warn(
         "unsupported-variable",

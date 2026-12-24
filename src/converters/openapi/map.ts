@@ -132,7 +132,8 @@ function collectBody(
 
   const schema = resolve ? resolve(mediaObj.schema, true) : mediaObj.schema
   const mediaType = baseMediaType(mt)
-  const isJson = mediaType === "application/json"
+  const isJson =
+    mediaType === "application/json" && mediaObj["x-noodle-body-type"] !== "xml"
   if (
     !resolve &&
     isJson &&
@@ -374,6 +375,11 @@ function collectParams(
     } else {
       const schema = isMapping(p.schema) ? p.schema : {}
       const value = p.example !== undefined ? p.example : schema.default
+      if (isUnresolved(p.schema))
+        warn?.(
+          "parameters",
+          "A parameter schema could not be resolved locally.",
+        )
       if (isMapping(value) || Array.isArray(value) || p.content !== undefined)
         warn?.(
           "parameters",
@@ -688,7 +694,14 @@ export function mapCollection(n: Normalized): ImportResult {
     }
     const pathItem = resolve ? resolve(rawItem) : rawItem
     if (resolve ? !isMapping(pathItem) : isUnresolved(pathItem))
-      warningsFor(pathLabel)("path", "Path item could not be resolved locally.")
+      warningsFor(pathLabel)(
+        // Operations beside the reference are imported, so nothing is skipped.
+        isMapping(pathItem) &&
+          METHOD_KEYS.some((key) => isMapping(pathItem[key]))
+          ? "$ref"
+          : "path",
+        "Path item could not be resolved locally.",
+      )
     if (
       typeof pathItem !== "object" ||
       pathItem === null ||
