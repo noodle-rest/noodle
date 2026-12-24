@@ -49,7 +49,11 @@ export interface ImportResult<W extends ImportWarning = ImportWarning> {
 export interface Importer {
   type: string
   detect(content: string): boolean
-  import(content: string): ImportResult | Promise<ImportResult>
+  // documentUrl: where the content was downloaded from; absent for local files.
+  import(
+    content: string,
+    documentUrl?: string,
+  ): ImportResult | Promise<ImportResult>
 }
 
 const _registry: Importer[] = []

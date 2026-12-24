@@ -46,7 +46,15 @@ import type {
   Request,
 } from "../schema"
 import { validateEnvironment } from "../env/save"
-import { validateFilenameSegment } from "../userPath"
+import { getNoodleConfigDir, validateFilenameSegment } from "../userPath"
+import { loadConfig } from "../config"
+import { downloadImportSource, isImportUrl } from "../importSource"
+import {
+  resolveProxyPolicy,
+  takeSystemProxyFromEnv,
+  type ProxyPolicy,
+} from "../proxy"
+import { loadAppProxyCredentials } from "../secrets"
 import { ensureCollectionGitignore } from "../filestore/bootstrap"
 import { validateId, validateRequestBasename } from "../requestId"
 
@@ -292,9 +300,44 @@ export interface ImportOptions {
   outputDir?: string
   silent?: boolean
   destination?: ImportDestination
+  // URL sources only. The policy defaults to the global proxy settings.
+  proxyPolicy?: ProxyPolicy
+  signal?: AbortSignal
+  // The last moment at which aborting the signal still has an effect.
+  onDownloaded?: () => void
 }
 
 let _importersRegistered = false
+
+async function globalProxyPolicy(): Promise<ProxyPolicy> {
+  const appProxy = loadConfig(getNoodleConfigDir()).proxy
+  return resolveProxyPolicy({
+    appProxy,
+    appCredentials: await loadAppProxyCredentials(appProxy),
+    systemProxy: takeSystemProxyFromEnv(),
+  })
+}
+
+async function loadSource(
+  options: ImportOptions,
+): Promise<{ content: string; documentUrl?: string }> {
+  const { source } = options
+  if (isImportUrl(source)) {
+    const downloaded = await downloadImportSource(
+      source,
+      options.proxyPolicy ?? (await globalProxyPolicy()),
+      options.signal,
+    )
+    options.onDownloaded?.()
+    return downloaded
+  }
+  try {
+    return { content: readFileSync(source, "utf-8") }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    throw new Error(`cannot read source file "${source}": ${msg}`, { cause: e })
+  }
+}
 
 export async function runImport(options: ImportOptions): Promise<{
   path: string
@@ -313,21 +356,15 @@ export async function runImport(options: ImportOptions): Promise<{
     registerImporter(insomniaImporter)
     _importersRegistered = true
   }
-  const { source, format, outputDir = "./collections" } = options
-  let content: string
-  try {
-    content = readFileSync(source, "utf-8")
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e)
-    throw new Error(`cannot read source file "${source}": ${msg}`, { cause: e })
-  }
+  const { format, outputDir = "./collections" } = options
+  const { content, documentUrl } = await loadSource(options)
 
   let importerType = format
   if (!importerType) {
     const detected = detectFormat(content)
     if (!detected) {
       throw new Error(
-        `cannot detect format of "${source}". Supported: ${supportedFormats().join(", ")}`,
+        `cannot detect format of "${documentUrl ?? options.source}". Supported: ${supportedFormats().join(", ")}`,
       )
     }
     importerType = detected
@@ -342,9 +379,11 @@ export async function runImport(options: ImportOptions): Promise<{
 
   let result: ImportResult
   try {
-    result = await importer.import(content)
+    result = await importer.import(content, documentUrl)
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
+    // Parse errors quote the document, and a downloaded page can repeat its URL.
+    if (documentUrl) throw new Error(msg.split("\n", 1)[0])
     throw new Error(msg, { cause: e })
   }
 
