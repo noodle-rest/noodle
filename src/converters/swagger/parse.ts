@@ -152,7 +152,10 @@ function normalizeSecurityDefinitions(value: unknown): Record<string, unknown> {
   return schemes
 }
 
-export function parseSwaggerSpec(spec: string | object): Normalized {
+export function parseSwaggerSpec(
+  spec: string | object,
+  documentUrl?: string,
+): Normalized {
   let doc: unknown
   if (typeof spec === "string") {
     try {
@@ -182,17 +185,23 @@ export function parseSwaggerSpec(spec: string | object): Normalized {
 
   const root = resolveSpecRefs(doc) as Record<string, unknown>
   const basePath = normalizeBasePath(root.basePath)
-  const host =
+  const document = documentUrl ? new URL(documentUrl) : null
+  const ownHost =
     typeof root.host === "string" && root.host !== "" ? root.host : null
+  const host = ownHost ?? document?.host
   const scheme =
     strings(root.schemes).find(
       (value) => value === "http" || value === "https",
-    ) ?? "https"
+    ) ??
+    document?.protocol.slice(0, -1) ??
+    "https"
 
   return {
     openapi: "3.0.0",
     info: root.info as Normalized["info"],
-    servers: host ? [{ url: `${scheme}://${host}${basePath || "/"}` }] : [],
+    servers: host
+      ? [{ url: `${scheme}://${host}${basePath || (ownHost ? "/" : "")}` }]
+      : [],
     paths: normalizePaths(
       root.paths as Record<string, unknown>,
       strings(root.consumes),

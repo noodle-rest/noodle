@@ -5,8 +5,8 @@ import { mapCollection } from "../openapi/map"
 export const swaggerImporter = {
   type: "swagger" as const,
   detect: detectSwagger,
-  import(content: string) {
-    return mapCollection(parseSwaggerSpec(content))
+  import(content: string, documentUrl?: string) {
+    return mapCollection(parseSwaggerSpec(content, documentUrl))
   },
 }
 

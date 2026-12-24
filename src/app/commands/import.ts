@@ -12,7 +12,7 @@ export default defineCommand({
     source: {
       type: "positional",
       required: true,
-      description: "Source spec file (JSON or YAML)",
+      description: "Source spec file or http(s) URL (JSON or YAML)",
     },
     format: {
       type: "string",

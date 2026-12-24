@@ -13,7 +13,10 @@ import type { NewFolderOverlayHandle } from "./overlays/NewFolderOverlay"
 import type { ImportCurlOverlayHandle } from "./overlays/ImportCurlOverlay"
 import type { NewEnvironmentOverlayHandle } from "./overlays/NewEnvironmentOverlay"
 import type { ExportCollectionOverlayHandle } from "./overlays/ExportCollectionOverlay"
-import type { ImportCollectionOverlayHandle } from "./overlays/ImportCollectionOverlay"
+import type {
+  ImportCollectionOverlayHandle,
+  ImportPending,
+} from "./overlays/ImportCollectionOverlay"
 import type { CookieFormOverlayHandle } from "./overlays/CookieFormOverlay"
 import type { TagEditorOverlayHandle } from "./overlays/TagEditorOverlay"
 import type { JarCookie } from "../cookies"
@@ -169,7 +172,8 @@ export function useOverlayState({
   const exportCollectionRef = useRef<ExportCollectionOverlayHandle>(null)
   const [importCollectionVisible, setImportCollectionVisible] = useState(false)
   const importCollectionRef = useRef<ImportCollectionOverlayHandle>(null)
-  const [importCollectionPending, setImportCollectionPending] = useState(false)
+  const [importCollectionPending, setImportCollectionPending] =
+    useState<ImportPending>(false)
   const [importOpenPending, setImportOpenPending] =
     useState<ImportedCollectionPending | null>(null)
   const [requestFinderVisible, setRequestFinderVisible] = useState(false)

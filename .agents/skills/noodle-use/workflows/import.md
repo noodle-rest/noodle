@@ -14,9 +14,9 @@ If `noodle` is not found, guide the user to [installation instructions](https://
 
 ## Import workflow
 
-### Step 1: Identify the source file
+### Step 1: Identify the source
 
-Get the file path from the user. Common extensions:
+Get the file path or the `http://`/`https://` URL from the user. Common extensions:
 - `.yaml` / `.yml` / `.json` → OpenAPI 3.0 or 3.1, or Swagger 2.0
 - `.postman_collection.json` → Postman
 - Insomnia v4/v5 JSON export → Insomnia
@@ -35,13 +35,27 @@ If the user doesn't specify a format:
 ### Step 3: Run the import
 
 ```bash
-noodle import <source-path> --format <openapi|swagger|postman|insomnia> --output <target-dir> --json
+noodle import <source-path-or-url> --format <openapi|swagger|postman|insomnia> --output <target-dir> --json
 ```
 
 The `--output` flag specifies the parent directory. Defaults to `./collections` if omitted. Read `data.path` from the JSON result; it is the created collection directory.
 After writing the collection, import automatically canonicalizes its request YAML
 and pretty-prints valid JSON bodies. The JSON result reports the number of
 formatted bodies in `data.formattedJsonBodies`.
+
+A running API can be imported without saving its document first:
+
+```bash
+noodle import http://localhost:8000/openapi.json --output ./collections --json
+```
+
+Noodle downloads that one document with a GET request: 30 seconds and 20 MiB at
+most, up to five redirects, no HTTPS to HTTP redirect, through the global proxy
+settings, with TLS verification. A failed download writes nothing. Custom
+headers are not supported; when the document needs them, download it another way
+and import the file. Quote URLs that contain `?` or `&`. Errors leave out URL
+credentials and the query string, but the command line itself does not, so avoid
+putting tokens there.
 
 ### Step 4: Verify the output
 
@@ -108,9 +122,12 @@ through `x-noodle-oauth2-grant-type` and
 OAuth 1.0a has no OpenAPI 3.0 security-scheme representation and is not imported
 from OpenAPI.
 
-Multiple servers in the spec create multiple environments. A 3.1 document
-without servers gets a default environment with an empty `base_url`. Set it
-before sending a request, for example:
+Multiple servers in the spec create multiple environments. When importing from a
+URL, relative servers such as `/v1` become absolute, and a document without
+servers gets its own origin as `base_url` in the default environment. Local
+files keep servers as written: a 3.1 file without servers gets a default
+environment with an empty `base_url`. Set it before sending a request, for
+example:
 
 ```bash
 noodle environment set base_url http://127.0.0.1:8000 --env default --collection ./collections/inventory
@@ -126,7 +143,8 @@ At least one supported outgoing path operation is required.
 Swagger 2.0 imports convert the specification to the same request model,
 including JSON and XML request bodies, paths, supported parameters, and
 security definitions. Swagger's `host`, `basePath`, and schemes become server
-environments.
+environments. When importing from a URL, a missing `host` or `schemes` comes
+from that URL.
 
 ## Postman-specific notes
 

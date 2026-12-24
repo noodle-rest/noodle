@@ -141,7 +141,8 @@ to create a collection, send your first request, and inspect the response.
   Follow your terminal palette or choose a theme, and customize your shortcuts.
 - 🔄 **[Import](https://noodlerest.dev/docs/import/import/) and
   [export](https://noodlerest.dev/docs/import/export/):**
-  Bring OpenAPI 3.0/3.1, Swagger 2.0, Postman, and Insomnia collections into Noodle;
+  Bring OpenAPI 3.0/3.1, Swagger 2.0, Postman, and Insomnia collections into Noodle
+  from a file or a URL, such as `noodle import http://localhost:8000/openapi.json`;
   preserve compatible Postman and Insomnia scripts without translating foreign APIs.
   Imports that retain scripts or tests require a new collection.
   Export to OpenAPI or Postman.

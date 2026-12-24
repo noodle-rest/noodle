@@ -215,7 +215,7 @@ Each recipe follows: **Locate → Follow → Implement → Test → Verify**
 - `src/converters/swagger/`, `src/converters/insomnia/` — import-only examples
 - `src/app/import.ts` — where importers are registered + CLI import flow
 
-**Follow:** Importers implement `{ type, detect, import }`. `runImport()` lazily registers built-in importers; detect format from source content before import.
+**Follow:** Importers implement `{ type, detect, import }`; `import(content, documentUrl?)` receives the final URL of a downloaded document for resolving relative servers. `runImport()` lazily registers built-in importers; detect format from source content before import.
 
 **Implement:**
 1. Create `src/converters/yourformat/` directory

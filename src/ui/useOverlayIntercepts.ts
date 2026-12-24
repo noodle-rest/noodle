@@ -72,7 +72,7 @@ export function useOverlayIntercepts(opts: {
   onExportCollectionConfirm: (values: ExportCollectionValues) => void
   onResponseFileConfirm?: (path: string) => void
   onResponseFileCancel?: () => void
-  importCollectionPendingRef: RefObject<boolean>
+  onImportCollectionCancel: () => void
   onImportCollectionConfirm: (values: CollectionImportValues) => void
   onImportOpenConfirm: (pending: ImportedCollectionPending) => void
   onEditRequestConfirm: (values: {
@@ -156,11 +156,7 @@ export function useOverlayIntercepts(opts: {
     visible: overlays.importCollectionVisible,
     handleRef: overlays.importCollectionRef,
     onConfirm: opts.onImportCollectionConfirm,
-    onCancel: () => {
-      if (!opts.importCollectionPendingRef.current) {
-        overlays.setImportCollectionVisible(false)
-      }
-    },
+    onCancel: opts.onImportCollectionCancel,
     passThroughFocuses: ["destination"],
   })
 

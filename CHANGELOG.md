@@ -4,6 +4,10 @@ All notable changes to Noodle are documented in this file.
 
 ## [Unreleased]
 
+### 🚀 Features
+
+- Import a collection from a URL: `noodle import http://localhost:8000/openapi.json` and **Import Collection** in the TUI accept an `http://` or `https://` address as well as a file. Relative servers, and documents that name no server, get a `base_url` from the address of the document. Closing the dialog cancels the download. ([#311](https://github.com/noodle-rest/noodle/issues/311))
+
 ## [1.1.3] - 2026-12-24
 
 Noodle 1.1.3 makes every text field in Settings work the same way: Enter, Space, or a click starts an edit, Enter or Tab saves it, and Esc cancels it. It also fixes a crash on the Register collection field and edits that could overwrite another collection's settings when you switched collections. Actions for binary responses are now in the footer and the command palette instead of a row of buttons under the body.

@@ -2,7 +2,59 @@ import type { Normalized } from "./map"
 import { isMapping, localReferenceResolver, resolveSpecRefs } from "./refs"
 import { parseJsonOrYaml } from "../shared"
 
-export function parseSpec(spec: string | object): Normalized {
+function withoutTrailingSlash(url: string): string {
+  const end = url.search(/[?#]|$/)
+  return url.slice(0, end).replace(/(?<!\/)\/+$/, "") + url.slice(end)
+}
+
+function resolveServerUrl(
+  template: string,
+  variables: unknown,
+  documentUrl: string,
+): string {
+  const document = new URL(documentUrl)
+  // A placeholder can hold the scheme or the leading slash, so classify the
+  // URL with its defaults filled in, then resolve the template itself.
+  const url = template.replace(/\{(\w+)\}/g, (_, name: string) => {
+    const variable =
+      isMapping(variables) && Object.hasOwn(variables, name)
+        ? variables[name]
+        : undefined
+    return isMapping(variable) && variable.default !== undefined
+      ? String(variable.default)
+      : name
+  })
+  if (/^[a-z][a-z\d+.-]*:/i.test(url)) return template
+  if (url.startsWith("//")) return document.protocol + template
+  if (template.startsWith("{") && url.startsWith("/"))
+    return withoutTrailingSlash(document.origin + template)
+  // URL would encode the braces, so stand-ins hold their place.
+  const [open, close] = [crypto.randomUUID(), crypto.randomUUID()]
+  const marked = template.replaceAll("{", open).replaceAll("}", close) || "/"
+  if (!URL.canParse(marked, documentUrl)) return template
+  return withoutTrailingSlash(
+    new URL(marked, document).href.replaceAll(open, "{").replaceAll(close, "}"),
+  )
+}
+
+function resolveServers(servers: unknown, documentUrl: string): unknown {
+  if (!Array.isArray(servers) || servers.length === 0)
+    return [{ url: new URL(documentUrl).origin }]
+  return servers.map((server) => {
+    if (!isMapping(server) || typeof server.url !== "string") return server
+    const url = resolveServerUrl(server.url, server.variables, documentUrl)
+    // The mapper sets base_url only for a server without variables.
+    const { variables, ...fixed } = server
+    return /\{\w+\}/.test(url)
+      ? { ...fixed, variables, url }
+      : { ...fixed, url }
+  })
+}
+
+export function parseSpec(
+  spec: string | object,
+  documentUrl?: string,
+): Normalized {
   let doc: unknown
   if (typeof spec === "string") {
     try {
@@ -53,7 +105,9 @@ export function parseSpec(spec: string | object): Normalized {
   return {
     openapi,
     info: resolved.info as Normalized["info"],
-    servers: resolved.servers,
+    servers: documentUrl
+      ? resolveServers(resolved.servers, documentUrl)
+      : resolved.servers,
     paths: (resolved.paths ?? {}) as Record<string, unknown>,
     security: resolved.security,
     components: resolved.components as Normalized["components"],

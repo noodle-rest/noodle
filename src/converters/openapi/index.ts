@@ -5,8 +5,8 @@ import { mapCollection } from "./map"
 export const openApiImporter = {
   type: "openapi",
   detect: detectOpenApi,
-  import(content: string) {
-    const spec = parseSpec(content)
+  import(content: string, documentUrl?: string) {
+    const spec = parseSpec(content, documentUrl)
     const result = mapCollection(spec)
     if (spec.resolveRef && !result.collection.items.length)
       throw new Error(
