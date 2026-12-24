@@ -26,22 +26,25 @@ function resolveServerUrl(
     template.startsWith("{") && url.startsWith("/")
       ? document.origin + template
       : new URL(template || "/", document).href
-          .replace(/%7B/gi, "{")
-          .replace(/%7D/gi, "}")
-  return resolved.replace(/\/+$/, "")
+          // Restore the placeholders, but not braces the document encoded itself.
+          .replace(/%7B(.*?)%7D/gi, (encoded, name: string) =>
+            template.includes(`{${name}}`) ? `{${name}}` : encoded,
+          )
+  return resolved.replace(/^([^?#]*?)\/+(?=[?#]|$)/, "$1")
 }
 
 function resolveServers(servers: unknown, documentUrl: string): unknown {
   if (!Array.isArray(servers) || servers.length === 0)
     return [{ url: new URL(documentUrl).origin }]
-  return servers.map((server) =>
-    isMapping(server) && typeof server.url === "string"
-      ? {
-          ...server,
-          url: resolveServerUrl(server.url, server.variables, documentUrl),
-        }
-      : server,
-  )
+  return servers.map((server) => {
+    if (!isMapping(server) || typeof server.url !== "string") return server
+    const url = resolveServerUrl(server.url, server.variables, documentUrl)
+    // The mapper sets base_url only for a server without variables.
+    const { variables, ...fixed } = server
+    return /\{\w+\}/.test(url)
+      ? { ...fixed, variables, url }
+      : { ...fixed, url }
+  })
 }
 
 export function parseSpec(

@@ -203,6 +203,15 @@ describe("import from a URL", () => {
     expect(message).not.toContain("sekret")
   })
 
+  it("hides URL secrets that the document repeats in an import error", async () => {
+    const base = serve((_, url) =>
+      Response.json({ openapi: url.href, paths: {} }),
+    )
+    const { message } = await failure(`${base}/spec?token=sekret&version=2`)
+    expect(message).toContain("unsupported openapi version")
+    expect(message).not.toMatch(/sekret|version=2/)
+  })
+
   it("limits the decoded body while reading", async () => {
     const megabyte = new Uint8Array(1024 * 1024)
     const base = serve((_, url) =>
@@ -316,6 +325,8 @@ describe("import from a URL with the CLI", () => {
         ...process.env,
         HOME: dir,
         USERPROFILE: dir,
+        HTTP_PROXY: "",
+        http_proxy: "",
         NO_PROXY: "",
         no_proxy: "",
         ...env,
@@ -420,6 +431,28 @@ describe("server resolution", () => {
         })
     })
   }
+
+  it("keeps encoded braces and the query of a relative server", () => {
+    for (const [server, expected] of [
+      ["/v1/%7Bid%7D", "http://host.test:8000/v1/%7Bid%7D"],
+      ["/v1/?prefix=/", "http://host.test:8000/v1?prefix=/"],
+    ])
+      expect(openapi("3.0.3", [{ url: server }], DOCUMENT).vars).toEqual([
+        { base_url: expected! },
+      ])
+  })
+
+  it("sets base_url when the resolved server uses none of its variables", () => {
+    const variables = { version: { default: "v1" } }
+    for (const [url, expected] of [
+      ["./{version}/../v2", "http://host.test:8000/docs/v2"],
+      ["/v1", "http://host.test:8000/v1"],
+    ])
+      expect(openapi("3.1.0", [{ url, variables }], DOCUMENT)).toEqual({
+        vars: [{ base_url: expected! }],
+        url: "$base_url/pets",
+      })
+  })
 
   it("resolves server templates by their default values", () => {
     const template = (url: string, defaults: Record<string, string>) =>

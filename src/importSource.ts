@@ -15,6 +15,15 @@ export function isImportUrl(source: string): boolean {
   return /^https?:\/\//i.test(source)
 }
 
+export function importUrlSecrets(source: string): string[] {
+  const { username, password, search } = new URL(source)
+  return [
+    `${username}:${password}`,
+    password,
+    ...search.slice(1).split("&"),
+  ].filter((value) => value !== "" && value !== ":")
+}
+
 // Errors name the URL without credentials, query, or fragment, and drop the
 // original error, which can hold any of them. documentUrl is equally safe.
 export async function downloadImportSource(

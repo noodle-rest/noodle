@@ -48,13 +48,18 @@ import type {
 import { validateEnvironment } from "../env/save"
 import { getNoodleConfigDir, validateFilenameSegment } from "../userPath"
 import { loadConfig } from "../config"
-import { downloadImportSource, isImportUrl } from "../importSource"
+import {
+  downloadImportSource,
+  importUrlSecrets,
+  isImportUrl,
+} from "../importSource"
 import {
   resolveProxyPolicy,
   takeSystemProxyFromEnv,
   type ProxyPolicy,
 } from "../proxy"
 import { loadAppProxyCredentials } from "../secrets"
+import { redactKnownSecrets } from "../secrets/redact"
 import { ensureCollectionGitignore } from "../filestore/bootstrap"
 import { validateId, validateRequestBasename } from "../requestId"
 
@@ -382,8 +387,14 @@ export async function runImport(options: ImportOptions): Promise<{
     result = await importer.import(content, documentUrl)
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
-    // Parse errors quote the document, and a downloaded page can repeat its URL.
-    if (documentUrl) throw new Error(msg.split("\n", 1)[0])
+    // Import errors quote the document, and a download can repeat its own URL.
+    if (documentUrl)
+      throw new Error(
+        redactKnownSecrets(
+          msg.split("\n", 1)[0]!,
+          importUrlSecrets(options.source),
+        ),
+      )
     throw new Error(msg, { cause: e })
   }
 
