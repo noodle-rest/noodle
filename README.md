@@ -69,7 +69,7 @@ After checking out your collection, install Noodle and run it in a separate step
 ```yaml
 - uses: noodle-rest/setup-noodle@v1
   with:
-    version: v1.1.2
+    version: v1.1.3
 - run: noodle collection run ./api --reporter junit --output results.xml
 ```
 

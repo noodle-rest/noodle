@@ -185,7 +185,7 @@ Save/delete paths must call `validatePathId()`. Current validation rejects:
 Follow existing patterns:
 
 - **Collection-level config**: Add to `settings.yml` via `saveSettings()` + `loadSettings()`
-- **Settings workspace**: Route global and collection forms through `SettingsView.tsx`; queue collection writes with `settingsPersistence.ts` so rapid changes cannot race.
+- **Settings workspace**: Route global and collection forms through `SettingsView.tsx`; queue collection writes with `settingsPersistence.ts` so rapid changes cannot race. Use `SettingsTextField` for text rows: it owns browse/edit state, commit, cancel, and rejected drafts. Before an action removes or switches what is being edited, settle the open draft through `activeSettingsEdit`. Proxy credential saves share a `ProxyCredentialQueue` owned outside the form, because the form can remount while a save is pending.
 - **UI state**: Extend `.noodle/ui-state.yml` and its serialized writer in `src/ui/tabs/uiState.ts`; its write mutex preserves concurrent updates to selection, folders, and tab preferences
 - **New hidden directory**: Add name to `SKIP_DIRS` in `load.ts` so `walk()` skips it
 - **Global user config**: Use `~/.config/noodle/config.yml` via `useConfig` hook
@@ -366,6 +366,7 @@ ui/              ← OpenTUI components + pure helpers + keymap layers
   │   ├── commands.ts / commandActions.ts — command palette infrastructure
   │   ├── theme.tsx / theme-data.ts: 35 themes with live preview
   │   ├── settings/SettingsView.tsx — global and collection Settings workspace
+  │   ├── settings/SettingsTextField.tsx — shared text row for Settings: browse, edit, commit, cancel
   │   ├── settings/ProxySettingsForm.tsx — proxy policy editor
   │   ├── clipboard.ts — multi-platform clipboard + OSC 52 fallback
   │   ├── editor/codeEditorParsers.ts — tree-sitter parser registration

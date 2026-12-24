@@ -587,7 +587,7 @@ In the cookie jar, only these cookie jar targets are available:
 
 Use `Ctrl+Alt+X` on an external script to open its validated file in the configured editor. On a request script tab, `Ctrl+Alt+R` shows the active phase's inherited execution order.
 
-Bulk fold and unfold actions are configurable in Shortcuts and unbound by default.
+Bulk fold and unfold actions are configurable in Settings > Keyboard and unbound by default.
 
 ### Help overlay
 | Key | Action |

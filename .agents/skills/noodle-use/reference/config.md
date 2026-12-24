@@ -56,6 +56,8 @@ Each entry shows: ID, default key, description, whether it's `fixed` (cannot be 
 | `script_open_external` | `Ctrl+Alt+X` | Open a validated external script | no |
 | `script_execution_order` | `Ctrl+Alt+R` | Inspect the active request script phase | no |
 | `editor_format` | `Ctrl+Alt+F` | Format inline JavaScript or JSON request body | no |
+| `editor_fold_all` | unbound | Fold all regions | no |
+| `editor_unfold_all` | unbound | Unfold all regions | no |
 | `request_send` | `Ctrl+Return` | Send request | yes |
 | `request_save` | `Ctrl+S` | Save request to disk | no |
 | `env_cycle` | `Ctrl+U` | Cycle active environment | no |
@@ -68,6 +70,7 @@ Each entry shows: ID, default key, description, whether it's `fixed` (cannot be 
 | `request_delete` | `Ctrl+W` | Delete request | no |
 | `env_picker` | `e` | Open environment picker | no |
 | `env_editor` | `F3` | Open environment editor | no |
+| `runner_open` | `F5` | Open collection Runner | no |
 | `settings_open` | `F4` | Open Settings | no |
 | `help_toggle` | `F1` | Toggle help overlay | no |
 | `theme_picker` | `Ctrl+T` | Open theme picker | no |
@@ -79,7 +82,12 @@ Each entry shows: ID, default key, description, whether it's `fixed` (cannot be 
 | `focus_prev` | `Shift+Tab` | Previous pane in focus cycle | yes |
 | `layout_toggle` | `Ctrl+L` | Toggle layout (stacked / side-by-side) | no |
 | `pane_expand` | `F2` | Expand/collapse focused pane | no |
-| `response_copy_body` | `Ctrl+Alt+B` | Copy response body to clipboard | no |
+| `response_copy_body` | `Ctrl+Alt+B` | Copy response body to clipboard (binary: base64, up to 1 MiB) | no |
+| `response_save_file` | `Ctrl+Alt+S` | Save binary response file (Body tab focused) | no |
+| `response_open_file` | `Ctrl+Alt+O` | Open saved binary response in default app (Body tab focused) | no |
+| `response_copy_metadata` | `Ctrl+Alt+D` | Copy binary response metadata (Body tab focused) | no |
+| `response_value_copy` | `Ctrl+Alt+Y` | Copy the large value at the cursor (Body tab focused) | no |
+| `response_value_save` | `Ctrl+Alt+V` | Save the large value at the cursor (Body tab focused) | no |
 | `response_query` | `/` | JSONPath in Source or literal text search in Visual (Body tab focused) | no |
 | `response_body_view` | `m` | Toggle Source / Visual (Body tab focused) | no |
 | `sidebar_toggle` | `Ctrl+B` | Toggle the main sidebar | yes |

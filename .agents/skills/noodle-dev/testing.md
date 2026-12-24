@@ -97,6 +97,8 @@ Mount the visible hard-blocking overlay before pressing keys. Its shield has hig
 | Environment load/save                | `tests/env*.test.ts`                                                                                             |
 | Environment/settings secret storage  | `tests/secrets.test.ts`                                                                                          |
 | Proxy resolution and settings UI     | `tests/unit/proxy.test.ts`, `tests/unit/ProxySettingsForm.test.tsx`                                              |
+| Settings editing, drafts, scope and collection switches | `tests/unit/SettingsTextField.test.tsx`, `tests/unit/SettingsView.test.tsx`, `tests/unit/TlsSettingsForm.test.tsx`, `tests/unit/App-settings-edits.test.tsx` |
+| Footer hints and fitting             | `tests/unit/keybindingHints.test.ts`, `tests/unit/StatusBar.test.tsx`                                            |
 | TLS parsing, resolution, and loopback | `tests/unit/tls.test.ts`, `tests/integration/tls-loopback.test.ts`                                               |
 | Cookie storage and recovery           | `tests/cookies.test.ts`, `tests/unit/useCollectionCookieJar.test.tsx`                                           |
 | Cookie request flow and automation    | `tests/integration/cookies-loopback.test.ts`, `tests/integration/automation.test.ts`, `tests/unit/send.test.ts`  |

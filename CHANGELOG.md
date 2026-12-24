@@ -4,19 +4,32 @@ All notable changes to Noodle are documented in this file.
 
 ## [Unreleased]
 
-### 🔧 Refactors
+## [1.1.3] - 2026-12-24
 
-- Edit every Settings text field the same way: Enter, Space, or a click starts an edit, Enter or Tab saves it, and Esc cancels it. In Description, Enter adds a line and Tab saves. Esc closes Settings from every pane when nothing is being edited, Enter toggles checkboxes, and the footer hints follow what you are doing.
-- Give the Settings panes titles, line labels up with their descriptions, and keep dropdowns visible on a hovered row.
-- Remove the row of file buttons under a binary response body. Save, open, copy as base64, and copy metadata stay in the footer, which is clickable while the response pane is focused, and in the command palette. The path of the saved file still appears under the body.
+Noodle 1.1.3 makes every text field in Settings work the same way: Enter, Space, or a click starts an edit, Enter or Tab saves it, and Esc cancels it. It also fixes a crash on the Register collection field and edits that could overwrite another collection's settings when you switched collections. Actions for binary responses are now in the footer and the command palette instead of a row of buttons under the body.
+
+[Read the release post.](https://noodlerest.dev/blog/noodle-1-1-3/)
 
 ### 🐞 Fixes
 
-- Fit all four binary response actions in the footer at 100 columns, and keep the label of a footer action whose shortcut is cleared instead of showing a blank gap on narrower terminals.
 - Stop `Ctrl+W` on the Register collection field from crashing Noodle, and let it unregister the last collection in the list.
 - Save an open Settings edit where it was typed when you switch scope or collection, or remove a client certificate. A passphrase or credential edit could overwrite the settings of the collection you switched to.
-- Keep proxy authentication off when you disable it while editing a credential.
+- Keep proxy authentication off when you disable it while a credential is still being edited or saved, and keep other proxy changes you make in the meantime.
+- Show an error for an invalid client certificate port instead of ignoring it. A rejected value now stays on its row with the error until you correct or cancel it.
 - Scroll Certificates to the focused field, show the Timeline entries error below its value, select a Settings row when you click it, and stop Enter in the command palette from opening a proxy dropdown behind it.
+- Name the right flag, `--noproxy`, in the notice at the top of the Proxy settings, and show the notice for collection proxies too.
+- Fit all four binary response actions in the footer at 100 columns, and keep the label of a footer action whose shortcut is cleared instead of showing a blank gap on narrower terminals.
+
+### 🔧 Refactors
+
+- Edit every Settings text field the same way: Enter, Space, or a click starts an edit, Enter or Tab saves it, and Esc cancels it. In Description, Enter adds a line and Tab saves. Esc closes Settings from every pane when nothing is being edited, Enter toggles checkboxes, and the footer hints follow what you are doing. Before, Esc saved an open edit in General, and most proxy and certificate fields were saved on every keystroke.
+- Give the Settings panes titles, line labels up with their descriptions, and keep dropdowns visible on a hovered row.
+- Remove the row of file buttons under a binary response body. Save, open, copy as base64, and copy metadata stay in the footer, which is clickable while the response pane is focused, and in the command palette. The path of the saved file still appears under the body.
+
+### 📚 Documentation
+
+- Update the `noodle-use` skill to list every shortcut that can be customized, including the Runner, bulk folding, binary response, and large value shortcuts.
+- Update the `noodle-dev` skill with the shared Settings text field, how open edits are settled, and where to test Settings and the footer.
 
 ## [1.1.2] - 2026-12-22
 

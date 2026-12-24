@@ -100,6 +100,7 @@ const TIPS = [
   "check for updates with {noodle update} or {^P} then About and Updates",
   "press {e} to search environments; use {F3} to open the editor",
   "open Settings with {F4} to configure proxies, TLS, collections, and shortcuts",
+  "in Settings, press {Enter} to edit a text field; {Tab} saves it and {Esc} cancels",
   "open {^P}, choose Cookies to inspect and manage the collection cookie jar",
   "open {^P} to launch the collection or Noodle settings in your external editor",
   "open {^P}, choose Install Noodle skill to equip supported coding agents",
