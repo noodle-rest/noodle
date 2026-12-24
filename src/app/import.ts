@@ -552,15 +552,18 @@ export async function planImport(options: ImportOptions): Promise<ImportPlan> {
   )
   let replaces: string[] = []
   let updates: string[] = []
+  let changed: string[] = []
   if (!error && intoExisting) {
     try {
-      const changed = new Set(await authInheritanceChanges(collDir))
-      if (destination.kind === "output") changed.add("settings.yml")
+      changed = await authInheritanceChanges(collDir)
       const exists = (path: string) => existsSync(join(collDir, path))
       replaces = importedPaths.filter(exists)
-      updates = [...changed].filter(
-        (path) => exists(path) && !replaces.includes(path),
-      )
+      updates = [
+        ...new Set([
+          ...(destination.kind === "output" ? ["settings.yml"] : []),
+          ...changed,
+        ]),
+      ].filter((path) => exists(path) && !replaces.includes(path))
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
     }
@@ -575,7 +578,8 @@ export async function planImport(options: ImportOptions): Promise<ImportPlan> {
       ...new Set([
         ...(intoExisting ? [] : [".gitignore"]),
         ...(destination.kind === "current" ? [] : ["settings.yml"]),
-        ...updates,
+        // An upgrade creates a missing settings.yml.
+        ...changed,
         ...importedPaths,
       ]),
     ],

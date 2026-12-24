@@ -175,7 +175,14 @@ it("lists conflicting paths and checks the target again before writing", async (
   }
   const plan = await planImport(options)
   expect(plan.conflicts).toEqual([])
-  expect(plan.paths).not.toContain("settings.yml")
+  // Missing here, so the upgrade creates it.
+  expect(plan.paths).toContain("settings.yml")
+  expect(plan.updates).toEqual([])
+  await writeImport(plan)
+  expect(await readdir(root)).toContain("settings.yml")
+  await rm(join(root, "items"), { recursive: true })
+  await rm(join(root, ".environments"), { recursive: true })
+  await mkdir(join(root, "items"))
   const existing = join(root, "items", "get-list.yml")
   await writeFile(existing, "original")
   const before = await snapshot(root)
