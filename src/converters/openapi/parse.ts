@@ -2,6 +2,11 @@ import type { Normalized } from "./map"
 import { isMapping, localReferenceResolver, resolveSpecRefs } from "./refs"
 import { parseJsonOrYaml } from "../shared"
 
+function withoutTrailingSlash(url: string): string {
+  const end = url.search(/[?#]|$/)
+  return url.slice(0, end).replace(/(?<!\/)\/+$/, "") + url.slice(end)
+}
+
 function resolveServerUrl(
   template: string,
   variables: unknown,
@@ -21,16 +26,15 @@ function resolveServerUrl(
   })
   if (/^[a-z][a-z\d+.-]*:/i.test(url)) return template
   if (url.startsWith("//")) return document.protocol + template
-  if (!URL.canParse(template, documentUrl)) return template
-  const resolved =
-    template.startsWith("{") && url.startsWith("/")
-      ? document.origin + template
-      : new URL(template || "/", document).href
-          // Restore the placeholders, but not braces the document encoded itself.
-          .replace(/%7B(.*?)%7D/gi, (encoded, name: string) =>
-            template.includes(`{${name}}`) ? `{${name}}` : encoded,
-          )
-  return resolved.replace(/^([^?#]*?)\/+(?=[?#]|$)/, "$1")
+  if (template.startsWith("{") && url.startsWith("/"))
+    return withoutTrailingSlash(document.origin + template)
+  // URL would encode the braces, so stand-ins hold their place.
+  const [open, close] = [crypto.randomUUID(), crypto.randomUUID()]
+  const marked = template.replaceAll("{", open).replaceAll("}", close) || "/"
+  if (!URL.canParse(marked, documentUrl)) return template
+  return withoutTrailingSlash(
+    new URL(marked, document).href.replaceAll(open, "{").replaceAll(close, "}"),
+  )
 }
 
 function resolveServers(servers: unknown, documentUrl: string): unknown {

@@ -204,12 +204,16 @@ describe("import from a URL", () => {
   })
 
   it("hides URL secrets that the document repeats in an import error", async () => {
+    let repeated = ""
     const base = serve((_, url) =>
-      Response.json({ openapi: url.href, paths: {} }),
+      Response.json({ openapi: repeated || url.href, paths: {} }),
     )
-    const { message } = await failure(`${base}/spec?token=sekret&version=2`)
-    expect(message).toContain("unsupported openapi version")
-    expect(message).not.toMatch(/sekret|version=2/)
+    const source = `${base.replace("//", "//admin:p%40ss@")}/spec?token=sek%2Fret&version=2`
+    for (repeated of ["", "sek/ret", "sek%2Fret", "admin", "p@ss", "p%40ss"]) {
+      const { message } = await failure(source)
+      expect(message).toContain("unsupported openapi version")
+      expect(message).not.toMatch(/sek|ret|version=2|admin|p@ss|p%40ss/)
+    }
   })
 
   it("limits the decoded body while reading", async () => {
@@ -440,6 +444,25 @@ describe("server resolution", () => {
       expect(openapi("3.0.3", [{ url: server }], DOCUMENT).vars).toEqual([
         { base_url: expected! },
       ])
+  })
+
+  it("tells placeholders from encoded braces, also in long servers", () => {
+    const variables = { id: { default: "v1" } }
+    for (const [url, expected] of [
+      ["/v1/%7Bid%7D/{id}", "http://host.test:8000/v1/%7Bid%7D/$id/pets"],
+      ["/literal%7B/{id}", "http://host.test:8000/literal%7B/$id/pets"],
+    ])
+      expect(openapi("3.0.3", [{ url, variables }], DOCUMENT)).toEqual({
+        vars: [{ id: "v1" }],
+        url: expected,
+      })
+    // Quadratic scanning would exceed the test timeout.
+    for (const part of ["%7B", "/"]) {
+      const url = `/v1/${part.repeat(500_000)}x`
+      expect(openapi("3.0.3", [{ url }], DOCUMENT).vars).toEqual([
+        { base_url: `http://host.test:8000${url}` },
+      ])
+    }
   })
 
   it("sets base_url when the resolved server uses none of its variables", () => {

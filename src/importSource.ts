@@ -15,13 +15,25 @@ export function isImportUrl(source: string): boolean {
   return /^https?:\/\//i.test(source)
 }
 
+// For a URL that was downloaded, so its credentials are known to decode.
 export function importUrlSecrets(source: string): string[] {
-  const { username, password, search } = new URL(source)
-  return [
-    `${username}:${password}`,
+  const { username, password, search, searchParams } = new URL(source)
+  const pairs = search.slice(1).split("&")
+  const values = [
+    username,
     password,
-    ...search.slice(1).split("&"),
-  ].filter((value) => value !== "" && value !== ":")
+    ...pairs.map((pair) => pair.slice(pair.indexOf("=") + 1)),
+  ]
+  return [
+    ...pairs,
+    ...[
+      ...values,
+      decodeURIComponent(username),
+      decodeURIComponent(password),
+      ...searchParams.values(),
+      // A short value such as "2" would blank out unrelated text.
+    ].filter((value) => value.length > 3),
+  ].filter(Boolean)
 }
 
 // Errors name the URL without credentials, query, or fragment, and drop the
