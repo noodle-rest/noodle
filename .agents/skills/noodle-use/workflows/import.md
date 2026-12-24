@@ -32,7 +32,20 @@ If the user doesn't specify a format:
   - Insomnia: has `_type: "export"` and `__export_format` 4 or 5
 - If ambiguous, ask the user
 
-### Step 3: Run the import
+### Step 3: Preview, then run the import
+
+Preview first. A dry run writes nothing, not even the output directory:
+
+```bash
+noodle import <source-path-or-url> --output <target-dir> --dry-run --json
+```
+
+Read `data.counts` (`requests`, `folders`, `environments`, `warnings`, `skipped`),
+`data.paths` (planned files), `data.replaces` (existing files that the CLI import
+would overwrite), `data.updates` (existing files that get new settings or an auth
+upgrade), and `data.warnings`. A nonzero exit with `errors` means the import
+could not be written; `data.conflicts` lists the files in the way. Warnings alone
+exit 0. Ask the user before importing over the files in `data.replaces`. Then run it:
 
 ```bash
 noodle import <source-path-or-url> --format <openapi|swagger|postman|insomnia> --output <target-dir> --json
@@ -41,7 +54,25 @@ noodle import <source-path-or-url> --format <openapi|swagger|postman|insomnia> -
 The `--output` flag specifies the parent directory. Defaults to `./collections` if omitted. Read `data.path` from the JSON result; it is the created collection directory.
 After writing the collection, import automatically canonicalizes its request YAML
 and pretty-prints valid JSON bodies. The JSON result reports the number of
-formatted bodies in `data.formattedJsonBodies`.
+formatted bodies in `data.formattedJsonBodies`, the detected `data.format`, and the
+same `data.counts` as the dry run.
+
+Report every warning to the user. Each one has `code`, `format`, `itemPath`,
+`message`, and `docsUrl`, the guide section that explains how to redo it by hand:
+
+| `code` | Meaning |
+| --- | --- |
+| `unsupported-method`, `unsupported-item` | The item was skipped; no request was created |
+| `unsupported-auth` | Auth is `none` or uses a fallback; set it again |
+| `unsupported-body` | The body was omitted or is incomplete |
+| `unsupported-header`, `unsupported-variable`, `unsupported-setting` | The named values were not carried over |
+| `unsupported-example` | Saved responses were not imported |
+| `openapi-field-not-converted` | An OpenAPI or Swagger field was omitted or needs review |
+| `foreign-script-not-converted` | See [Script compatibility](#script-compatibility) |
+| `import-cleanup-failed` | The import succeeded, but temporary files remain |
+
+Messages contain no values from the source, so read the source file when you
+recreate a skipped part. Descriptions and response definitions are not reported.
 
 A running API can be imported without saving its document first:
 
@@ -138,6 +169,7 @@ example, a schema example, or an editable template derived from the schema.
 Local JSON Pointers resolve within the document. External references require
 manual configuration. Inspect `data.warnings` for the operation, field, and
 reason, including unsupported security requirements, callbacks, and webhooks.
+OpenAPI 3.0 and Swagger 2.0 imports report the same fields.
 At least one supported outgoing path operation is required.
 
 Swagger 2.0 imports convert the specification to the same request model,
@@ -179,7 +211,11 @@ credential and private key to a secret environment declaration before sending.
 
 Insomnia v4/v5 JSON imports preserve supported workspaces, request groups,
 requests, environments, headers, params, JSON and XML body types, and auth,
-including NTLM, OAuth 1.0a, and OAuth 2.0. Cyclic request groups are skipped.
+including NTLM, OAuth 1.0a, and OAuth 2.0. gRPC, WebSocket, and other non-HTTP
+requests, unsupported methods, and items in cyclic groups are skipped with a
+warning. Only JSON exports with `_type: "export"` are detected. YAML exports with
+`type: collection.insomnia.rest/5.0`, the default of recent Insomnia versions, are
+not supported; ask the user for a JSON export.
 
 ## Export a collection
 
@@ -269,8 +305,8 @@ Insomnia export resource order, pre then post), with this safe shape:
 
 `reason` is `syntax`, `unsupported-globals`, `unverifiable`, or
 `unsupported-placement`. The CLI's JSON envelope carries `data.warnings` when
-warnings exist. Human output summarizes them; TUI import notifications display
-a bounded preview with unsupported names and an omitted count in a scrollable
-notification before the new-collection open confirmation. Warnings contain
+warnings exist. Human output lists them with links to the migration guide; the TUI
+shows them in the import preview and again in a scrollable notification before the
+new-collection open confirmation. Warnings contain
 no script text or literal argument values. Review locations and rewrite omitted
 hooks explicitly before relying on an imported workflow.

@@ -125,6 +125,36 @@ export async function migrateAuthInheritance(
   return true
 }
 
+// The files that ensureAuthInheritance() would rewrite, without writing.
+// Throws when an older collection cannot load.
+export async function authInheritanceChanges(dir: string): Promise<string[]> {
+  const settings = await loadSettings(dir)
+  if ((settings.schemaVersion ?? 1) >= AUTH_INHERITANCE_VERSION) return []
+  const { items } = await loadCollection(dir, {
+    loadScripts: false,
+    migrate: false,
+  })
+  const paths = ["settings.yml"]
+  const visit = async (entries: CollectionItem[], inherited: boolean) => {
+    for (const entry of entries) {
+      if (entry.type === "folder") {
+        const auth = entry.data.overrides?.auth
+        if (auth?.type === "none") paths.push(`${entry.data.path}/folder.yml`)
+        await visit(
+          entry.data.children,
+          inherited || (auth !== undefined && auth.type !== "none"),
+        )
+      } else if (inherited && entry.data.auth?.type === "inherit") {
+        const path = `${entry.data.id}.yml`
+        const parsed = yaml.load(await readFile(join(dir, path), "utf8"))
+        if (!Object.hasOwn(Object(parsed), "auth")) paths.push(path)
+      }
+    }
+  }
+  await visit(items, false)
+  return paths
+}
+
 // Migrate a collection before a command writes into it without loading it.
 // Throws when an older collection cannot load, so writes never skip migration.
 export async function ensureAuthInheritance(dir: string): Promise<void> {

@@ -35,8 +35,10 @@ export interface Normalized {
   paths: Record<string, unknown>
   security?: unknown
   components?: { securitySchemes?: unknown }
+  // Set for OpenAPI 3.1 only; it also selects the 3.1 mapping rules.
   resolveRef?: ResolveRef
   webhooks?: unknown
+  source?: "swagger"
 }
 
 const FALLBACK_ID = "openapi-import"
@@ -64,6 +66,11 @@ const SUPPORTED_MEDIA = [
   "multipart/form-data",
   "application/x-www-form-urlencoded",
 ] as const
+
+// OpenAPI 3.0 and Swagger keep a reference that has no local target.
+function isUnresolved(value: unknown): boolean {
+  return isMapping(value) && typeof value.$ref === "string"
+}
 
 const FILE_FORMATS = new Set(["binary", "base64", "byte"])
 const NOODLE_BODY_TYPE_EXTENSION = "x-noodle-body-type"
@@ -100,10 +107,11 @@ function collectBody(
   contentType?: string
 } {
   const rb = resolve ? resolve(op.requestBody) : op.requestBody
-  if (!isMapping(rb)) {
+  // 3.0 keeps the usable fields beside an unresolved reference.
+  if (!isMapping(rb) || (!resolve && isUnresolved(rb))) {
     if (op.requestBody !== undefined)
       warn?.("requestBody", "The request body could not be resolved locally.")
-    return {}
+    if (!isMapping(rb)) return {}
   }
 
   const content = rb.content
@@ -124,6 +132,31 @@ function collectBody(
 
   const schema = resolve ? resolve(mediaObj.schema, true) : mediaObj.schema
   const mediaType = baseMediaType(mt)
+  const isJson =
+    mediaType === "application/json" && mediaObj["x-noodle-body-type"] !== "xml"
+  if (
+    !resolve &&
+    isJson &&
+    (mediaObj.example !== undefined || isMapping(mediaObj.examples))
+  )
+    warn?.(
+      "requestBody",
+      "The body example was not used. Copy it into the body by hand.",
+    )
+  if (!resolve && isUnresolved(schema))
+    warn?.("requestBody", "The body schema could not be resolved locally.")
+  else if (
+    !resolve &&
+    isMapping(schema) &&
+    schema.example === undefined &&
+    !isMapping(schema.properties) &&
+    (schema.allOf || schema.oneOf || schema.anyOf || schema.type === "array") &&
+    (isJson || !mediaType.endsWith("xml"))
+  )
+    warn?.(
+      "requestBody",
+      "The body could not be built from this schema. Edit the body.",
+    )
   if (
     resolve &&
     warn &&
@@ -277,6 +310,11 @@ export function paramDefault(p: Record<string, unknown>): string | undefined {
   return undefined
 }
 
+// YAML mappings have no string form.
+function containsMapping(value: unknown): boolean {
+  return Array.isArray(value) ? value.some(containsMapping) : isMapping(value)
+}
+
 function collectParams(
   pathItemParams: unknown,
   opParams: unknown,
@@ -287,9 +325,9 @@ function collectParams(
   const allowedIn = new Set(["path", "query", "header"])
   const consider = (raw: unknown) => {
     const p = resolve ? resolve(raw) : raw
-    if (!isMapping(p)) {
+    if (!isMapping(p) || (!resolve && isUnresolved(p))) {
       warn?.("parameters", "A parameter could not be resolved locally.")
-      return
+      if (!isMapping(p)) return
     }
     const pName = p.name
     const inV = p.in
@@ -334,7 +372,33 @@ function collectParams(
         in: inV,
         default: value === undefined ? undefined : literalText(String(value)),
       })
-    } else list.push({ name: pName, in: inV, default: paramDefault(p) })
+    } else {
+      const schema = isMapping(p.schema) ? p.schema : {}
+      const value = p.example !== undefined ? p.example : schema.default
+      if (isUnresolved(p.schema))
+        warn?.(
+          "parameters",
+          "A parameter schema could not be resolved locally.",
+        )
+      if (isMapping(value) || Array.isArray(value) || p.content !== undefined)
+        warn?.(
+          "parameters",
+          "A structured parameter requires manual serialization.",
+        )
+      else if (
+        value === undefined &&
+        (isMapping(p.examples) || schema.example !== undefined)
+      )
+        warn?.(
+          "parameters",
+          "A parameter example was not used. Set it by hand.",
+        )
+      list.push({
+        name: pName,
+        in: inV,
+        default: containsMapping(value) ? undefined : paramDefault(p),
+      })
+    }
   }
   if (Array.isArray(pathItemParams)) {
     for (const p of pathItemParams) consider(p)
@@ -466,12 +530,13 @@ function resolveAuth(
   // No declared security inherits; an explicit empty list means no auth.
   if (!Array.isArray(security)) return { type: "inherit" }
   if (security.length === 0) return { type: "none" }
+  const strict = n.resolveRef !== undefined
   const problems = new Set<string>()
   for (const req of security) {
     if (!isMapping(req)) continue
     const entries = Object.entries(req)
     if (!entries.length) return { type: "none" }
-    if (warn && entries.length > 1) {
+    if (strict && entries.length > 1) {
       problems.add(
         "Multiple simultaneous security schemes require manual configuration.",
       )
@@ -484,10 +549,10 @@ function resolveAuth(
         continue
       }
       if (
-        warn &&
         scheme.type === "apiKey" &&
-        scheme.in !== "header" &&
-        scheme.in !== "query"
+        (strict
+          ? scheme.in !== "header" && scheme.in !== "query"
+          : scheme.in === "cookie")
       ) {
         problems.add(
           "API key location is unsupported. Configure cookie authentication manually.",
@@ -495,7 +560,14 @@ function resolveAuth(
         continue
       }
       const auth = schemeToAuth(scheme, requiredScopes)
-      if (auth !== null) return auth
+      if (auth !== null) {
+        if (entries.length > 1)
+          warn?.(
+            "security",
+            "Only one of several required security schemes was imported.",
+          )
+        return auth
+      }
       problems.add(
         scheme.type === "mutualTLS"
           ? "Configure a client certificate for mutual TLS."
@@ -585,8 +657,7 @@ export function mapCollection(n: Normalized): ImportResult {
   const base = baseUrl(n)
   const resolve = n.resolveRef
   const warnings: OpenApiImportWarning[] = []
-  function warningsFor(item: string): Warn | undefined {
-    if (!resolve) return undefined
+  function warningsFor(item: string): Warn {
     const seen = new Set<string>()
     return (field, message) => {
       const key = field + ":" + message
@@ -594,7 +665,7 @@ export function mapCollection(n: Normalized): ImportResult {
       seen.add(key)
       warnings.push({
         code: "openapi-field-not-converted",
-        format: "openapi",
+        format: n.source ?? "openapi",
         itemPath: [item],
         field,
         message,
@@ -602,7 +673,7 @@ export function mapCollection(n: Normalized): ImportResult {
     }
   }
   if (isMapping(n.webhooks) && Object.keys(n.webhooks).length)
-    warningsFor("document")?.(
+    warningsFor("document")(
       "webhooks",
       "Webhooks describe incoming calls and were omitted.",
     )
@@ -615,16 +686,20 @@ export function mapCollection(n: Normalized): ImportResult {
     const pathLabel = pathTemplate.split("?", 1)[0]!
     if (resolve && !pathTemplate.startsWith("/")) {
       if (!pathTemplate.startsWith("x-"))
-        warningsFor(pathLabel)?.(
+        warningsFor(pathLabel)(
           "path",
           "Path key must start with '/' and was omitted.",
         )
       continue
     }
     const pathItem = resolve ? resolve(rawItem) : rawItem
-    if (resolve && !isMapping(pathItem))
-      warningsFor(pathLabel)?.(
-        "path",
+    if (resolve ? !isMapping(pathItem) : isUnresolved(pathItem))
+      warningsFor(pathLabel)(
+        // Operations beside the reference are imported, so nothing is skipped.
+        isMapping(pathItem) &&
+          METHOD_KEYS.some((key) => isMapping(pathItem[key]))
+          ? "$ref"
+          : "path",
         "Path item could not be resolved locally.",
       )
     if (
@@ -635,7 +710,7 @@ export function mapCollection(n: Normalized): ImportResult {
       continue
     const pi = pathItem as Record<string, unknown>
     if (Object.hasOwn(pi, "trace"))
-      warningsFor(`TRACE ${pathLabel}`)?.(
+      warningsFor(`TRACE ${pathLabel}`)(
         "method",
         "TRACE is unsupported and was omitted.",
       )
@@ -649,15 +724,12 @@ export function mapCollection(n: Normalized): ImportResult {
       const method = METHOD_UPPER[methodKey]
       const warn = warningsFor(`${method} ${pathLabel}`)
       if (op.servers !== undefined || pi.servers !== undefined)
-        warn?.(
+        warn(
           "servers",
           "Server override was omitted. Review this request's base URL.",
         )
       if (isMapping(op.callbacks) && Object.keys(op.callbacks).length)
-        warn?.(
-          "callbacks",
-          "Callbacks describe incoming calls and were omitted.",
-        )
+        warn("callbacks", "Callbacks describe incoming calls and were omitted.")
       const { path, params: inlineParams } = splitPathQuery(pathTemplate)
       const url = joinUrl(base, pathTemplateToColon(path))
       const reqName = makeName(op, methodKey, pathTemplate)
@@ -711,6 +783,12 @@ export function mapCollection(n: Normalized): ImportResult {
           if (typeof t === "string" && t !== "") tags.push(t)
         }
       }
+
+      if (tags.length > 1)
+        warn(
+          "tags",
+          "Only the first tag became a folder; the others were omitted.",
+        )
 
       const { contentType, ...body } = collectBody(op, resolve, warn)
       if (

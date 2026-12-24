@@ -92,6 +92,8 @@ export function makeOverlayState(
     importCollectionRef: createRef() as OverlayState["importCollectionRef"],
     importCollectionPending: false,
     setImportCollectionPending: noop,
+    importPreview: null,
+    setImportPreview: noop,
     importOpenPending: null,
     setImportOpenPending: noop,
     requestFinderVisible: false,

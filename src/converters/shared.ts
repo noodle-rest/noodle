@@ -1,15 +1,35 @@
 import * as yaml from "../yaml"
 import type { Method } from "../schema"
+import type { UnsupportedImportWarning } from "./index"
 
-export const METHOD_UPPER: Record<string, Method> = {
-  get: "GET",
-  post: "POST",
-  put: "PUT",
-  patch: "PATCH",
-  delete: "DELETE",
-  head: "HEAD",
-  options: "OPTIONS",
+export type FieldWarn = (
+  code: UnsupportedImportWarning["code"],
+  field: string,
+  message: string,
+) => void
+
+export function fieldWarner(
+  format: UnsupportedImportWarning["format"],
+  itemPath: string[],
+  warnings: { push(warning: UnsupportedImportWarning): unknown },
+): FieldWarn {
+  return (code, field, message) =>
+    warnings.push({ code, format, itemPath, field, message })
 }
+
+// No prototype: methods come from the source, such as "constructor".
+export const METHOD_UPPER: Record<string, Method> = Object.assign(
+  Object.create(null),
+  {
+    get: "GET",
+    post: "POST",
+    put: "PUT",
+    patch: "PATCH",
+    delete: "DELETE",
+    head: "HEAD",
+    options: "OPTIONS",
+  },
+)
 
 export function slugify(s: string): string {
   return s

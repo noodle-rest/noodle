@@ -22,9 +22,12 @@ import {
   detectFormat,
   registerImporter,
   supportedFormats,
+  type ImportCounts,
   type ImportResult,
   type ImportWarning,
   formatImportWarning,
+  importWarningDocsUrl,
+  isSkippedItem,
 } from "../converters/index"
 import {
   loadSettings,
@@ -34,6 +37,7 @@ import {
 } from "../filestore"
 import {
   AUTH_INHERITANCE_VERSION,
+  authInheritanceChanges,
   ensureAuthInheritance,
 } from "../filestore/migrate"
 import { publishImportFiles } from "./importFiles"
@@ -261,23 +265,22 @@ function findConflicts(
   const conflicts = new Set<string>()
   const planned = new Set<string>()
   for (const path of paths) {
-    validateImportPath(root, path)
-    if (planned.has(path)) conflicts.add(path)
-    planned.add(path)
-    if (checkExisting && existsSync(join(root, path))) conflicts.add(path)
-
+    let blocked = false
     let parent = dirname(path)
     while (parent !== ".") {
       const parentPath = join(root, parent)
-      if (
-        checkExisting &&
-        existsSync(parentPath) &&
-        !statSync(parentPath).isDirectory()
-      ) {
+      if (existsSync(parentPath) && !statSync(parentPath).isDirectory()) {
         conflicts.add(parent)
+        blocked = true
       }
       parent = dirname(parent)
     }
+    if (blocked) continue
+    validateImportPath(root, path)
+    if (planned.has(path)) conflicts.add(path)
+    planned.add(path)
+    const target = lstatSync(join(root, path), { throwIfNoEntry: false })
+    if (target && (checkExisting || !target.isFile())) conflicts.add(path)
   }
   return [...conflicts].sort()
 }
@@ -344,12 +347,116 @@ async function loadSource(
   }
 }
 
-export async function runImport(options: ImportOptions): Promise<{
+export interface ImportSummary {
   path: string
   name: string
+  format: string
+  counts: ImportCounts
   formattedJsonBodies: number
   warnings?: ImportWarning[]
-}> {
+}
+
+export interface ImportPlan {
+  summary: ImportSummary
+  // Files the import writes, relative to summary.path.
+  paths: string[]
+  // The imported files that already exist; the CLI replaces them.
+  replaces: string[]
+  // Existing files that keep their content but get new settings or auth.
+  updates: string[]
+  conflicts: string[]
+  // Why the import cannot be written, or undefined when it can.
+  error?: string
+  result: ImportResult
+  destination: ImportDestination | { kind: "output" }
+  intoExisting: boolean
+}
+
+function summarize(
+  result: ImportResult,
+  base: Pick<ImportSummary, "path" | "format" | "formattedJsonBodies">,
+): ImportSummary {
+  const warnings = (result.warnings ?? []).map((warning) => ({
+    ...warning,
+    docsUrl: importWarningDocsUrl(warning),
+  }))
+  let requests = 0
+  let folders = 0
+  const visit = (items: CollectionItem[]) => {
+    for (const item of items) {
+      if (item.type === "request") requests++
+      else {
+        folders++
+        visit(item.data.children)
+      }
+    }
+  }
+  visit(result.collection.items)
+  return {
+    path: base.path,
+    name: result.collection.name,
+    format: base.format,
+    counts: {
+      requests,
+      folders,
+      environments: result.environments.length,
+      warnings: warnings.length,
+      skipped: warnings.filter(isSkippedItem).length,
+    },
+    formattedJsonBodies: base.formattedJsonBodies,
+    ...(warnings.length ? { warnings } : {}),
+  }
+}
+
+// Read-only, so a preview and the write that follows it run the same checks.
+function checkTarget(
+  destination: ImportPlan["destination"],
+  collDir: string,
+  result: ImportResult,
+): Pick<ImportPlan, "conflicts" | "error"> {
+  const entry = () => lstatSync(collDir, { throwIfNoEntry: false })
+  if (destination.kind === "current") {
+    if (!existsSync(collDir) || !statSync(collDir).isDirectory())
+      throw new Error(`import target is not a directory: ${collDir}`)
+  } else if (destination.kind === "new") {
+    const { parentDir } = destination
+    if (!existsSync(parentDir) || !statSync(parentDir).isDirectory())
+      throw new Error(`import parent is not a directory: ${parentDir}`)
+  } else {
+    let parent = dirname(resolve(collDir))
+    // A missing Windows drive is its own parent.
+    while (!existsSync(parent) && dirname(parent) !== parent)
+      parent = dirname(parent)
+    if (!existsSync(parent) || !statSync(parent).isDirectory())
+      throw new Error(`import output is not a directory: ${parent}`)
+    if (entry()?.isDirectory() === false)
+      return { conflicts: [], error: "Import target is not a directory" }
+  }
+  const exists = entry() !== undefined
+  if (
+    exists &&
+    (result.collection.scripts ||
+      result.collection.tests ||
+      hasScriptedItems(result.collection.items))
+  )
+    return {
+      conflicts: [],
+      error: "Collection scripts require importing into a new collection",
+    }
+  if (destination.kind === "new" && exists)
+    return { conflicts: [], error: `import target already exists: ${collDir}` }
+  const conflicts = findConflicts(
+    collDir,
+    importPaths(result.collection.items, result.environments),
+    destination.kind === "current",
+  )
+  return conflicts.length
+    ? { conflicts, error: `import conflicts:\n${conflicts.join("\n")}` }
+    : { conflicts }
+}
+
+// Loads and converts the source and checks the target. Writes nothing.
+export async function planImport(options: ImportOptions): Promise<ImportPlan> {
   if (!_importersRegistered) {
     const { openApiImporter } = await import("../converters/openapi/index")
     const { swaggerImporter } = await import("../converters/swagger/index")
@@ -399,7 +506,12 @@ export async function runImport(options: ImportOptions): Promise<{
   }
 
   if (result.collection.items.length === 0) {
-    throw new Error("nothing to import — spec contains no operations")
+    const skipped = (result.warnings ?? []).filter(isSkippedItem)
+    throw new Error(
+      skipped.length
+        ? `nothing to import — every item was skipped:\n${skipped.map(formatImportWarning).join("\n")}`
+        : "nothing to import — spec contains no operations",
+    )
   }
 
   const formatted = formatItems(result.collection.items)
@@ -410,16 +522,15 @@ export async function runImport(options: ImportOptions): Promise<{
     collection: { ...result.collection, items: formatted.items },
   }
 
-  let collDir: string
-  if (options.destination?.kind === "current")
-    collDir = options.destination.collectionDir
-  else
-    collDir = join(
-      options.destination?.parentDir ?? outputDir,
-      result.collection.id,
-    )
-  const intoExisting =
-    options.destination?.kind === "current" || existsSync(collDir)
+  const destination = options.destination ?? { kind: "output" }
+  const collDir =
+    destination.kind === "current"
+      ? destination.collectionDir
+      : join(
+          destination.kind === "new" ? destination.parentDir : outputDir,
+          result.collection.id,
+        )
+  const intoExisting = destination.kind === "current" || existsSync(collDir)
   // Never let imported items inherit the destination's credentials.
   if (intoExisting) {
     const { auth, ...collection } = result.collection
@@ -431,61 +542,82 @@ export async function runImport(options: ImportOptions): Promise<{
       },
     }
   }
-  const hasScripts = Boolean(
-    result.collection.scripts ||
-    result.collection.tests ||
-    hasScriptedItems(result.collection.items),
+
+  const target = checkTarget(destination, collDir, result)
+  const { conflicts } = target
+  let { error } = target
+  const importedPaths = importPaths(
+    result.collection.items,
+    result.environments,
   )
-  if (
-    hasScripts &&
-    (options.destination?.kind === "current" || existsSync(collDir))
-  )
-    throw new Error(
-      "Collection scripts require importing into a new collection",
-    )
-  let overwrite = true
-  const plannedPaths = importPaths(result.collection.items, result.environments)
-  if (options.destination?.kind === "current") {
-    if (!existsSync(collDir) || !statSync(collDir).isDirectory()) {
-      throw new Error(`import target is not a directory: ${collDir}`)
-    }
-    overwrite = false
-  } else if (options.destination?.kind === "new") {
-    validateCollectionId(result.collection.id)
-    const parentDir = options.destination.parentDir
-    if (!existsSync(parentDir) || !statSync(parentDir).isDirectory()) {
-      throw new Error(`import parent is not a directory: ${parentDir}`)
-    }
-    if (existsSync(collDir)) {
-      throw new Error(`import target already exists: ${collDir}`)
+  let replaces: string[] = []
+  let updates: string[] = []
+  let changed: string[] = []
+  if (!error && intoExisting) {
+    try {
+      changed = await authInheritanceChanges(collDir)
+      const exists = (path: string) => existsSync(join(collDir, path))
+      replaces = importedPaths.filter(exists)
+      updates = [
+        ...new Set([
+          ...(destination.kind === "output" ? ["settings.yml"] : []),
+          ...changed,
+        ]),
+      ].filter((path) => exists(path) && !replaces.includes(path))
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause)
     }
   }
+  return {
+    summary: summarize(result, {
+      path: collDir,
+      format: importerType,
+      formattedJsonBodies: formatted.formattedJsonBodies,
+    }),
+    paths: [
+      ...new Set([
+        ...(intoExisting ? [] : [".gitignore"]),
+        ...(destination.kind === "current" ? [] : ["settings.yml"]),
+        // An upgrade creates a missing settings.yml.
+        ...changed,
+        ...importedPaths,
+      ]),
+    ],
+    replaces,
+    updates,
+    conflicts,
+    ...(error ? { error } : {}),
+    result,
+    destination,
+    intoExisting,
+  }
+}
 
-  const conflicts = findConflicts(collDir, plannedPaths, !overwrite)
-  if (conflicts.length)
-    throw new Error(`import conflicts:\n${conflicts.join("\n")}`)
+export async function writeImport(plan: ImportPlan): Promise<ImportSummary> {
+  const { destination, intoExisting } = plan
+  const collDir = plan.summary.path
+  let { result } = plan
+  // The target may have changed while the user read the preview.
+  const { error } = checkTarget(destination, collDir, result)
+  if (error) throw new Error(error)
+  if (intoExisting !== existsSync(collDir))
+    throw new Error("the import target changed after the preview; try again")
 
+  const overwrite = destination.kind !== "current"
+  const plannedPaths = importPaths(result.collection.items, result.environments)
   let removePartialImport = false
-  const newCollection =
-    options.destination?.kind !== "current" && !existsSync(collDir)
-  const initializeCollectionId = options.destination?.kind !== "current"
   let stage: string | undefined
   let publishing = false
   try {
-    if (newCollection || options.destination?.kind === "new" || hasScripts) {
-      if (!options.destination)
+    if (!intoExisting) {
+      if (destination.kind === "output")
         await mkdir(dirname(collDir), { recursive: true })
       await mkdir(collDir)
       removePartialImport = true
       await ensureCollectionGitignore(collDir)
     }
 
-    if (!removePartialImport) {
-      if (
-        options.destination?.kind !== "current" &&
-        !lstatSync(collDir).isDirectory()
-      )
-        throw new Error("Import target is not a directory")
+    if (intoExisting) {
       // Upgrade older collections before adding items that use new auth
       // rules; a later upgrade would turn their inherited auth into none.
       await ensureAuthInheritance(collDir)
@@ -512,13 +644,13 @@ export async function runImport(options: ImportOptions): Promise<{
     }
 
     const finish = async () => {
-      if (!initializeCollectionId) return
+      if (destination.kind === "current") return
       validateImportPath(collDir, "settings.yml")
       const settings = await loadSettings(collDir)
       await saveSettings(collDir, {
         ...settings,
         collectionId: settings.collectionId ?? randomUUID(),
-        ...(newCollection ? { schemaVersion: AUTH_INHERITANCE_VERSION } : {}),
+        ...(!intoExisting ? { schemaVersion: AUTH_INHERITANCE_VERSION } : {}),
         ...(result.collection.auth ? { auth: result.collection.auth } : {}),
         ...(result.collection.scripts
           ? { scripts: result.collection.scripts }
@@ -535,7 +667,10 @@ export async function runImport(options: ImportOptions): Promise<{
         finish,
       )
       if (cleanupWarning)
-        result.warnings = [...(result.warnings ?? []), cleanupWarning]
+        result = {
+          ...result,
+          warnings: [...(result.warnings ?? []), cleanupWarning],
+        }
     } else await finish()
   } catch (e) {
     if (stage && !publishing) await rm(stage, { recursive: true, force: true })
@@ -557,14 +692,16 @@ export async function runImport(options: ImportOptions): Promise<{
     throw e
   }
 
+  return summarize(result, plan.summary)
+}
+
+export async function runImport(
+  options: ImportOptions,
+): Promise<ImportSummary> {
+  const summary = await writeImport(await planImport(options))
   if (!options.silent)
     process.stdout.write(
-      `Imported ${result.collection.name} → ${collDir}\n${(result.warnings ?? []).map((warning) => `Warning: ${formatImportWarning(warning)}\n`).join("")}`,
+      `Imported ${summary.name} → ${summary.path}\n${(summary.warnings ?? []).map((warning) => `Warning: ${formatImportWarning(warning)}\n`).join("")}`,
     )
-  return {
-    path: collDir,
-    name: result.collection.name,
-    formattedJsonBodies: formatted.formattedJsonBodies,
-    ...(result.warnings?.length ? { warnings: result.warnings } : {}),
-  }
+  return summary
 }

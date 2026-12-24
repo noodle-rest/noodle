@@ -152,7 +152,7 @@ describe("Toast", () => {
       scroll.scrollTo(scroll.scrollHeight)
     })
     await setup.renderOnce()
-    expect(setup.captureCharFrame()).toContain("and 1 more")
+    expect(setup.captureCharFrame()).toContain("#scripts")
     expect(setup.captureCharFrame()).toContain("omitted.")
     expect(setup.renderer.root.findDescendantById("request-url")?.focused).toBe(
       true,

@@ -1,3 +1,4 @@
+import type { ImportPlan } from "../../src/app/import"
 import { describe, expect, it } from "bun:test"
 import { act, createRef, useState } from "react"
 import { createTestRender } from "../testRender"
@@ -8,9 +9,46 @@ import {
   ImportCollectionOverlay,
   type ImportCollectionOverlayHandle,
 } from "../../src/ui/overlays/ImportCollectionOverlay"
+import { VariableCompletionInterceptor } from "../../src/ui/variable-completion/variableCompletionInterceptor"
 import { setupKeymap } from "./_helpers"
 
 const testRender = createTestRender()
+
+function previewPlan(path: string): ImportPlan {
+  const warnings = Array.from({ length: 60 }, (_, index) => ({
+    code: "unsupported-auth" as const,
+    format: "postman" as const,
+    itemPath: ["Shop", `Request ${index + 1}`],
+    field: "auth",
+    message: "Digest auth is unsupported; auth was set to none.",
+  }))
+  return {
+    summary: {
+      path,
+      name: "Shop",
+      format: "postman",
+      counts: {
+        requests: 60,
+        folders: 0,
+        environments: 0,
+        warnings: 60,
+        skipped: 0,
+      },
+      formattedJsonBodies: 0,
+      warnings,
+    },
+    paths: [],
+    replaces: [],
+    updates: [],
+    conflicts: [],
+    result: {
+      collection: { id: "shop", name: "Shop", items: [] },
+      environments: [],
+    },
+    destination: { kind: "new", parentDir: "/collections" },
+    intoExisting: false,
+  }
+}
 
 describe("ImportCollectionOverlay", () => {
   it("defaults to a new collection and exposes supported formats", async () => {
@@ -106,7 +144,7 @@ describe("ImportCollectionOverlay", () => {
     await render.renderOnce()
 
     const frame = render.captureCharFrame()
-    expect(frame).toContain("importing...")
+    expect(frame).toContain("reading...")
     expect(frame).toContain("import target already exists")
     await act(async () => {
       await render.mockMouse.click(0, 0, MouseButtons.LEFT)
@@ -184,6 +222,115 @@ describe("ImportCollectionOverlay", () => {
       await render.mockMouse.click(0, 0, MouseButtons.LEFT)
     })
     expect(closeCount).toBe(1)
+    act(() => render.renderer.destroy())
+    cleanup()
+  })
+
+  it("scrolls a long warning list at 80 columns without leaking keys", async () => {
+    const { keymap, host, cleanup } = setupKeymap()
+    const ref = createRef<ImportCollectionOverlayHandle>()
+    const leaked: string[] = []
+    keymap.intercept("key", ({ event }) => void leaked.push(event.name), {
+      priority: 0,
+    })
+    const render = await testRender(
+      <KeymapProvider keymap={keymap}>
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <ImportCollectionOverlay
+            visible
+            ref={ref}
+            initialParentDir="/collections"
+            preview={previewPlan("/collections/shop")}
+          />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 80, height: 24 },
+    )
+    await render.renderOnce()
+    let frame = render.captureCharFrame()
+    expect(frame).toContain("Destination: /collections/shop")
+    expect(frame).toContain("Request 1")
+    expect(frame).not.toContain("Request 60")
+    expect(frame).toContain("^S import")
+    expect(frame).toContain("esc back")
+    act(() => host.press("end"))
+    act(() => host.press("e"))
+    act(() => host.press("tab"))
+    await render.renderOnce()
+    frame = render.captureCharFrame()
+    expect(frame).toContain("Request 60")
+    expect(frame).toContain(
+      "https://noodlerest.dev/docs/import/postman/#authentication",
+    )
+    expect(leaked).toEqual([])
+
+    act(() => ref.current!.setError("import target already exists"))
+    await render.renderOnce()
+    expect(render.captureCharFrame()).toContain("import target already exists")
+    act(() => render.renderer.destroy())
+    cleanup()
+  })
+
+  it("keeps a dismissed path menu closed after going back", async () => {
+    const { keymap, host, cleanup } = setupKeymap()
+    let setPreview: (preview: ImportPlan | null) => void = () => {}
+    function Harness() {
+      const [preview, set] = useState<ImportPlan | null>(null)
+      setPreview = set
+      return (
+        <ImportCollectionOverlay
+          visible
+          initialParentDir="/collections"
+          preview={preview}
+        />
+      )
+    }
+    const render = await testRender(
+      <KeymapProvider keymap={keymap}>
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <VariableCompletionInterceptor />
+          <Harness />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 80, height: 30 },
+    )
+    // Only the path menu has a border.
+    await render.waitForFrame((frame) => frame.includes("┌"))
+    act(() => host.press("escape"))
+    const form = await render.waitForFrame((frame) => !frame.includes("┌"))
+
+    act(() => setPreview(previewPlan("/collections/shop")))
+    await render.renderOnce()
+    expect(render.captureCharFrame()).not.toContain("Source File or URL")
+    act(() => setPreview(null))
+    // A reopened menu shows up on the second pass.
+    for (let pass = 0; pass < 4; pass++) {
+      await act(async () => {})
+      await render.renderOnce()
+      expect(render.captureCharFrame()).toBe(form)
+    }
+    act(() => render.renderer.destroy())
+    cleanup()
+  })
+
+  it("keeps the buttons visible for a long path in a short terminal", async () => {
+    const { keymap, cleanup } = setupKeymap()
+    const render = await testRender(
+      <KeymapProvider keymap={keymap}>
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <ImportCollectionOverlay
+            visible
+            initialParentDir="/collections"
+            preview={previewPlan(`/${"long-folder/".repeat(20)}shop`)}
+          />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 80, height: 12 },
+    )
+    await render.renderOnce()
+    const frame = render.captureCharFrame()
+    expect(frame).toContain("60 requests")
+    expect(frame).toContain("^S import")
     act(() => render.renderer.destroy())
     cleanup()
   })

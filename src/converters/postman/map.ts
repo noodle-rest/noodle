@@ -20,15 +20,90 @@ import type {
   Request,
   ScriptFields,
 } from "../../schema"
-import type { ImportResult, ScriptImportWarning } from "../index"
+import type {
+  ImportResult,
+  ScriptImportWarning,
+  UnsupportedImportWarning,
+} from "../index"
 import {
   scriptCompatibility,
   unconvertedScriptWarning,
 } from "../scriptCompatibility"
-import { slugify, METHOD_UPPER, setOwn } from "../shared"
+import {
+  fieldWarner,
+  slugify,
+  METHOD_UPPER,
+  setOwn,
+  type FieldWarn,
+} from "../shared"
 import { parsePathToken } from "../../requests/pathParams"
 import { defaultOAuth1Auth, defaultOAuth2Auth } from "../../auth/defaults"
 import { isValidVariableName } from "../../variableReference"
+
+type PostmanWarning = ScriptImportWarning | UnsupportedImportWarning
+
+const AUTH_LABELS: Record<string, string> = {
+  digest: "Digest",
+  hawk: "Hawk",
+  edgegrid: "Akamai EdgeGrid",
+  asap: "ASAP",
+  jwt: "JWT Bearer",
+}
+
+// Settings of supported auth types that have no Noodle field.
+const LOST_AUTH_SETTINGS: Record<string, string[]> = {
+  awsv4: ["addAuthDataToQuery"],
+  oauth1: ["addEmptyParamsToSign", "disableHeaderEncoding"],
+  oauth2: [
+    "accessToken",
+    "state",
+    "code_verifier",
+    "authRequestParams",
+    "tokenRequestParams",
+    "refreshRequestParams",
+  ],
+}
+
+const BEHAVIOR_SETTINGS = new Set([
+  "strictSSL",
+  "followRedirects",
+  "maxRedirects",
+  "followOriginalHttpMethod",
+  "followAuthorizationHeader",
+  "removeRefererHeaderOnRedirect",
+  "disableBodyPruning",
+  "disableUrlEncoding",
+  "disabledSystemHeaders",
+  "disableCookies",
+  "insecureHTTPParser",
+  "protocolVersion",
+  "tlsPreferServerCiphers",
+  "tlsDisabledProtocols",
+  "tlsCipherSelection",
+])
+
+function warnBehavior(
+  behavior: Record<string, unknown> | undefined,
+  mapped: string[],
+  warn: FieldWarn,
+): void {
+  const names = Object.entries(behavior ?? {}).flatMap(([name, value]) => {
+    const unset =
+      value === null ||
+      value === undefined ||
+      // These two are on by default, so only they mean something when off.
+      (value === false && name !== "strictSSL" && name !== "followRedirects") ||
+      (typeof value === "object" && Object.keys(value).length === 0)
+    if (unset || mapped.includes(name)) return []
+    return [BEHAVIOR_SETTINGS.has(name) ? name : "other"]
+  })
+  if (names.length)
+    warn(
+      "unsupported-setting",
+      "protocolProfileBehavior",
+      `Settings were not imported: ${[...new Set(names)].join(", ")}.`,
+    )
+}
 
 export function convertTpl(s: string): string {
   return s.replace(/\{\{([^{}]*)\}\}/g, (placeholder, name: string) => {
@@ -70,8 +145,29 @@ function extractAuthParams(
   return params.size > 0 ? params : undefined
 }
 
+function warnAuthSettings(
+  type: string,
+  params: Map<string, string> | undefined,
+  warn: FieldWarn,
+): void {
+  const lost = Object.hasOwn(LOST_AUTH_SETTINGS, type)
+    ? LOST_AUTH_SETTINGS[type]!
+    : []
+  const names = lost.filter((name) => {
+    const value = params?.get(name)
+    return value && !["false", "null", "undefined"].includes(value)
+  })
+  if (names.length)
+    warn(
+      "unsupported-auth",
+      "auth",
+      `Auth settings were not imported: ${names.join(", ")}.`,
+    )
+}
+
 function mapAuth(
   auth: AuthMember | undefined,
+  warn: FieldWarn,
   inheritWhenMissing = false,
 ): Auth {
   if (!auth) return inheritWhenMissing ? { type: "inherit" } : { type: "none" }
@@ -81,6 +177,7 @@ function mapAuth(
   if (type === "inherit") return { type: "inherit" }
 
   const params = extractAuthParams(auth)
+  warnAuthSettings(type, params, warn)
 
   if (type === "bearer") {
     const token = params?.get("token") ?? params?.get("bearer") ?? ""
@@ -133,21 +230,28 @@ function mapAuth(
     const signature =
       params?.get("signatureMethod") ?? defaults.signature_method
     const placementValue = params?.get("placement")
+    const supported = [
+      "HMAC-SHA1",
+      "HMAC-SHA256",
+      "HMAC-SHA512",
+      "RSA-SHA1",
+      "RSA-SHA256",
+      "RSA-SHA512",
+      "PLAINTEXT",
+    ].includes(signature)
+    if (!supported)
+      warn(
+        "unsupported-auth",
+        "auth",
+        `The OAuth 1.0 signature method is unsupported; ${defaults.signature_method} was set instead.`,
+      )
     return {
       ...defaults,
       consumer_key: convertTpl(params?.get("consumerKey") ?? ""),
       consumer_secret: convertTpl(params?.get("consumerSecret") ?? ""),
       access_token: convertTpl(params?.get("token") ?? ""),
       access_token_secret: convertTpl(params?.get("tokenSecret") ?? ""),
-      signature_method: [
-        "HMAC-SHA1",
-        "HMAC-SHA256",
-        "HMAC-SHA512",
-        "RSA-SHA1",
-        "RSA-SHA256",
-        "RSA-SHA512",
-        "PLAINTEXT",
-      ].includes(signature)
+      signature_method: supported
         ? (signature as typeof defaults.signature_method)
         : defaults.signature_method,
       private_key: convertTpl(params?.get("privateKey") ?? ""),
@@ -178,6 +282,22 @@ function mapAuth(
         ? rawGrant
         : "authorization_code"
     const challenge = params?.get("code_challenge_method")
+    if (rawGrant === "authorization_code_with_pkce" && !challenge)
+      warn(
+        "unsupported-auth",
+        "auth",
+        "PKCE was not turned on. Enable it in the request's Auth tab.",
+      )
+    else if (
+      rawGrant &&
+      rawGrant !== grant_type &&
+      rawGrant !== "authorization_code_with_pkce"
+    )
+      warn(
+        "unsupported-auth",
+        "auth",
+        "The OAuth 2.0 grant type is unsupported; authorization code was set instead.",
+      )
     return {
       ...defaults,
       grant_type,
@@ -208,20 +328,34 @@ function mapAuth(
     }
   }
 
+  warn(
+    "unsupported-auth",
+    "auth",
+    `${Object.hasOwn(AUTH_LABELS, type) ? `${AUTH_LABELS[type]} auth` : "This auth type"} is unsupported; auth was set to none.`,
+  )
   return { type: "none" }
 }
 
 function mapHeaders(
   headers: PropertyList<Header> | undefined,
+  warn: FieldWarn,
 ): Record<string, KvEntry> {
   const out: Record<string, KvEntry> = {}
   if (!headers) return out
+  let duplicate = false
   headers.each((h: Header) => {
     const key = h.key.trim()
     if (key !== "") {
-      out[key] = { value: convertTpl(h.value), enabled: !h.disabled }
+      duplicate ||= Object.hasOwn(out, key)
+      out[key] = { value: convertTpl(h.value ?? ""), enabled: !h.disabled }
     }
   })
+  if (duplicate)
+    warn(
+      "unsupported-header",
+      "header",
+      "A header is listed more than once; only the last one was kept.",
+    )
   return out
 }
 
@@ -231,7 +365,11 @@ function mapParams(query: PropertyList<QueryParam> | undefined): ParamEntry[] {
   query.each((p: QueryParam) => {
     const key = p.key.trim()
     if (key !== "") {
-      out.push({ name: key, value: convertTpl(p.value), enabled: !p.disabled })
+      out.push({
+        name: key,
+        value: convertTpl(p.value ?? ""),
+        enabled: !p.disabled,
+      })
     }
   })
   return out
@@ -239,6 +377,7 @@ function mapParams(query: PropertyList<QueryParam> | undefined): ParamEntry[] {
 
 function mapBody(
   req: { body?: BodyMember },
+  warn: FieldWarn,
   contentType?: string,
 ): {
   body?: string
@@ -250,6 +389,12 @@ function mapBody(
   if (!b) return {}
 
   const mode = b.mode
+  if (b.disabled)
+    warn(
+      "unsupported-body",
+      "body",
+      "The body is disabled in Postman but active in Noodle.",
+    )
 
   if (mode === "raw") {
     const raw = b.raw ?? ""
@@ -267,6 +412,12 @@ function mapBody(
         : lang === undefined || lang === "json"
           ? ("json" as const)
           : undefined
+    if (!bodyType && !contentType)
+      warn(
+        "unsupported-body",
+        "body",
+        "Noodle has no plain text body type. Set the Content-Type header by hand.",
+      )
     return { body: convertTpl(raw), ...(bodyType ? { bodyType } : {}) }
   }
 
@@ -291,9 +442,24 @@ function mapBody(
     const formData: FormEntry[] = []
     if (b.formdata) {
       b.formdata.each((e: FormParam) => {
+        const files = Array.isArray(e.src) ? e.src : [e.src]
+        if (files.length > 1)
+          warn(
+            "unsupported-body",
+            "body",
+            "A form field has several files; only the first one was imported.",
+          )
+        if (e.contentType || e.fileName)
+          warn(
+            "unsupported-body",
+            "body",
+            "A form field sets its own content type or file name, which was not imported.",
+          )
         formData.push({
           name: e.key,
-          value: convertTpl(e.type === "file" ? (e.src ?? e.value) : e.value),
+          value: convertTpl(
+            e.type === "file" ? (files[0] ?? e.value) : e.value,
+          ),
           enabled: !e.disabled,
           type: e.type === "file" ? "file" : "text",
         })
@@ -303,12 +469,24 @@ function mapBody(
   }
 
   if (mode === "file") {
+    if (b.file?.content)
+      warn(
+        "unsupported-body",
+        "body",
+        "The file content is stored in the export and was not imported. Save it to a file.",
+      )
     return {
       bodyType: "binary",
       filePath: convertTpl(b.file?.src ?? ""),
     }
   }
 
+  if (mode === "graphql")
+    warn(
+      "unsupported-body",
+      "body",
+      "GraphQL bodies are unsupported and were omitted. Add the query as a JSON body.",
+    )
   return {}
 }
 
@@ -374,6 +552,8 @@ function mapRequest(
   parentPath: string,
   index: number,
   usedIds: Set<string>,
+  method: Request["method"],
+  warn: FieldWarn,
 ): Request {
   const req = item.request
   if (!req) {
@@ -389,7 +569,6 @@ function mapRequest(
     }
   }
 
-  const method = METHOD_UPPER[(req.method ?? "").toLowerCase()] ?? "GET"
   const url = mapUrl(req)
 
   let pathParams: ParamEntry[] | undefined
@@ -427,15 +606,18 @@ function mapRequest(
     }
   }
 
-  const headers = mapHeaders(req.headers as PropertyList<Header> | undefined)
+  const headers = mapHeaders(
+    req.headers as PropertyList<Header> | undefined,
+    warn,
+  )
   const params = mapParams(
     (req.url as { query?: PropertyList<QueryParam> })?.query,
   )
   const contentType = Object.entries(headers).find(
     ([name, entry]) => entry.enabled && name.toLowerCase() === "content-type",
   )?.[1].value
-  const bodyMapping = mapBody(req as { body?: BodyMember }, contentType)
-  const auth = mapAuth(req.auth as AuthMember | undefined, true)
+  const bodyMapping = mapBody(req as { body?: BodyMember }, warn, contentType)
+  const auth = mapAuth(req.auth as AuthMember | undefined, warn, true)
   const behavior = item.protocolProfileBehavior
   const followRedirects = behavior?.followRedirects
   const maxRedirects = behavior?.maxRedirects
@@ -466,7 +648,7 @@ async function mapEvents(
   item: Record<string, unknown>,
   path: string[],
   request: boolean,
-  warnings: ScriptImportWarning[],
+  warnings: PostmanWarning[],
 ): Promise<ScriptFields> {
   const fields: ScriptFields = {}
   const events = Array.isArray(item.event) ? item.event : []
@@ -525,25 +707,55 @@ async function mapEvents(
   return fields
 }
 
+// Fields the postman-collection objects do not keep.
+type RawItem = { variable?: unknown; item?: RawItem[] } | null | undefined
+
+const hasEntries = (value: unknown) => Array.isArray(value) && value.length > 0
+
 async function mapItems(
   items: PropertyList<Item | ItemGroup> | undefined,
+  rawItems: RawItem[] | undefined,
   parentPath: string,
   usedIds: Set<string>,
   parentNames: string[],
-  warnings: ScriptImportWarning[],
+  warnings: PostmanWarning[],
 ): Promise<CollectionItem[]> {
   if (!items) return []
   const result: CollectionItem[] = []
+  // The library drops null items.
+  const keptItems = Array.isArray(rawItems)
+    ? rawItems.filter((entry) => entry != null)
+    : []
   let idx = 0
 
   for (const item of items.all()) {
     idx++
     const names = [...parentNames, item.name || `item-${idx}`]
-    const fields = await mapEvents(
-      item.toJSON(),
-      names,
-      !("items" in item),
-      warnings,
+    const warn = fieldWarner("postman", names, warnings)
+    const methodName =
+      "items" in item ? "" : (item.request?.method ?? "").trim().toLowerCase()
+    const method = methodName ? METHOD_UPPER[methodName] : "GET"
+    if (!method) {
+      warn(
+        "unsupported-method",
+        "method",
+        "Noodle cannot send this method. The request was skipped.",
+      )
+      continue
+    }
+    const json = item.toJSON()
+    const fields = await mapEvents(json, names, !("items" in item), warnings)
+    const raw = keptItems[idx - 1]
+    if (hasEntries(raw?.variable))
+      warn(
+        "unsupported-variable",
+        "variable",
+        "Variables on a folder or request were not imported. Add them to an environment.",
+      )
+    warnBehavior(
+      item.protocolProfileBehavior as Record<string, unknown> | undefined,
+      "items" in item ? [] : ["followRedirects", "maxRedirects"],
+      warn,
     )
 
     if ("items" in item) {
@@ -555,7 +767,7 @@ async function mapItems(
       const path = `${parentPath}${folderId}/`
 
       const auth = itemGroup.auth
-      const overrides = auth ? { auth: mapAuth(auth) } : undefined
+      const overrides = auth ? { auth: mapAuth(auth, warn) } : undefined
 
       result.push({
         type: "folder",
@@ -567,6 +779,7 @@ async function mapItems(
           ...fields,
           children: await mapItems(
             itemGroup.items,
+            raw?.item,
             path,
             usedIds,
             names,
@@ -575,10 +788,27 @@ async function mapItems(
         },
       })
     } else {
+      const { request, response } = json as {
+        request?: Record<string, unknown>
+        response?: unknown[]
+      }
+      for (const field of ["proxy", "certificate"])
+        if (request?.[field])
+          warn(
+            "unsupported-setting",
+            field,
+            `The request's own ${field} was not imported. Set it in the collection settings.`,
+          )
+      if (response?.length)
+        warn(
+          "unsupported-example",
+          "response",
+          `${response.length} saved example${response.length === 1 ? " was" : "s were"} not imported.`,
+        )
       result.push({
         type: "request",
         data: {
-          ...mapRequest(item as Item, parentPath, idx, usedIds),
+          ...mapRequest(item as Item, parentPath, idx, usedIds, method, warn),
           ...fields,
         },
       })
@@ -590,13 +820,16 @@ async function mapItems(
 
 export async function mapCollection(
   col: Collection,
-): Promise<ImportResult<ScriptImportWarning>> {
+  raw?: RawItem,
+): Promise<ImportResult<PostmanWarning>> {
   const name = col.name || "postman-import"
   const collectionId = slugify(name)
-  const warnings: ScriptImportWarning[] = []
+  const warnings: PostmanWarning[] = []
+  const warn = fieldWarner("postman", [name], warnings)
   const fields = await mapEvents(col.toJSON(), [name], false, warnings)
   const rootItems = await mapItems(
     col.items,
+    raw?.item,
     "",
     new Set<string>(),
     [name],
@@ -607,6 +840,19 @@ export async function mapCollection(
   try {
     col.variables.each((v: Variable) => {
       setOwn(envVars, v.key, v.value ?? "")
+      const warnVariable = fieldWarner("postman", [name, v.key], warnings)
+      if (v.disabled)
+        warnVariable(
+          "unsupported-variable",
+          "variable",
+          "The variable is disabled in Postman but active in Noodle.",
+        )
+      if (typeof v.value === "string" && v.value.includes("{{"))
+        warnVariable(
+          "unsupported-variable",
+          "variable",
+          "The value refers to another variable, which Noodle does not resolve. Enter the full value.",
+        )
     })
   } catch {
     // no collection variables
@@ -617,7 +863,8 @@ export async function mapCollection(
     environments.push({ name: "default", vars: envVars })
   }
 
-  const auth = mapAuth(col.auth as AuthMember | undefined)
+  const auth = mapAuth(col.auth as AuthMember | undefined, warn)
+  warnBehavior(col.protocolProfileBehavior, [], warn)
   return {
     collection: {
       id: collectionId,

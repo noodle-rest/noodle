@@ -162,9 +162,10 @@ import {
   collectionDisplayName,
   unregisterCollection,
 } from "./settings/collectionRegistry"
+import type { ImportPlan } from "../app/import"
 import {
   formatCollectionImportMessage,
-  runCollectionImport,
+  planCollectionImport,
   type CollectionImportValues,
 } from "./collectionImport"
 import { isImportUrl } from "../importSource"
@@ -1721,13 +1722,83 @@ export function AppInner({
     sidebarVisible,
   })
 
+  const handleImportWrite = useCallback(
+    (plan: ImportPlan) => {
+      importCollectionPendingRef.current = true
+      overlays.setImportCollectionPending(true)
+      const closeDialog = () => {
+        overlays.setImportPreview(null)
+        overlays.setImportCollectionVisible(false)
+      }
+      void import("../app/import")
+        .then(({ writeImport }) => writeImport(plan))
+        .then(async (result) => {
+          const importMessage = formatCollectionImportMessage(
+            result.warnings,
+            result.counts,
+          )
+          if (plan.destination.kind === "current") {
+            await onEnvListChanged().catch(() => {})
+            closeDialog()
+            setCollectionReloadToken((current) => current + 1)
+            if (result.warnings?.length)
+              overlays.setNotificationMessage(takeToastMessage(importMessage))
+            else showToast(importMessage, "success")
+            return
+          }
+
+          try {
+            onCollectionImported(result.path)
+          } catch (error: unknown) {
+            const message =
+              error instanceof Error ? error.message : String(error)
+            throw new Error(
+              `Imported to ${result.path}, but could not update config.yml: ${message}`,
+              { cause: error },
+            )
+          }
+          closeDialog()
+          if (result.warnings?.length)
+            overlays.setNotificationMessage(takeToastMessage(importMessage))
+          overlays.setImportOpenPending({
+            path: result.path,
+            name: result.name,
+            counts: result.counts,
+          })
+        })
+        .catch((error: unknown) => {
+          overlays.importCollectionRef.current?.setError(
+            error instanceof Error ? error.message : String(error),
+          )
+        })
+        .finally(() => {
+          importCollectionPendingRef.current = false
+          overlays.setImportCollectionPending(false)
+        })
+    },
+    [
+      onCollectionImported,
+      onEnvListChanged,
+      overlays.importCollectionRef,
+      overlays.setImportCollectionPending,
+      overlays.setImportCollectionVisible,
+      overlays.setImportOpenPending,
+      overlays.setImportPreview,
+      overlays.setNotificationMessage,
+    ],
+  )
+
   const handleImportCollectionConfirm = useCallback(
     (values: CollectionImportValues) => {
       if (importCollectionPendingRef.current) return
+      if (overlays.importPreview) {
+        handleImportWrite(overlays.importPreview)
+        return
+      }
       const download = isImportUrl(values.source) ? new AbortController() : null
       importDownloadRef.current = download
       overlays.setImportCollectionPending(download ? "downloading" : true)
-      void runCollectionImport({
+      void planCollectionImport({
         values,
         collectionDir,
         hasUnsavedChanges,
@@ -1746,38 +1817,8 @@ export function AppInner({
           overlays.setImportCollectionPending(true)
         },
       })
-        .then(async (result) => {
-          if (!result) return
-          // Still busy: a close or a second import must wait for the reload.
-          importCollectionPendingRef.current = true
-          const importMessage = formatCollectionImportMessage(result.warnings)
-          if (values.destination === "current") {
-            await onEnvListChanged().catch(() => {})
-            overlays.setImportCollectionVisible(false)
-            setCollectionReloadToken((current) => current + 1)
-            if (result.warnings?.length)
-              overlays.setNotificationMessage(takeToastMessage(importMessage))
-            else showToast(importMessage, "success")
-            return
-          }
-
-          try {
-            onCollectionImported(result.path)
-          } catch (error: unknown) {
-            const message =
-              error instanceof Error ? error.message : String(error)
-            throw new Error(
-              `Imported to ${result.path}, but could not update config.yml: ${message}`,
-              { cause: error },
-            )
-          }
-          overlays.setImportCollectionVisible(false)
-          if (result.warnings?.length)
-            overlays.setNotificationMessage(takeToastMessage(importMessage))
-          overlays.setImportOpenPending({
-            path: result.path,
-            name: result.name,
-          })
+        .then((plan) => {
+          if (plan) overlays.setImportPreview(plan)
         })
         .catch((error: unknown) => {
           if (download?.signal.aborted) return
@@ -1798,21 +1839,30 @@ export function AppInner({
       systemProxy,
       collectionDir,
       hasUnsavedChanges,
-      onCollectionImported,
-      onEnvListChanged,
+      handleImportWrite,
+      overlays.importPreview,
+      overlays.importCollectionRef,
       overlays.setImportCollectionPending,
-      overlays.setImportCollectionVisible,
-      overlays.setImportOpenPending,
-      overlays.setNotificationMessage,
+      overlays.setImportPreview,
     ],
   )
 
   const handleImportCollectionCancel = useCallback(() => {
     const download = importDownloadRef.current
     if (!download && importCollectionPendingRef.current) return
+    if (overlays.importPreview) {
+      overlays.importCollectionRef.current?.setError(null)
+      overlays.setImportPreview(null)
+      return
+    }
     download?.abort()
     overlays.setImportCollectionVisible(false)
-  }, [overlays.setImportCollectionVisible])
+  }, [
+    overlays.importPreview,
+    overlays.importCollectionRef,
+    overlays.setImportCollectionVisible,
+    overlays.setImportPreview,
+  ])
 
   // ── Overlay intercepts ────────────────────────────────────────────
   const overlayActions = useOverlayIntercepts({
