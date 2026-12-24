@@ -16,7 +16,7 @@ export interface ScriptImportWarning {
 
 export interface OpenApiImportWarning {
   code: "openapi-field-not-converted"
-  format: "openapi"
+  format: "openapi" | "swagger"
   itemPath: string[]
   field: string
   message: string
@@ -30,14 +30,98 @@ export interface ImportCleanupWarning {
   message: string
 }
 
-export type ImportWarning =
+// A source field Noodle cannot represent. Messages never quote source values.
+export interface UnsupportedImportWarning {
+  code:
+    | "unsupported-method"
+    | "unsupported-item"
+    | "unsupported-auth"
+    | "unsupported-body"
+    | "unsupported-header"
+    | "unsupported-variable"
+    | "unsupported-setting"
+    | "unsupported-example"
+  format: "postman" | "insomnia"
+  itemPath: string[]
+  field: string
+  message: string
+}
+
+export type ImportWarning = (
   | ScriptImportWarning
   | OpenApiImportWarning
   | ImportCleanupWarning
+  | UnsupportedImportWarning
+) & { docsUrl?: string }
+
+const DOCS_PAGES: Record<ImportWarning["format"], string> = {
+  openapi: "openapi",
+  swagger: "openapi",
+  postman: "postman",
+  insomnia: "insomnia",
+  import: "import",
+}
+
+// Heading anchors of the migration pages in noodle-site.
+const DOCS_SECTIONS: Record<ImportWarning["code"], string> = {
+  "openapi-field-not-converted": "what-is-not-imported",
+  "foreign-script-not-converted": "scripts",
+  "import-cleanup-failed": "cleanup-warnings",
+  "unsupported-method": "methods",
+  "unsupported-item": "skipped-items",
+  "unsupported-auth": "authentication",
+  "unsupported-body": "bodies",
+  "unsupported-header": "headers",
+  "unsupported-variable": "variables",
+  "unsupported-setting": "settings",
+  "unsupported-example": "saved-examples",
+}
+
+export function importWarningDocsUrl(
+  warning: Pick<ImportWarning, "code" | "format">,
+): string {
+  return `https://noodlerest.dev/docs/import/${DOCS_PAGES[warning.format]}/#${DOCS_SECTIONS[warning.code]}`
+}
+
+export interface ImportCounts {
+  requests: number
+  folders: number
+  environments: number
+  warnings: number
+  skipped: number
+}
+
+// Whether the warning stands for one source item that was not created.
+export function isSkippedItem(warning: ImportWarning): boolean {
+  return (
+    warning.code === "unsupported-method" ||
+    warning.code === "unsupported-item" ||
+    (warning.code === "openapi-field-not-converted" &&
+      (warning.field === "method" || warning.field === "path"))
+  )
+}
+
+export function formatImportCounts(counts: ImportCounts): string {
+  const count = (value: number, noun: string) =>
+    `${value} ${noun}${value === 1 ? "" : "s"}`
+  return [
+    count(counts.requests, "request"),
+    count(counts.folders, "folder"),
+    count(counts.environments, "environment"),
+    ...(counts.warnings ? [count(counts.warnings, "warning")] : []),
+    ...(counts.skipped ? [count(counts.skipped, "skipped item")] : []),
+  ].join(", ")
+}
 
 export function formatImportWarning(warning: ImportWarning): string {
   const field = "phase" in warning ? warning.phase : warning.field
   return `${JSON.stringify(warning.itemPath.join(" / "))} (${JSON.stringify(field)}): ${warning.message}`
+}
+
+export function importWarningHelp(warnings: ImportWarning[]): string[] {
+  return [...new Set(warnings.map(importWarningDocsUrl))].map(
+    (url) => `Help: ${url}`,
+  )
 }
 
 export interface ImportResult<W extends ImportWarning = ImportWarning> {

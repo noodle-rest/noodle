@@ -1,5 +1,21 @@
 import * as yaml from "../yaml"
 import type { Method } from "../schema"
+import type { UnsupportedImportWarning } from "./index"
+
+export type FieldWarn = (
+  code: UnsupportedImportWarning["code"],
+  field: string,
+  message: string,
+) => void
+
+export function fieldWarner(
+  format: UnsupportedImportWarning["format"],
+  itemPath: string[],
+  warnings: { push(warning: UnsupportedImportWarning): unknown },
+): FieldWarn {
+  return (code, field, message) =>
+    warnings.push({ code, format, itemPath, field, message })
+}
 
 export const METHOD_UPPER: Record<string, Method> = {
   get: "GET",

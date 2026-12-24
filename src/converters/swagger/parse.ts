@@ -57,7 +57,8 @@ function requestBody(
   const body = parameters.findLast((parameter) => parameter.in === "body")
   if (body) {
     const media = consumes.find(isSupportedMedia)
-    if (!media) return undefined
+    // Produces no body, but lets the mapper report the lost one.
+    if (!media) return { content: {} }
     return {
       content: {
         [media]: isMapping(body.schema) ? { schema: body.schema } : {},
@@ -129,6 +130,8 @@ function normalizePaths(
           )
           .map(normalizeParameter),
         ...(body ? { requestBody: body } : {}),
+        // Only read by the mapper to report the lost override.
+        ...(value.schemes ? { servers: value.schemes } : {}),
       }
     }
     normalized[
@@ -147,6 +150,9 @@ function normalizeSecurityDefinitions(value: unknown): Record<string, unknown> {
       schemes[name] = { type: "http", scheme: "basic" }
     } else if (definition.type === "apiKey") {
       schemes[name] = definition
+    } else {
+      // Declared but unsupported, unlike a scheme that is missing.
+      schemes[name] = { type: definition.type }
     }
   }
   return schemes
@@ -198,6 +204,7 @@ export function parseSwaggerSpec(
 
   return {
     openapi: "3.0.0",
+    source: "swagger",
     info: root.info as Normalized["info"],
     servers: host
       ? [{ url: `${scheme}://${host}${basePath || (ownHost ? "/" : "")}` }]

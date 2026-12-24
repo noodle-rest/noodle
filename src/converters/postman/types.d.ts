@@ -12,21 +12,23 @@ declare module "postman-collection" {
 
   interface QueryParam {
     key: string
-    value: string
+    value: string | null
     disabled?: boolean
   }
 
   interface Header {
     key: string
-    value: string
+    value: string | null
     disabled?: boolean
   }
 
   interface FormParam {
     key: string
     value: string
-    src?: string
+    src?: string | string[] | null
     type?: "text" | "file"
+    contentType?: string
+    fileName?: string
     disabled?: boolean
   }
 
@@ -39,7 +41,8 @@ declare module "postman-collection" {
       disabled?: boolean
     }>
     formdata?: PropertyList<FormParam>
-    file?: { src?: string }
+    file?: { src?: string; content?: string }
+    disabled?: boolean
     options?: { raw?: { language?: string } }
   }
 
@@ -64,6 +67,7 @@ declare module "postman-collection" {
     key: string
     value: string | null
     type: string
+    disabled?: boolean
   }
 
   interface PropertyList<T> {
@@ -95,6 +99,7 @@ declare module "postman-collection" {
     items: PropertyList<Item | ItemGroup>
     auth?: AuthMember
     description?: string
+    protocolProfileBehavior?: Record<string, unknown>
   }
 
   interface Collection {
@@ -104,6 +109,7 @@ declare module "postman-collection" {
     items: PropertyList<Item | ItemGroup>
     variables: VariableList
     auth?: AuthMember
+    protocolProfileBehavior?: Record<string, unknown>
   }
 
   const Collection: {

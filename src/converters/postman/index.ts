@@ -15,6 +15,6 @@ export const postmanImporter = {
   import(content: string) {
     const parsed = JSON.parse(content)
     const col = new PmCollection(parsed as Record<string, unknown>)
-    return mapCollection(col)
+    return mapCollection(col, parsed)
   },
 }

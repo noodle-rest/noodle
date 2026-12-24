@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { postmanImporter } from "../../src/converters/postman"
 import { insomniaImporter } from "../../src/converters/insomnia"
+import type { ScriptImportWarning } from "../../src/converters"
 import { runImport } from "../../src/app/import"
 import { formatImport } from "../../src/app/humanOutput"
 
@@ -143,7 +144,9 @@ it.each(
 it("detects Postman collection, folder and request phases without converting source", async () => {
   const result = await postmanImporter.import(JSON.stringify(postman()))
   expect(
-    result.warnings?.map(({ itemPath, phase }) => [itemPath, phase]),
+    (result.warnings as ScriptImportWarning[] | undefined)?.map(
+      ({ itemPath, phase }) => [itemPath, phase],
+    ),
   ).toEqual([
     [["Foreign"], "prerequest"],
     [["Foreign", "Folder"], "test"],
@@ -160,7 +163,9 @@ it("detects Insomnia script phases in JSON v4 and v5 without rewriting APIs", as
       JSON.stringify({ ...insomnia(), __export_format: version }),
     )
     expect(
-      result.warnings?.map(({ itemPath, phase }) => [itemPath, phase]),
+      (result.warnings as ScriptImportWarning[] | undefined)?.map(
+        ({ itemPath, phase }) => [itemPath, phase],
+      ),
     ).toEqual([
       [["Foreign"], "preRequestScript"],
       [["Foreign", "Folder"], "afterResponseScript"],
@@ -361,11 +366,9 @@ it.each(["TRACE", 123])(
     if (folder.type !== "folder") throw Error("missing folder")
     expect(folder.data.children.map(({ data }) => data.name)).toEqual(["Valid"])
     expect(
-      result.warnings?.map(({ itemPath, phase, reason }) => [
-        itemPath,
-        phase,
-        reason,
-      ]),
+      (result.warnings ?? [])
+        .filter((w) => w.code === "foreign-script-not-converted")
+        .map(({ itemPath, phase, reason }) => [itemPath, phase, reason]),
     ).toEqual([
       [["Foreign"], "preRequestScript", "unsupported-globals"],
       [["Foreign", "Folder"], "afterResponseScript", "unsupported-globals"],
