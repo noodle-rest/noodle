@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs"
 import { isAbsolute, relative, resolve, sep } from "node:path"
 import type { ImportOptions } from "../app/import"
+import type { ProxyPolicy } from "../proxy"
 import { expandUserPath } from "../userPath"
 import { truncateToWidth } from "./format"
 import { formatImportWarning } from "../converters"
@@ -74,12 +75,16 @@ export async function runCollectionImport({
   hasUnsavedChanges,
   pending,
   runImport,
+  ...download
 }: {
   values: CollectionImportValues
   collectionDir: string
   hasUnsavedChanges: boolean
   pending: { current: boolean }
   runImport?: ImportRunner
+  proxyPolicy?: ProxyPolicy
+  signal?: AbortSignal
+  onDownloaded?: () => void
 }): Promise<CollectionImportResult | null> {
   if (values.destination === "current" && hasUnsavedChanges) {
     throw new Error("Save all changes before importing into this collection")
@@ -103,6 +108,7 @@ export async function runCollectionImport({
         values.destination === "current"
           ? { kind: "current", collectionDir }
           : { kind: "new", parentDir },
+      ...download,
     })
   } finally {
     pending.current = false

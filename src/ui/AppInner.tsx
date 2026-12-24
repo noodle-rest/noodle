@@ -167,6 +167,7 @@ import {
   runCollectionImport,
   type CollectionImportValues,
 } from "./collectionImport"
+import { isImportUrl } from "../importSource"
 import { extractFileErrors } from "../filestore/load"
 import type { ExternalEditor, ExternalEditorId } from "../externalEditor"
 import { effectiveRequestTags } from "../tags"
@@ -401,6 +402,7 @@ export function AppInner({
   const pendingHeaderFieldRef = useRef<"name" | "color" | null>(null)
   const exportPendingRef = useRef(false)
   const importCollectionPendingRef = useRef(false)
+  const importDownloadRef = useRef<AbortController | null>(null)
   const [runnerDestination, setRunnerDestination] =
     useState<ReturnType<typeof resolveRunnerSource>>(null)
   const [runnerScriptPhase, setRunnerScriptPhase] = useState<
@@ -1722,12 +1724,27 @@ export function AppInner({
   const handleImportCollectionConfirm = useCallback(
     (values: CollectionImportValues) => {
       if (importCollectionPendingRef.current) return
-      overlays.setImportCollectionPending(true)
+      const download = isImportUrl(values.source) ? new AbortController() : null
+      importDownloadRef.current = download
+      overlays.setImportCollectionPending(download ? "downloading" : true)
       void runCollectionImport({
         values,
         collectionDir,
         hasUnsavedChanges,
         pending: importCollectionPendingRef,
+        // The global proxy, as in the CLI: the open collection's proxy is for
+        // its own requests.
+        proxyPolicy: resolveProxyPolicy({
+          noProxy,
+          appProxy,
+          appCredentials: appProxyCredentials,
+          systemProxy,
+        }),
+        signal: download?.signal,
+        onDownloaded: () => {
+          importDownloadRef.current = null
+          overlays.setImportCollectionPending(true)
+        },
       })
         .then(async (result) => {
           if (!result) return
@@ -1761,13 +1778,23 @@ export function AppInner({
           })
         })
         .catch((error: unknown) => {
+          if (download?.signal.aborted) return
           overlays.importCollectionRef.current?.setError(
             error instanceof Error ? error.message : String(error),
           )
         })
-        .finally(() => overlays.setImportCollectionPending(false))
+        .finally(() => {
+          // A newer import that started during the reload owns this state.
+          if (importCollectionPendingRef.current) return
+          importDownloadRef.current = null
+          overlays.setImportCollectionPending(false)
+        })
     },
     [
+      appProxy,
+      appProxyCredentials,
+      noProxy,
+      systemProxy,
       collectionDir,
       hasUnsavedChanges,
       onCollectionImported,
@@ -1778,6 +1805,13 @@ export function AppInner({
       overlays.setNotificationMessage,
     ],
   )
+
+  const handleImportCollectionCancel = useCallback(() => {
+    const download = importDownloadRef.current
+    if (!download && importCollectionPendingRef.current) return
+    download?.abort()
+    overlays.setImportCollectionVisible(false)
+  }, [overlays.setImportCollectionVisible])
 
   // ── Overlay intercepts ────────────────────────────────────────────
   const overlayActions = useOverlayIntercepts({
@@ -1949,7 +1983,7 @@ export function AppInner({
           )
         })
     },
-    importCollectionPendingRef,
+    onImportCollectionCancel: handleImportCollectionCancel,
     onImportCollectionConfirm: handleImportCollectionConfirm,
     onImportOpenConfirm: (pending) => requestCollectionSwitch(pending.path),
     onEditRequestConfirm: (v) =>

@@ -8,6 +8,7 @@ import {
 import { MouseButton } from "@opentui/core"
 import { ActionButton } from "../ActionButton"
 import { Select, type SelectItem } from "../Select"
+import { isImportUrl } from "../../importSource"
 import { useTheme } from "../theme"
 import { VarInput, type VarInputHandle } from "../VarInput"
 import type {
@@ -27,10 +28,13 @@ export interface ImportCollectionOverlayHandle {
   setError: (message: string | null) => void
 }
 
+// A download can still be cancelled; an import that may be writing cannot.
+export type ImportPending = boolean | "downloading"
+
 interface ImportCollectionOverlayProps {
   visible: boolean
   initialParentDir: string
-  pending?: boolean
+  pending?: ImportPending
   onConfirm?: () => void
   onClose?: () => void
 }
@@ -55,6 +59,9 @@ export const ImportCollectionOverlay = forwardRef<
   const [focus, setFocus] = useState<ImportFocus>("source")
   const [destinationOpen, setDestinationOpen] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
+  // Pasting a URL after the initial "@/" leaves all or part of it in front.
+  const sourceValue = source.trim().replace(/^@\/?(?=https?:\/\/)/i, "")
+  const closable = !pending || pending === "downloading"
   const sourceRef = useRef<VarInputHandle | null>(null)
   const parentRef = useRef<VarInputHandle | null>(null)
 
@@ -64,6 +71,7 @@ export const ImportCollectionOverlay = forwardRef<
       : ["source", "destination"]
 
   const cycleFocus = (direction: 1 | -1) => {
+    if (pending) return
     setErrorText(null)
     setFocus((current) => {
       const index = Math.max(0, focusOrder.indexOf(current))
@@ -77,10 +85,9 @@ export const ImportCollectionOverlay = forwardRef<
     cycleFocus,
     commitField: () => cycleFocus(1),
     confirm: () => {
-      const trimmedSource = source.trim()
       const trimmedParent = parentDir.trim()
-      if (!trimmedSource) {
-        setErrorText("Source file is required")
+      if (!sourceValue) {
+        setErrorText("Source file or URL is required")
         return null
       }
       if (destination === "new" && !trimmedParent) {
@@ -89,7 +96,7 @@ export const ImportCollectionOverlay = forwardRef<
       }
       setErrorText(null)
       return {
-        source: trimmedSource,
+        source: sourceValue,
         destination,
         parentDir: trimmedParent,
       }
@@ -118,7 +125,7 @@ export const ImportCollectionOverlay = forwardRef<
       width={72}
       padding={1}
       gap={1}
-      onClose={() => !pending && onClose?.()}
+      onClose={() => closable && onClose?.()}
     >
       <box
         style={{
@@ -129,7 +136,7 @@ export const ImportCollectionOverlay = forwardRef<
         }}
       >
         <text fg={theme.text}>Import Collection</text>
-        <EscapeClose onClose={() => !pending && onClose?.()} />
+        <EscapeClose onClose={() => closable && onClose?.()} />
       </box>
 
       <box
@@ -141,7 +148,7 @@ export const ImportCollectionOverlay = forwardRef<
         }}
       >
         <box style={{ flexDirection: "column" }}>
-          <text fg={theme.textMuted}>Source File</text>
+          <text fg={theme.textMuted}>Source File or URL</text>
           <box
             onMouseDown={(event) => {
               if (event.button === MouseButton.LEFT) setFocus("source")
@@ -152,12 +159,14 @@ export const ImportCollectionOverlay = forwardRef<
               value={source}
               env={null}
               isEditing
-              isFocused={focus === "source"}
+              isFocused={focus === "source" && !pending}
               onChange={(value) => {
                 setSource(value)
                 setErrorText(null)
               }}
-              pathCompletion={{ kind: "file" }}
+              pathCompletion={
+                isImportUrl(sourceValue) ? undefined : { kind: "file" }
+              }
               placeholder="@/api.yml"
               backgroundColor={theme.backgroundElement}
               focusedBackgroundColor={theme.borderSubtle}
@@ -178,10 +187,11 @@ export const ImportCollectionOverlay = forwardRef<
             items={DESTINATIONS}
             value={destination}
             onChange={(value) => {
+              if (pending) return
               setDestination(value as CollectionImportDestination)
               setErrorText(null)
             }}
-            focused={focus === "destination"}
+            focused={focus === "destination" && !pending}
             onOpenChange={setDestinationOpen}
             onActivate={() => setFocus("destination")}
             triggerPriority={110}
@@ -201,7 +211,7 @@ export const ImportCollectionOverlay = forwardRef<
                 value={parentDir}
                 env={null}
                 isEditing
-                isFocused={focus === "parent"}
+                isFocused={focus === "parent" && !pending}
                 onChange={(value) => {
                   setParentDir(value)
                   setErrorText(null)
@@ -240,14 +250,20 @@ export const ImportCollectionOverlay = forwardRef<
       >
         <ActionButton
           shortcut="^S"
-          label={pending ? "importing..." : "import"}
-          disabled={pending}
+          label={
+            pending === "downloading"
+              ? "downloading..."
+              : pending
+                ? "importing..."
+                : "import"
+          }
+          disabled={Boolean(pending)}
           onAction={() => onConfirm?.()}
         />
         <ActionButton
           shortcut="esc"
-          label="close"
-          disabled={pending}
+          label={pending === "downloading" ? "cancel" : "close"}
+          disabled={!closable}
           onAction={() => onClose?.()}
         />
       </box>

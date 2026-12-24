@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import { act, createRef } from "react"
+import { act, createRef, useState } from "react"
 import { createTestRender } from "../testRender"
 import { KeymapProvider } from "@opentui/keymap/react"
 import { MouseButtons } from "@opentui/core/testing"
@@ -112,6 +112,63 @@ describe("ImportCollectionOverlay", () => {
       await render.mockMouse.click(0, 0, MouseButtons.LEFT)
     })
     expect(closeCount).toBe(0)
+    act(() => render.renderer.destroy())
+    cleanup()
+  })
+
+  it("accepts a URL without file completion and can be closed while downloading", async () => {
+    const { keymap, cleanup } = setupKeymap()
+    const ref = createRef<ImportCollectionOverlayHandle>()
+    let closeCount = 0
+    let setPending!: (pending: "downloading") => void
+    function Harness() {
+      const [pending, set] = useState<false | "downloading">(false)
+      setPending = set
+      return (
+        <ImportCollectionOverlay
+          visible
+          pending={pending}
+          ref={ref}
+          initialParentDir="/collections"
+          onClose={() => closeCount++}
+        />
+      )
+    }
+    const render = await testRender(
+      <KeymapProvider keymap={keymap}>
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <Harness />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 90, height: 24 },
+    )
+    await render.renderOnce()
+    expect(render.captureCharFrame()).toContain("Source File or URL")
+    const url = "https://api.test/openapi.json"
+    // The field starts as "@/", which a pasted URL lands behind.
+    await act(async () => render.mockInput.pressBackspace())
+    await act(async () => render.mockInput.typeText(url))
+    await render.renderOnce()
+    const frame = render.captureCharFrame()
+    expect(frame).toContain(url)
+    expect(frame).not.toMatch(/Loading|No matching paths|Folder unavailable/)
+    let values: ReturnType<ImportCollectionOverlayHandle["confirm"]>
+    act(() => {
+      values = ref.current?.confirm() ?? null
+    })
+    expect(values!.source).toBe(url)
+
+    act(() => setPending("downloading"))
+    await render.renderOnce()
+    expect(render.captureCharFrame()).toContain("downloading...")
+    expect(render.captureCharFrame()).toContain("esc cancel")
+    await act(async () => render.mockInput.typeText("/edited"))
+    await render.renderOnce()
+    expect(render.captureCharFrame()).not.toContain("edited")
+    await act(async () => {
+      await render.mockMouse.click(0, 0, MouseButtons.LEFT)
+    })
+    expect(closeCount).toBe(1)
     act(() => render.renderer.destroy())
     cleanup()
   })
