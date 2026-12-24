@@ -120,7 +120,7 @@ describe("ImportCollectionOverlay", () => {
     const { keymap, cleanup } = setupKeymap()
     const ref = createRef<ImportCollectionOverlayHandle>()
     let closeCount = 0
-    let setPending!: (pending: "downloading") => void
+    let setPending!: (pending: false | "downloading") => void
     function Harness() {
       const [pending, set] = useState<false | "downloading">(false)
       setPending = set
@@ -162,9 +162,24 @@ describe("ImportCollectionOverlay", () => {
     await render.renderOnce()
     expect(render.captureCharFrame()).toContain("downloading...")
     expect(render.captureCharFrame()).toContain("esc cancel")
+    const rows = render.captureCharFrame().split("\n")
+    const row = rows.findIndex((line) => line.includes("/collections"))
+    await act(async () => {
+      await render.mockMouse.click(
+        rows[row]!.indexOf("/collections"),
+        row,
+        MouseButtons.LEFT,
+      )
+    })
     await act(async () => render.mockInput.typeText("/edited"))
     await render.renderOnce()
     expect(render.captureCharFrame()).not.toContain("edited")
+    // After a failed download the clicked field takes input again.
+    act(() => setPending(false))
+    await act(async () => render.mockInput.typeText("X"))
+    await render.renderOnce()
+    expect(render.captureCharFrame()).toMatch(/X\/collections|\/collectionsX/)
+    act(() => setPending("downloading"))
     await act(async () => {
       await render.mockMouse.click(0, 0, MouseButtons.LEFT)
     })

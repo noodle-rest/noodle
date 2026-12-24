@@ -158,8 +158,8 @@ export const ImportCollectionOverlay = forwardRef<
               ref={sourceRef}
               value={source}
               env={null}
-              isEditing
-              isFocused={focus === "source" && !pending}
+              isEditing={!pending}
+              isFocused={focus === "source"}
               onChange={(value) => {
                 setSource(value)
                 setErrorText(null)
@@ -210,8 +210,8 @@ export const ImportCollectionOverlay = forwardRef<
                 ref={parentRef}
                 value={parentDir}
                 env={null}
-                isEditing
-                isFocused={focus === "parent" && !pending}
+                isEditing={!pending}
+                isFocused={focus === "parent"}
                 onChange={(value) => {
                   setParentDir(value)
                   setErrorText(null)

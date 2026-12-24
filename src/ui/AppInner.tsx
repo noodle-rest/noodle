@@ -1748,6 +1748,8 @@ export function AppInner({
       })
         .then(async (result) => {
           if (!result) return
+          // Still busy: a close or a second import must wait for the reload.
+          importCollectionPendingRef.current = true
           const importMessage = formatCollectionImportMessage(result.warnings)
           if (values.destination === "current") {
             await onEnvListChanged().catch(() => {})
@@ -1784,8 +1786,7 @@ export function AppInner({
           )
         })
         .finally(() => {
-          // A newer import that started during the reload owns this state.
-          if (importCollectionPendingRef.current) return
+          importCollectionPendingRef.current = false
           importDownloadRef.current = null
           overlays.setImportCollectionPending(false)
         })
