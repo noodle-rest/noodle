@@ -457,10 +457,9 @@ describe("OpenAPI 3.1 request bodies", () => {
         next: { ...node, description: "next" },
       },
     }
-    expect(requestBody({ schema: node }, { schemas: { Node } })).toMatchObject({
-      body: { id: 0 },
-      warnings: [{ field: "description" }],
-    })
+    const result = requestBody({ schema: node }, { schemas: { Node } })
+    expect(result.body).toEqual({ id: 0 })
+    expect(result.warnings).toMatchObject([{ field: "description" }])
   })
 
   it("terminates a required recursive reference with a nullable type array", () => {

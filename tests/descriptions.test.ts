@@ -203,6 +203,22 @@ describe("import", () => {
         description: "SECRET",
       },
     },
+    { parameters: [{ $ref: "#/components/parameters/Alias" }] },
+    { requestBody: { $ref: "#/components/requestBodies/Alias" } },
+    {
+      requestBody: {
+        content: {
+          "application/x-www-form-urlencoded": {
+            schema: {
+              type: "object",
+              properties: {
+                a: { $ref: "https://a.test/s.json", description: "SECRET" },
+              },
+            },
+          },
+        },
+      },
+    },
   ])(
     "warns about a description beside a 3.1 reference: %j",
     async (operation) => {
@@ -213,8 +229,18 @@ describe("import", () => {
           servers: [{ url: "https://a.test" }],
           paths: { "/users": { post: operation } },
           components: {
-            parameters: { A: { name: "a", in: "query", schema: {} } },
+            parameters: {
+              A: { name: "a", in: "query", schema: {} },
+              Alias: {
+                $ref: "#/components/parameters/A",
+                description: "SECRET",
+              },
+            },
             requestBodies: {
+              Alias: {
+                $ref: "#/components/requestBodies/B",
+                description: "SECRET",
+              },
               B: { content: { "application/json": { example: {} } } },
             },
           },

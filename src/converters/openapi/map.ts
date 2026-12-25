@@ -310,21 +310,22 @@ function hasFieldDescription(
   raw: unknown,
   resolve: ResolveRef = (value) => value,
 ): boolean {
-  // A 3.1 reference can carry its own description, which resolve() drops.
-  if (hasDescription(raw)) return true
-  const field = resolve(raw)
+  // Schema mode keeps descriptions set beside any reference in a chain. The
+  // unresolved value covers references that cannot be followed.
+  const described = (value: unknown) =>
+    hasDescription(value) || hasDescription(resolve(value, true))
+  if (described(raw)) return true
+  const field = resolve(raw, true)
   if (!isMapping(field)) return false
-  if (hasDescription(field)) return true
   const content = isMapping(field.content) ? Object.values(field.content) : []
   return [field, ...content].some((media) => {
-    const schema = isMapping(media) ? resolve(media.schema, true) : undefined
-    if (!isMapping(schema)) return false
+    if (!isMapping(media)) return false
+    if (described(media.schema)) return true
+    const schema = resolve(media.schema, true)
     return (
-      hasDescription(schema) ||
-      (isMapping(schema.properties) &&
-        Object.values(schema.properties).some((property) =>
-          hasDescription(resolve(property, true)),
-        ))
+      isMapping(schema) &&
+      isMapping(schema.properties) &&
+      Object.values(schema.properties).some(described)
     )
   })
 }
