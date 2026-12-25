@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react"
+import { FOLD_KEY } from "./footer"
 import { ACTIONS, actionNames, keyLabel, type Keys } from "./keys"
 import { isMac } from "./platform"
 
@@ -10,6 +11,7 @@ const MOVES = [
   ["Edit the selected row, or keep the edit", "↵"],
   ["Turn the selected row on or off", "Space"],
   ["Cancel the edit, or go back to the sidebar", "Esc"],
+  ["Fold or unfold the text at the cursor", FOLD_KEY],
 ]
 const groups = [...new Set(actionNames.map((name) => ACTIONS[name][0]))]
 

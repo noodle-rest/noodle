@@ -1,5 +1,6 @@
 import { EditorView } from "codemirror"
 import { flushSync } from "react-dom"
+import type { FocusKind } from "./footer"
 import { menuTarget } from "./menuKeys"
 
 /**
@@ -31,6 +32,13 @@ const paneElement = (name: Pane) =>
 export const isTyping = (target: Element) =>
   !!target.closest(".cm-panel") ||
   (target.matches(TEXT) && target.getAttribute("aria-readonly") !== "true")
+
+export function focusKind(target: Element): FocusKind {
+  if (target.closest(".cm-panel")) return "search"
+  if (target.matches("textarea")) return "description"
+  if (isTyping(target)) return "text"
+  return target.closest(ROW) ? "row" : "none"
+}
 
 const editor = (field: HTMLElement) =>
   field.matches(".cm-content")

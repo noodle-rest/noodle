@@ -1,8 +1,13 @@
 import { json } from "@codemirror/lang-json"
 import { xml } from "@codemirror/lang-xml"
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
+import {
+  HighlightStyle,
+  syntaxHighlighting,
+  toggleFold,
+} from "@codemirror/language"
 import { openSearchPanel, search } from "@codemirror/search"
 import { Compartment, EditorState } from "@codemirror/state"
+import { keymap } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 import { basicSetup, EditorView } from "codemirror"
 import { useEffect, useRef } from "react"
@@ -74,6 +79,8 @@ export function CodeEditor({
       parent: host.current!,
       doc: value,
       extensions: [
+        // First, because Ctrl+G also finds the next match outside a Mac.
+        keymap.of([{ key: "Ctrl-g", run: toggleFold }]),
         basicSetup,
         search({ top: true }),
         colors,

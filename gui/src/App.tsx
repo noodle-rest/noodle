@@ -27,7 +27,9 @@ import {
   type ActionName,
 } from "./keys"
 import { Menu } from "./Menu"
+import { footerHints, type FocusKind, type Hint } from "./footer"
 import {
+  focusKind,
   isTyping,
   jumpTo,
   navigate,
@@ -120,7 +122,7 @@ export function App({ initial }: { initial: Settings }) {
   const [pane, setPane] = useState<Pane>("sidebar")
   /** The pane that hides the other one, until another request opens. */
   const [full, setFull] = useState<Pane | null>(null)
-  const [inEditor, setInEditor] = useState(false)
+  const [focused, setFocused] = useState<FocusKind>("none")
   /** Shows a letter on each target, until one is pressed. */
   const [jumping, setJumping] = useState(false)
   const [requestTab, setRequestTab] = useState<RequestTab>("Headers")
@@ -575,12 +577,13 @@ export function App({ initial }: { initial: Settings }) {
     target: EventTarget
     type: string
   }) => {
-    if (type === "focus") noteFocus(target as Element)
-    else setJumping(false)
+    if (type === "focus") {
+      noteFocus(target as Element)
+      setFocused(focusKind(target as Element))
+    } else setJumping(false)
     const area = (target as Element).closest<HTMLElement>("[data-pane]")
     if (!area) return
     setPane(area.dataset.pane as Pane)
-    setInEditor(!!(target as Element).closest(".editor"))
   }
 
   // ── View ────────────────────────────────────────────────────────────
@@ -683,43 +686,36 @@ export function App({ initial }: { initial: Settings }) {
   }
   const dirty = !!current && isDirty(current)
   const busy = !!current?.sending
-  const hint = (
-    action: ActionName,
-    label: string,
-    run: () => unknown,
-    done = false,
-  ) => ({ action, label, run, done })
-  const hints = [
-    ...(activePane !== "sidebar"
-      ? [
-          hint("request_send", "Send", send),
-          ...(dirty ? [hint("request_save", "Save", () => save())] : []),
-          ...(inEditor || bodyText
-            ? [hint("request_find", "Search text", searchPane)]
-            : []),
-          ...(bodyText
-            ? [
-                copied === response
-                  ? hint("response_copy_body", "Copied", copyBody, true)
-                  : hint("response_copy_body", "Copy body", copyBody),
-              ]
-            : []),
-        ]
-      : [
-          ...(collection
-            ? [
-                hint("request_find", "Find request", () =>
-                  setPicker("requests"),
-                ),
-              ]
-            : []),
-          hint("collection_switcher", "Switch collection", () =>
-            setPicker("collections"),
-          ),
-        ]),
-    hint("layout_toggle", "Layout", switchLayout),
-    hint("command_palette", "Commands", () => setPicker("commands")),
-  ]
+  const footer = footerHints({
+    pane: activePane,
+    focus: focused,
+    collection: !!collection,
+    requestTab,
+    bodyType: current?.draft.bodyType,
+    responseText: !!bodyText,
+    overlay: !!(picker || dialog || menuAt),
+    jumping,
+  })
+  const footerHint = ({ action, key, word }: Hint) => {
+    const isCopied = action === "response_copy_body" && copied === response
+    const label = (
+      <span className="label">
+        <kbd>{action ? keyFor(action) : key}</kbd> {isCopied ? "copied" : word}
+      </span>
+    )
+    if (!action) return <span key={word}>{label}</span>
+    return (
+      <button
+        key={word}
+        className={isCopied ? "s2" : undefined}
+        onClick={() => {
+          if (works[action]?.(false) ?? true) void run[action](document.body)
+        }}
+      >
+        {label}
+      </button>
+    )
+  }
   const requestActions: {
     label: string
     dialog: DialogKind
@@ -1070,39 +1066,14 @@ export function App({ initial }: { initial: Settings }) {
         )}
       </main>
 
-      <footer className="statusbar">
-        <div className="create">
-          <button
-            disabled={!collection}
-            onClick={() => setDialog("new-request")}
-          >
-            <span className="label">
-              <kbd>{keyFor("request_new")}</kbd> New request
-            </span>
-          </button>
-          <button
-            disabled={!collection}
-            onClick={() => setDialog("new-folder")}
-          >
-            <span className="label">
-              <kbd>{keyFor("folder_new")}</kbd>{" "}
-              <span className="name">New folder</span>
-            </span>
-          </button>
-        </div>
-        <div className="hints" role="group" aria-label="Shortcuts">
-          {hints.map(({ action, label, done, run }) => (
-            <button
-              key={action}
-              className={done ? "s2" : undefined}
-              onClick={() => void run()}
-            >
-              <span className="label">
-                {keyFor(action) && <kbd>{keyFor(action)}</kbd>} {label}
-              </span>
-            </button>
-          ))}
-        </div>
+      <footer
+        className="statusbar"
+        aria-label="Shortcuts"
+        // The selected row keeps the focus, because the shortcuts work on it.
+        onMouseDown={(event) => event.preventDefault()}
+      >
+        <div>{footer.left.map(footerHint)}</div>
+        <div>{footer.right.map(footerHint)}</div>
       </footer>
 
       {picker && (
