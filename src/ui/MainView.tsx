@@ -52,6 +52,8 @@ interface MainViewProps {
   responseBodyView?: "source" | "visual"
   onResponseBodyViewChange?: (view: "source" | "visual") => void
   timelineEntries: import("../schema").TimelineEntry[]
+  timelineMaxEntries?: number
+  historyVersion?: number
   initialResponseTab?: import("./tabs/uiState").ResponseTabKind
   onResponseTabChange: (tab: import("./tabs/uiState").ResponseTabKind) => void
   onOpenTimelineEntry?: (entry: import("../schema").TimelineEntry) => void
@@ -144,6 +146,8 @@ export function MainView({
   responseBodyView,
   onResponseBodyViewChange,
   timelineEntries,
+  timelineMaxEntries,
+  historyVersion,
   initialResponseTab,
   onResponseTabChange,
   onOpenTimelineEntry,
@@ -406,6 +410,8 @@ export function MainView({
             onFieldActivate={interactive ? folderEb.activateAt : undefined}
             onFieldToggle={interactive ? folderEb.toggleAt : undefined}
             interactive={interactive}
+            timelineMaxEntries={timelineMaxEntries}
+            historyVersion={historyVersion}
           />
         ) : (
           <RequestResponseView

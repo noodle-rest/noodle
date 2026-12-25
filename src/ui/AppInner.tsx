@@ -738,6 +738,7 @@ export function AppInner({
     timelineMaxEntries,
     eb.activeTab === "assertions" || eb.activeTab === "captures",
   )
+  const [historyVersion, setHistoryVersion] = useState(0)
   const handleResponseComplete = useCallback(
     (
       req: NoodleRequest,
@@ -762,6 +763,7 @@ export function AppInner({
             prepared,
           ),
         )
+        .then(() => setHistoryVersion((version) => version + 1))
         .catch(() => showToast("Failed to save request history", "error"))
     },
     [
@@ -2298,6 +2300,8 @@ export function AppInner({
             responseState={responseState}
             responseBodyView={responseBodyView}
             onResponseBodyViewChange={setResponseBodyView}
+            timelineMaxEntries={timelineMaxEntries}
+            historyVersion={historyVersion}
             timelineEntries={timeline.entries}
             initialResponseTab={initialResponseTab}
             onResponseTabChange={onResponseTabChange}

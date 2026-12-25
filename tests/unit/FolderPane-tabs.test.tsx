@@ -1,7 +1,12 @@
-import { expect, it } from "bun:test"
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type { ScrollBoxRenderable } from "@opentui/core"
+import { stringWidth } from "bun"
 import { act, useEffect, useRef, useState } from "react"
 import { KeymapProvider, useBindings } from "@opentui/keymap/react"
-import { createTestRender } from "../testRender"
+import { createTestRender, waitForHookState } from "../testRender"
 import { setupKeymap } from "./_helpers"
 import { ThemeProvider } from "../../src/ui/theme"
 import { THEMES } from "../../src/ui/theme-data"
@@ -12,19 +17,31 @@ import { createFolderLayers } from "../../src/ui/keymap/folderLayers"
 import type { AppKeymapContext } from "../../src/ui/keymap/types"
 import { bindingDefaults } from "../../src/ui/keybind"
 import { useEditModeSync } from "../../src/ui/useEditModeSync"
-import type { Folder } from "../../src/schema"
+import type { CollectionItem, Folder, TimelineEntry } from "../../src/schema"
+import * as filestore from "../../src/filestore"
 
 const testRender = createTestRender()
 const empty: Folder = { id: "api", path: "api", name: "API", children: [] }
 
-async function mount(initialFolder = empty, interactive = true) {
+async function mount(
+  initialFolder = empty,
+  interactive = true,
+  {
+    collectionDir = "/tmp/collection",
+    width = 100,
+    timelineMaxEntries = 50,
+  } = {},
+) {
   const { keymap, host } = setupKeymap()
   let editor!: ReturnType<typeof useFolderEditBrowse>
   let draft!: ReturnType<typeof useFolderDraft>
   let switchFolder!: (folder: Folder) => void
+  let historySaved!: () => void
   function Harness() {
     const [folder, setFolder] = useState(initialFolder)
     switchFolder = setFolder
+    const [historyVersion, setHistoryVersion] = useState(0)
+    historySaved = () => setHistoryVersion((version) => version + 1)
     draft = useFolderDraft(folder)
     editor = useFolderEditBrowse(draft.folderDraft, draft, {
       optionalTabMenuEnabled: interactive,
@@ -57,7 +74,9 @@ async function mount(initialFolder = empty, interactive = true) {
     }, [])
     return (
       <FolderPane
-        collectionDir="/tmp/collection"
+        collectionDir={collectionDir}
+        timelineMaxEntries={timelineMaxEntries}
+        historyVersion={historyVersion}
         folder={draft.folderDraft}
         focused
         editState={editor.editState}
@@ -88,7 +107,7 @@ async function mount(initialFolder = empty, interactive = true) {
         <Harness />
       </ThemeProvider>
     </KeymapProvider>,
-    { width: 100, height: 20 },
+    { width, height: 20 },
   )
   const settle = () =>
     act(async () => {
@@ -129,6 +148,18 @@ async function mount(initialFolder = empty, interactive = true) {
       })
       await settle()
     },
+    historySaved: async () => {
+      await act(() => {
+        historySaved()
+      })
+    },
+    openActivity: async () => {
+      await act(() => {
+        editor.enterBrowseAt("activity")
+      })
+    },
+    waitFor: (check: (frame: string) => boolean) =>
+      waitForHookState(render, () => check(render.captureCharFrame())),
     tab: (field: string) =>
       render.renderer.root.findDescendantById(`tab-${field}`),
   }
@@ -245,4 +276,303 @@ it("keeps inline and external script tabs visible and omits + in read-only mode"
   await h.press("right")
   expect(h.editor().activeTab).toBe("meta")
   expect(h.editor().optionalTabMenuActive).toBe(false)
+})
+
+describe("folder Activity tab", () => {
+  let dir: string
+  let load: ReturnType<typeof spyOn<typeof filestore, "loadTimeline">>
+  const originalLoad = filestore.loadTimeline
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "noodle-folder-activity-"))
+    load = spyOn(filestore, "loadTimeline")
+  })
+  afterEach(async () => {
+    load.mockRestore()
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  const request = (id: string, name: string): CollectionItem => ({
+    type: "request",
+    data: {
+      id,
+      name,
+      method: "GET",
+      url: "https://example.com",
+      headers: {},
+      params: [],
+      timeout: 0,
+    },
+  })
+  const folder = (path: string, children: CollectionItem[]): Folder => ({
+    id: path.slice(path.lastIndexOf("/") + 1),
+    name: path,
+    path,
+    children,
+  })
+  const send = async (id: string, count = 1) => {
+    const entry: TimelineEntry = {
+      timestamp: Date.now() - 120_000,
+      request: {
+        id,
+        name: id,
+        method: "GET",
+        url: "https://example.com",
+        headers: {},
+        params: [],
+      },
+      response: {
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        body: "{}",
+        timeMs: 120,
+        size: 2,
+      },
+    }
+    for (let i = 0; i < count; i++)
+      await filestore.saveTimelineEntry(dir, id, entry, 100)
+  }
+  const line = (frame: string, text: string) =>
+    frame.split("\n").find((row) => row.includes(text)) ?? ""
+
+  it("counts nested requests and names them by their path in the folder", async () => {
+    await send("api/v1/payments/refund")
+    const h = await mount(
+      folder("api", [
+        {
+          type: "folder",
+          data: folder("api/v1", [
+            {
+              type: "folder",
+              data: folder("api/v1/payments", [
+                request("api/v1/payments/refund", "Refund"),
+              ]),
+            },
+            {
+              type: "folder",
+              data: folder("api/v1/orders", [
+                request("api/v1/orders/refund", "Refund"),
+              ]),
+            },
+          ]),
+        },
+      ]),
+      true,
+      { collectionDir: dir },
+    )
+    await h.openActivity()
+    await h.waitFor((frame) => frame.includes("v1/payments/Refund"))
+    const frame = h.captureCharFrame()
+    expect(line(frame, "v1/payments/Refund")).toContain("1c")
+    expect(line(frame, "v1/orders/Refund")).toContain("\u2014")
+  })
+
+  it("settles each folder when the selection changes during a load", async () => {
+    await send("slow/a")
+    const release = Promise.withResolvers<void>()
+    const finished: Promise<unknown>[] = []
+    load.mockImplementation((...args) => {
+      const result = (async () => {
+        if (args[1] === "slow/a") await release.promise
+        return originalLoad(...args)
+      })()
+      finished.push(result)
+      return result
+    })
+    const h = await mount(folder("slow", [request("slow/a", "Slow")]), true, {
+      collectionDir: dir,
+    })
+    await h.openActivity()
+    await h.settle()
+    expect(h.captureCharFrame()).toContain("Loading...")
+    expect(h.captureCharFrame()).not.toContain("No activity data.")
+
+    await h.switchFolder(folder("none", []))
+    await h.openActivity()
+    await h.settle()
+    expect(h.captureCharFrame()).toContain("No requests in this folder.")
+    expect(h.captureCharFrame()).not.toContain("Loading...")
+
+    await h.switchFolder(folder("fast", [request("fast/b", "Fast")]))
+    await h.openActivity()
+    await h.waitFor((frame) => frame.includes("No activity yet."))
+    await act(async () => {
+      release.resolve()
+      await Promise.all(finished)
+    })
+    await h.settle()
+    expect(h.captureCharFrame()).toContain("No activity yet.")
+    expect(h.captureCharFrame()).not.toContain("Slow")
+  })
+
+  it.each(["entries: [", "just text\n"])(
+    "keeps the other stats when a history file is unreadable: %s",
+    async (source) => {
+      await send("api/good")
+      await writeFile(join(dir, ".timeline/api/bad.yml"), source)
+      const h = await mount(
+        folder("api", [request("api/good", "Good"), request("api/bad", "Bad")]),
+        true,
+        { collectionDir: dir },
+      )
+      await h.openActivity()
+      await h.waitFor((frame) => frame.includes("Good"))
+      expect(line(h.captureCharFrame(), "Good")).toContain("100%")
+      expect(line(h.captureCharFrame(), "Bad")).toContain("unreadable")
+    },
+  )
+
+  it("refreshes after a saved entry and request changes, not after draft edits", async () => {
+    await send("api/one")
+    const api = folder("api", [request("api/one", "One")])
+    const h = await mount(api, true, { collectionDir: dir })
+    await h.openActivity()
+    await h.waitFor((frame) => frame.includes("1c"))
+    expect(load).toHaveBeenCalledTimes(1)
+
+    await act(() => h.draft().setDescription("edited"))
+    await h.settle()
+    expect(load).toHaveBeenCalledTimes(1)
+
+    await send("api/one")
+    const release = Promise.withResolvers<void>()
+    load.mockImplementationOnce(async (...args) => {
+      await release.promise
+      return originalLoad(...args)
+    })
+    await h.historySaved()
+    await h.settle()
+    expect(line(h.captureCharFrame(), "One")).toContain("1c")
+    await act(async () => release.resolve())
+    await h.waitFor((frame) => frame.includes("2c"))
+
+    // The description draft is still open while the requests change.
+    const post = request("api/one", "Renamed")
+    if (post.type === "request") post.data.method = "POST"
+    await h.switchFolder({
+      ...api,
+      children: [post, request("api/two", "Two")],
+    })
+    await h.waitFor((frame) => frame.includes("Renamed"))
+    expect(line(h.captureCharFrame(), "Renamed")).toContain("POST")
+    expect(h.captureCharFrame()).toContain("Two")
+    expect(h.draft().folderDraft?.description).toBe("edited")
+  })
+
+  it("scrolls with the keyboard and still switches tabs with Left and Right", async () => {
+    const ids = Array.from({ length: 30 }, (_, i) => `api/r${i}`)
+    await send(ids[0]!)
+    const h = await mount(
+      folder(
+        "api",
+        ids.map((id) => request(id, id.slice(4))),
+      ),
+      true,
+      { collectionDir: dir },
+    )
+    await h.openActivity()
+    await h.waitFor((frame) => frame.includes("r0"))
+    await h.settle()
+    const box = h.renderer.root.findDescendantById(
+      "folder-tab-scrollbox",
+    ) as ScrollBoxRenderable
+    const bottom = box.scrollHeight - box.viewport.height
+    expect(bottom).toBeGreaterThan(20)
+    await h.press("down")
+    await h.press("down")
+    expect(box.scrollTop).toBe(2)
+    await h.press("up")
+    expect(box.scrollTop).toBe(1)
+    await h.press("pagedown")
+    expect(box.scrollTop).toBeGreaterThan(5)
+    await h.press("end")
+    expect(box.scrollTop).toBe(bottom)
+    await h.press("pageup")
+    expect(box.scrollTop).toBeLessThan(bottom)
+    await h.press("home")
+    expect(box.scrollTop).toBe(0)
+
+    h.keymap.setData("app.overlay", "help")
+    await h.press("down")
+    expect(box.scrollTop).toBe(0)
+    h.keymap.setData("app.overlay", "none")
+
+    await h.press("end")
+    await h.press("right")
+    expect(h.editor().optionalTabMenuActive).toBe(true)
+    await h.press("up")
+    expect(box.scrollTop).toBe(bottom)
+    await h.press("left")
+    expect(h.editor().activeTab).toBe("activity")
+    await h.press("left")
+    expect(h.editor().activeTab).toBe("auth")
+    expect(box.scrollTop).toBe(0)
+  })
+
+  it("marks a call count that reached the history limit", async () => {
+    await send("api/full", 3)
+    await send("api/below", 2)
+    const h = await mount(
+      folder("api", [
+        request("api/full", "Full"),
+        request("api/below", "Below"),
+      ]),
+      true,
+      { collectionDir: dir, timelineMaxEntries: 3 },
+    )
+    await h.openActivity()
+    await h.waitFor((frame) => frame.includes("Full"))
+    expect(line(h.captureCharFrame(), "Full")).toContain(" 3+ ")
+    expect(line(h.captureCharFrame(), "Below")).toContain(" 2c ")
+  })
+
+  it("keeps columns apart, uses the free width, and drops columns when narrow", async () => {
+    const long = "List every archived payment method"
+    const wide =
+      "\u{1F680} \u6771\u4EAC\u6771\u4EAC\u6771\u4EAC\u6771\u4EAC\u6771\u4EAC\u6771\u4EAC\u6771\u4EAC"
+    await send("api/long", 50)
+    await send("api/wide")
+    await mkdir(join(dir, ".timeline/api"), { recursive: true })
+    await writeFile(join(dir, ".timeline/api/bad.yml"), "[")
+    const h = await mount(
+      folder("api", [
+        request("api/long", long),
+        request("api/wide", wide),
+        request("api/bad", "Broken history file"),
+      ]),
+      true,
+      { collectionDir: dir },
+    )
+    await h.openActivity()
+    await h.waitFor((frame) => frame.includes(long))
+    expect(line(h.captureCharFrame(), long)).toMatch(
+      / GET {4}List every archived payment method +100% 120ms 50\+ \u00B7 2m/,
+    )
+    expect(h.captureCharFrame()).toContain(wide)
+
+    // Each step has the row that shows which columns are left.
+    for (const [width, row] of [
+      [
+        70,
+        "GET    List every archived payment method  100% 120ms 50+ \u00B7 2m",
+      ],
+      [52, "GET    List every archi\u2026 100% 120ms 50+ \u00B7 2m"],
+      [44, "GET    List every arc\u2026 100% 120ms 2m"],
+      [38, "GET    List every arc\u2026 100% 2m"],
+      [32, "GET    List every ar\u2026 100%"],
+      [26, "GET    List every a\u2026"],
+      [20, "List every ar\u2026"],
+    ] as const) {
+      await act(() => h.resize(width, 20))
+      await h.waitFor(
+        (frame) => line(frame, "List").replaceAll("\u2502", "").trim() === row,
+      )
+      expect(h.captureCharFrame()).toMatch(
+        / GET .* unreadable|\u2026 unreadable/,
+      )
+      // Wide characters take two cells, so a wrong width would move the border.
+      expect(stringWidth(line(h.captureCharFrame(), "\u6771"))).toBe(width)
+    }
+  })
 })
