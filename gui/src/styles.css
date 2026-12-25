@@ -20,6 +20,7 @@ html {
   --pop: color-mix(in srgb, var(--text) 5%, var(--background));
   /* The muted color of several themes is too dark for small text. */
   --muted: color-mix(in srgb, var(--textMuted) 65%, var(--text));
+  --active: color-mix(in srgb, var(--primary) 65%, var(--background));
   --mono:
     "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
@@ -107,7 +108,7 @@ kbd {
 
 .app {
   display: grid;
-  grid-template: 46px 1fr / clamp(200px, 20vw, 280px) 1fr;
+  grid-template: 46px 1fr 38px / clamp(200px, 20vw, 280px) 1fr;
   height: 100%;
 }
 
@@ -151,6 +152,7 @@ kbd {
 
 /* Sidebar */
 aside {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -162,16 +164,6 @@ nav {
   min-height: 0;
   overflow-y: auto;
   padding: 8px 8px 12px;
-}
-.create {
-  display: flex;
-  gap: 2px;
-  padding: 8px;
-  border-top: 1px solid var(--line);
-}
-.create button:first-child {
-  flex: 1;
-  justify-content: flex-start;
 }
 ul {
   list-style: none;
@@ -434,6 +426,74 @@ input[type="checkbox"] {
   outline-offset: 2px;
 }
 
+/* The active pane. Its frame covers the lines around it. */
+[data-active="sidebar"] > aside::after,
+[data-active="request"] [data-pane="request"]::after,
+[data-active="response"] [data-pane="response"]::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: -1px 0 -1px -1px;
+  border: 1px solid var(--active);
+  pointer-events: none;
+}
+[data-active="sidebar"] > aside::after {
+  inset: -1px -1px -1px 0;
+}
+.side-by-side [data-pane="request"]::after {
+  right: -1px;
+}
+[data-active="url"] .url {
+  border-color: var(--active);
+}
+
+/* Status bar */
+.statusbar {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  background: var(--backgroundPanel);
+  border-top: 1px solid var(--line);
+}
+.create {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 2px;
+  padding: 0 8px;
+  border-right: 1px solid var(--line);
+}
+.create button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+}
+.create kbd {
+  margin-left: auto;
+}
+.hints {
+  display: flex;
+  gap: 2px;
+  padding: 0 10px;
+  overflow: hidden;
+}
+.hints button {
+  flex: none;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.hints button:hover {
+  color: var(--text);
+}
+.hints kbd {
+  color: var(--text);
+}
+/* Shortcuts that work in every pane. */
+.hints button:nth-last-child(2) {
+  margin-left: auto;
+}
+
 /* Request and response */
 .split {
   flex: 1;
@@ -470,6 +530,7 @@ input[type="checkbox"] {
   background: var(--primary);
 }
 .pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -835,7 +896,7 @@ th {
   color: var(--text);
 }
 .empty .actions button,
-footer button:not(.primary, .danger) {
+dialog footer button:not(.primary, .danger) {
   padding: 0 12px;
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
@@ -919,13 +980,13 @@ dialog label {
 dialog .error {
   padding: 6px 0;
 }
-footer {
+dialog footer {
   display: flex;
   justify-content: flex-end;
   gap: 6px;
   margin-top: 18px;
 }
-footer button {
+dialog footer button {
   height: 30px;
   padding: 0 14px;
 }

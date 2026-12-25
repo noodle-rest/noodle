@@ -141,7 +141,12 @@ export function ResponsePane({
   )
 
   return (
-    <section className="pane" aria-label="Response" ref={section}>
+    <section
+      className="pane"
+      data-pane="response"
+      aria-label="Response"
+      ref={section}
+    >
       <Tabs
         tabs={RESPONSE_TABS}
         value={tab}

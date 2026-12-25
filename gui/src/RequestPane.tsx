@@ -69,7 +69,7 @@ export function UrlField({
   const [typed, setTyped] = useState<string | null>(null)
   const url = buildDisplayUrl(request.url, request.params) ?? ""
   return (
-    <div className="url">
+    <div className="url" data-pane="url">
       <select
         className={`method ${request.method}`}
         aria-label="Method"
@@ -129,7 +129,7 @@ export function RequestPane({
     request.url,
   )
   return (
-    <section className="pane" aria-label="Request">
+    <section className="pane" data-pane="request" aria-label="Request">
       <Tabs
         tabs={REQUEST_TABS}
         value={tab}

@@ -1,12 +1,4 @@
-import {
-  ChevronDown,
-  Columns2,
-  FolderPlus,
-  Plus,
-  Rows2,
-  Terminal,
-  X,
-} from "lucide-react"
+import { ChevronDown, FolderPlus, Plus, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type { Method, Request } from "../../src/schema"
 import { Dialog } from "./Dialog"
@@ -23,6 +15,7 @@ import {
   type Settings,
   type TreeItem,
 } from "./noodle"
+import { searchEditor } from "./CodeEditor"
 import { Menu } from "./Menu"
 import { Palette, shortMethod, type PaletteItem } from "./Palette"
 import { isMac, shortcut } from "./platform"
@@ -61,6 +54,8 @@ type Picker =
   | "environments"
   | "themes"
 
+type Pane = "sidebar" | "url" | "request" | "response"
+
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
 
@@ -84,6 +79,8 @@ export function App({ initial }: { initial: Settings }) {
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   const [picker, setPicker] = useState<Picker | null>(null)
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  const [pane, setPane] = useState<Pane>("sidebar")
+  const [inEditor, setInEditor] = useState(false)
   const [requestTab, setRequestTab] = useState<RequestTab>("Headers")
   const [responseTab, setResponseTab] = useState<ResponseTab>("Body")
 
@@ -385,6 +382,14 @@ export function App({ initial }: { initial: Settings }) {
     return () => clearTimeout(timer)
   }, [notice])
 
+  // Clicks count too: Safari's engine does not focus a clicked button.
+  const activate = ({ target }: { target: EventTarget }) => {
+    const area = (target as Element).closest<HTMLElement>("[data-pane]")
+    if (!area) return
+    setPane(area.dataset.pane as Pane)
+    setInEditor(!!(target as Element).closest(".editor"))
+  }
+
   // ── View ────────────────────────────────────────────────────────────
   const renderTree = (items: TreeItem[], depth = 0) => (
     <ul style={{ "--depth": depth } as React.CSSProperties}>
@@ -476,6 +481,44 @@ export function App({ initial }: { initial: Settings }) {
   }
   const dirty = !!current && isDirty(current)
   const busy = !!current?.sending
+  const activePane = current ? pane : "sidebar"
+  const hints: { keys: string; label: string; run: () => unknown }[] = [
+    ...(activePane !== "sidebar"
+      ? [
+          { keys: "↵", label: "Send", run: send },
+          ...(dirty ? [{ keys: "S", label: "Save", run: () => save() }] : []),
+          ...(inEditor
+            ? [
+                {
+                  keys: "F",
+                  label: "Search text",
+                  run: () =>
+                    searchEditor(
+                      document.querySelector(`[data-pane="${activePane}"]`)!,
+                    ),
+                },
+              ]
+            : []),
+        ]
+      : [
+          ...(collection
+            ? [
+                {
+                  keys: "F",
+                  label: "Find request",
+                  run: () => setPicker("requests"),
+                },
+              ]
+            : []),
+          {
+            keys: "O",
+            label: "Switch collection",
+            run: () => setPicker("collections"),
+          },
+        ]),
+    { keys: "L", label: "Layout", run: switchLayout },
+    { keys: "K", label: "Commands", run: () => setPicker("commands") },
+  ]
   const requestActions: { label: string; dialog: DialogKind; off?: boolean }[] =
     [
       { label: "Rename", dialog: "rename", off: !current || busy },
@@ -616,7 +659,12 @@ export function App({ initial }: { initial: Settings }) {
   }
 
   return (
-    <div className={isMac ? "app mac" : "app"}>
+    <div
+      className={isMac ? "app mac" : "app"}
+      data-active={activePane}
+      onPointerDown={activate}
+      onFocus={activate}
+    >
       <header className="titlebar" data-tauri-drag-region>
         <strong>Noodle</strong>
         <span className="version">v{settings.version}</span>
@@ -630,31 +678,11 @@ export function App({ initial }: { initial: Settings }) {
           <ChevronDown size={14} />
         </button>
         <span className="space" data-tauri-drag-region />
-        {current && (
-          <>
-            {dirty && (
-              <button onClick={() => void save()}>
-                Save <kbd>{shortcut("S")}</kbd>
-              </button>
-            )}
-            <button
-              className="icon-button"
-              aria-label={layoutLabel}
-              title={`${layoutLabel}  ${shortcut("L")}`}
-              onClick={switchLayout}
-            >
-              {layout === "stacked" ? <Columns2 /> : <Rows2 />}
-            </button>
-          </>
+        {dirty && (
+          <button onClick={() => void save()}>
+            Save <kbd>{shortcut("S")}</kbd>
+          </button>
         )}
-        <button
-          className="icon-button"
-          aria-label="Commands"
-          title={`Commands  ${shortcut("K")}`}
-          onClick={() => setPicker("commands")}
-        >
-          <Terminal />
-        </button>
         <button
           aria-haspopup="dialog"
           aria-label={`Environment: ${environment ?? "none"}`}
@@ -671,7 +699,7 @@ export function App({ initial }: { initial: Settings }) {
         </button>
       </header>
 
-      <aside>
+      <aside data-pane="sidebar">
         <nav aria-label="Requests">
           {loadError && (
             <p className="error" role="alert">
@@ -692,25 +720,6 @@ export function App({ initial }: { initial: Settings }) {
           )}
           {renderTree(collection?.tree ?? [])}
         </nav>
-        <div className="create">
-          <button
-            title={`New request  ${shortcut("N")}`}
-            disabled={!collection}
-            onClick={() => setDialog("new-request")}
-          >
-            <Plus />
-            New request
-          </button>
-          <button
-            className="icon-button"
-            aria-label="New folder"
-            title="New folder"
-            disabled={!collection}
-            onClick={() => setDialog("new-folder")}
-          >
-            <FolderPlus />
-          </button>
-        </div>
       </aside>
 
       <main aria-label={current?.request.name}>
@@ -780,6 +789,35 @@ export function App({ initial }: { initial: Settings }) {
           </div>
         )}
       </main>
+
+      <footer className="statusbar">
+        <div className="create">
+          <button
+            disabled={!collection}
+            onClick={() => setDialog("new-request")}
+          >
+            <Plus />
+            New request
+            <kbd>{shortcut("N")}</kbd>
+          </button>
+          <button
+            className="icon-button"
+            aria-label="New folder"
+            title="New folder"
+            disabled={!collection}
+            onClick={() => setDialog("new-folder")}
+          >
+            <FolderPlus />
+          </button>
+        </div>
+        <div className="hints" role="group" aria-label="Shortcuts">
+          {hints.map(({ keys, label, run }) => (
+            <button key={label} onClick={() => void run()}>
+              <kbd>{shortcut(keys)}</kbd> {label}
+            </button>
+          ))}
+        </div>
+      </footer>
 
       {picker && (
         <Palette
