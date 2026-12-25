@@ -34,6 +34,7 @@ import {
   CodeEditorRenderable,
   CodeEditorScrollBarRenderable,
 } from "../../src/ui/editor/CodeEditor"
+import { activityControls } from "./_helpers"
 
 const testRender = createTestRender()
 extend({
@@ -719,6 +720,7 @@ describe("visual response body", () => {
           <KeymapProvider keymap={keymap}>
             <box height="100%" flexDirection="column">
               <MainView
+                activityControls={activityControls()}
                 collectionDir="/tmp/noodle-sidebar-test"
                 keybinds={bindingDefaults()}
                 onInitialize={() => {}}

@@ -1,210 +1,404 @@
 import { describe, it, expect } from "bun:test"
 import { buildTimelineEntry } from "../../src/timelineEntry"
-import { computeFolderActivity } from "../../src/ui/useFolderActivity"
-import type { TimelineEntry, Method } from "../../src/schema"
+import {
+  activitySend,
+  computeFolderActivity,
+  failureReason,
+} from "../../src/ui/useFolderActivity"
+import type { TimelineEntry } from "../../src/schema"
 
-function makeEntry(overrides: Partial<TimelineEntry> = {}): TimelineEntry {
+const request: TimelineEntry["request"] = {
+  id: "user/list",
+  name: "List Users",
+  method: "GET",
+  url: "https://api.example.com/users",
+  headers: {},
+  params: [],
+}
+
+function response(status = 200, timeMs = 120, statusText = "OK") {
+  return { status, statusText, headers: {}, body: "{}", timeMs, size: 2 }
+}
+
+function entry(overrides: Partial<TimelineEntry> = {}): TimelineEntry {
+  return { timestamp: 1_000, request, response: response(), ...overrides }
+}
+
+function history(entries: Partial<TimelineEntry>[] | null, name = "List") {
   return {
-    timestamp: Date.now() - 60_000,
-    request: {
-      id: "user/list",
-      name: "List Users",
-      method: "GET" as Method,
-      url: "https://api.example.com/users",
-      headers: {},
-      params: [],
-    },
-    response: {
-      status: 200,
-      statusText: "OK",
-      headers: {},
-      body: "{}",
-      timeMs: 120,
-      size: 100,
-    },
-    ...overrides,
-  } as TimelineEntry
+    id: `user/${name}`,
+    name,
+    method: "GET" as const,
+    sends: entries && entries.map((item) => activitySend(entry(item))),
+  }
 }
 
-function makeTimeline(
-  requestId: string,
+/** One request without an environment, unless a test says otherwise. */
+function compute(
   entries: Partial<TimelineEntry>[],
-): Map<string, TimelineEntry[]> {
-  const map = new Map<string, TimelineEntry[]>()
-  map.set(
-    requestId,
-    entries.map((e) =>
-      makeEntry({
-        ...e,
-        request: { ...makeEntry().request, id: requestId },
-      }),
-    ),
-  )
-  return map
+  environment: string | null = null,
+  maxEntries = 50,
+) {
+  return computeFolderActivity([history(entries)], environment, maxEntries)
 }
+
+const failedAssertion = (message: string) => ({
+  evaluated: true,
+  results: [
+    {
+      expression: "status",
+      operator: "equals" as const,
+      expected: 201,
+      actual: 200,
+      passed: false,
+      message,
+    },
+  ],
+})
+
+const script = (phase: "pre" | "post", message?: string) => ({
+  evaluated: true,
+  results: [
+    {
+      phase,
+      scope: "request" as const,
+      sourceKind: "inline" as const,
+      success: message === undefined,
+      durationMs: 1,
+      logs: [],
+      ...(message !== undefined && { error: { name: "Error", message } }),
+    },
+  ],
+})
+
+const tests = (
+  results: { name: string; passed: boolean }[],
+  error?: string,
+) => ({
+  evaluated: true,
+  results: results.map((result) => ({
+    ...result,
+    message: "",
+    durationMs: 1,
+  })),
+  logs: [],
+  ...(error && { error: { name: "Error", message: error } }),
+})
 
 describe("computeFolderActivity", () => {
-  for (const completed of [false, true]) {
-    it(`excludes cancelled attempts from outcome metrics ${completed ? "with" : "without"} completed sends`, () => {
-      const timeline = makeTimeline("user/list", [
-        {
-          cancelled: true,
-          timestamp: 999,
-          response: undefined,
-          error: { message: "Request cancelled" },
-        },
-        {
-          cancelled: true,
-          response: { ...makeEntry().response!, timeMs: 999 },
-        },
-        ...(completed
-          ? [
-              { response: { ...makeEntry().response!, timeMs: 100 } },
-              { response: { ...makeEntry().response!, status: 500 } },
-            ]
-          : []),
-      ])
-      const result = computeFolderActivity(
-        [{ id: "user/list", name: "List Users", method: "GET" }],
-        timeline,
-      )
-      expect(result.requests[0]).toMatchObject({
-        callCount: completed ? 4 : 2,
-        lastSent: 999,
-        successRate: completed ? 0.5 : null,
-        avgTimeMs: completed ? 100 : null,
-      })
+  it("splits sends by environment", () => {
+    const histories = [
+      history([
+        { envName: "dev", timestamp: 40, response: response(200, 100) },
+        { envName: "prod", timestamp: 30, response: response(500) },
+        { timestamp: 20, response: response(200, 300) },
+      ]),
+      history([{ envName: "prod", timestamp: 10 }], "Other"),
+    ]
+    const dev = computeFolderActivity(histories, "dev", 50)
+    expect(dev).toMatchObject({
+      sentRequests: 1,
+      completed: 1,
+      succeeded: 1,
+      onlyElsewhere: false,
+      failures: [],
     })
-  }
+    expect(dev.requests).toMatchObject([
+      { state: "sent", typicalMs: 100, lastSent: 40, results: [true] },
+      { state: "never-sent", typicalMs: null, lastSent: null, results: [] },
+    ])
+    expect(computeFolderActivity(histories, "prod", 50)).toMatchObject({
+      sentRequests: 2,
+      completed: 2,
+      succeeded: 1,
+      failures: [{ requestId: "user/List" }],
+    })
+    expect(computeFolderActivity(histories, null, 50)).toMatchObject({
+      sentRequests: 1,
+      completed: 1,
+      requests: [{ typicalMs: 300 }, { state: "never-sent" }],
+    })
+  })
 
-  it("counts failed execution checks while preserving timing, including old history", () => {
-    const request = { ...makeEntry().request, timeout: 0 }
-    const response = { ...makeEntry().response!, body: "{}" }
-    const failed = buildTimelineEntry(request, {
-      status: "done",
-      response,
-      execution: {
-        captures: {
-          evaluated: true,
-          results: [
+  it("tells an environment without sends from a folder without sends", () => {
+    expect(compute([{ envName: "prod" }], "dev").onlyElsewhere).toBe(true)
+    expect(compute([{ envName: "prod" }], null).onlyElsewhere).toBe(true)
+    expect(compute([], "dev").onlyElsewhere).toBe(false)
+  })
+
+  it("does not claim a request was never sent when the limit removed sends", () => {
+    const sends = [{ envName: "prod" }, { envName: "prod" }]
+    expect(compute(sends, "dev", 2)).toMatchObject({
+      limited: true,
+      requests: [{ state: "no-saved-sends" }],
+    })
+    expect(compute(sends, "dev", 3)).toMatchObject({
+      limited: false,
+      requests: [{ state: "never-sent" }],
+    })
+  })
+
+  it("counts no sends beyond a limit that was lowered", () => {
+    const old = { timestamp: 1, response: response(500) }
+    expect(compute([{}, {}, old], null, 2)).toMatchObject({
+      completed: 2,
+      failures: [],
+      limited: true,
+    })
+  })
+
+  it("keeps unreadable history apart from no history", () => {
+    const activity = computeFolderActivity(
+      [history(null, "Bad"), history([], "Empty")],
+      "dev",
+      50,
+    )
+    expect(activity.requests.map(({ state }) => state)).toEqual([
+      "unreadable",
+      "never-sent",
+    ])
+    expect(activity).toMatchObject({ sentRequests: 0, onlyElsewhere: false })
+  })
+
+  it.each([
+    [[300, 100, 200], 200, 300],
+    [[400, 100, 1000, 200], 300, 1000],
+    [[0], 0, 0],
+    [[], null, null],
+  ])("takes the median and the slowest of %p", (times, typical, slowest) => {
+    const { requests } = compute(
+      times.map((timeMs) => ({ response: response(200, timeMs) })),
+    )
+    expect(requests[0]).toMatchObject({
+      typicalMs: typical,
+      slowestMs: slowest,
+    })
+  })
+
+  it("takes times only from 2xx and 3xx responses", () => {
+    const { requests, succeeded, completed } = compute([
+      { response: response(200, 100) },
+      { response: response(302, 300) },
+      { response: response(404, 9_000) },
+      { response: response(500, 9_000) },
+      { response: undefined, error: { message: "timeout" } },
+    ])
+    expect(requests[0]).toMatchObject({ typicalMs: 200, slowestMs: 300 })
+    expect([succeeded, completed]).toEqual([2, 5])
+  })
+
+  it("ignores a time that a history file does not hold as a number", () => {
+    const broken = { ...response(), timeMs: undefined as unknown as number }
+    expect(compute([{ response: broken }]).requests[0]!.typicalMs).toBeNull()
+  })
+
+  it("shows the 8 latest results from oldest to newest", () => {
+    const statuses = [500, 200, 200, 200, 200, 200, 500, 200, 500, 500]
+    const { requests } = compute(
+      statuses.map((status) => ({ response: response(status) })),
+    )
+    expect(requests[0]!.results).toEqual([
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+    ])
+  })
+
+  it("leaves cancelled sends out of results, times, and failures", () => {
+    const cancelled = {
+      cancelled: true as const,
+      ok: false,
+      response: response(200, 9_000),
+      error: { message: "Request cancelled" },
+    }
+    expect(
+      compute([
+        { ...cancelled, timestamp: 999 },
+        { response: response(200, 100) },
+      ]),
+    ).toMatchObject({
+      completed: 1,
+      succeeded: 1,
+      failures: [],
+      requests: [{ typicalMs: 100, results: [true], lastSent: 999 }],
+    })
+    expect(compute([cancelled])).toMatchObject({
+      sentRequests: 1,
+      completed: 0,
+      requests: [{ state: "sent", results: [], typicalMs: null }],
+    })
+  })
+
+  it("uses the saved outcome, and works it out for older entries", () => {
+    const { succeeded, failures } = compute([
+      { ok: false },
+      { ok: true },
+      {},
+      { assertions: failedAssertion("Expected values to be equal") },
+      { response: response(404, 1, "Not Found") },
+      { response: undefined, error: { message: "timeout" } },
+    ])
+    expect(succeeded).toBe(2)
+    expect(failures.map(({ reason }) => reason)).toEqual([
+      "Check failed",
+      "Assertion failed: Expected values to be equal",
+      "404 Not Found",
+      "timeout",
+    ])
+  })
+
+  it("lists the 5 newest failures of the folder, newest first", () => {
+    const failed = (timestamp: number) => ({
+      timestamp,
+      response: response(500),
+    })
+    const activity = computeFolderActivity(
+      [
+        history([failed(90), failed(50), failed(10)], "A"),
+        history([failed(80), { timestamp: 75 }, failed(70), failed(60)], "B"),
+      ],
+      null,
+      50,
+    )
+    expect(
+      activity.failures.map(({ name, timestamp }) => [name, timestamp]),
+    ).toEqual([
+      ["A", 90],
+      ["B", 80],
+      ["B", 70],
+      ["B", 60],
+      ["A", 50],
+    ])
+  })
+
+  it("keeps no request or response content in memory", () => {
+    const send = activitySend(
+      entry({
+        id: "send-1",
+        envName: "dev",
+        request: { ...request, body: "request body" },
+        response: { ...response(), body: "response body" },
+      }),
+    )
+    expect(send).toEqual({
+      key: "send-1",
+      timestamp: 1_000,
+      envName: "dev",
+      cancelled: false,
+      timeMs: 120,
+    })
+    // Older entries have no ID.
+    expect(activitySend(entry()).key).toBe("1000")
+  })
+})
+
+describe("failureReason", () => {
+  const everything = {
+    response: response(500, 1, "Internal Server Error"),
+    assertions: failedAssertion("Expected a string"),
+    tests: tests([{ name: "returns 20 items", passed: false }]),
+    scripts: script("post", "post broke"),
+  }
+  const ok = { ...everything, response: response() }
+
+  it.each<[string, Partial<TimelineEntry>]>([
+    ["socket closed", { ...everything, error: { message: "socket closed" } }],
+    ["Request failed", { response: undefined, error: { message: "" } }],
+    [
+      "Pre script failed: pre broke",
+      {
+        response: undefined,
+        error: { message: "pre broke" },
+        scripts: script("pre", "pre broke"),
+      },
+    ],
+    ["500 Internal Server Error", everything],
+    ["500", { response: response(500, 1, "") }],
+    ["500", { response: { ...response(500), statusText: undefined! } }],
+    ["Assertion failed: Expected a string", ok],
+    ["Test failed: returns 20 items", { ...ok, assertions: undefined }],
+    [
+      "Test script error: test is broken",
+      { tests: tests([{ name: "ran", passed: true }], "test is broken") },
+    ],
+    [
+      "Post script failed: post broke",
+      { scripts: script("post", "post broke") },
+    ],
+    ["Check failed", { ok: false }],
+  ])("says %p", (reason, overrides) => {
+    expect(failureReason(entry(overrides))).toBe(reason)
+  })
+
+  it("reports a pre script whose values could not be saved", () => {
+    const scripts = script("pre")
+    const saved = {
+      ...scripts,
+      results: [
+        {
+          ...scripts.results[0]!,
+          persistence: [
             {
-              variable: "id",
-              expression: "body.id",
-              success: false,
-              failureReason: "missing",
-              message: "missing",
+              variable: "token",
+              target: "secret" as const,
+              operation: "set" as const,
+              status: "failed" as const,
             },
           ],
         },
-      },
-    })
-    expect(failed.ok).toBe(false)
-    expect(failed).not.toHaveProperty("captures")
-    const legacyFailed = {
-      assertions: {
-        evaluated: true,
-        results: [
-          {
-            expression: "status",
-            operator: "equals" as const,
-            expected: 201,
-            actual: 200,
-            passed: false,
-            message: "failed",
-          },
-        ],
-      },
-    }
-    for (const entry of [failed, legacyFailed]) {
-      const stats = computeFolderActivity(
-        [request],
-        makeTimeline(request.id, [
-          { response: { ...response, timeMs: 80 } },
-          entry,
-          { cancelled: true },
-        ]),
-      )
-      expect(stats.requests[0]).toMatchObject({
-        callCount: 3,
-        successRate: 0.5,
-        avgTimeMs: 100,
-      })
-    }
-  })
-
-  it("counts only 2xx/3xx as success, not 4xx/5xx", () => {
-    const timeline = makeTimeline("user/list", [
-      { response: { ...makeEntry().response!, status: 200 } },
-      { response: { ...makeEntry().response!, status: 401 } },
-      { response: { ...makeEntry().response!, status: 500 } },
-      { response: { ...makeEntry().response!, status: 302 } },
-    ])
-    const result = computeFolderActivity(
-      [{ id: "user/list", name: "List Users", method: "GET" }],
-      timeline,
-    )
-    expect(result.requests[0]!.callCount).toBe(4)
-    expect(result.requests[0]!.successRate).toBe(0.5) // 200 + 302 = 2 out of 4
-  })
-
-  it("returns zeroed per-request stats for empty timeline map", () => {
-    const result = computeFolderActivity(
-      [{ id: "user/list", name: "List Users", method: "GET" }],
-      new Map(),
-    )
-    expect(result.requests).toHaveLength(1)
-    expect(result.requests[0]!.callCount).toBe(0)
-    expect(result.requests[0]!.successRate).toBeNull()
-    expect(result.requests[0]!.avgTimeMs).toBeNull()
-    expect(result.requests[0]!.lastSent).toBeNull()
-  })
-
-  it("computes per-request stats from timeline entries", () => {
-    const timeline = makeTimeline("user/list", [
-      { response: { ...makeEntry().response!, timeMs: 100, status: 200 } },
-      { response: { ...makeEntry().response!, timeMs: 200, status: 200 } },
-    ])
-    const result = computeFolderActivity(
-      [{ id: "user/list", name: "List Users", method: "GET" }],
-      timeline,
-    )
-    const req = result.requests[0]!
-    expect(req.callCount).toBe(2)
-    expect(req.successRate).toBe(1)
-    expect(req.avgTimeMs).toBe(150)
-    expect(req.lastSent).toBe(timeline.get("user/list")![0]!.timestamp)
-  })
-
-  it("handles error entries (0% success)", () => {
-    const timeline = makeTimeline("user/create", [
-      { error: { message: "timeout" }, response: undefined },
-    ])
-    const result = computeFolderActivity(
-      [{ id: "user/create", name: "Create User", method: "POST" }],
-      timeline,
-    )
-    expect(result.requests[0]!.successRate).toBe(0)
-    expect(result.requests[0]!.callCount).toBe(1)
-    expect(result.requests[0]!.avgTimeMs).toBeNull()
-  })
-
-  it("handles partial data (some requests have no timeline)", () => {
-    const timeline = makeTimeline("user/list", [
-      { response: { ...makeEntry().response!, timeMs: 100, status: 200 } },
-    ])
-    const result = computeFolderActivity(
-      [
-        { id: "user/list", name: "List Users", method: "GET" },
-        { id: "user/delete", name: "Delete User", method: "DELETE" },
       ],
-      timeline,
-    )
-    expect(result.requests[1]!.callCount).toBe(0)
-    expect(result.requests[1]!.successRate).toBeNull()
+    }
+    expect(failureReason(entry({ scripts: saved }))).toBe("Pre script failed")
+    // The request was sent, so its own error comes first.
+    expect(
+      failureReason(
+        entry({
+          scripts: saved,
+          response: undefined,
+          error: { message: "timeout" },
+        }),
+      ),
+    ).toBe("timeout")
   })
 
-  it("returns empty when no requests in folder", () => {
-    const result = computeFolderActivity([], new Map())
-    expect(result.requests).toHaveLength(0)
+  it("keeps the reason on one line without terminal control characters", () => {
+    expect(
+      failureReason(
+        entry({
+          error: { message: "\x1b[31mfirst\x1b[0m\r\n\tsecond\x07\x9b2J" },
+        }),
+      ),
+    ).toMatch(/^first second(2J)?$/)
+  })
+
+  it("names no failed capture, which history does not hold", () => {
+    const failed = buildTimelineEntry(
+      { ...request, timeout: 0 },
+      {
+        status: "done",
+        response: response(),
+        execution: {
+          captures: {
+            evaluated: true,
+            results: [
+              {
+                variable: "id",
+                expression: "body.id",
+                success: false,
+                failureReason: "missing",
+                message: "missing",
+              },
+            ],
+          },
+        },
+      },
+    )
+    expect(failed.ok).toBe(false)
+    expect(activitySend(failed).failure).toBe("Check failed")
   })
 })

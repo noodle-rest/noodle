@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
 import { act, useState, type ComponentProps } from "react"
+import type { BoxRenderable } from "@opentui/core"
 import { useRenderer } from "@opentui/react"
 import { KeymapProvider } from "@opentui/keymap/react"
 import { existsSync, readFileSync } from "node:fs"
@@ -11,11 +12,12 @@ import {
   loadTimeline,
   loadTimelineBody,
   saveFolder,
+  saveTimelineEntry,
 } from "../../src/filestore"
 import * as filestoreModule from "../../src/filestore"
 import { createNoodleKeymap } from "../../src/hooks/useKeymap"
 import { executor } from "../../src/requests"
-import type { Response } from "../../src/schema"
+import type { Response, TimelineEntry } from "../../src/schema"
 import { AppInner } from "../../src/ui/AppInner"
 import { bindingDefaults } from "../../src/ui/keybind"
 import * as uiState from "../../src/ui/tabs/uiState"
@@ -34,8 +36,10 @@ const yes = () => true
 function Harness({
   dir,
   mode = "collection",
+  envNames = [],
 }: {
   dir: string
+  envNames?: string[]
   mode?: "collection" | "browse"
 }) {
   const renderer = useRenderer()
@@ -48,7 +52,7 @@ function Harness({
             appConfigDir={dir}
             collectionDir={dir}
             environmentsDir={join(dir, ".environments")}
-            envNames={[]}
+            envNames={envNames}
             envColors={{}}
             activeIndex={0}
             previewIndex={null}
@@ -159,9 +163,12 @@ describe("folder tabs and request history in the TUI", () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function start(mode?: "collection" | "browse") {
+  async function start(
+    mode?: "collection" | "browse",
+    options: Partial<ComponentProps<typeof Harness>> = {},
+  ) {
     h = await act(async () =>
-      testRender(<Harness dir={dir} mode={mode} />, {
+      testRender(<Harness dir={dir} mode={mode} {...options} />, {
         width: 120,
         height: 40,
         kittyKeyboard: true,
@@ -177,6 +184,10 @@ describe("folder tabs and request history in the TUI", () => {
   const selectFolder = async (path: string) => {
     await act(async () => view.onFolderSelect?.(path))
     await waitForHookState(h, () => view.folderDraft.folderDraft?.path === path)
+  }
+  const focusFolder = async () => {
+    await act(async () => view.onPaneFocus?.("folder"))
+    await waitForHookState(h, () => view.focus === "folder")
   }
   const openTab = async (
     tab: Parameters<typeof view.folderEb.enterBrowseAt>[0],
@@ -416,8 +427,113 @@ describe("folder tabs and request history in the TUI", () => {
     )
     await act(async () => pending.resolve(response("late")))
     await h.renderOnce()
-    await waitForHookState(h, () => h.captureCharFrame().includes("1c \u00B7"))
+    await waitForHookState(h, () =>
+      h.captureCharFrame().includes("of 1 saved send"),
+    )
     expect(h.captureCharFrame()).toContain("Request users/get")
+  })
+
+  const stored = (status: number) => ({
+    status,
+    statusText: "",
+    headers: {},
+    body: "ok",
+    timeMs: 5,
+    size: 2,
+  })
+  const saveSend = (
+    id: string,
+    timestamp: number,
+    entry: Partial<TimelineEntry> = {},
+  ) =>
+    saveTimelineEntry(dir, id, {
+      timestamp,
+      request: {
+        id,
+        name: id,
+        method: "GET",
+        url: "https://example.com",
+        headers: {},
+        params: [],
+      },
+      response: stored(200),
+      ...entry,
+    })
+
+  it.each(["collection", "browse"] as const)(
+    "opens a failure at its Timeline entry and a request at its URL (%s)",
+    async (mode) => {
+      const now = Date.now()
+      const failed = await saveSend("users/get", now - 180_000, {
+        response: stored(418),
+      })
+      await saveSend("users/get", now - 60_000)
+      const row = (id: string) =>
+        h.renderer.root.findDescendantById(id) as BoxRenderable | undefined
+      const highlighted = (id: string) =>
+        waitForHookState(h, () => (row(id)?.backgroundColor.a ?? 0) > 0)
+      const failure = `activity-failure-users/get-${failed.id}`
+
+      await start(mode)
+      await selectFolder("users")
+      if (mode === "collection")
+        await act(async () => view.folderDraft.setDescription("draft"))
+      await openTab("activity")
+      await focusFolder()
+      await highlighted("activity-request-users/get")
+      await act(async () => h.mockInput.pressArrow("down"))
+      await highlighted(failure)
+      await act(async () => h.mockInput.pressEnter())
+      await waitForHookState(h, () => view.draft.draft?.id === "users/get")
+      expect(view.focus).toBe("response")
+      // The failure is the older of the two entries.
+      await highlighted("tl-1")
+
+      const jump = async (letter: string) => {
+        await act(async () => h.mockInput.pressKey("g"))
+        await act(async () => h.mockInput.pressKey(letter))
+      }
+      await jump("e")
+      await waitForHookState(h, () => row("tl-1") === undefined)
+      await jump("l")
+      await waitForHookState(h, () => row("tl-1") !== undefined)
+
+      await selectFolder("users")
+      expect(view.folderEb.activeTab).toBe("activity")
+      if (mode === "collection")
+        expect(view.folderDraft.folderDraft?.description).toBe("draft")
+      await focusFolder()
+      await highlighted("activity-request-users/get")
+      await act(async () => h.mockInput.pressEnter())
+      await waitForHookState(h, () => view.draft.draft?.id === "users/get")
+      expect(view.focus).toBe("urlbar")
+      if (mode === "browse") expect(state()).toBe("")
+    },
+  )
+
+  it("follows each change of the active environment", async () => {
+    await mkdir(join(dir, ".environments"))
+    for (const name of ["dev", "prod"])
+      await writeFile(join(dir, ".environments", `${name}.env`), "A=1\n")
+    await saveSend("users/get", Date.now(), { envName: "dev" })
+    const environment = (name: string) =>
+      waitForHookState(h, () => view.activityControls.environment === name)
+    await start("collection", { envNames: ["dev", "prod"] })
+    await selectFolder("users")
+    await openTab("activity")
+    // The history load must not end after the test.
+    await waitForHookState(
+      h,
+      () =>
+        h.renderer.root.findDescendantById("activity-request-users/get") !==
+        undefined,
+    )
+    await environment("dev")
+    const cycle = () =>
+      act(async () => h.mockInput.pressKey("u", { ctrl: true }))
+    await act(async () => view.onPaneFocus?.("sidebar"))
+    await cycle()
+    await environment("prod")
   })
 
   it("keeps history with a request renamed during a send", async () => {

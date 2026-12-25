@@ -1,6 +1,7 @@
 import { MouseButton, type BoxRenderable } from "@opentui/core"
 import { Sidebar, SIDEBAR_WIDTH } from "./Sidebar"
 import { FolderPane } from "./FolderPane"
+import type { FolderActivityControls } from "./FolderActivityTab"
 import { useTheme } from "./theme"
 import type { BodyType, CollectionItem, Environment } from "../schema"
 import type { UseRequestDraftResult } from "../hooks/useRequestDraft"
@@ -54,6 +55,9 @@ interface MainViewProps {
   timelineEntries: import("../schema").TimelineEntry[]
   timelineMaxEntries?: number
   historyVersion?: number
+  activityControls: FolderActivityControls
+  /** Key of the history entry that the Timeline tab selects next. */
+  timelineTargetRef?: RefObject<string | null>
   initialResponseTab?: import("./tabs/uiState").ResponseTabKind
   onResponseTabChange: (tab: import("./tabs/uiState").ResponseTabKind) => void
   onOpenTimelineEntry?: (entry: import("../schema").TimelineEntry) => void
@@ -148,6 +152,8 @@ export function MainView({
   timelineEntries,
   timelineMaxEntries,
   historyVersion,
+  activityControls,
+  timelineTargetRef,
   initialResponseTab,
   onResponseTabChange,
   onOpenTimelineEntry,
@@ -412,6 +418,7 @@ export function MainView({
             interactive={interactive}
             timelineMaxEntries={timelineMaxEntries}
             historyVersion={historyVersion}
+            activityControls={activityControls}
           />
         ) : (
           <RequestResponseView
@@ -436,6 +443,7 @@ export function MainView({
             responseBodyView={responseBodyView}
             onResponseBodyViewChange={onResponseBodyViewChange}
             timelineEntries={timelineEntries}
+            timelineTargetRef={timelineTargetRef}
             initialResponseTab={initialResponseTab}
             onResponseTabChange={onResponseTabChange}
             onOpenTimelineEntry={onOpenTimelineEntry}

@@ -21,6 +21,11 @@ export function truncateUrl(url: string, max = 60): string {
   return truncateToWidth(url, max - 3, false) + "..."
 }
 
+/** Entries from before IDs were saved are found by their time. */
+export function entryKey(entry: TimelineEntry): string {
+  return entry.id ?? String(entry.timestamp)
+}
+
 export function entryMethod(entry: TimelineEntry): Method {
   return entry.request.method
 }

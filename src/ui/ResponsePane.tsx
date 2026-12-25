@@ -171,6 +171,7 @@ export function ResponsePane({
   visible = true,
   focused = false,
   timelineEntries,
+  timelineTargetRef,
   initialTab,
   onTabChange,
   onOpenTimelineEntry,
@@ -193,6 +194,7 @@ export function ResponsePane({
   visible?: boolean
   focused?: boolean
   timelineEntries?: TimelineEntry[]
+  timelineTargetRef?: RefObject<string | null>
   initialTab?: ResponseTabKind
   onTabChange?: (tab: ResponseTabKind) => void
   onOpenTimelineEntry?: (entry: TimelineEntry) => void
@@ -1186,6 +1188,7 @@ export function ResponsePane({
           ) : activeTab === "timeline" ? (
             <TimelineTab
               entries={timelineEntries ?? []}
+              targetRef={timelineTargetRef}
               focused={focused}
               onOpenEntry={onOpenTimelineEntry}
               onPaneFocus={onPaneFocus}

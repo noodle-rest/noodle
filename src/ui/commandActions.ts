@@ -37,6 +37,7 @@ import {
   suggestedResponseFilename,
 } from "../responseBody"
 import type { Response } from "../schema"
+import type { ActivityTarget } from "./FolderActivityTab"
 import { formatSize } from "./format"
 import { largeValueBytes, type LargeValue } from "./largeValue"
 import type { CodeEditorRenderable } from "./editor/CodeEditor"
@@ -55,6 +56,7 @@ export function runnerAllowsCommand(name: string): boolean {
       "request.find",
       "request.edit-enter",
       "folder.edit-enter",
+      "folder.activity-open",
       "request.expand-toggle",
       "pane.expand",
       "request.generate-client-code",
@@ -603,6 +605,19 @@ export function openRunnerRequestTab(
   setView("main")
   setFocus("request")
   enterBrowseAt(tab)
+  return true
+}
+
+/** Opens a request of a folder's Activity tab, or a failure in its Timeline. */
+export function openActivityTarget(
+  { requestId, entryKey }: ActivityTarget,
+  revealRequest: (requestId: string) => void,
+  showTimelineEntry: (requestId: string, entryKey: string) => void,
+  focusPane: (focus: Focus) => void,
+): boolean {
+  revealRequest(requestId)
+  if (entryKey !== undefined) showTimelineEntry(requestId, entryKey)
+  focusPane(entryKey === undefined ? "urlbar" : "response")
   return true
 }
 

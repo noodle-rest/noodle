@@ -439,9 +439,9 @@ describe("getContextualSegments", () => {
     ])
   })
 
-  it("folder browse with activity tab returns empty", () => {
+  it("folder browse with activity tab shows how to open a row", () => {
     const r = base({ focus: "folder", paneMode: "browse", tab: "activity" })
-    expect(r.footer).toMatchObject([])
+    expect(r.footer).toMatchObject([{ word: "select" }, { word: "open" }])
   })
 
   it("folder browse in read-only returns empty", () => {

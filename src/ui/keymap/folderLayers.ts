@@ -14,6 +14,8 @@ export function createFolderLayers(
     keymap.getData("app.overlay") === "none" &&
     keymap.getData("app.view") === "main"
 
+  const isActivity = () => folder.folderEbRef.current.activeTab === "activity"
+
   const base: UseBindingsLayer = {
     enabled: () =>
       isFolder() &&
@@ -119,8 +121,14 @@ export function createFolderLayers(
       },
       {
         name: "folder-browse.enter",
-        enabled: canEdit,
+        enabled: () => canEdit() && !isActivity(),
         run: () => folder.folderEbRef.current.enterEdit(),
+      },
+      {
+        name: "folder.activity-open",
+        enabled: isActivity,
+        run: () =>
+          folder.activityControlsRef.current.selectionRef.current?.open(),
       },
       {
         name: "folder-browse.escape",
@@ -149,6 +157,7 @@ export function createFolderLayers(
       { key: "left", cmd: "folder-browse.left" },
       { key: "right", cmd: "folder-browse.right" },
       { key: "return", cmd: "folder-browse.enter" },
+      { key: "return", cmd: "folder.activity-open" },
       { key: "escape", cmd: "folder-browse.escape" },
       { key: "space", cmd: "folder-browse.toggle" },
       { key: keybinds.browse_delete, cmd: "folder-browse.revert-field" },

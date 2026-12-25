@@ -20,6 +20,7 @@ import {
   CodeEditorRenderable,
   CodeEditorScrollBarRenderable,
 } from "../../src/ui/editor/CodeEditor"
+import { activityControls } from "./_helpers"
 
 const testRender = createTestRender()
 extend({
@@ -126,6 +127,7 @@ async function mount(
                 <text>Header</text>
                 <box flexDirection="column" flexGrow={1} paddingX={1}>
                   <MainView
+                    activityControls={activityControls()}
                     collectionDir="/tmp/noodle-binary-response-test"
                     items={[{ type: "request", data: request }]}
                     loading={false}

@@ -128,9 +128,10 @@ export function useUIState(
 
   const setFolderTab = useCallback(
     (path: string, tab: FieldKind) => {
-      if (skip) return
       if (folderTabsRef.current.get(path) === tab) return
       publishFolderTabs(new Map(folderTabsRef.current).set(path, tab))
+      // Read-only modes remember the tab, but write no file.
+      if (skip) return
       if (folderDebounceRef.current) clearTimeout(folderDebounceRef.current)
       folderDebounceRef.current = setTimeout(() => {
         saveFolderTabs(

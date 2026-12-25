@@ -6,7 +6,6 @@ import type {
   UseFolderEditBrowseResult,
   FolderFieldKind,
 } from "../hooks/useFolderEditBrowse"
-import type { UseUIStateResult } from "./tabs/useUIState"
 import type { Focus, UrlBarSubFocus } from "./focus"
 import { FIELD_ORDER, FOLDER_FIELD_ORDER, type FieldKind } from "./editMode"
 import type { ResponseTabKind } from "./tabs/uiState"
@@ -42,7 +41,7 @@ interface UseJumpModeOpts {
   envHeaderRef: RefObject<EnvHeaderPaneHandle | null>
   headerFieldRef: RefObject<"name" | "color">
   pendingHeaderFieldRef: RefObject<"name" | "color" | null>
-  setTab: UseUIStateResult["setTab"]
+  showResponseTab: (requestId: string, tab: ResponseTabKind) => void
   selectedIdRef: RefObject<string | null>
   targetsRef: RefObject<Map<string, JumpTarget>>
   triggerKey: string
@@ -61,7 +60,7 @@ export function useJumpMode(opts: UseJumpModeOpts): void {
     envHeaderRef,
     headerFieldRef,
     pendingHeaderFieldRef,
-    setTab,
+    showResponseTab,
     selectedIdRef,
     targetsRef,
     triggerKey,
@@ -120,7 +119,7 @@ export function useJumpMode(opts: UseJumpModeOpts): void {
             break
           case "response-tab": {
             const id = selectedIdRef.current
-            if (id) setTab(id, "response", target.tab)
+            if (id) showResponseTab(id, target.tab)
             setFocus("response")
             break
           }
@@ -170,7 +169,7 @@ export function useJumpMode(opts: UseJumpModeOpts): void {
     envHeaderRef,
     headerFieldRef,
     pendingHeaderFieldRef,
-    setTab,
+    showResponseTab,
     selectedIdRef,
   ])
 }
