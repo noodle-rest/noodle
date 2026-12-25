@@ -11,6 +11,7 @@ import type { UseRequestDraftResult } from "../hooks/useRequestDraft"
 import {
   saveRequest,
   deleteRequest,
+  moveTimeline,
   saveFolder,
   deleteFolder,
   loadSettings,
@@ -390,14 +391,9 @@ export function useCollectionFileActions({
       const newFolder = folderPath ?? ""
       const newId = newFolder ? `${newFolder}/${baseId}` : baseId
 
-      const oldFolder = req.id.includes("/")
-        ? req.id.slice(0, req.id.lastIndexOf("/"))
-        : ""
-
       const synced = syncParamsWithUrl(req.params, url)
       const pathParams = syncPathParamsWithUrl(req.pathParams ?? [], url)
       const nameChanged = newId !== req.id
-      const folderChanged = newFolder !== oldFolder
       if (nameChanged && !(await canRemovePath(req.id))) return
       const changed =
         nameChanged ||
@@ -426,22 +422,35 @@ export function useCollectionFileActions({
 
       const savePromise = saveRequest(collectionDir, updated, {
         overwrite: !nameChanged,
-      }).then(() => {
-        if (nameChanged || folderChanged) {
-          deleteRequest(collectionDir, req.id).catch(() => {
-            /* stale file not cleaned up - new file is safe */
-          })
+      }).then(async () => {
+        if (!nameChanged) return undefined
+        try {
+          await deleteRequest(collectionDir, req.id)
+        } catch (e) {
+          const cause = (e as Error).cause as NodeJS.ErrnoException | undefined
+          // The old request still exists, so it keeps its history.
+          if (cause?.code !== "ENOENT")
+            return "its old file could not be deleted"
         }
+        return moveTimeline(collectionDir, req.id, newId).then(
+          () => undefined,
+          () => "its history could not be moved",
+        )
       })
 
       savePromise
-        .then(() => {
+        .then((problem) => {
           requestDraftRef.current.moveRequestDraft(req.id, updated)
           setCollectionReloadToken((n) => n + 1)
           setSelectedId(newId)
           setEditRequestVisible(false)
           setFocus("sidebar")
           if (newFolder) expandFolder(newFolder)
+          if (problem) {
+            // The success notification would replace this one.
+            showToast(`Saved ${name}, but ${problem}`, "warning")
+            return
+          }
           showSaveResult({
             kind: "success",
             message: `Successfully edited ${name}`,

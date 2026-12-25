@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gzip, gunzip } from "node:zlib"
 import { promisify } from "node:util"
 import {
+  access,
   mkdir,
   readFile,
   readdir,
@@ -13,6 +14,8 @@ import {
 import { basename, dirname, join, relative } from "node:path"
 import * as yaml from "../yaml"
 import type { ParamEntry, TimelineBodyRef, TimelineEntry } from "../schema"
+import { replaceFile } from "../replaceFile"
+import { validateId } from "../requestId"
 
 export const DEFAULT_TIMELINE_MAX_ENTRIES = 50
 import {
@@ -23,6 +26,8 @@ import {
 const gzipAsync = promisify(gzip)
 const gunzipAsync = promisify(gunzip)
 const timelineLocks = new Map<string, Promise<void>>()
+// Old history path to new request ID, for sends still running during a rename.
+const movedRequests = new Map<string, string>()
 
 function withTimelineLock<T>(
   colDir: string,
@@ -135,7 +140,8 @@ function migrateEntry(entry: Record<string, unknown>): TimelineEntry {
 
 function parseTimeline(raw: string): TimelineEntry[] {
   const data = yaml.load(raw)
-  if (!Array.isArray(data)) return []
+  if (data === undefined || data === null) return []
+  if (!Array.isArray(data)) throw new Error("timeline is not a list")
   return (data as Record<string, unknown>[]).map(migrateEntry)
 }
 
@@ -238,6 +244,10 @@ async function persistBodies(
   return { entry, refs }
 }
 
+// Old paths of failed moves. Their history belongs to a request that still exists.
+// shortcut: lost on exit, persist it if renaming back after a restart matters
+const keptHistory = new Set<string>()
+
 export async function loadTimeline(
   colDir: string,
   reqId: string,
@@ -308,13 +318,36 @@ export async function exportTimelineBody(
   return exportTimelineEntry(colDir, entry, kind, body)
 }
 
-export async function saveTimelineEntry(
+async function currentRequestId(
   colDir: string,
   reqId: string,
-  entry: TimelineEntry,
+): Promise<string> {
+  let id = reqId
+  for (;;) {
+    const next = movedRequests.get(timelinePath(colDir, id))
+    if (!next) return id
+    // A request file means that another request uses the old ID now.
+    const reused = await access(join(colDir, `${id}.yml`)).then(
+      () => true,
+      () => false,
+    )
+    if (reused) return id
+    id = next
+  }
+}
+
+export async function saveTimelineEntry(
+  colDir: string,
+  sentId: string,
+  sent: TimelineEntry,
   maxEntries = DEFAULT_TIMELINE_MAX_ENTRIES,
 ): Promise<TimelineEntry> {
   return withTimelineLock(colDir, async () => {
+    const reqId = await currentRequestId(colDir, sentId)
+    const entry =
+      reqId === sentId
+        ? sent
+        : { ...sent, request: { ...sent.request, id: reqId } }
     const filePath = timelinePath(colDir, reqId)
     await mkdir(dirname(filePath), { recursive: true })
     const { entry: persisted, refs } = await persistBodies(colDir, reqId, entry)
@@ -338,6 +371,74 @@ export async function saveTimelineEntry(
       evicted.map((old) => removeEntryBodies(colDir, reqId, old)),
     )
     return persisted
+  })
+}
+
+/** Moves a renamed request's history, replacing any history left at the new ID. */
+export async function moveTimeline(
+  colDir: string,
+  fromId: string,
+  toId: string,
+): Promise<void> {
+  validateId(fromId)
+  validateId(toId)
+  return withTimelineLock(colDir, async () => {
+    const from = timelinePath(colDir, fromId)
+    const to = timelinePath(colDir, toId)
+    const fromBodies = bodyDir(colDir, fromId)
+    const toBodies = bodyDir(colDir, toId)
+    const temporary = `${to}.${randomUUID()}.tmp`
+    // Recorded even if the move fails: a late save would overwrite the old file.
+    movedRequests.delete(to)
+    movedRequests.set(from, toId)
+    try {
+      const kept = keptHistory.has(to)
+      if (!kept) {
+        // Removed first, so a failed move never shows another request's history.
+        await rm(to, { force: true })
+        await rm(toBodies, { recursive: true, force: true })
+      }
+      const entries = await loadTimeline(colDir, fromId)
+      if (kept && entries.length > 0)
+        throw new Error("the new ID holds history kept by a failed move")
+      keptHistory.delete(to)
+      if (entries.length > 0) {
+        await mkdir(dirname(to), { recursive: true })
+        await writeFile(
+          temporary,
+          yaml.dump(
+            entries.map((entry) => ({
+              ...entry,
+              request: { ...entry.request, id: toId },
+            })),
+          ),
+          "utf8",
+        )
+      }
+      if (entries.length === 0) return
+
+      const bodiesMoved = await replaceFile(fromBodies, toBodies).then(
+        () => true,
+        (e: NodeJS.ErrnoException) => {
+          if (e.code === "ENOENT") return false
+          throw e
+        },
+      )
+      try {
+        await replaceFile(temporary, to)
+      } catch (e) {
+        if (bodiesMoved) await replaceFile(toBodies, fromBodies)
+        throw e
+      }
+      // The history is already at the new ID, so a leftover copy is harmless.
+      await rm(from, { force: true }).catch(() => {})
+    } catch (e) {
+      keptHistory.add(from)
+      await rm(temporary, { force: true }).catch(() => {})
+      throw new Error("filestore.moveTimeline: failed to move timeline", {
+        cause: e,
+      })
+    }
   })
 }
 

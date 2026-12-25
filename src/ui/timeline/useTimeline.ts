@@ -110,12 +110,13 @@ export function useTimeline(
     async (entry: TimelineEntry) => {
       if (!collectionDir) return
       if (maxEntries === 0) return
-      const key = `${collectionDir}||${entry.request.id}||${maxEntries}`
       const save = saveChainRef.current.then(() =>
         saveTimelineEntry(collectionDir, entry.request.id, entry, maxEntries),
       )
       saveChainRef.current = save.then(() => {}).catch(() => {})
       const persisted = await save
+      // The save uses the new ID when the request was renamed during the send.
+      const key = `${collectionDir}||${persisted.request.id}||${maxEntries}`
       if (!mountedRef.current || lastKeyRef.current !== key) return
       appendedDuringLoadRef.current?.unshift(persisted)
       appendedDuringLoadRef.current?.splice(maxEntries)
