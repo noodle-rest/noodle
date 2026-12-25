@@ -1,5 +1,10 @@
 import type { UseBindingsLayer } from "@opentui/keymap/react"
-import { cloneRequest, deleteFolder, saveFolder } from "../commandActions"
+import {
+  cloneRequest,
+  cycleEnvironment,
+  deleteFolder,
+  saveFolder,
+} from "../commandActions"
 import { isEditingDescription } from "../editMode"
 import type { AppKeymapContext } from "./types"
 
@@ -81,6 +86,14 @@ export function createFolderLayers(
         },
       },
       {
+        name: "env.cycle",
+        // Text fields use the key to delete to the start of the line.
+        enabled: () => canEdit() && keymap.getData("app.mode") !== "edit",
+        run: () => {
+          cycleEnvironment(actions)
+        },
+      },
+      {
         name: "folder.delete",
         enabled: canEdit,
         run: () => {
@@ -94,6 +107,7 @@ export function createFolderLayers(
     bindings: [
       { key: keybinds.request_save, cmd: "folder.save" },
       { key: keybinds.request_delete, cmd: "folder.delete" },
+      { key: keybinds.env_cycle, cmd: "env.cycle" },
     ],
   }
 

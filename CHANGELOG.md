@@ -19,6 +19,7 @@ All notable changes to Noodle are documented in this file.
 
 - Keep a request's history when you rename or move it in the TUI, including large bodies and a send that is still running. If the history cannot be moved, the rename still succeeds and Noodle shows a warning.
 - Count requests in subfolders in a folder's **Activity** tab, and show their path, such as `payments/Refund`. The tab no longer stays on "Loading...", updates after each send, and marks a history file it cannot read instead of hiding all stats.
+- Switch the environment with `Ctrl+U` while the folder pane is focused.
 - Move through the **Activity** tab with Up/Down, PageUp/PageDown, and Home/End.
 - Mark the number of saved sends in the **Activity** tab with a `+`, such as `50+`, when a request has reached the history limit, since older sends are no longer counted. Columns no longer run together in narrow panes.
 - Keep requests that were added or renamed while a folder had unsaved changes when you save that folder, instead of dropping them from the sidebar until the next reload.

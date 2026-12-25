@@ -74,6 +74,8 @@ export const Definitions = {
   ]),
   env_cycle: keybind("ctrl+u", "Cycle environment", false, "Environment", [
     "main",
+    "folder",
+    "folder-browse",
   ]),
   command_palette: keybind("ctrl+p", "Open command palette"),
   request_find: keybind("ctrl+f", "Find request", false, "Request", ["main"]),

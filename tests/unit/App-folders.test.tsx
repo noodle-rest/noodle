@@ -534,6 +534,19 @@ describe("folder tabs and request history in the TUI", () => {
     await act(async () => view.onPaneFocus?.("sidebar"))
     await cycle()
     await environment("prod")
+    for (const tab of ["activity", "meta"] as const) {
+      await openTab(tab)
+      await focusFolder()
+      await cycle()
+      await environment(tab === "activity" ? "dev" : "prod")
+    }
+
+    // While a field is edited, the key belongs to the field.
+    await act(async () => h.mockInput.pressEnter())
+    await waitForHookState(h, () => view.folderEb.editState.mode === "editing")
+    await cycle()
+    await h.renderOnce()
+    expect(view.activityControls.environment).toBe("prod")
   })
 
   it("keeps history with a request renamed during a send", async () => {
