@@ -7,7 +7,9 @@ All notable changes to Noodle are documented in this file.
 ### 🚀 Features
 
 - Document requests and folders with a Markdown `description`. Edit it in a request's **Settings** tab or a folder's **General** tab, or write it in the YAML file; variables in it stay as text and it is never sent. Imports from OpenAPI, Swagger, Postman, and Insomnia keep request, folder, and collection descriptions; an import into an existing collection leaves that collection's own description unchanged. Exports to OpenAPI and Postman include them, but when folders share a name, OpenAPI keeps only the first description. **Noodle 1.1.3 and earlier reject files with a `description`, so everyone who shares a collection needs 1.2.0 before you add one.**
-- See in a folder's **Activity** tab how each request does in the active environment: its typical (median) and slowest time, a bar to compare it with the others, and when it was last sent. The 5 newest failures are listed below with a short reason, followed by the requests that were never sent in that environment. The tab follows every environment change and covers manual sends only, not Runner or CLI runs.
+- See in a folder's **Activity** tab how each request does in the active environment: its typical (median) and slowest time, a bar to compare it with the others, and when it was last sent. The 5 newest failures are listed below with a short reason, followed by the requests that were never sent in that environment. The tab follows every environment change and shows whether each failure came from a manual send, the Runner, or the CLI.
+- Show the same activity in the terminal with `noodle collection activity <path> [<target>...]`, for a whole collection, folders, or single requests. It sends nothing and changes no files. Add `--env` for another environment and `--json` for scripts and agents.
+- Count Runner runs, `noodle collection run`, and `noodle request run` in **Activity**. Each run counts as one result per request, with all its data rows, such as "3 of 200 failed: 500 Internal Server Error". Noodle saves only the time, source, environment, counts, durations, and the first failure reason in `.timeline/.runs/`, apart from the Timeline and with its own `timeline_max_entries`. Nothing is saved when `CI` is set or `timeline_max_entries` is `0`.
 - Export a folder's activity as CSV with `x` in its **Activity** tab, or with **Export Folder Activity (CSV)** in the command palette or the folder menu. Change the key with `activity_export`. The file has one row per request for the active environment and is saved in your Downloads folder.
 - Open a request from the **Activity** tab with Enter or a click. A failure opens at its entry in the Timeline tab, also in read-only folders, which now show their saved history there.
 - Reopen each folder on the tab you last used, also after a restart, like requests.
@@ -19,11 +21,11 @@ All notable changes to Noodle are documented in this file.
 ### 🐞 Fixes
 
 - Keep a request's history when you rename or move it in the TUI, including large bodies and a send that is still running. If the history cannot be moved, the rename still succeeds and Noodle shows a warning.
-- Keep the saved sends of an environment when you rename it in Noodle, including a send that is still running, so its **Activity** stays complete. If some history cannot be updated, the rename still succeeds and Noodle shows a warning.
+- Keep the saved results of an environment when you rename it in Noodle, including a send that is still running, so its **Activity** stays complete. If some history cannot be updated, the rename still succeeds and Noodle shows a warning.
 - Count requests in subfolders in a folder's **Activity** tab, and show their path, such as `payments/Refund`. The tab no longer stays on "Loading...", updates after each send, and marks a history file it cannot read instead of hiding all stats.
 - Switch the environment with `Ctrl+U` while the folder pane is focused.
 - Move through the **Activity** tab with Up/Down, PageUp/PageDown, and Home/End.
-- Mark the number of saved sends in the **Activity** tab with a `+`, such as `50+`, when a request has reached the history limit, since older sends are no longer counted. Columns no longer run together in narrow panes.
+- Mark the number of results in the **Activity** tab with a `+`, such as `50+`, when a request has reached the history limit, since older results are no longer counted. Columns no longer run together in narrow panes.
 - Keep requests that were added or renamed while a folder had unsaved changes when you save that folder, instead of dropping them from the sidebar until the next reload.
 - Mark a request as changed when you only toggle **Send Cookies**, so the change can be saved.
 - Keep the field you are editing in a request or folder when `F5` opens the Runner, instead of discarding it.
@@ -33,7 +35,8 @@ All notable changes to Noodle are documented in this file.
 ### 📚 Documentation
 
 - Update the `noodle-use` skill with the `description` field, how each import format handles descriptions, and which ones are reported as warnings.
-- Update the `noodle-dev` skill with folder tabs in `ui-state.yml` and how history follows a renamed request.
+- Update the `noodle-dev` skill with folder tabs in `ui-state.yml`, how history follows a renamed request, and the records of runs.
+- Tell agents in the `noodle-use` skill to check `noodle collection activity` before they send a request again.
 
 ## [1.1.3] - 2026-12-24
 

@@ -21,6 +21,7 @@ my-collection/
 │   └── ui-state.yml          ← Last selection, expanded folders, request and folder tabs
 ├── .timeline/                ← Per-request response history (max 50 entries each)
 │   ├── list-users.yml
+│   ├── .runs/                 ← Activity records of Runner and CLI runs
 │   ├── list-users.yml.bodies/  ← Gzip sidecars for bodies over 10 KB
 │       └── <entry-id>-response.gz
 │   └── auth/
@@ -161,6 +162,8 @@ display and completion.
 Per-request response history stored as YAML arrays of `TimelineEntry` objects. Retention defaults to 50 entries per request and is configurable through `timeline_max_entries` (FIFO — `unshift` + truncate); `0` disables history. Files mirror the request ID structure: `.timeline/auth/login.yml` for request `auth/login`. Bodies over 10 KB are gzip-compressed into a sibling `.yml.bodies/` directory; the entry stores a `bodyRef` with its filename, encoding, and byte size. Eviction and timeline clearing remove associated sidecars. Renaming or moving a request in the TUI moves its file and sidecars through `moveTimeline()`. Response entries may carry optional `timings`, `transfer`, and `sentHeaders`; older entries omit them, and stored values are not validated, so formatters must tolerate bad ones. Request snapshots, assertion metadata, sent and received headers, and response bodies recursively redact known environment, proxy, TLS, credential, jar-sent cookie, response-cookie, and captured-secret values before persistence. Sensitive response headers such as `Set-Cookie` are field-masked, and redaction happens before body compression. Marking or updating a secret leaves existing entries and sidecars unchanged. Timeline files and sidecars remain sensitive because public variables and unknown server data stay visible.
 
 Manual entries may also contain an entry-level `scripts` group with executed pre/post results, redacted logs/errors, persistence outcomes, inherited origins, and child-call summaries. An optional `tests` group retains ordered results, logs, and block errors with source paths. Individual diagnostic text and each serialized log array are capped at 10,000 bytes with `[TRUNCATED]` markers; script source, capture results, and RunScope values are excluded. Binary responses retain redacted metadata only, with no body or sidecar. Automation does not create timeline entries.
+
+Runner and CLI runs save one `ActivityRun` per request in `.timeline/.runs/<id>.yml`, with their own retention, through `recordRun()` in `src/folderActivity.ts` and `saveRuns()`. Writes hold a cross-process lock, because the TUI and CLI can save at the same time. Request and environment renames and pruning cover them too. `src/folderActivity.ts` combines them with manual sends for the Activity tab, its CSV export, and `collection activity`.
 
 ### File write conventions
 
