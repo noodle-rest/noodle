@@ -244,7 +244,7 @@ describe("release platforms", () => {
       }
     }
     expect(ci.jobs["test-windows"]["timeout-minutes"]).toBe(30)
-    expect(ci.jobs.test["timeout-minutes"]).toBe(5)
+    expect(ci.jobs.test["timeout-minutes"]).toBe(10)
     expect(
       JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts.test,
     ).toBe("bun scripts/test.ts")
