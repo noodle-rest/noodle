@@ -6,6 +6,7 @@ All notable changes to Noodle are documented in this file.
 
 ### 🚀 Features
 
+- Document requests and folders with a Markdown `description`. Edit it in a request's **Settings** tab or a folder's **General** tab, or write it in the YAML file; variables in it stay as text and it is never sent. Imports from OpenAPI, Swagger, Postman, and Insomnia keep request, folder, and collection descriptions, and exports to OpenAPI and Postman include them. **Noodle 1.1.3 and earlier reject files with a `description`, so everyone who shares a collection needs 1.2.0 before you add one.**
 - Import a collection from a URL: `noodle import http://localhost:8000/openapi.json` and **Import Collection** in the TUI accept an `http://` or `https://` address as well as a file. Relative servers, and documents that name no server, get a `base_url` from the address of the document. Closing the dialog cancels the download. ([#311](https://github.com/noodle-rest/noodle/issues/311))
 - Preview an import before any file is written. `noodle import <source> --dry-run` prints the detected format, counts, planned files, and warnings, and exits nonzero on conflicts. **Import Collection** in the TUI shows the same preview; go back to change the fields, or import.
 - Get a warning for each part of a Postman, Insomnia, OpenAPI, or Swagger source that Noodle finds and cannot import, such as Digest auth, GraphQL bodies, gRPC requests, saved examples, callbacks, and cookie API keys. Each warning links to the migration guide section that explains how to redo it.
@@ -13,6 +14,8 @@ All notable changes to Noodle are documented in this file.
 
 ### 🐞 Fixes
 
+- Mark a request as changed when you only toggle **Send Cookies**, so the change can be saved.
+- Keep the field you are editing in a request or folder when `F5` opens the Runner, instead of discarding it.
 - Skip Postman requests with a method Noodle cannot send, such as `PURGE`, with a warning instead of importing them as `GET`.
 - Import Postman collections with several files in one form field or with `null` header and query values, and OpenAPI 3.0 and Swagger documents with an object as a parameter example, instead of failing.
 

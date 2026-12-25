@@ -87,6 +87,7 @@ to create a collection, send your first request, and inspect the response.
 
 - 📁 **[File-based collections](https://noodlerest.dev/docs/guides/collections/):**
   Keep requests in YAML, organize them into folders, and version them with Git.
+  Document requests and folders with Markdown descriptions.
 - ✏️ **[Request editor](https://noodlerest.dev/docs/guides/using-the-request-pane/):**
   Edit URLs, parameters, headers, JSON, XML, forms, and file uploads in the terminal.
 - 🔍 **[Response inspection](https://noodlerest.dev/docs/guides/using-the-response-pane/):**

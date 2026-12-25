@@ -67,12 +67,21 @@ Report every warning to the user. Each one has `code`, `format`, `itemPath`,
 | `unsupported-body` | The body was omitted or is incomplete |
 | `unsupported-header`, `unsupported-variable`, `unsupported-setting` | The named values were not carried over |
 | `unsupported-example` | Saved responses were not imported |
+| `unsupported-description` | Descriptions of parameters, headers, or body fields were not imported; one warning per request |
 | `openapi-field-not-converted` | An OpenAPI or Swagger field was omitted or needs review |
 | `foreign-script-not-converted` | See [Script compatibility](#script-compatibility) |
 | `import-cleanup-failed` | The import succeeded, but temporary files remain |
 
 Messages contain no values from the source, so read the source file when you
-recreate a skipped part. Descriptions and response definitions are not reported.
+recreate a skipped part. Response definitions are not reported.
+
+Request, folder, and collection descriptions are imported as written: OpenAPI and
+Swagger operation, tag, and `info` descriptions, and the matching Postman and
+Insomnia fields. An OpenAPI `summary` stays the request name. An import into an
+existing collection never changes that collection's own description. For OpenAPI
+and Swagger, dropped field descriptions use `openapi-field-not-converted` with
+`field: "description"`; only the body and its top-level fields are checked.
+An OpenAPI path item `description` is not imported or reported.
 
 A running API can be imported without saving its document first:
 
@@ -237,6 +246,10 @@ endpoint overrides are rejected because OpenAPI cannot represent both sources
 faithfully. Client credentials and cached tokens are never exported. OAuth 1.0a
 auth is omitted because OpenAPI 3.0 has no matching security-scheme type. Other
 environment values and response timeline data are not exported.
+
+Both formats include request, folder, and collection descriptions. Noodle does not
+redact them. OpenAPI tags are folder names, so when two folders share a name, the
+first description is used.
 
 XML bodies export as literal string examples and preserve explicit XML MIME
 types such as `application/soap+xml`.

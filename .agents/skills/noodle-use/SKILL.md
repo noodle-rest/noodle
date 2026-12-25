@@ -273,7 +273,7 @@ auth:
   type: bearer
   token: $TOKEN
 ```
-`meta` and `tags` are optional. `meta.seq` controls sort order (lower = first, undefined = last). `meta.name` overrides display name (defaults to directory name).
+`meta` and `tags` are optional, and so is a Markdown `description`, which requests accept too (Noodle 1.2.0 or later; see [descriptions](schema.md#descriptions)). `meta.seq` controls sort order (lower = first, undefined = last). `meta.name` overrides display name (defaults to directory name).
 
 ### Collection settings
 `settings.yml` at collection root supports generated `collection_id` plus optional
