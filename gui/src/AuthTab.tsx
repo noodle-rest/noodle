@@ -5,7 +5,7 @@ import {
   getAuthRows,
   updateAuthField,
 } from "../../src/ui/authRows"
-import { Choice, Select, Setting, Switch } from "./controls"
+import { Choice, Select, Setting, Switch, optionsOf } from "./controls"
 
 const TYPES: Record<Auth["type"], string> = {
   none: "None",
@@ -41,18 +41,12 @@ export function AuthTab({
         {(field) => (
           <Select
             {...field}
+            options={optionsOf(TYPES)}
             value={auth.type}
-            onChange={(event) => {
-              const type = event.target.value as Auth["type"]
+            onChange={(type) =>
               onChange(savedAuth.type === type ? savedAuth : defaultAuth(type))
-            }}
-          >
-            {Object.entries(TYPES).map(([type, label]) => (
-              <option key={type} value={type}>
-                {label}
-              </option>
-            ))}
-          </Select>
+            }
+          />
         )}
       </Setting>
       {getAuthRows(auth).map((row) => {
@@ -94,15 +88,10 @@ export function AuthTab({
               ) : (
                 <Select
                   {...field}
+                  options={row.items!}
                   value={value}
-                  onChange={(e) => set(e.target.value)}
-                >
-                  {row.items!.map(({ id, label }) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={set}
+                />
               )
             }
           </Setting>

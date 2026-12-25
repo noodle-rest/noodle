@@ -1,8 +1,9 @@
 import { X } from "lucide-react"
 import { useRef, useState } from "react"
-import { Select } from "./controls"
+import { optionsOf, Select } from "./controls"
 import { duplicateNames, type Row } from "./rows"
 
+const VALUE_TYPES = optionsOf({ text: "Text", file: "File" })
 const BLANK: Row = { name: "", value: "", enabled: true }
 
 export function RowsEditor({
@@ -76,17 +77,13 @@ export function RowsEditor({
             />
             {fileValues && (
               <Select
-                quiet
+                look="quiet"
                 aria-label="Type"
+                options={VALUE_TYPES}
                 value={row.type ?? "text"}
                 disabled={isNew}
-                onChange={(event) =>
-                  change(index, { type: event.target.value as Row["type"] })
-                }
-              >
-                <option value="text">Text</option>
-                <option value="file">File</option>
-              </Select>
+                onChange={(type) => change(index, { type })}
+              />
             )}
             <input
               className="mono"

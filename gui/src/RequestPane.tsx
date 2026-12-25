@@ -8,7 +8,14 @@ import {
 } from "../../src/ui/urlParams"
 import { AuthTab } from "./AuthTab"
 import { CodeEditor } from "./CodeEditor"
-import { Choice, Select, Setting, Switch, TagsField } from "./controls"
+import {
+  Choice,
+  Select,
+  Setting,
+  Switch,
+  TagsField,
+  optionsOf,
+} from "./controls"
 import { headersToRows, rowsToHeaders } from "./rows"
 import { RowsEditor } from "./RowsEditor"
 import { Tabs } from "./Tabs"
@@ -24,15 +31,9 @@ export const REQUEST_TABS = [
 ] as const
 export type RequestTab = (typeof REQUEST_TABS)[number]
 
-export const METHODS: Method[] = [
-  "GET",
-  "POST",
-  "PUT",
-  "PATCH",
-  "DELETE",
-  "HEAD",
-  "OPTIONS",
-]
+export const METHODS = (
+  ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as Method[]
+).map((id) => ({ id, label: id, className: `method ${id}` }))
 
 const BODY_TYPES: Record<BodyType, string> = {
   none: "None",
@@ -71,16 +72,13 @@ export function UrlField({
   const url = buildDisplayUrl(request.url, request.params) ?? ""
   return (
     <div className="url" data-pane="url">
-      <select
-        className={`method ${request.method}`}
+      <Select
+        look="bare"
         aria-label="Method"
+        options={METHODS}
         value={request.method}
-        onChange={(event) => edit({ method: event.target.value as Method })}
-      >
-        {METHODS.map((method) => (
-          <option key={method}>{method}</option>
-        ))}
-      </select>
+        onChange={(method) => edit({ method })}
+      />
       <div className="url-text mono">
         <input
           aria-label="URL"
@@ -198,19 +196,12 @@ function BodyTab({ request, edit }: { request: Request; edit: Edit }) {
     <>
       <div className="toolbar">
         <Select
-          quiet
+          look="quiet"
           aria-label="Body type"
+          options={optionsOf(BODY_TYPES)}
           value={type}
-          onChange={(event) =>
-            edit({ bodyType: event.target.value as BodyType })
-          }
-        >
-          {Object.entries(BODY_TYPES).map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
-            </option>
-          ))}
-        </Select>
+          onChange={(bodyType) => edit({ bodyType })}
+        />
         {formatError && (
           <span className="error" role="alert">
             The body is not valid JSON, so it was not formatted.

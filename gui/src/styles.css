@@ -40,7 +40,6 @@ body {
 }
 button,
 input,
-select,
 textarea {
   font: inherit;
   color: inherit;
@@ -59,8 +58,7 @@ button {
 button:hover:enabled {
   background: var(--hover);
 }
-button:disabled,
-select:disabled {
+button:disabled {
   opacity: 0.45;
 }
 code,
@@ -261,8 +259,9 @@ main {
   inset: 0 auto auto 0;
   width: max-content;
   min-width: 170px;
+  max-width: min(420px, 100vw - 16px);
   margin: 0;
-  padding: 5px;
+  padding: 0;
   background: var(--pop);
   color: var(--text);
   border: 1px solid var(--line-strong);
@@ -270,12 +269,30 @@ main {
   box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
   outline: none;
 }
+.menu > div {
+  max-height: min(320px, 100vh - 18px);
+  padding: 5px;
+  overflow-y: auto;
+}
 .menu::backdrop {
   background: none;
 }
 .menu button {
   display: flex;
   width: 100%;
+}
+.menu button:hover:not(:focus) {
+  background: none;
+}
+.menu .name {
+  flex: 1;
+  text-align: left;
+}
+.menu svg {
+  color: var(--primary);
+}
+:is(.menu, .pick) .method {
+  font-weight: 400;
 }
 .menu button:focus {
   background: var(--hover);
@@ -288,17 +305,12 @@ main {
   height: 42px;
   padding: 0 4px;
 }
-.url select:hover {
-  background: var(--hover);
-}
-.url select {
-  field-sizing: content;
+.url .field.pick {
   height: 26px;
   flex: none;
   margin-left: 3px;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 5px;
-  font-weight: 400;
 }
 .url-text {
   position: relative;
@@ -386,7 +398,7 @@ main {
   border: 1px solid var(--line-input);
   border-radius: 6px;
 }
-.field:not(textarea, select) > input {
+.field:not(textarea) > input {
   flex: 1;
   height: 100%;
   padding: 0;
@@ -427,37 +439,40 @@ main {
 .field.number > span {
   color: var(--muted);
 }
-.pick {
-  position: relative;
-  display: inline-flex;
+.field.pick {
+  width: max-content;
+  min-width: 170px;
   max-width: 100%;
+  background: none;
 }
-.pick > select {
-  padding-right: 28px;
+.field.pick > .name {
+  flex: 1;
+  text-align: left;
 }
-.pick > svg {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  color: var(--muted);
-  pointer-events: none;
-}
-.pick.quiet > .field {
-  field-sizing: content;
+.field.pick > svg {
+  margin-right: -1px;
   color: var(--muted);
 }
-.pick.quiet > .field:not(:focus) {
+.field.pick[aria-expanded="true"] {
+  border-color: var(--primary);
+}
+.field.pick:is(.quiet, .bare) {
+  min-width: 0;
+}
+.field.pick:is(.quiet, .bare):not(:focus-visible) {
   border-color: transparent;
 }
-.pick:has(:disabled) > svg {
-  opacity: 0.45;
+.field.pick.quiet {
+  color: var(--muted);
 }
-.pick.quiet > .field:hover:not(:focus) {
+.field.pick.quiet:is(:hover, [aria-expanded="true"]) {
   color: var(--text);
 }
-option {
-  background: var(--pop);
-  color: var(--text);
+.field.pick.bare:is(:hover, [aria-expanded="true"]) {
+  background: var(--hover);
+}
+dialog .field.pick {
+  width: 100%;
 }
 textarea.field {
   display: block;
@@ -686,14 +701,6 @@ textarea.field {
     transition: none;
   }
 }
-select {
-  appearance: none;
-  padding: 0;
-  background: none;
-  border: 0;
-  text-overflow: ellipsis;
-}
-
 /* Panes */
 [data-pane] {
   overflow: hidden;
@@ -950,9 +957,6 @@ select {
 .kv .field {
   width: 66px;
   height: 26px;
-}
-.kv .pick > svg {
-  top: 6px;
 }
 .kv:has(> input[type="checkbox"]:not(:checked)) .mono {
   opacity: 0.5;

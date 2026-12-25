@@ -1,76 +1,113 @@
+import { Check } from "lucide-react"
 import { useLayoutEffect, useRef } from "react"
+import { menuTarget } from "./menuKeys"
 
 export interface MenuItem {
   label: string
+  className?: string
   off?: boolean
+  /** Set on every item of a list to choose from. */
+  chosen?: boolean
   run: () => void
 }
 
 const EDGE = 8
 
-/** A right-click menu. A modal dialog, because releasing the right button closes a popover on macOS. */
+/** A right-click menu, or the list of a Select. A modal dialog, because releasing the right button closes a popover on macOS. */
 export function Menu({
   label,
   x,
   y,
+  above,
+  minWidth,
   items,
   onClose,
 }: {
-  label: string
+  label?: string
   x: number
   y: number
+  /** Where the menu ends instead when it does not fit below. */
+  above?: number
+  minWidth?: number
   items: MenuItem[]
   onClose: () => void
 }) {
   const menu = useRef<HTMLDialogElement>(null)
+  const isList = items.some((item) => item.chosen !== undefined)
 
   useLayoutEffect(() => {
     const before = document.activeElement as HTMLElement | null
     const element = menu.current!
     element.showModal()
-    element.focus() // Not the first item, which would look chosen.
     const { offsetWidth, offsetHeight, style } = element
+    const flip = above !== undefined && y + offsetHeight > innerHeight - EDGE
+    const top = flip ? above - offsetHeight : y
     style.left = `${Math.max(EDGE, Math.min(x, innerWidth - offsetWidth - EDGE))}px`
-    style.top = `${Math.max(EDGE, Math.min(y, innerHeight - offsetHeight - EDGE))}px`
-    return () => before?.focus()
+    style.top = `${Math.max(EDGE, Math.min(top, innerHeight - offsetHeight - EDGE))}px`
+    const chosen = element.querySelector<HTMLElement>('[aria-selected="true"]')
+    ;(chosen ?? element).focus() // Not the first item, which would look chosen.
+    // The page takes the focus again only after the menu is gone.
+    return () => queueMicrotask(() => before?.focus())
   }, [])
 
   return (
     <dialog
       ref={menu}
       className="menu"
-      role="menu"
+      role={isList ? "listbox" : "menu"}
       aria-label={label}
       tabIndex={-1}
+      style={{ minWidth }}
       onClose={onClose}
-      onPointerDown={(event) => event.target === menu.current && onClose()}
+      onMouseDown={(event) => {
+        if (event.target !== menu.current) return
+        event.preventDefault()
+        onClose()
+      }}
       onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => {
-        const down = event.key === "ArrowDown"
-        if (!down && event.key !== "ArrowUp") return
-        event.preventDefault()
+        if (event.metaKey || event.ctrlKey || event.altKey) return
+        // By hand: the browser may also close the dialog under this one.
+        if (event.key === "Escape") {
+          event.preventDefault()
+          return onClose()
+        }
         const buttons = [
           ...menu.current!.querySelectorAll<HTMLElement>("button:enabled"),
         ]
-        const at = buttons.indexOf(document.activeElement as HTMLElement)
-        buttons
-          .at(down ? (at + 1) % buttons.length : at <= 0 ? -1 : at - 1)
-          ?.focus()
+        const next = menuTarget(
+          buttons.map((button) => button.textContent),
+          buttons.indexOf(document.activeElement as HTMLElement),
+          event.key,
+        )
+        if (next < 0) return
+        event.preventDefault()
+        buttons[next]?.focus()
       }}
     >
-      {items.map(({ label, off, run }) => (
-        <button
-          key={label}
-          role="menuitem"
-          disabled={off}
-          onClick={() => {
-            onClose()
-            run()
-          }}
-        >
-          {label}
-        </button>
-      ))}
+      <div>
+        {items.map(({ label, className, off, chosen, run }) => (
+          <button
+            key={label}
+            type="button"
+            role={isList ? "option" : "menuitem"}
+            aria-selected={chosen}
+            disabled={off}
+            onPointerMove={(event) =>
+              event.currentTarget.focus({ preventScroll: true })
+            }
+            onClick={() => {
+              onClose()
+              run()
+            }}
+          >
+            <span className={className ? `name ${className}` : "name"}>
+              {label}
+            </span>
+            {chosen && <Check size={14} />}
+          </button>
+        ))}
+      </div>
     </dialog>
   )
 }

@@ -1,5 +1,7 @@
 import { ChevronDown, X } from "lucide-react"
 import { useId, useState, type ComponentProps, type ReactNode } from "react"
+import { createPortal } from "react-dom"
+import { Menu } from "./Menu"
 import { addTags } from "./tags"
 
 /** A label with its control: beside it, or under it when `wide`. */
@@ -53,18 +55,90 @@ export function Switch({
   )
 }
 
-export function Select({
-  quiet,
+export interface Option<T extends string> {
+  id: T
+  label: string
+  className?: string
+}
+
+export const optionsOf = <T extends string>(labels: Record<T, string>) =>
+  (Object.keys(labels) as T[]).map((id) => ({ id, label: labels[id] }))
+
+export function Select<T extends string>({
+  look,
+  options,
+  value,
+  defaultValue = options[0]!.id,
+  name,
+  onChange,
   ...props
-}: ComponentProps<"select"> & {
-  /** Without an outline, for toolbars and tables. */
-  quiet?: boolean
+}: {
+  id?: string
+  "aria-label"?: string
+  "aria-describedby"?: string
+  disabled?: boolean
+  /** Quiet has no outline, for toolbars and tables. Bare has no arrow either. */
+  look?: "quiet" | "bare"
+  options: Option<T>[]
+  value?: T
+  /** For a form, which reads the choice by `name`. */
+  defaultValue?: T
+  name?: string
+  onChange?: (value: T) => void
 }) {
+  const [own, setOwn] = useState(defaultValue)
+  const [at, setAt] = useState<DOMRect>()
+  const chosen = value ?? own
+  const option = options.find(({ id }) => id === chosen)
+  const open = (button: HTMLButtonElement) => {
+    button.focus() // Safari's engine does not focus a clicked button.
+    setAt(button.getBoundingClientRect())
+  }
   return (
-    <span className={quiet ? "pick quiet" : "pick"}>
-      <select {...props} className="field" />
-      <ChevronDown size={14} />
-    </span>
+    <>
+      <button
+        {...props}
+        type="button"
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={!!at}
+        className={`field pick ${look ?? ""}`}
+        onClick={(event) => open(event.currentTarget)}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+          event.preventDefault()
+          open(event.currentTarget)
+        }}
+      >
+        <span className={`name ${option?.className ?? ""}`}>
+          {option?.label ?? chosen}
+        </span>
+        {look !== "bare" && <ChevronDown size={14} />}
+      </button>
+      {name && <input type="hidden" name={name} value={chosen} />}
+      {at &&
+        // Outside a label, which would pass the clicks on to the button.
+        createPortal(
+          <Menu
+            label={props["aria-label"]}
+            x={at.left}
+            y={at.bottom + 4}
+            above={at.top - 4}
+            minWidth={at.width}
+            items={options.map(({ id, label, className }) => ({
+              label,
+              className,
+              chosen: id === chosen,
+              run: () => {
+                setOwn(id)
+                onChange?.(id)
+              },
+            }))}
+            onClose={() => setAt(undefined)}
+          />,
+          document.body,
+        )}
+    </>
   )
 }
 

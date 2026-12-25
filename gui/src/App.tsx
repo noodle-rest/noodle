@@ -341,7 +341,8 @@ export function App({ initial }: { initial: Settings }) {
 
   const keyDown = (event: KeyboardEvent) => {
     if ((!event.metaKey && !event.ctrlKey) || event.altKey) return
-    if (dialog || picker || menuAt) return
+    // Any dialog, palette, or menu, also the list of a Select.
+    if (document.querySelector("dialog[open]")) return
     const target = event.target as Element
     // On a Mac, Control with a letter moves the cursor in text fields.
     if (
@@ -476,12 +477,14 @@ export function App({ initial }: { initial: Settings }) {
       <Select
         name={name}
         defaultValue={selectedId ? parentPath(selectedId) : ""}
-      >
-        <option value="">Collection root</option>
-        {folderPaths(collection?.tree ?? []).map((path) => (
-          <option key={path}>{path}</option>
-        ))}
-      </Select>
+        options={[
+          { id: "", label: "Collection root" },
+          ...folderPaths(collection?.tree ?? []).map((path) => ({
+            id: path,
+            label: path,
+          })),
+        ]}
+      />
     </label>
   )
   const close = () => setDialog(null)
@@ -884,11 +887,7 @@ export function App({ initial }: { initial: Settings }) {
           {nameField()}
           <label>
             <span>Method</span>
-            <Select name="method">
-              {METHODS.map((method) => (
-                <option key={method}>{method}</option>
-              ))}
-            </Select>
+            <Select name="method" options={METHODS} />
           </label>
           <label>
             <span>URL</span>
