@@ -1,11 +1,4 @@
-import {
-  ChevronDown,
-  Folder,
-  FolderOpen,
-  FolderPlus,
-  Plus,
-  X,
-} from "lucide-react"
+import { ChevronDown, Folder, FolderOpen, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type { Method, Request } from "../../src/schema"
 import { Select } from "./controls"
@@ -362,7 +355,9 @@ export function App({ initial }: { initial: Settings }) {
     searchEditor(document.querySelector(`[data-pane="${activePane}"]`)!)
 
   const keyDown = (event: KeyboardEvent) => {
-    if ((!event.metaKey && !event.ctrlKey) || event.altKey) return
+    if (!event.metaKey && !event.ctrlKey) return
+    // AltGr types letters, such as the Polish ń, and also reports Ctrl and Alt.
+    if (!isMac && event.getModifierState("AltGraph")) return
     // Any dialog, palette, or menu, also the list of a Select.
     if (document.querySelector("dialog[open]")) return
     const target = event.target as Element
@@ -375,7 +370,7 @@ export function App({ initial }: { initial: Settings }) {
       target.closest?.("input, textarea, .cm-editor")
     )
       return
-    const run = {
+    const plain = {
       k: () => setPicker("commands"),
       p: () => setPicker("commands"),
       o: () => setPicker("collections"),
@@ -391,7 +386,13 @@ export function App({ initial }: { initial: Settings }) {
         : bodyText
           ? searchPane
           : () => collection && setPicker("requests"),
-    }[event.key]
+    }
+    // Option changes the letter in "key" on a Mac, so this one goes by "code".
+    const run = !event.altKey
+      ? plain[event.key as keyof typeof plain]
+      : event.code === "KeyN"
+        ? () => collection && setDialog("new-folder")
+        : undefined
     if (!run) return
     event.preventDefault()
     void run()
@@ -634,7 +635,11 @@ export function App({ initial }: { initial: Settings }) {
                 shortcut: shortcut("N"),
                 run: () => setDialog("new-request"),
               },
-              { label: "New folder…", run: () => setDialog("new-folder") },
+              {
+                label: "New folder…",
+                shortcut: shortcut("N", true),
+                run: () => setDialog("new-folder"),
+              },
               {
                 group: "Go to",
                 label: "Find request…",
@@ -889,19 +894,18 @@ export function App({ initial }: { initial: Settings }) {
             disabled={!collection}
             onClick={() => setDialog("new-request")}
           >
-            <Plus />
             <span className="label">
-              New request <kbd>{shortcut("N")}</kbd>
+              <kbd>{shortcut("N")}</kbd> New request
             </span>
           </button>
           <button
-            className="icon-button"
-            aria-label="New folder"
-            title="New folder"
             disabled={!collection}
             onClick={() => setDialog("new-folder")}
           >
-            <FolderPlus />
+            <span className="label">
+              <kbd>{shortcut("N", true)}</kbd>{" "}
+              <span className="name">New folder</span>
+            </span>
           </button>
         </div>
         <div className="hints" role="group" aria-label="Shortcuts">

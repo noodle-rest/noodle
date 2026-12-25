@@ -82,6 +82,7 @@ kbd {
   gap: inherit;
 }
 .label kbd {
+  flex: none;
   line-height: 1;
 }
 :focus-visible {
@@ -818,12 +819,9 @@ textarea.field {
   padding: 0 8px;
   border-right: 1px solid var(--line);
 }
-.create button:first-child {
-  flex: 1;
-  justify-content: flex-start;
-}
-.create kbd {
-  margin-left: auto;
+/* In a narrow sidebar, New folder gets shorter first. */
+.create :is(button:last-child, .label, .name) {
+  min-width: 0;
 }
 .hints {
   grid-column: 2 / -1;
@@ -833,18 +831,24 @@ textarea.field {
   padding: 0 8px;
   overflow: hidden;
 }
+.create button:first-child,
 .hints button {
   flex: none;
+}
+.create button,
+.hints button {
   gap: 6px;
   color: var(--muted);
   font-size: 13px;
 }
+.create button:hover,
 .hints button:hover {
   color: var(--text);
 }
 .hints .s2 {
   color: var(--success);
 }
+.create kbd,
 .hints kbd {
   color: var(--text);
 }
