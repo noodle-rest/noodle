@@ -50,12 +50,13 @@ export function Dialog({
           </p>
         )}
         <footer>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
           {extra && (
             <button
               type="button"
+              className="btn"
               onClick={() => {
                 extra.run()
                 onClose()
@@ -64,7 +65,7 @@ export function Dialog({
               {extra.label}
             </button>
           )}
-          <button className={danger ? "danger" : "primary"} disabled={busy}>
+          <button className={danger ? "btn risk" : "btn main"} disabled={busy}>
             {confirm}
           </button>
         </footer>

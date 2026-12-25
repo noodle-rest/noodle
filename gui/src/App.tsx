@@ -8,6 +8,7 @@ import {
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type { Method, Request } from "../../src/schema"
+import { Select } from "./controls"
 import { Dialog } from "./Dialog"
 import {
   call,
@@ -460,13 +461,19 @@ export function App({ initial }: { initial: Settings }) {
   const nameField = (value = "") => (
     <label>
       <span>Name</span>
-      <input name="name" defaultValue={value} required autoFocus />
+      <input
+        className="field"
+        name="name"
+        defaultValue={value}
+        required
+        autoFocus
+      />
     </label>
   )
   const folderField = (name: string) => (
     <label>
       <span>Folder</span>
-      <select
+      <Select
         name={name}
         defaultValue={selectedId ? parentPath(selectedId) : ""}
       >
@@ -474,7 +481,7 @@ export function App({ initial }: { initial: Settings }) {
         {folderPaths(collection?.tree ?? []).map((path) => (
           <option key={path}>{path}</option>
         ))}
-      </select>
+      </Select>
     </label>
   )
   const close = () => setDialog(null)
@@ -877,17 +884,17 @@ export function App({ initial }: { initial: Settings }) {
           {nameField()}
           <label>
             <span>Method</span>
-            <select name="method">
+            <Select name="method">
               {METHODS.map((method) => (
                 <option key={method}>{method}</option>
               ))}
-            </select>
+            </Select>
           </label>
           <label>
             <span>URL</span>
             <input
               name="url"
-              className="mono"
+              className="field mono"
               placeholder="https://api.example.com/users"
               spellCheck={false}
             />

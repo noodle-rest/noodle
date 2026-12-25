@@ -1,5 +1,6 @@
 import { X } from "lucide-react"
 import { useRef, useState } from "react"
+import { Select } from "./controls"
 import { duplicateNames, type Row } from "./rows"
 
 const BLANK: Row = { name: "", value: "", enabled: true }
@@ -56,6 +57,7 @@ export function RowsEditor({
           <div className="kv" key={index}>
             <input
               type="checkbox"
+              className="check"
               aria-label={`Use ${row.name || nouns}`}
               checked={row.enabled}
               disabled={isNew || fixedNames}
@@ -73,7 +75,8 @@ export function RowsEditor({
               onChange={(event) => change(index, { name: event.target.value })}
             />
             {fileValues && (
-              <select
+              <Select
+                quiet
                 aria-label="Type"
                 value={row.type ?? "text"}
                 disabled={isNew}
@@ -83,7 +86,7 @@ export function RowsEditor({
               >
                 <option value="text">Text</option>
                 <option value="file">File</option>
-              </select>
+              </Select>
             )}
             <input
               className="mono"

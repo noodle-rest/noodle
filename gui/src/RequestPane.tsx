@@ -8,6 +8,7 @@ import {
 } from "../../src/ui/urlParams"
 import { AuthTab } from "./AuthTab"
 import { CodeEditor } from "./CodeEditor"
+import { Choice, Select, Setting, Switch, TagsField } from "./controls"
 import { headersToRows, rowsToHeaders } from "./rows"
 import { RowsEditor } from "./RowsEditor"
 import { Tabs } from "./Tabs"
@@ -196,8 +197,8 @@ function BodyTab({ request, edit }: { request: Request; edit: Edit }) {
   return (
     <>
       <div className="toolbar">
-        <select
-          className="plain"
+        <Select
+          quiet
           aria-label="Body type"
           value={type}
           onChange={(event) =>
@@ -209,7 +210,7 @@ function BodyTab({ request, edit }: { request: Request; edit: Edit }) {
               {label}
             </option>
           ))}
-        </select>
+        </Select>
         {formatError && (
           <span className="error" role="alert">
             The body is not valid JSON, so it was not formatted.
@@ -217,7 +218,7 @@ function BodyTab({ request, edit }: { request: Request; edit: Edit }) {
         )}
         {type === "json" && (
           <button
-            className="plain end"
+            className="btn quiet end"
             onClick={() => {
               const formatted = formatJson(body)
               // formatJson returns text that it cannot parse unchanged.
@@ -256,18 +257,19 @@ function BodyTab({ request, edit }: { request: Request; edit: Edit }) {
           }
         />
       ) : type === "binary" ? (
-        <div className="fields">
-          <label>
-            <span>File</span>
-            <input
-              className="mono"
-              placeholder="@/path/to/file"
-              spellCheck={false}
-              value={request.filePath ?? ""}
-              onChange={(event) => edit({ filePath: event.target.value })}
-            />
-            <small>@/ stands for your home folder.</small>
-          </label>
+        <div className="settings">
+          <Setting wide label="File" help="@/ stands for your home folder.">
+            {(field) => (
+              <input
+                {...field}
+                className="field mono"
+                placeholder="@/path/to/file"
+                spellCheck={false}
+                value={request.filePath ?? ""}
+                onChange={(event) => edit({ filePath: event.target.value })}
+              />
+            )}
+          </Setting>
         </div>
       ) : (
         <p className="empty">This request has no body.</p>
@@ -287,99 +289,123 @@ function SettingsTab({
   edit: Edit
   collectionTlsVerify: boolean
 }) {
-  const [tags, setTags] = useState<string | null>(null)
   const verify = request.tls?.verify
+  const tls = verify === undefined ? "inherit" : verify ? "on" : "off"
+  const follow = request.followRedirects ?? true
   return (
-    <div className="fields">
-      <label>
-        <span>Tags</span>
-        <input
-          placeholder="smoke, users"
-          value={tags ?? request.tags?.join(", ") ?? ""}
-          onBlur={() => setTags(null)}
-          onChange={(event) => {
-            setTags(event.target.value)
-            const list = event.target.value
-              .split(",")
-              .map((tag) => tag.trim())
-              .filter(Boolean)
-            edit({ tags: list.length ? [...new Set(list)] : undefined })
-          }}
-        />
-        <small>Separate tags with commas.</small>
-      </label>
-      <label>
-        <span>Timeout in milliseconds</span>
-        <input
-          type="number"
-          min={0}
-          value={request.timeout}
-          onChange={(event) =>
-            edit({ timeout: wholeNumber(event.target.value) })
+    <div className="settings">
+      <section className="group">
+        <h3>Connection</h3>
+        <Setting label="Timeout" help="0 waits without a limit.">
+          {(field) => (
+            <div className="field number">
+              <input
+                {...field}
+                type="number"
+                min={0}
+                value={request.timeout}
+                onChange={(event) =>
+                  edit({ timeout: wholeNumber(event.target.value) })
+                }
+              />
+              <span>ms</span>
+            </div>
+          )}
+        </Setting>
+        <Setting
+          label="TLS verification"
+          help={
+            tls === "inherit"
+              ? `${collectionTlsVerify ? "On" : "Off"} in the collection settings.`
+              : tls === "on"
+                ? "Certificates are checked."
+                : "Certificates are not checked."
           }
-        />
-        <small>0 waits without a limit.</small>
-      </label>
-      <label>
-        <span>Follow redirects</span>
-        <input
-          type="checkbox"
-          checked={request.followRedirects ?? true}
-          onChange={(event) => edit({ followRedirects: event.target.checked })}
-        />
-      </label>
-      <label>
-        <span>Max redirects</span>
-        <input
-          type="number"
-          min={0}
-          value={request.maxRedirects ?? 5}
-          onChange={(event) =>
-            edit({ maxRedirects: wholeNumber(event.target.value) })
-          }
-        />
-      </label>
-      <label>
-        <span>TLS verification</span>
-        <select
-          value={verify === undefined ? "inherit" : String(verify)}
-          onChange={(event) =>
-            edit({
-              tls:
-                event.target.value === "inherit"
-                  ? undefined
-                  : { verify: event.target.value === "true" },
-            })
-          }
+          warn={!(verify ?? collectionTlsVerify)}
         >
-          <option value="inherit">
-            Inherit ({collectionTlsVerify ? "verify" : "do not verify"})
-          </option>
-          <option value="true">Verify</option>
-          <option value="false">Do not verify</option>
-        </select>
-      </label>
-      <label>
-        <span>Send cookies</span>
-        <input
-          type="checkbox"
-          checked={request.sendCookies ?? true}
-          onChange={(event) =>
-            edit({ sendCookies: event.target.checked ? undefined : false })
-          }
-        />
-      </label>
-      <label className="tall">
-        <span>Description</span>
-        <textarea
-          rows={5}
-          placeholder="Markdown"
-          value={request.description ?? ""}
-          onChange={(event) =>
-            edit({ description: event.target.value || undefined })
-          }
-        />
-      </label>
+          {(field) => (
+            <Choice
+              {...field}
+              options={[
+                { id: "inherit", label: "Inherit" },
+                { id: "on", label: "On" },
+                { id: "off", label: "Off" },
+              ]}
+              value={tls}
+              onChange={(next) =>
+                edit({
+                  tls:
+                    next === "inherit" ? undefined : { verify: next === "on" },
+                })
+              }
+            />
+          )}
+        </Setting>
+        <Setting label="Send cookies">
+          {(field) => (
+            <Switch
+              {...field}
+              checked={request.sendCookies ?? true}
+              onChange={(on) => edit({ sendCookies: on ? undefined : false })}
+            />
+          )}
+        </Setting>
+      </section>
+      <section className="group">
+        <h3>Redirects</h3>
+        <Setting label="Follow redirects">
+          {(field) => (
+            <Switch
+              {...field}
+              checked={follow}
+              onChange={(on) => edit({ followRedirects: on })}
+            />
+          )}
+        </Setting>
+        <Setting label="Max redirects" off={!follow}>
+          {(field) => (
+            <div className="field number">
+              <input
+                {...field}
+                type="number"
+                min={0}
+                disabled={!follow}
+                value={request.maxRedirects ?? 5}
+                onChange={(event) =>
+                  edit({ maxRedirects: wholeNumber(event.target.value) })
+                }
+              />
+            </div>
+          )}
+        </Setting>
+      </section>
+      <section className="group">
+        <h3>Details</h3>
+        <Setting wide label="Tags">
+          {({ id }) => (
+            <TagsField
+              id={id}
+              tags={request.tags ?? []}
+              onChange={(tags) =>
+                edit({ tags: tags.length ? tags : undefined })
+              }
+            />
+          )}
+        </Setting>
+        <Setting wide label="Description">
+          {(field) => (
+            <textarea
+              {...field}
+              className="field"
+              placeholder="Markdown"
+              value={request.description ?? ""}
+              onChange={(event) =>
+                edit({ description: event.target.value || undefined })
+              }
+            />
+          )}
+        </Setting>
+      </section>
     </div>
   )
 }

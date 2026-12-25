@@ -230,11 +230,13 @@ export function ResponsePane({
             <strong>{cancelled ? "Request cancelled" : "No response"}</strong>
             {!cancelled && <span className="reason">{error}</span>}
             <div className="actions">
-              <button onClick={onSend}>
+              <button className="btn" onClick={onSend}>
                 {cancelled ? "Send again" : "Try again"}
               </button>
               {!cancelled && (
-                <button onClick={onEnvironment}>Switch environment</button>
+                <button className="btn" onClick={onEnvironment}>
+                  Switch environment
+                </button>
               )}
             </div>
           </div>
