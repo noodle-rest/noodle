@@ -2,24 +2,37 @@ import { json } from "@codemirror/lang-json"
 import { xml } from "@codemirror/lang-xml"
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language"
 import { openSearchPanel, search } from "@codemirror/search"
-import { EditorState } from "@codemirror/state"
+import { Compartment, EditorState } from "@codemirror/state"
 import { tags } from "@lezer/highlight"
 import { basicSetup, EditorView } from "codemirror"
 import { useEffect, useRef } from "react"
+import {
+  completeVariables,
+  markVariables,
+  templateJson,
+} from "./variableSupport"
 
+// The token colors of the TUI, from codeEditorStyles.ts.
 const colors = syntaxHighlighting(
   HighlightStyle.define([
-    { tag: tags.propertyName, color: "var(--text)" },
-    { tag: tags.tagName, color: "var(--info)" },
+    { tag: [tags.propertyName, tags.tagName], color: "var(--secondary)" },
     { tag: [tags.string, tags.attributeValue], color: "var(--success)" },
     { tag: tags.number, color: "var(--warning)" },
-    { tag: [tags.bool, tags.null], color: "var(--info)" },
     {
-      tag: [tags.separator, tags.brace, tags.squareBracket, tags.angleBracket],
-      color: "var(--muted)",
+      tag: [tags.bool, tags.null, tags.attributeName, tags.character],
+      color: "var(--info)",
     },
-    { tag: tags.attributeName, color: "var(--accent)" },
-    { tag: tags.comment, color: "var(--muted)" },
+    {
+      tag: [
+        tags.separator,
+        tags.brace,
+        tags.squareBracket,
+        tags.angleBracket,
+        tags.definitionOperator,
+        tags.comment,
+      ],
+      color: "var(--textMuted)",
+    },
   ]),
 )
 
@@ -35,16 +48,23 @@ export function CodeEditor({
   value,
   language,
   label,
+  template,
+  variables,
   onChange,
 }: {
   value: string
   language?: "json" | "xml"
   label: string
+  /** The text of a request body, with variables, `$random`, and `$time`. */
+  template?: boolean
+  /** Names in the active environment, when they are known. */
+  variables?: string[]
   /** Without it, the editor is read-only. */
   onChange?: (value: string) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView>(null)
+  const support = useRef(new Compartment())
   const changed = useRef(onChange)
   changed.current = onChange
   const readOnly = !onChange
@@ -57,7 +77,14 @@ export function CodeEditor({
         basicSetup,
         search({ top: true }),
         colors,
-        language === "json" ? json() : language === "xml" ? xml() : [],
+        language === "json"
+          ? template
+            ? templateJson
+            : json()
+          : language === "xml"
+            ? xml()
+            : [],
+        support.current.of([]),
         EditorState.readOnly.of(readOnly),
         EditorView.contentAttributes.of({ "aria-label": label }),
         EditorView.updateListener.of((update) => {
@@ -67,7 +94,18 @@ export function CodeEditor({
     })
     return () => view.current?.destroy()
     // The next effect applies later values without losing undo and scrolling.
-  }, [language, readOnly, label])
+  }, [language, readOnly, label, template])
+
+  useEffect(() => {
+    if (!template) return
+    const body = language === "json" ? "json" : "text"
+    view.current!.dispatch({
+      effects: support.current.reconfigure([
+        markVariables("template", variables, body),
+        completeVariables(variables, body),
+      ]),
+    })
+  }, [language, readOnly, label, template, variables])
 
   useEffect(() => {
     const editor = view.current!

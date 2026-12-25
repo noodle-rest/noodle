@@ -1,0 +1,160 @@
+import {
+  acceptCompletion,
+  autocompletion,
+  pickedCompletion,
+  startCompletion,
+  type CompletionContext,
+  type CompletionResult,
+} from "@codemirror/autocomplete"
+import { jsonLanguage } from "@codemirror/lang-json"
+import { LanguageSupport } from "@codemirror/language"
+import { EditorState, Prec, type Extension } from "@codemirror/state"
+import { Decoration, EditorView, keymap, tooltips } from "@codemirror/view"
+import { scanBodyTemplate } from "../../src/bodyTemplate"
+import {
+  replaceVariableToken,
+  variableCompletionItem,
+  type BodyCompletion,
+} from "../../src/ui/variable-completion/variableCompletion"
+import { variableMarks, variableMatches } from "./variableMatches"
+
+/** Completes variables, and in bodies also `$random` and `$time`, by the rules of the TUI. */
+export function completeVariables(
+  variables: string[] = [],
+  body?: BodyCompletion,
+): Extension {
+  const complete = ({
+    state,
+    pos,
+  }: CompletionContext): CompletionResult | null => {
+    const text = state.doc.toString()
+    const found = variableMatches(text, pos, variables, body)
+    if (!found) return null
+    const { token, names } = found
+    const query = token.prefix.toLowerCase()
+    return {
+      from: token.start,
+      to: token.end,
+      filter: false,
+      getMatch: ({ label }) => {
+        const at = label.toLowerCase().indexOf(query)
+        return query ? [at, at + query.length] : []
+      },
+      options: names.map((name) => {
+        const item = variableCompletionItem(name, body)
+        return {
+          label: item.label,
+          info: "signature" in item ? () => details(item) : undefined,
+          apply: (view, completion, from, to) => {
+            const next = replaceVariableToken(text, token, name, body)
+            view.dispatch({
+              changes: {
+                from,
+                to,
+                insert: next.value.slice(
+                  from,
+                  next.value.length - (text.length - to),
+                ),
+              },
+              selection: { anchor: next.cursorOffset },
+              annotations: pickedCompletion.of(completion),
+              userEvent: "input.complete",
+              scrollIntoView: true,
+            })
+          },
+        }
+      }),
+    }
+  }
+  return [
+    // Not `override`, which would remove the closing tags of XML.
+    EditorState.languageData.of(() => [{ autocomplete: complete }]),
+    autocompletion({
+      icons: false,
+      interactionDelay: 0,
+      activateOnTypingDelay: 0,
+      activateOnCompletion: ({ label }) => label.endsWith("."),
+      tooltipClass: () => "completions",
+    }),
+    tooltips({ parent: document.body }),
+    Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
+    // Typing opens the list by itself; deleting does not.
+    EditorView.updateListener.of(({ transactions, state, view }) => {
+      if (
+        transactions.some((change) => change.isUserEvent("delete")) &&
+        variableMatches(
+          state.doc.toString(),
+          state.selection.main.head,
+          variables,
+          body,
+        )
+      )
+        startCompletion(view)
+    }),
+  ]
+}
+
+function details(item: {
+  description?: string
+  signature?: string
+  example?: string
+}) {
+  const dom = document.createElement("div")
+  for (const text of [
+    item.description,
+    item.signature,
+    item.example && `Example: ${item.example}`,
+  ]) {
+    if (!text) continue
+    const line = document.createElement("p")
+    line.textContent = text
+    dom.append(line)
+  }
+  return dom
+}
+
+export const variableMark = (className: string, missing?: boolean) =>
+  Decoration.mark({
+    class: missing ? `${className} missing` : className,
+    ...(missing && { attributes: { title: "Not defined or not valid" } }),
+  })
+
+/** Colors the variables of a text. */
+export const markVariables = (
+  className: string,
+  variables?: string[],
+  body?: BodyCompletion,
+) =>
+  EditorView.decorations.compute(["doc"], (state) =>
+    Decoration.set(
+      variableMarks(state.doc.toString(), variables, body).map(
+        ({ start, end, missing }) =>
+          variableMark(className, missing).range(start, end),
+      ),
+    ),
+  )
+
+/** JSON whose bare variables count as values, so that the text after them keeps its colors. */
+export const templateJson = new LanguageSupport(
+  jsonLanguage.configure({
+    // Without reuse of earlier parses: a quote can change what a later token is.
+    wrap: (_parse, input, _fragments, ranges) =>
+      jsonLanguage.parser.startParse(
+        maskValues(input.read(0, input.length)),
+        [],
+        ranges,
+      ),
+  }),
+)
+
+function maskValues(source: string) {
+  let masked = ""
+  for (const token of scanBodyTemplate(source, true)) {
+    if (token.insideString || token.kind === "escape") continue
+    // An unfinished call reaches to the end of the text.
+    const end = "error" in token && token.error ? token.nameEnd : token.end
+    masked +=
+      source.slice(masked.length, token.start) + "1".repeat(end - token.start)
+  }
+  return masked + source.slice(masked.length)
+}

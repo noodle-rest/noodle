@@ -332,6 +332,27 @@ main {
   background: var(--hover);
   color: var(--text);
 }
+:root .cm-tooltip.completions .cm-completionInfo {
+  max-width: 340px;
+  margin: 0 6px;
+  padding: 8px 12px;
+  background: var(--pop);
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.cm-completionInfo p {
+  margin: 0;
+}
+.cm-completionInfo p + p {
+  margin-top: 6px;
+  font-family: var(--mono);
+}
+.cm-completionInfo p:first-child {
+  color: var(--text);
+}
 :root .completions .cm-completionMatchedText {
   color: var(--primary);
   text-decoration: none;
@@ -418,7 +439,14 @@ main {
 .var-input .part-path {
   color: var(--info);
 }
-.var-input .missing {
+.editor .template {
+  color: var(--primary);
+}
+/* Not the color of the JSON value that a variable stands for. */
+.editor .template span {
+  color: inherit;
+}
+:is(.var-input, .editor) .missing {
   color: var(--error);
 }
 .app .send.primary:hover:enabled {
@@ -1018,6 +1046,14 @@ textarea.field {
 }
 .kv input[aria-label="Value"] {
   flex: 3;
+}
+/* The text starts where the plain inputs have it. */
+.kv .var-input {
+  flex: 3;
+  margin: 0 0 0 -6px;
+}
+.kv .var-input .cm-scroller {
+  line-height: 35px;
 }
 .kv .field {
   width: 66px;

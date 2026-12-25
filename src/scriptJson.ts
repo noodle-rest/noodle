@@ -97,7 +97,9 @@ export function validateJsonValue(
     return result
   }
   const validated = visit(value, 0)
-  if (Buffer.byteLength(JSON.stringify(validated)) > JSON_VALUE_LIMITS.bytes) {
+  // Not Buffer, which the desktop app does not have.
+  const { length } = new TextEncoder().encode(JSON.stringify(validated))
+  if (length > JSON_VALUE_LIMITS.bytes) {
     throw error(`bridged value exceeds ${JSON_VALUE_LIMITS.bytes} bytes`)
   }
   return validated

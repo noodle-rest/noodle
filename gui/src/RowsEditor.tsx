@@ -2,6 +2,7 @@ import { X } from "lucide-react"
 import { useRef, useState } from "react"
 import { optionsOf, Select } from "./controls"
 import { duplicateNames, type Row } from "./rows"
+import { VarInput } from "./VarInput"
 
 const VALUE_TYPES = optionsOf({ text: "Text", file: "File" })
 const BLANK: Row = { name: "", value: "", enabled: true }
@@ -13,6 +14,8 @@ export function RowsEditor({
   uniqueNames,
   fixedNames,
   fileValues,
+  body,
+  variables,
 }: {
   rows: Row[]
   onChange: (rows: Row[]) => void
@@ -22,6 +25,9 @@ export function RowsEditor({
   /** The names come from elsewhere; only the values can be edited. */
   fixedNames?: boolean
   fileValues?: boolean
+  /** The values are part of the body, which completes variables and generated values. */
+  body?: boolean
+  variables?: string[]
 }) {
   // Rows without a name yet exist only here.
   const [rows, setRows] = useState(saved)
@@ -54,6 +60,7 @@ export function RowsEditor({
     <div className="rows">
       {(fixedNames ? rows : [...rows, BLANK]).map((row, index) => {
         const isNew = index === rows.length
+        const valueHint = row.type === "file" ? "@/path/to/file" : "Value"
         return (
           <div className="kv" key={index}>
             <input
@@ -85,13 +92,26 @@ export function RowsEditor({
                 onChange={(type) => change(index, { type })}
               />
             )}
-            <input
-              className="mono"
-              aria-label="Value"
-              placeholder={row.type === "file" ? "@/path/to/file" : "Value"}
-              value={row.value}
-              onChange={(event) => change(index, { value: event.target.value })}
-            />
+            {body ? (
+              <VarInput
+                label="Value"
+                placeholder={valueHint}
+                value={row.value}
+                variables={variables}
+                body={row.type === "file" ? undefined : "text"}
+                onChange={(value) => change(index, { value })}
+              />
+            ) : (
+              <input
+                className="mono"
+                aria-label="Value"
+                placeholder={valueHint}
+                value={row.value}
+                onChange={(event) =>
+                  change(index, { value: event.target.value })
+                }
+              />
+            )}
             {!fixedNames && (
               <button
                 className="icon-button"

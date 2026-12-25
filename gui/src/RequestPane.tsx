@@ -1,6 +1,9 @@
 import { useState, type ReactNode } from "react"
-import { formatJson } from "../../src/lang/formatJson"
 import type { BodyType, FormEntry, Method, Request } from "../../src/schema"
+import {
+  applyCodeEdits,
+  formatJsonCode,
+} from "../../src/ui/editor/codeFormatting"
 import {
   buildDisplayUrl,
   syncParamsWithUrl,
@@ -80,6 +83,7 @@ export function UrlField({
         onChange={(method) => edit({ method })}
       />
       <VarInput
+        url
         label="URL"
         placeholder="https://api.example.com/users"
         value={buildDisplayUrl(request.url, request.params) ?? ""}
@@ -98,6 +102,7 @@ export function RequestPane({
   tab,
   onTab,
   collectionTlsVerify,
+  variables,
 }: {
   request: Request
   saved: Request
@@ -105,6 +110,8 @@ export function RequestPane({
   tab: RequestTab
   onTab: (tab: RequestTab) => void
   collectionTlsVerify: boolean
+  /** Names in the active environment, when they are known. */
+  variables?: string[]
 }) {
   const enabled = (rows: { enabled: boolean }[]) =>
     rows.filter((row) => row.enabled).length || undefined
@@ -151,7 +158,7 @@ export function RequestPane({
           </p>
         )
       ) : tab === "Body" ? (
-        <BodyTab request={request} edit={edit} />
+        <BodyTab request={request} edit={edit} variables={variables} />
       ) : tab === "Auth" ? (
         <AuthTab
           auth={request.auth ?? { type: "inherit" }}
@@ -169,7 +176,15 @@ export function RequestPane({
   )
 }
 
-function BodyTab({ request, edit }: { request: Request; edit: Edit }) {
+function BodyTab({
+  request,
+  edit,
+  variables,
+}: {
+  request: Request
+  edit: Edit
+  variables?: string[]
+}) {
   const [formatError, setFormatError] = useState(false)
   const type = request.bodyType ?? "json"
   const body = request.body ?? ""
@@ -196,14 +211,9 @@ function BodyTab({ request, edit }: { request: Request; edit: Edit }) {
           <button
             className="btn quiet end"
             onClick={() => {
-              const formatted = formatJson(body)
-              // formatJson returns text that it cannot parse unchanged.
-              try {
-                JSON.parse(body)
-                setBody(formatted)
-              } catch {
-                setFormatError(true)
-              }
+              const edits = formatJsonCode(body)
+              if (edits) setBody(applyCodeEdits(body, edits))
+              else setFormatError(true)
             }}
           >
             Format
@@ -212,6 +222,8 @@ function BodyTab({ request, edit }: { request: Request; edit: Edit }) {
       </div>
       {type === "json" || type === "xml" ? (
         <CodeEditor
+          template
+          variables={variables}
           label="Request body"
           language={type}
           value={body}
@@ -220,6 +232,8 @@ function BodyTab({ request, edit }: { request: Request; edit: Edit }) {
       ) : type === "multipart" || type === "urlencoded" ? (
         <RowsEditor
           key={type}
+          body
+          variables={variables}
           nouns="field"
           fileValues={type === "multipart"}
           rows={request.formData ?? []}

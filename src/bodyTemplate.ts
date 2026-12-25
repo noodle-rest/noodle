@@ -148,7 +148,7 @@ function bodyArguments(source: string, token: BodyCallToken) {
   }
   if (token.error) fail(token.error)
   const argumentSource = token.arguments ?? ""
-  if (Buffer.byteLength(argumentSource) > JSON_VALUE_LIMITS.bytes)
+  if (new TextEncoder().encode(argumentSource).length > JSON_VALUE_LIMITS.bytes)
     fail("arguments exceed the size limit")
   let parsed: unknown
   try {

@@ -1,18 +1,45 @@
 import {
+  bodyVariableNames,
+  getVariableHighlights,
   getVariableSuggestions,
-  variableTokenAt,
-} from "../../src/variableReference"
+  getVariableToken,
+  type BodyCompletion,
+} from "../../src/ui/variable-completion/variableCompletion"
 
-/** The variables to suggest at the cursor, or null when there is nothing to complete. */
+/** What to suggest at the cursor, or null when there is nothing to complete. */
 export function variableMatches(
   text: string,
   cursor: number,
   variables: string[],
+  body?: BodyCompletion,
 ) {
-  const token = variableTokenAt(text, cursor)
+  const token = getVariableToken(text, cursor, body)
   if (!token) return null
-  const names = getVariableSuggestions(variables, token.prefix)
+  const names = getVariableSuggestions(
+    body ? bodyVariableNames(variables, token.prefix) : variables,
+    token.prefix,
+  )
+  const typed = text.slice(token.start + 1, token.end)
   const complete =
-    cursor === token.end && names.includes(text.slice(token.start + 1, cursor))
-  return names.length && !complete ? { ...token, names } : null
+    cursor === token.end && !typed.endsWith(".") && names.includes(typed)
+  return names.length && !complete ? { token, names } : null
+}
+
+/** The variables and generators in a text. Without a list of variables, only generators can be wrong. */
+export function variableMarks(
+  text: string,
+  variables?: string[],
+  body?: BodyCompletion,
+) {
+  const vars = Object.fromEntries((variables ?? []).map((name) => [name, ""]))
+  return getVariableHighlights(text, { name: "", vars }, body).map(
+    ({ start, end, exists }) => ({
+      start,
+      end,
+      missing:
+        !exists &&
+        (variables !== undefined ||
+          (!!body && /^\$(random|time)\./.test(text.slice(start, end)))),
+    }),
+  )
 }

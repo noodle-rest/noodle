@@ -836,6 +836,7 @@ export function App({ initial }: { initial: Settings }) {
                 request={current.draft}
                 saved={current.request}
                 edit={edit}
+                variables={variables}
                 tab={requestTab}
                 onTab={setRequestTab}
                 collectionTlsVerify={collection?.tlsVerify ?? true}

@@ -1,21 +1,23 @@
 import {
-  acceptCompletion,
-  autocompletion,
-  startCompletion,
-  type CompletionContext,
-  type CompletionResult,
-} from "@codemirror/autocomplete"
-import { Annotation, Compartment, EditorState, Prec } from "@codemirror/state"
+  Annotation,
+  Compartment,
+  EditorState,
+  Transaction,
+} from "@codemirror/state"
 import {
   Decoration,
   keymap,
   placeholder as placeholderText,
-  tooltips,
 } from "@codemirror/view"
 import { EditorView, minimalSetup } from "codemirror"
 import { useEffect, useRef, useState } from "react"
 import { urlParts } from "./urlParts"
-import { variableMatches } from "./variableMatches"
+import type { BodyCompletion } from "../../src/ui/variable-completion/variableCompletion"
+import {
+  completeVariables,
+  markVariables,
+  variableMark,
+} from "./variableSupport"
 
 /** Marks a change that did not come from the person typing. */
 const synced = Annotation.define<boolean>()
@@ -33,29 +35,27 @@ const singleLine = [
   keymap.of([{ key: "Enter", run: () => true, shift: () => true }]),
 ]
 
-function badges(url: string, variables?: string[]) {
-  let at = 0
-  return Decoration.set(
-    urlParts(url).flatMap(({ text, kind }) => {
-      const from = at
-      at += text.length
-      if (kind === "text") return []
-      const missing =
-        kind === "variable" && variables && !variables.includes(text.slice(1))
-      return Decoration.mark({
-        class: missing ? "part-variable missing" : `part-${kind}`,
-        ...(missing && {
-          attributes: { title: "Not defined in this environment" },
-        }),
-      }).range(from, at)
-    }),
-  )
-}
+const markUrl = (variables?: string[]) =>
+  EditorView.decorations.compute(["doc"], (state) => {
+    let at = 0
+    return Decoration.set(
+      urlParts(state.doc.toString()).flatMap(({ text, kind }) => {
+        const from = at
+        at += text.length
+        if (kind === "text") return []
+        const missing =
+          kind === "variable" && variables && !variables.includes(text.slice(1))
+        return variableMark(`part-${kind}`, missing).range(from, at)
+      }),
+    )
+  })
 
 /** A one-line input that shows variables as badges and completes their names. */
 export function VarInput({
   value,
   variables,
+  url,
+  body,
   label,
   placeholder,
   onChange,
@@ -63,71 +63,38 @@ export function VarInput({
   value: string
   /** Names in the active environment; without them, no variable is marked as missing. */
   variables?: string[]
+  /** Also marks path parameters and the query. */
+  url?: boolean
+  /** Part of a body, where `$random` and `$time` work too. */
+  body?: BodyCompletion
   label: string
   placeholder: string
   onChange: (value: string) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView>(null)
-  const marks = useRef(new Compartment())
+  const support = useRef(new Compartment())
   const [focused, setFocused] = useState(false)
-  const latest = useRef({ variables, onChange })
-  latest.current = { variables, onChange }
+  const changed = useRef(onChange)
+  changed.current = onChange
 
   useEffect(() => {
-    const complete = ({
-      state,
-      pos,
-    }: CompletionContext): CompletionResult | null => {
-      const found = variableMatches(
-        state.doc.toString(),
-        pos,
-        latest.current.variables ?? [],
-      )
-      return (
-        found && {
-          from: found.start,
-          to: found.end,
-          options: found.names.map((name) => ({ label: `$${name}` })),
-          filter: false,
-          getMatch: ({ label }) => {
-            const at = label.toLowerCase().indexOf(found.prefix.toLowerCase())
-            return found.prefix ? [at, at + found.prefix.length] : []
-          },
-        }
-      )
-    }
     view.current = new EditorView({
       parent: host.current!,
       doc: value,
       extensions: [
         singleLine,
         minimalSetup,
-        Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
-        autocompletion({
-          override: [complete],
-          icons: false,
-          tooltipClass: () => "completions",
-          interactionDelay: 0,
-          activateOnTypingDelay: 0,
-        }),
-        tooltips({ parent: document.body }),
-        marks.current.of([]),
+        support.current.of([]),
         placeholderText(placeholder),
         EditorView.contentAttributes.of({
           "aria-label": label,
           "aria-multiline": "false",
         }),
-        EditorView.updateListener.of(
-          ({ docChanged, transactions, state, view }) => {
-            if (!docChanged || transactions.some((tr) => tr.annotation(synced)))
-              return
-            latest.current.onChange(state.doc.toString())
-            // Typing opens the list by itself.
-            if (transactions.some((tr) => tr.isUserEvent("delete")))
-              startCompletion(view)
-          },
-        ),
+        EditorView.updateListener.of(({ docChanged, transactions, state }) => {
+          if (docChanged && !transactions.some((tr) => tr.annotation(synced)))
+            changed.current(state.doc.toString())
+        }),
       ],
     })
     return () => view.current?.destroy()
@@ -141,19 +108,21 @@ export function VarInput({
     if (editor.state.doc.toString() === value) return
     editor.dispatch({
       changes: { from: 0, to: editor.state.doc.length, insert: value },
-      annotations: synced.of(true),
+      // Undo must not bring back the text of a removed row.
+      annotations: [synced.of(true), Transaction.addToHistory.of(false)],
     })
   }, [value, focused])
 
   useEffect(() => {
     view.current!.dispatch({
-      effects: marks.current.reconfigure(
-        EditorView.decorations.compute(["doc"], (state) =>
-          badges(state.doc.toString(), variables),
-        ),
-      ),
+      effects: support.current.reconfigure([
+        url
+          ? markUrl(variables)
+          : markVariables("part-variable", variables, body),
+        completeVariables(variables, body),
+      ]),
     })
-  }, [variables, label, placeholder])
+  }, [variables, url, body, label, placeholder])
 
   return (
     <div

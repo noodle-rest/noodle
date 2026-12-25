@@ -1,8 +1,12 @@
-// shortcut: stands in for "@opentui/core", "bun", and "node:net" where shared noodle files import
-// helpers that the interface never calls; remove it when those helpers move out of
-// theme-data.ts, format.ts, and redact.ts.
+// shortcut: stands in for "@opentui/core", "bun", "node:net", "node:crypto", and
+// "@faker-js/faker" where shared noodle files import helpers that the interface never calls;
+// remove it when those helpers move out of theme-data.ts, format.ts, redact.ts, and scriptRandom.ts.
 export const RGBA = undefined
 export const normalizeTerminalPalette = undefined
 export const rgbToHex = undefined
 export const stringWidth = undefined
 export const isIP = undefined
+export const randomBytes = undefined
+export const Faker = undefined
+export const en = undefined
+export const base = undefined
