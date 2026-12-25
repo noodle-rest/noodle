@@ -1,0 +1,283 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test"
+import { existsSync } from "node:fs"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type { ServeMethods } from "../../src/app/serve"
+import type { Request } from "../../src/schema"
+
+let home: string
+let dir: string
+let http: ReturnType<typeof Bun.serve>
+let child: Bun.Subprocess<"pipe", "pipe", "inherit">
+let entered: PromiseWithResolvers<void>
+let nextId: number
+let waiting: Map<number, PromiseWithResolvers<unknown>>
+
+function call<K extends keyof ServeMethods>(
+  method: K,
+  params?: Parameters<ServeMethods[K]>[0],
+  id = ++nextId,
+): ReturnType<ServeMethods[K]> {
+  const answer = Promise.withResolvers<unknown>()
+  waiting.set(id, answer)
+  child.stdin.write(`${JSON.stringify({ id, method, params })}\n`)
+  child.stdin.flush()
+  return answer.promise as ReturnType<ServeMethods[K]>
+}
+
+async function readAnswers(stdout: ReadableStream<Uint8Array>) {
+  let pending = ""
+  const decoder = new TextDecoder()
+  for await (const chunk of stdout) {
+    const lines = (pending + decoder.decode(chunk, { stream: true })).split(
+      "\n",
+    )
+    pending = lines.pop()!
+    for (const line of lines) {
+      const { id, event, result, error } = JSON.parse(line)
+      if (event) continue
+      if (error)
+        waiting
+          .get(id)!
+          .reject(Object.assign(new Error(error.message), { code: error.code }))
+      else waiting.get(id)!.resolve(result)
+    }
+  }
+}
+
+const requestFile = (id: string) => join(dir, `${id}.yml`)
+
+beforeEach(async () => {
+  home = await mkdtemp(join(tmpdir(), "noodle-serve-home-"))
+  dir = join(home, "collection")
+  await mkdir(join(dir, "users"), { recursive: true })
+  await mkdir(join(dir, ".environments"))
+  entered = Promise.withResolvers()
+  http = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(request) {
+      const { pathname } = new URL(request.url)
+      if (pathname === "/slow") {
+        entered.resolve()
+        await new Promise((resolve) =>
+          request.signal.addEventListener("abort", resolve),
+        )
+      }
+      if (pathname === "/image")
+        return new Response(new Uint8Array([137, 80, 0, 1]), {
+          headers: { "content-type": "image/png" },
+        })
+      return Response.json({
+        path: pathname,
+        body: await request.text(),
+        token: request.headers.get("authorization"),
+      })
+    },
+  })
+  await writeFile(
+    join(dir, "settings.yml"),
+    "schema_version: 2\nenvironment: local\ncookies:\n  enabled: false\nhooks:\n  setup: users/get\n",
+  )
+  await writeFile(
+    join(dir, ".environments", "local.env"),
+    `base_url=http://127.0.0.1:${http.port}\n`,
+  )
+  await writeFile(
+    requestFile("users/get"),
+    "name: Get user\nmethod: GET\nurl: $base_url/user\nauth:\n  type: bearer\n  token: serve-secret-token\n",
+  )
+  await writeFile(
+    requestFile("ping"),
+    "name: Ping\nmethod: GET\nurl: $base_url/ping\n",
+  )
+  nextId = 0
+  waiting = new Map()
+  child = Bun.spawn([process.execPath, "src/app/cli.ts", "serve"], {
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "inherit",
+    env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: "1" },
+  })
+  void readAnswers(child.stdout)
+})
+
+afterEach(async () => {
+  child.stdin.end()
+  expect(await child.exited).toBe(0)
+  http.stop(true)
+  await rm(home, { recursive: true, force: true })
+})
+
+describe("noodle serve", () => {
+  it("opens a collection and remembers the last request", async () => {
+    await call("remember", {
+      dir,
+      lastRequest: "ping",
+      expandedFolders: ["users"],
+    })
+    expect(await call("open", { dir })).toMatchObject({
+      tree: [
+        { type: "folder", path: "users", children: [{ id: "users/get" }] },
+        { type: "request", id: "ping" },
+      ],
+      environments: [{ name: "local" }],
+      environment: "local",
+      lastRequest: "ping",
+      expandedFolders: ["users"],
+    })
+  })
+
+  it("saves a draft and refuses to overwrite a change on disk", async () => {
+    const { request, version } = await call("get", { dir, id: "ping" })
+    const saved = await call("save", {
+      dir,
+      version,
+      request: { ...request, method: "POST", bodyType: "json", body: "{}" },
+    })
+    expect(saved.request).toMatchObject({ method: "POST", body: "{}" })
+
+    await writeFile(requestFile("ping"), "name: Other\nmethod: GET\nurl: /x\n")
+    const stale = { dir, version: saved.version, request: saved.request }
+    await expect(call("save", stale)).rejects.toMatchObject({
+      code: "conflict",
+    })
+    expect((await call("get", { dir, id: "ping" })).request.name).toBe("Other")
+
+    await call("save", { dir, request: saved.request })
+    expect((await call("get", { dir, id: "ping" })).request.name).toBe("Ping")
+  })
+
+  it("rejects invalid drafts and paths outside the collection", async () => {
+    const { request, version } = await call("get", { dir, id: "ping" })
+    const before = await readFile(requestFile("ping"), "utf8")
+    const save = (change: object) =>
+      call("save", {
+        dir,
+        version,
+        request: { ...request, ...change } as Request,
+      })
+    await expect(save({ auth: { type: "bogus" } })).rejects.toThrow()
+    await expect(save({ id: "../outside" })).rejects.toThrow(
+      "invalid request id",
+    )
+    for (const method of ["get", "timeline", "remove"] as const)
+      await expect(call(method, { dir, id: "../outside" })).rejects.toThrow(
+        "invalid request id",
+      )
+    await expect(call("get", { dir: home, id: "ping" })).rejects.toThrow(
+      "not a collection root",
+    )
+    await expect(call("constructor" as "settings")).rejects.toThrow(
+      "Unknown method",
+    )
+    expect(await readFile(requestFile("ping"), "utf8")).toBe(before)
+  })
+
+  it("sends an unsaved draft and records redacted history", async () => {
+    const { request } = await call("get", { dir, id: "users/get" })
+    const result = await call("send", {
+      dir,
+      environment: "local",
+      request: {
+        ...request,
+        method: "POST",
+        url: "$base_url/draft",
+        bodyType: "json",
+        body: '{"draft":true}',
+      },
+    })
+    expect(result).toMatchObject({ status: "done", warnings: [] })
+    expect(result.response).toMatchObject({ status: 200, bodyKind: "text" })
+    expect(JSON.parse(result.response!.body)).toEqual({
+      path: "/draft",
+      body: '{"draft":true}',
+      token: "Bearer serve-secret-token",
+    })
+    expect(await readFile(requestFile("users/get"), "utf8")).not.toContain(
+      "draft",
+    )
+    const [entry] = await call("timeline", {
+      dir,
+      id: "users/get",
+    })
+    expect(entry).toMatchObject({
+      ok: true,
+      envName: "local",
+      request: { method: "POST" },
+    })
+    expect(JSON.stringify(entry)).not.toContain("serve-secret-token")
+  })
+
+  it("reports binary bodies and failed connections", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    const send = (url: string) =>
+      call("send", { dir, environment: "local", request: { ...request, url } })
+    expect((await send("$base_url/image")).response).toMatchObject({
+      bodyKind: "binary",
+      body: "",
+      size: 4,
+      contentType: "image/png",
+    })
+    const failed = await send("http://127.0.0.1:1/")
+    expect(failed.status).toBe("error")
+    expect(failed.error).toContain("connection refused")
+    expect(await call("timeline", { dir, id: "ping" })).toHaveLength(2)
+  })
+
+  it("cancels a request", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    const sent = call(
+      "send",
+      {
+        dir,
+        environment: "local",
+        request: { ...request, url: "$base_url/slow" },
+      },
+      100,
+    )
+    await entered.promise
+    await call("cancel", { id: 100 })
+    expect(await sent).toMatchObject({ status: "cancelled" })
+  })
+
+  it("creates, renames, and deletes requests with their history", async () => {
+    const created = await call("create", {
+      dir,
+      folder: "users",
+      name: "List users",
+      request: { method: "GET", url: "$base_url/users" },
+    })
+    expect(created).toEqual({ id: "users/list-users" })
+    await expect(
+      call("create", { dir, folder: "users", name: "Get", request: {} }),
+    ).rejects.toThrow('"users/get" already exists')
+    const { request } = await call("get", { dir, ...created })
+    await call("send", { dir, request, environment: "local" })
+
+    const renamed = await call("rename", { dir, ...created, name: "All users" })
+    expect(renamed).toEqual({ id: "users/all-users" })
+    expect(existsSync(requestFile("users/list-users"))).toBe(false)
+    expect(await call("timeline", { dir, ...renamed })).toHaveLength(1)
+
+    await call("remove", { dir, ...renamed })
+    expect(existsSync(requestFile("users/all-users"))).toBe(false)
+  })
+
+  it("keeps hook requests and existing folders", async () => {
+    await expect(call("remove", { dir, id: "users/get" })).rejects.toThrow(
+      "setup hook",
+    )
+    await expect(
+      call("rename", { dir, id: "users/get", name: "Other" }),
+    ).rejects.toThrow("setup hook")
+    expect(existsSync(requestFile("users/get"))).toBe(true)
+    await expect(
+      call("createFolder", { dir, parent: "", name: "Users" }),
+    ).rejects.toThrow("already exists")
+    expect(
+      await call("createFolder", { dir, parent: "users", name: "Admins" }),
+    ).toEqual({ path: "users/admins" })
+  })
+})

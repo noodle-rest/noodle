@@ -449,7 +449,7 @@ async function isCollectionRoot(path: string): Promise<boolean> {
   })
 }
 
-async function requireCollectionRoot(path: string): Promise<string> {
+export async function requireCollectionRoot(path: string): Promise<string> {
   const absolutePath = resolve(path)
   if (!(await isCollectionRoot(absolutePath))) {
     throw new Error(`not a collection root: ${absolutePath}`)
@@ -715,7 +715,7 @@ export async function collectionAudit(
   return { path: root, valid: issues.every((issue) => issue.fixed), issues }
 }
 
-async function environmentFor(
+export async function environmentFor(
   dir: string,
   environmentName: string | null | undefined,
 ): Promise<Environment | undefined> {
@@ -1618,7 +1618,7 @@ export async function requestRun(
   }
 }
 
-async function closeCookieJar(
+export async function closeCookieJar(
   cookies: CollectionCookieJar | undefined,
 ): Promise<void> {
   if (!cookies) return
@@ -1630,7 +1630,7 @@ async function closeCookieJar(
   }
 }
 
-async function cookieJarFor(
+export async function cookieJarFor(
   dir: string,
   settings: CollectionSettings,
   configDir: string,
@@ -1748,7 +1748,7 @@ export async function cookieClear(
   }
 }
 
-async function tlsPolicyFor(
+export async function tlsPolicyFor(
   dir: string,
   settings: CollectionSettings,
   insecure: boolean,
@@ -1762,7 +1762,7 @@ async function tlsPolicyFor(
   }
 }
 
-async function proxyPolicyFor(
+export async function proxyPolicyFor(
   dir: string,
   settings: CollectionSettings,
   noProxy: boolean,

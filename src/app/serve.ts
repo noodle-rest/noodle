@@ -1,0 +1,469 @@
+import { createHash } from "node:crypto"
+import { access, readFile } from "node:fs/promises"
+import { join } from "node:path"
+import { loadConfig } from "../config"
+import { slugify } from "../converters/shared"
+import { listEnvironmentsWithColors } from "../env/listWithColors"
+import { STREAM_RETAIN_LIMIT } from "../executionBounds"
+import {
+  DEFAULT_TIMELINE_MAX_ENTRIES,
+  deleteRequest,
+  filestore,
+  flushTimelines,
+  loadSettings,
+  loadTimeline,
+  loadTimelineBody,
+  moveTimeline,
+  saveFolder,
+  saveRequest,
+  saveTimelineEntry,
+} from "../filestore"
+import { lang } from "../lang"
+import { takeSystemProxyFromEnv } from "../proxy"
+import { validateId } from "../requestId"
+import { executeRequestLifecycle } from "../requestLifecycle"
+import { responseByteSize, responseContentType } from "../responseBody"
+import { RunScope } from "../runScope"
+import type {
+  NetworkEvent,
+  Request,
+  Response,
+  TimelineBodyRef,
+} from "../schema"
+import { createScriptSourceResolver } from "../scriptSourceResolver"
+import { buildTimelineEntry } from "../timelineEntry"
+import {
+  loadExpandedFolders,
+  loadLastRequest,
+  saveExpandedFolders,
+  saveLastRequest,
+} from "../ui/tabs/uiState"
+import { getNoodleConfigDir } from "../userPath"
+import {
+  closeCookieJar,
+  collectionTree,
+  cookieJarFor,
+  environmentFor,
+  errorMessage,
+  persistResponseCaptures,
+  persistScriptChanges,
+  proxyPolicyFor,
+  requireCollectionRoot,
+  tlsPolicyFor,
+} from "./services"
+
+const PROGRESS_MS = 200
+
+export type ServeEvent = {
+  event: "progress"
+  id: number
+  status: number
+  bytes: number
+}
+
+export interface SendResult {
+  status: "done" | "cancelled" | "error"
+  error?: string
+  // Unredacted, like the TUI: the peer is the user's own app.
+  response?: Omit<Response, "bodyBytes"> & { size: number; contentType: string }
+  network?: NetworkEvent[]
+  execution: Awaited<ReturnType<typeof executeRequestLifecycle>>["execution"]
+  warnings: string[]
+}
+
+export interface OpenRequest {
+  request: Request
+  // Identifies the file content, so a save can detect a change on disk.
+  version: string
+}
+
+class ServeError extends Error {
+  constructor(
+    message: string,
+    readonly code: "conflict",
+  ) {
+    super(message)
+  }
+}
+
+const requestPath = (root: string, id: string) => {
+  validateId(id)
+  return join(root, `${id}.yml`)
+}
+
+async function readRequest(root: string, id: string): Promise<OpenRequest> {
+  const text = await readFile(requestPath(root, id), "utf8")
+  return {
+    request: lang.parseRequest(id, text),
+    version: createHash("sha256").update(text).digest("hex"),
+  }
+}
+
+async function assertNotHook(root: string, id: string) {
+  const { hooks } = await loadSettings(root)
+  for (const [stage, hook] of Object.entries(hooks ?? {}))
+    if (hook === id)
+      throw new Error(
+        `Unassign the ${stage} hook in the collection settings first`,
+      )
+}
+
+function childPath(parent: string, name: string): string {
+  const base = slugify(name)
+  if (!base) throw new Error("Enter a name with letters or numbers")
+  const path = parent ? `${parent}/${base}` : base
+  validateId(path)
+  return path
+}
+
+async function saveNew(root: string, request: Request) {
+  await saveRequest(root, request, { overwrite: false }).catch((error) => {
+    if (error.cause?.code !== "EEXIST") throw error
+    throw new Error(`"${request.id}" already exists`, { cause: error })
+  })
+}
+
+// "requests.send: ..." names the function, which means nothing in a window.
+const plainMessage = (error: unknown) =>
+  errorMessage(error).replace(/^[a-z]+\.[a-zA-Z]+: /, "")
+
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  )
+
+export function createServer(emit: (event: ServeEvent) => void) {
+  const systemProxy = takeSystemProxyFromEnv()
+  const sends = new Map<number, AbortController>()
+
+  async function send(
+    params: { dir: string; request: Request; environment?: string },
+    id: number,
+  ): Promise<SendResult> {
+    const { request } = params
+    const controller = new AbortController()
+    sends.set(id, controller)
+    const sentAt = Date.now()
+    let jar: Awaited<ReturnType<typeof cookieJarFor>>["jar"]
+    try {
+      const root = await requireCollectionRoot(params.dir)
+      validateId(request.id)
+      const collection = await filestore.loadCollection(root)
+      const settings = await loadSettings(root)
+      const environment = await environmentFor(root, params.environment)
+      const proxyPolicy = await proxyPolicyFor(
+        root,
+        settings,
+        false,
+        systemProxy,
+      )
+      const tlsPolicy = await tlsPolicyFor(root, settings, false)
+      const cookieAccess = await cookieJarFor(
+        root,
+        settings,
+        getNoodleConfigDir(),
+      )
+      jar = cookieAccess.jar
+      const runScope = new RunScope()
+      let reportedAt = 0
+      const lifecycle = await executeRequestLifecycle({
+        request,
+        runScope,
+        environment,
+        collection,
+        requestPath: request.id,
+        scriptSources: createScriptSourceResolver(root, true),
+        consoleTiming: true,
+        persistScriptChanges: (intents) =>
+          persistScriptChanges(intents, environment?.name, root),
+        persistCaptures: (prepared, rawCaptures, execution) =>
+          persistResponseCaptures(
+            prepared,
+            rawCaptures,
+            execution,
+            environment?.name,
+            root,
+          ),
+        transport: {
+          signal: controller.signal,
+          proxyPolicy,
+          tlsPolicy,
+          cookies: jar,
+          collectionDir: root,
+          oauthMode: "interactive",
+          maxStreamBytes: STREAM_RETAIN_LIMIT,
+          onBodyProgress: ({ status, bytes }) => {
+            if (Date.now() - reportedAt < PROGRESS_MS) return
+            reportedAt = Date.now()
+            emit({ event: "progress", id, status, bytes })
+          },
+        },
+      })
+      const response =
+        lifecycle.status === "error" ? undefined : lifecycle.response
+      const { execution } = lifecycle
+      const warnings = [...(jar?.warnings ?? cookieAccess.warnings)]
+      // shortcut: history is locked only inside this process; use acquireFileLock
+      // before two apps are expected to send the same request at the same moment.
+      await saveTimelineEntry(
+        root,
+        request.id,
+        buildTimelineEntry(
+          lifecycle.request,
+          lifecycle.status === "done"
+            ? { status: "done", response: lifecycle.response, execution }
+            : {
+                status: lifecycle.status,
+                error: lifecycle.error,
+                response,
+                execution,
+              },
+          environment?.name,
+          environment,
+          [...lifecycle.secretValues, ...runScope.secretValues()],
+          lifecycle.prepared !== undefined,
+        ),
+        settings.timelineMaxEntries ?? DEFAULT_TIMELINE_MAX_ENTRIES,
+        sentAt,
+      ).catch(() => warnings.push("Failed to save request history"))
+      return {
+        status: lifecycle.status,
+        ...(lifecycle.status !== "done" && {
+          error: plainMessage(lifecycle.error),
+        }),
+        ...(response && {
+          response: {
+            ...response,
+            size: responseByteSize(response),
+            contentType: responseContentType(response.headers),
+          },
+        }),
+        network:
+          response?.network ??
+          (lifecycle.status !== "done"
+            ? (lifecycle.error as { network?: NetworkEvent[] }).network
+            : undefined),
+        execution,
+        warnings,
+      }
+    } finally {
+      await closeCookieJar(jar)
+      sends.delete(id)
+    }
+  }
+
+  const methods = {
+    async settings() {
+      const { theme, layout, collections } = loadConfig(getNoodleConfigDir())
+      return { theme, layout, collections }
+    },
+
+    async open({ dir }: { dir: string }) {
+      const root = await requireCollectionRoot(dir)
+      // Loading can upgrade the collection, so the settings are read after it.
+      const collection = await filestore.loadCollection(root)
+      const settings = await loadSettings(root)
+      return {
+        tree: collectionTree(collection.items),
+        environments: await listEnvironmentsWithColors(
+          join(root, ".environments"),
+        ),
+        environment: settings.environment,
+        tlsVerify: settings.tls?.verify ?? true,
+        lastRequest: await loadLastRequest(root),
+        expandedFolders: [...(await loadExpandedFolders(root))],
+      }
+    },
+
+    // The TUI reads the same state, so either app reopens where the other left.
+    async remember(params: {
+      dir: string
+      lastRequest?: string
+      expandedFolders?: string[]
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      if (params.lastRequest !== undefined)
+        await saveLastRequest(root, params.lastRequest)
+      if (params.expandedFolders)
+        await saveExpandedFolders(root, new Set(params.expandedFolders))
+    },
+
+    async get({ dir, id }: { dir: string; id: string }) {
+      return readRequest(await requireCollectionRoot(dir), id)
+    },
+
+    // Without a version, the save replaces whatever is on disk.
+    async save(params: { dir: string; request: Request; version?: string }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { request, version } = params
+      validateId(request.id)
+      // Reject a draft that Noodle could not read back.
+      lang.parseRequest(request.id, lang.serializeRequest(request))
+      if (version !== undefined) {
+        const current = await readRequest(root, request.id).catch(() => null)
+        if (current?.version !== version)
+          throw new ServeError(
+            "The request changed on disk after it was opened",
+            "conflict",
+          )
+      }
+      await saveRequest(root, request)
+      return readRequest(root, request.id)
+    },
+
+    async create(params: {
+      dir: string
+      folder: string
+      name: string
+      request: Partial<Omit<Request, "id" | "name">>
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const request: Request = {
+        method: "GET",
+        url: "",
+        timeout: 0,
+        followRedirects: true,
+        maxRedirects: 5,
+        headers: {},
+        params: [],
+        pathParams: [],
+        auth: { type: "inherit" },
+        bodyType: "none",
+        body: "",
+        ...params.request,
+        id: childPath(params.folder, params.name),
+        name: params.name.trim(),
+      }
+      lang.parseRequest(request.id, lang.serializeRequest(request))
+      await saveNew(root, request)
+      return { id: request.id }
+    },
+
+    async createFolder(params: { dir: string; parent: string; name: string }) {
+      const root = await requireCollectionRoot(params.dir)
+      const path = childPath(params.parent, params.name)
+      // Saving over a folder would drop its headers, auth, and scripts.
+      if (await exists(join(root, path)))
+        throw new Error(`"${path}" already exists`)
+      await saveFolder(root, {
+        id: path.slice(path.lastIndexOf("/") + 1),
+        name: params.name.trim(),
+        path,
+        children: [],
+      })
+      return { path }
+    },
+
+    async rename(params: { dir: string; id: string; name: string }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { id } = params
+      const { request } = await readRequest(root, id)
+      const slash = id.lastIndexOf("/")
+      const newId = childPath(slash < 0 ? "" : id.slice(0, slash), params.name)
+      const renamed = { ...request, id: newId, name: params.name.trim() }
+      if (newId === id) {
+        await saveRequest(root, renamed)
+        return { id }
+      }
+      await assertNotHook(root, id)
+      await saveNew(root, renamed)
+      await deleteRequest(root, id)
+      return moveTimeline(root, id, newId).then(
+        () => ({ id: newId }),
+        () => ({ id: newId, warning: "Its history could not be moved" }),
+      )
+    },
+
+    async remove({ dir, id }: { dir: string; id: string }) {
+      const root = await requireCollectionRoot(dir)
+      validateId(id)
+      await assertNotHook(root, id)
+      await deleteRequest(root, id)
+    },
+
+    async timeline({ dir, id }: { dir: string; id: string }) {
+      validateId(id)
+      return loadTimeline(await requireCollectionRoot(dir), id)
+    },
+
+    async timelineBody(params: {
+      dir: string
+      id: string
+      ref: TimelineBodyRef
+    }) {
+      validateId(params.id)
+      return loadTimelineBody(
+        await requireCollectionRoot(params.dir),
+        params.id,
+        params.ref,
+      )
+    },
+
+    send,
+
+    async cancel({ id }: { id: number }) {
+      sends.get(id)?.abort()
+    },
+  }
+
+  return {
+    methods,
+    close() {
+      for (const controller of sends.values()) controller.abort()
+    },
+  }
+}
+
+export type ServeMethods = ReturnType<typeof createServer>["methods"]
+
+/** One JSON message per line: `{ id, method, params }` in, `{ id, result | error }` out. */
+export async function runServe(): Promise<void> {
+  // Stdout carries only protocol messages.
+  console.log = console.error
+  const write = (message: object) =>
+    void process.stdout.write(`${JSON.stringify(message)}\n`)
+  const server = createServer(write)
+  const running = new Set<Promise<void>>()
+
+  const handle = async (line: string) => {
+    let id: number | null = null
+    try {
+      const message = JSON.parse(line)
+      id = message.id
+      if (!Object.hasOwn(server.methods, message.method))
+        throw new Error(`Unknown method: ${message.method}`)
+      const method = server.methods[message.method as keyof ServeMethods] as (
+        params: unknown,
+        id: unknown,
+      ) => Promise<unknown>
+      write({ id, result: (await method(message.params ?? {}, id)) ?? null })
+    } catch (error) {
+      write({
+        id,
+        error: {
+          message: plainMessage(error),
+          ...(error instanceof ServeError && { code: error.code }),
+        },
+      })
+    }
+  }
+
+  const decoder = new TextDecoder()
+  let pending = ""
+  for await (const chunk of Bun.stdin.stream()) {
+    const lines = decoder.decode(chunk, { stream: true }).split("\n")
+    lines[0] = pending + lines[0]
+    pending = lines.pop()!
+    for (const line of lines) {
+      if (!line.trim()) continue
+      const task = handle(line).finally(() => running.delete(task))
+      running.add(task)
+    }
+  }
+  // The app is gone: stop its requests, but finish saving their history.
+  server.close()
+  await Promise.all(running)
+  await flushTimelines()
+  process.exit(0)
+}
