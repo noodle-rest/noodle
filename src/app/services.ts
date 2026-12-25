@@ -252,6 +252,7 @@ export type CollectionTreeItem =
       type: "request"
       id: string
       name: string
+      description?: string
       method: Request["method"]
       url: string
     }
@@ -259,6 +260,7 @@ export type CollectionTreeItem =
       type: "folder"
       path: string
       name: string
+      description?: string
       children: CollectionTreeItem[]
     }
 
@@ -281,6 +283,9 @@ export function collectionTree(items: CollectionItem[]): CollectionTreeItem[] {
           type: "request",
           id: item.data.id,
           name: item.data.name,
+          ...(item.data.description
+            ? { description: item.data.description }
+            : {}),
           method: item.data.method,
           url: item.data.url,
         }
@@ -288,6 +293,9 @@ export function collectionTree(items: CollectionItem[]): CollectionTreeItem[] {
           type: "folder",
           path: item.data.path,
           name: item.data.name,
+          ...(item.data.description
+            ? { description: item.data.description }
+            : {}),
           children: collectionTree(item.data.children),
         },
   )
@@ -588,6 +596,7 @@ async function auditFile(
             name: parsed.meta?.name ?? id,
             path: folderPath,
             seq: parsed.meta?.seq,
+            description: parsed.description,
             tags: parsed.tags,
             overrides: parsed.overrides,
             scripts: parsed.scripts,
