@@ -1,5 +1,6 @@
 import type { CollectionItem, Folder, Request } from "../schema"
 
+/** Keeps the current children, which can change while the folder is saved. */
 export function updateFolderByPath(
   items: CollectionItem[],
   path: string,
@@ -8,7 +9,10 @@ export function updateFolderByPath(
   return items.map((item) => {
     if (item.type === "folder") {
       if (item.data.path === path) {
-        return { type: "folder", data: { ...folder } }
+        return {
+          type: "folder",
+          data: { ...folder, children: item.data.children },
+        }
       }
       return {
         type: "folder",

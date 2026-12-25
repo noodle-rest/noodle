@@ -82,7 +82,7 @@ import type { TlsPolicy } from "../tls"
 import { useRequestDraft } from "../hooks/useRequestDraft"
 import { useEditBrowse } from "../hooks/useEditBrowse"
 import { useCollectionRunner } from "../hooks/useCollectionRunner"
-import { useFolderDraft } from "../hooks/useFolderDraft"
+import { folderEqual, useFolderDraft } from "../hooks/useFolderDraft"
 import { useFolderEditBrowse } from "../hooks/useFolderEditBrowse"
 import { useEnvironments } from "../hooks/useEnvironments"
 import { useEnvironmentEditor } from "../hooks/useEnvironmentEditor"
@@ -587,8 +587,13 @@ export function AppInner({
   const prepareFolder = useCallback(
     async (folder: Folder) => {
       const target = formattingTarget.current
+      // A reload replaces the folder object without changing its fields.
+      const unchanged = () => {
+        const current = folderDraftRef.current.folderDraft
+        return current?.path === folder.path && folderEqual(current, folder)
+      }
       const result = await formatCodeFields(folder, scriptDiagnostics)
-      if (folderDraftRef.current.folderDraft !== folder)
+      if (!unchanged())
         throw new Error("Folder changed while formatting; save again")
       if (result.failed)
         showToast(
@@ -598,7 +603,7 @@ export function AppInner({
       return {
         fields: result.fields,
         apply() {
-          if (folderDraftRef.current.folderDraft !== folder) return
+          if (!unchanged()) return
           if (
             target?.scope === "folder" &&
             formattingTarget.current === target

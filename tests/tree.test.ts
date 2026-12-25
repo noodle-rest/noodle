@@ -112,6 +112,9 @@ describe("updateFolderByPath", () => {
     })
     const folder = findFolderByPath(updated, "auth")
     expect(folder?.name).toBe("Renamed")
+    expect(folder?.children).toEqual(
+      findFolderByPath(nestedItems, "auth")!.children,
+    )
   })
 
   it("updates nested folder", () => {
