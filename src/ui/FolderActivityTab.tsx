@@ -135,6 +135,12 @@ function ActivityTable({
 
   // Every column takes one more cell for the space next to it.
   const visible = new Set(COLUMNS)
+  // An unreadable row needs the space for its warning.
+  if (
+    requests.some((r) => r.unreadable) &&
+    width - widths.method - UNREADABLE.length - 2 < minNameWidth
+  )
+    visible.delete("method")
   const nameWidth = () =>
     [...visible].reduce((left, column) => left - widths[column] - 1, width)
   for (const column of DROP_ORDER) {

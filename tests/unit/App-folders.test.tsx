@@ -18,6 +18,7 @@ import { executor } from "../../src/requests"
 import type { Response } from "../../src/schema"
 import { AppInner } from "../../src/ui/AppInner"
 import { bindingDefaults } from "../../src/ui/keybind"
+import * as uiState from "../../src/ui/tabs/uiState"
 import * as formatting from "../../src/ui/editor/codeFormatting"
 import * as viewModule from "../../src/ui/MainView"
 import { RendererProvider } from "../../src/ui/RendererContext"
@@ -265,6 +266,86 @@ describe("folder tabs and request history in the TUI", () => {
       "description: edited",
     )
     expect(hasFresh()).toBe(true)
+  })
+
+  it("keeps tags that a reload brings in during formatting", async () => {
+    const release = Promise.withResolvers<void>()
+    const format = formatting.formatCodeFields
+    const formatCall = spyOn(formatting, "formatCodeFields").mockImplementation(
+      async (...args) => {
+        await release.promise
+        return format(...args)
+      },
+    )
+    spies.push(formatCall)
+    await start()
+    await selectFolder("users")
+    await act(async () => void actions.handleFolderSave())
+    await waitForHookState(h, () => formatCall.mock.calls.length === 1)
+    await saveFolder(dir, {
+      id: "users",
+      name: "users",
+      path: "users",
+      children: [],
+      scripts: { pre: "const ready = 1" },
+      tags: ["smoke"],
+    })
+    await act(async () => actions.executeInitPending())
+    await waitForHookState(
+      h,
+      () => view.folderDraft.folderDraft?.tags?.[0] === "smoke",
+    )
+    await act(async () => release.resolve())
+    await waitForHookState(h, () =>
+      notify.mock.calls.some(([message]) => message === "Operation failed"),
+    )
+    expect(readFileSync(join(dir, "users", "folder.yml"), "utf8")).toContain(
+      "smoke",
+    )
+  })
+
+  it("keeps General when it is chosen while the saved tabs load", async () => {
+    await mkdir(join(dir, ".noodle"))
+    await writeFile(
+      join(dir, ".noodle", "ui-state.yml"),
+      "folder_tabs:\n  users: activity\n  gone: auth\n",
+    )
+    const release = Promise.withResolvers<void>()
+    const load = uiState.loadFolderTabs
+    let loaded: Promise<unknown> | undefined
+    spies.push(
+      spyOn(uiState, "loadFolderTabs").mockImplementation((path) => {
+        const result = release.promise.then(() => load(path))
+        loaded = result
+        return result
+      }),
+    )
+    await start()
+    await selectFolder("users")
+    await openTab("meta")
+    await act(async () => {
+      release.resolve()
+      await loaded
+    })
+    await selectFolder("orders")
+    await selectFolder("users")
+    expect(view.folderEb.activeTab).toBe("meta")
+
+    // The saved tab of a folder that no longer exists is not kept either.
+    await saveFolder(dir, {
+      id: "gone",
+      name: "gone",
+      path: "gone",
+      children: [],
+    })
+    await act(async () => actions.executeInitPending())
+    await waitForHookState(h, () =>
+      view.items.some(
+        (item) => item.type === "folder" && item.data.path === "gone",
+      ),
+    )
+    await selectFolder("gone")
+    expect(view.folderEb.activeTab).toBe("meta")
   })
 
   it("opens General for unknown tabs and script tabs that are now empty", async () => {

@@ -54,7 +54,7 @@ const RESERVED_KEYS = new Set([
   "folder_tabs",
 ])
 
-export const DEFAULT_FOLDER_TAB: FieldKind = "meta"
+const DEFAULT_FOLDER_TAB: FieldKind = "meta"
 
 function parseFolderTabs(value: unknown): Map<string, FieldKind> {
   if (!value || typeof value !== "object" || Array.isArray(value))

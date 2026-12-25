@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { FieldKind } from "../editMode"
 import {
-  DEFAULT_FOLDER_TAB,
   loadFolderTabs,
   loadUIState,
   saveFolderTabs,
@@ -94,9 +93,13 @@ export function useUIState(
   const folderPathsRef = useRef(folderPaths)
   folderPathsRef.current = folderPaths
   const folderDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // A new folder must not reopen on the tab of a deleted one with its name.
   const publishFolderTabs = useCallback((tabs: Map<string, FieldKind>) => {
-    folderTabsRef.current = tabs
-    setFolderTabs(tabs)
+    const paths = folderPathsRef.current
+    folderTabsRef.current = new Map(
+      [...tabs].filter(([path]) => !paths.length || paths.includes(path)),
+    )
+    setFolderTabs(folderTabsRef.current)
   }, [])
 
   useEffect(() => {
@@ -114,14 +117,8 @@ export function useUIState(
     }
   }, [collectionDir, publishFolderTabs, skip])
 
-  // A new folder must not reopen on the tab of a deleted one with its name.
   useEffect(() => {
-    if (folderPaths.length === 0) return
-    const kept = [...folderTabsRef.current].filter(([path]) =>
-      folderPaths.includes(path),
-    )
-    if (kept.length < folderTabsRef.current.size)
-      publishFolderTabs(new Map(kept))
+    if (folderPaths.length > 0) publishFolderTabs(folderTabsRef.current)
   }, [folderPaths, publishFolderTabs])
 
   const getFolderTab = useCallback(
@@ -132,8 +129,7 @@ export function useUIState(
   const setFolderTab = useCallback(
     (path: string, tab: FieldKind) => {
       if (skip) return
-      if ((folderTabsRef.current.get(path) ?? DEFAULT_FOLDER_TAB) === tab)
-        return
+      if (folderTabsRef.current.get(path) === tab) return
       publishFolderTabs(new Map(folderTabsRef.current).set(path, tab))
       if (folderDebounceRef.current) clearTimeout(folderDebounceRef.current)
       folderDebounceRef.current = setTimeout(() => {

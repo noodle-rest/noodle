@@ -28,6 +28,7 @@ All notable changes to Noodle are documented in this file.
 ### 📚 Documentation
 
 - Update the `noodle-use` skill with the `description` field, how each import format handles descriptions, and which ones are reported as warnings.
+- Update the `noodle-dev` skill with folder tabs in `ui-state.yml` and how history follows a renamed request.
 
 ## [1.1.3] - 2026-12-24
 

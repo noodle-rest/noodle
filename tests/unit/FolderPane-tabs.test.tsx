@@ -560,8 +560,9 @@ describe("folder Activity tab", () => {
       [52, "GET    List every archi\u2026 100% 120ms 50+ \u00B7 2m"],
       [44, "GET    List every arc\u2026 100% 120ms 2m"],
       [38, "GET    List every arc\u2026 100% 2m"],
-      [32, "GET    List every ar\u2026 100%"],
-      [26, "GET    List every a\u2026"],
+      // Too narrow for the unreadable warning next to the method.
+      [32, "List ever\u2026 100% 120ms 2m"],
+      [26, "List ever\u2026 100% 2m"],
       [20, "List every ar\u2026"],
     ] as const) {
       await act(() => h.resize(width, 20))
