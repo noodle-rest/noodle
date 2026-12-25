@@ -676,9 +676,17 @@ describe("moveTimeline", () => {
     await save("get", LARGE)
     await save("get.yml.bodies/a", LARGE)
     await save("list.yml.bodies/b", LARGE)
+    await save("get.yml.bodies/deadbeef-response.gz/c", LARGE)
+    await save("list.yml.bodies/deadbeef-response.gz/d", LARGE)
     await moveTimeline(dir, "get", "list")
     await moveTimeline(dir, "list.yml.bodies/b", "get")
-    for (const id of ["list", "get.yml.bodies/a", "get"]) {
+    for (const id of [
+      "list",
+      "get.yml.bodies/a",
+      "get",
+      "get.yml.bodies/deadbeef-response.gz/c",
+      "list.yml.bodies/deadbeef-response.gz/d",
+    ]) {
       const [entry] = await loadTimeline(dir, id)
       const ref = entry!.response!.bodyRef!
       expect(await loadTimelineBody(dir, id, ref)).toBe(LARGE)

@@ -184,7 +184,9 @@ async function removeBody(
 // A folder can have the name of a body directory, so only body files are touched.
 async function listBodies(dir: string): Promise<string[]> {
   try {
-    return (await readdir(dir)).filter(isSafeBodyFile)
+    return (await readdir(dir, { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && isSafeBodyFile(entry.name))
+      .map((entry) => entry.name)
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return []
     throw e
