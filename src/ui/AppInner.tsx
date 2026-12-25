@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util"
 import {
   createProxyCredentialQueue,
   type ProxyCredentialQueue,
@@ -459,7 +460,20 @@ export function AppInner({
     collectionErrorCount > 0 ? ("invalid" as const) : mode
 
   const requestIds = useMemo(() => getRequestIds(items), [items])
-  const { getTab, setTab } = useUIState(collectionDir, requestIds, isReadOnly)
+  const folderPaths = useMemo(() => {
+    if (!collection) return []
+    return getFolderPaths(collection.items).map((f) => ({
+      id: f.path,
+      label: f.path === "" ? "(root)" : f.name,
+    }))
+  }, [collection])
+  const folderIds = useMemo(() => folderPaths.map((f) => f.id), [folderPaths])
+  const { getTab, setTab, getFolderTab, setFolderTab } = useUIState(
+    collectionDir,
+    requestIds,
+    isReadOnly,
+    folderIds,
+  )
 
   const initialExpandedFolders = useInitialExpandedFolders(
     collectionDir,
@@ -503,14 +517,6 @@ export function AppInner({
   const newRequestFolderRef = useRef(requestParentFolder)
   newRequestFolderRef.current = requestParentFolder
 
-  const folderPaths = useMemo(() => {
-    if (!collection) return []
-    return getFolderPaths(collection.items).map((f) => ({
-      id: f.path,
-      label: f.path === "" ? "(root)" : f.name,
-    }))
-  }, [collection])
-
   const editRequestInitialFolder = useMemo(() => {
     const req = selectedRequest
     if (!req || !req.id.includes("/")) return ""
@@ -525,6 +531,10 @@ export function AppInner({
   // ── Folder draft + edit-browse ────────────────────────────────────
   const folderDraft = useFolderDraft(focusedFolder)
   const folderEb = useFolderEditBrowse(folderDraft.folderDraft, folderDraft, {
+    initialTab: focusedFolder ? getFolderTab(focusedFolder.path) : undefined,
+    onTabChange: (tab) => {
+      if (focusedFolder) setFolderTab(focusedFolder.path, tab)
+    },
     optionalTabMenuEnabled: isCollection,
   })
   const folderEbRef = useRef(folderEb)
@@ -543,6 +553,7 @@ export function AppInner({
     selectedId,
     focusedFolderPath,
     requestIds,
+    folderPaths: folderIds,
     expandedFolders,
   })
 
@@ -587,8 +598,14 @@ export function AppInner({
   const prepareFolder = useCallback(
     async (folder: Folder) => {
       const target = formattingTarget.current
+      // A reload replaces the folder object, and requests may come and go.
+      const unchanged = () =>
+        isDeepStrictEqual(
+          { ...folderDraftRef.current.folderDraft, children: [] },
+          { ...folder, children: [] },
+        )
       const result = await formatCodeFields(folder, scriptDiagnostics)
-      if (folderDraftRef.current.folderDraft !== folder)
+      if (!unchanged())
         throw new Error("Folder changed while formatting; save again")
       if (result.failed)
         showToast(
@@ -598,7 +615,7 @@ export function AppInner({
       return {
         fields: result.fields,
         apply() {
-          if (folderDraftRef.current.folderDraft !== folder) return
+          if (!unchanged()) return
           if (
             target?.scope === "folder" &&
             formattingTarget.current === target
@@ -733,6 +750,7 @@ export function AppInner({
     timelineMaxEntries,
     eb.activeTab === "assertions" || eb.activeTab === "captures",
   )
+  const [historyVersion, setHistoryVersion] = useState(0)
   const handleResponseComplete = useCallback(
     (
       req: NoodleRequest,
@@ -740,6 +758,7 @@ export function AppInner({
       dispatchEnvironment?: Environment,
       runSecretValues: RedactionSecret[] = [],
       prepared = false,
+      sentAt?: number,
     ) => {
       timeline
         .appendEntry(
@@ -756,7 +775,9 @@ export function AppInner({
             ].filter((value) => typeof value !== "string" || Boolean(value)),
             prepared,
           ),
+          sentAt,
         )
+        .then(() => setHistoryVersion((version) => version + 1))
         .catch(() => showToast("Failed to save request history", "error"))
     },
     [
@@ -2293,6 +2314,8 @@ export function AppInner({
             responseState={responseState}
             responseBodyView={responseBodyView}
             onResponseBodyViewChange={setResponseBodyView}
+            timelineMaxEntries={timelineMaxEntries}
+            historyVersion={historyVersion}
             timelineEntries={timeline.entries}
             initialResponseTab={initialResponseTab}
             onResponseTabChange={onResponseTabChange}

@@ -208,7 +208,7 @@ export function Sidebar({
               )
               return (
                 <box
-                  key={node.id}
+                  key={`${node.type}:${node.id}`}
                   id={`so-${node.id}`}
                   style={{
                     flexDirection: "row",
@@ -284,7 +284,7 @@ export function Sidebar({
             )
             return (
               <box
-                key={node.id}
+                key={`${node.type}:${node.id}`}
                 id={`so-${node.id}`}
                 style={{
                   flexDirection: "row",

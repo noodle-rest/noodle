@@ -2,7 +2,9 @@ import { SCRIPT_TABS, scriptPhase, scriptText } from "../scriptAuthoring"
 import { ScriptEditor } from "./editor/ScriptEditor"
 import type { ScriptPhase } from "../preRequestScript"
 import type { ScrollBoxRenderable } from "@opentui/core"
+import { useKeymap } from "@opentui/keymap/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { DEFAULT_TIMELINE_MAX_ENTRIES } from "../filestore"
 import type { Folder, Environment, Auth } from "../schema"
 import type { EditState, FieldKind, FolderFieldKind } from "./editMode"
 import { Tabs } from "./Tabs"
@@ -22,6 +24,7 @@ import {
 } from "./useJumpMode"
 import { Select } from "./Select"
 import { JumpBadge } from "./JumpBadge"
+import { scrollByKey } from "./overlays/scrollByKey"
 
 interface FolderPaneProps {
   collectionDir: string
@@ -62,6 +65,9 @@ interface FolderPaneProps {
   onFieldToggle?: (field: FolderFieldKind, row: number) => void
   onInteraction?: () => void
   interactive?: boolean
+  timelineMaxEntries?: number
+  /** Changes whenever a history entry has been saved. */
+  historyVersion?: number
 }
 
 export function FolderPane({
@@ -94,6 +100,8 @@ export function FolderPane({
   onFieldToggle,
   onInteraction,
   interactive = true,
+  timelineMaxEntries = DEFAULT_TIMELINE_MAX_ENTRIES,
+  historyVersion,
 }: FolderPaneProps) {
   const browseActive = editState.mode === "browsing"
   const inEdit = editState.mode === "editing"
@@ -105,6 +113,34 @@ export function FolderPane({
   useEffect(() => {
     if (!focused) setTabMenuActive(false)
   }, [focused, setTabMenuActive])
+
+  // The tabs share one scrollbox.
+  useEffect(() => {
+    scrollRef.current?.scrollTo(0)
+  }, [activeTab, folder?.path])
+
+  const keymap = useKeymap()
+  const scrollActivity = focused && activeTab === "activity" && !tabMenuActive
+  useEffect(() => {
+    if (!scrollActivity) return
+    return keymap.intercept(
+      "key",
+      ({ event }) => {
+        if (
+          event.ctrl ||
+          event.meta ||
+          event.option ||
+          keymap.getData("app.overlay") !== "none" ||
+          keymap.getData("app.jump") === "active" ||
+          !scrollByKey(scrollRef.current, event.name)
+        )
+          return
+        event.preventDefault()
+        event.stopPropagation()
+      },
+      { priority: 115 },
+    )
+  }, [keymap, scrollActivity])
 
   useEffect(() => {
     if (editState.mode === "inactive") return
@@ -124,10 +160,11 @@ export function FolderPane({
     }
   }, [editState.cursor, editState.mode])
 
-  const { stats: activityStats, loading: activityLoading } = useFolderActivity(
+  const activityStats = useFolderActivity(
     collectionDir,
     folder,
     activeTab === "activity",
+    historyVersion,
   )
 
   const { tabs, optionalTabMenuItems } = useMemo(() => {
@@ -291,7 +328,7 @@ export function FolderPane({
                 {activeTab === "activity" && (
                   <FolderActivityTab
                     stats={activityStats}
-                    loading={activityLoading}
+                    maxEntries={timelineMaxEntries}
                     theme={theme}
                   />
                 )}

@@ -1,16 +1,26 @@
-import { describe, it, expect, beforeEach, afterEach } from "bun:test"
-import { mkdtemp, rm, readFile } from "node:fs/promises"
+import { describe, it, expect, beforeEach, afterEach, spyOn } from "bun:test"
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  readFile,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   loadTimeline,
   loadTimelineBody,
   saveTimelineEntry,
+  moveTimeline,
   pruneTimeline,
   clearTimelineForRequest,
   clearAllTimeline,
 } from "../src/filestore/timeline"
 import type { TimelineEntry } from "../src/schema"
+import * as replace from "../src/replaceFile"
 
 let dir: string
 
@@ -613,4 +623,201 @@ describe("clearAllTimeline", () => {
     await clearAllTimeline(dir)
     // should not throw
   })
+})
+
+describe("moveTimeline", () => {
+  const LARGE = "x".repeat(20_000)
+  const sent = (id: string, body: string, timestamp = 1) =>
+    makeEntry({
+      timestamp,
+      request: { ...makeEntry().request, id },
+      response: {
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        body,
+        timeMs: 1,
+        size: body.length,
+      },
+    })
+  const save = (id: string, body: string, timestamp?: number) =>
+    saveTimelineEntry(dir, id, sent(id, body, timestamp))
+  const exists = (path: string) =>
+    access(join(dir, path)).then(
+      () => true,
+      () => false,
+    )
+
+  it("moves entries and large bodies, replacing a deleted request's history", async () => {
+    await save("users/get", LARGE, 1)
+    await save("users/get", "small", 2)
+    await save("archive/get-user", "y".repeat(20_000), 3)
+    await moveTimeline(dir, "users/get", "archive/get-user")
+
+    const entries = await loadTimeline(dir, "archive/get-user")
+    expect(entries.map((entry) => entry.timestamp)).toEqual([2, 1])
+    expect(entries.map((entry) => entry.request.id)).toEqual([
+      "archive/get-user",
+      "archive/get-user",
+    ])
+    const ref = entries[1]!.response!.bodyRef!
+    expect(await loadTimelineBody(dir, "archive/get-user", ref)).toBe(LARGE)
+    expect(
+      await readdir(join(dir, ".timeline/archive/get-user.yml.bodies")),
+    ).toEqual([ref.file])
+    expect(await readdir(join(dir, ".timeline/users"))).toEqual([])
+    expect((await readdir(join(dir, ".timeline/archive"))).sort()).toEqual([
+      "get-user.yml",
+      "get-user.yml.bodies",
+    ])
+  })
+
+  it("keeps the history of a folder named like a body directory", async () => {
+    await save("get", LARGE)
+    await save("get.yml.bodies/a", LARGE)
+    await save("list.yml.bodies/b", LARGE)
+    await save("get.yml.bodies/deadbeef-response.gz/c", LARGE)
+    await save("list.yml.bodies/deadbeef-response.gz/d", LARGE)
+    await moveTimeline(dir, "get", "list")
+    await moveTimeline(dir, "list.yml.bodies/b", "get")
+    for (const id of [
+      "list",
+      "get.yml.bodies/a",
+      "get",
+      "get.yml.bodies/deadbeef-response.gz/c",
+      "list.yml.bodies/deadbeef-response.gz/d",
+    ]) {
+      const [entry] = await loadTimeline(dir, id)
+      const ref = entry!.response!.bodyRef!
+      expect(await loadTimelineBody(dir, id, ref)).toBe(LARGE)
+    }
+    await moveTimeline(dir, "unsent", "list")
+    expect(await loadTimeline(dir, "list")).toEqual([])
+    expect(await loadTimeline(dir, "get.yml.bodies/a")).toHaveLength(1)
+  })
+
+  it("leaves no foreign history when the renamed request was never sent", async () => {
+    await save("new", LARGE)
+    await moveTimeline(dir, "old", "new")
+    expect(await loadTimeline(dir, "new")).toEqual([])
+    expect(await exists(".timeline/new.yml.bodies")).toBe(false)
+  })
+
+  it.each(["unreadable", "blocked", "publish"] as const)(
+    "keeps the old history when the move fails: %s",
+    async (failure) => {
+      await save("old", LARGE)
+      const path = join(dir, ".timeline/old.yml")
+      if (failure === "unreadable") await writeFile(path, "entries: [")
+      if (failure === "blocked")
+        await mkdir(join(dir, ".timeline/new.yml/keep"), { recursive: true })
+      const original = replace.replaceFile
+      const spy = spyOn(replace, "replaceFile").mockImplementation(
+        (from, to, ...rest) =>
+          failure === "publish" && to.endsWith("new.yml")
+            ? Promise.reject(new Error("disk full"))
+            : original(from, to, ...rest),
+      )
+      const before = await readFile(path, "utf8")
+      const bodies = await readdir(`${path}.bodies`)
+      try {
+        await expect(moveTimeline(dir, "old", "new")).rejects.toThrow(
+          "failed to move timeline",
+        )
+        expect(await readFile(path, "utf8")).toBe(before)
+        expect(await readdir(`${path}.bodies`)).toEqual(bodies)
+        expect(bodies).toHaveLength(1)
+        // A send that finishes now must not overwrite the kept file.
+        if (failure === "unreadable") {
+          await saveTimelineEntry(dir, "old", sent("old", "late"), 50, 0)
+          expect(await readFile(path, "utf8")).toBe(before)
+          expect(await loadTimeline(dir, "new")).toHaveLength(1)
+        }
+        expect(
+          (await readdir(join(dir, ".timeline"))).filter((name) =>
+            /^new\.yml\.bodies$|\.tmp$/.test(name),
+          ),
+        ).toEqual([])
+      } finally {
+        spy.mockRestore()
+      }
+    },
+  )
+
+  it("does not show a deleted request's history when the move fails", async () => {
+    await save("new", LARGE)
+    await mkdir(join(dir, ".timeline"), { recursive: true })
+    await writeFile(join(dir, ".timeline/old.yml"), "entries: [")
+    await expect(moveTimeline(dir, "old", "new")).rejects.toThrow()
+    expect(await loadTimeline(dir, "new")).toEqual([])
+    expect(await exists(".timeline/new.yml.bodies")).toBe(false)
+  })
+
+  it.each([false, true])(
+    "keeps history when renaming back after a failed move (sent meanwhile: %p)",
+    async (sentMeanwhile) => {
+      await save("old", LARGE)
+      const original = replace.replaceFile
+      const spy = spyOn(replace, "replaceFile").mockImplementationOnce(() =>
+        Promise.reject(new Error("disk full")),
+      )
+      try {
+        await expect(moveTimeline(dir, "old", "new")).rejects.toThrow()
+      } finally {
+        spy.mockRestore()
+      }
+      expect(replace.replaceFile).toBe(original)
+      await moveTimeline(dir, "new", "newer")
+      if (sentMeanwhile) {
+        await save("newer", "meanwhile", 2)
+        await expect(moveTimeline(dir, "newer", "old")).rejects.toThrow()
+        expect(await loadTimeline(dir, "newer")).toHaveLength(1)
+      } else await moveTimeline(dir, "newer", "old")
+      const [entry] = await loadTimeline(dir, "old")
+      expect(
+        await loadTimelineBody(dir, "old", entry!.response!.bodyRef!),
+      ).toBe(LARGE)
+    },
+  )
+
+  it("saves a late send with the request that started it, also after an ID is reused", async () => {
+    const saveSentAt = (id: string, timestamp: number, sentAt: number) =>
+      saveTimelineEntry(dir, id, sent(id, LARGE, timestamp), 50, sentAt)
+    const timestamps = async (id: string) =>
+      (await loadTimeline(dir, id)).map((entry) => entry.timestamp)
+    const clock = spyOn(Date, "now")
+    try {
+      await save("a", "first", 1)
+      clock.mockReturnValue(100)
+      await moveTimeline(dir, "a", "b")
+      // Another request uses "a" and is renamed as well.
+      clock.mockReturnValue(200)
+      await moveTimeline(dir, "a", "c")
+      clock.mockReturnValue(300)
+      await moveTimeline(dir, "b", "d")
+
+      const persisted = await saveSentAt("a", 2, 50)
+      expect(persisted.request.id).toBe("d")
+      const ref = (await loadTimeline(dir, "d"))[0]!.response!.bodyRef!
+      expect(await loadTimelineBody(dir, "d", ref)).toBe(LARGE)
+      await saveSentAt("a", 3, 150)
+      await saveSentAt("a", 4, 250)
+      await save("a", "no start time", 5)
+      expect(await timestamps("d")).toEqual([2, 1])
+      expect(await timestamps("c")).toEqual([3])
+      expect(await timestamps("a")).toEqual([5, 4])
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it.each(["../outside", "/tmp/x", ".hidden/x", "a//b", ""])(
+    "rejects the unsafe ID %j",
+    async (id) => {
+      await save("old", "body")
+      await expect(moveTimeline(dir, "old", id)).rejects.toThrow()
+      await expect(moveTimeline(dir, id, "new")).rejects.toThrow()
+      expect(await loadTimeline(dir, "old")).toHaveLength(1)
+    },
+  )
 })

@@ -7,6 +7,8 @@ import {
   saveUIState,
   loadLastRequest,
   saveLastRequest,
+  loadFolderTabs,
+  saveFolderTabs,
   loadExpandedFolders,
   saveExpandedFolders,
   type TabPrefs,
@@ -287,6 +289,65 @@ describe("uiState I/O", () => {
       await saveExpandedFolders(deep, new Set(["x"]))
       const result = await loadExpandedFolders(deep)
       expect(result.has("x")).toBe(true)
+    })
+  })
+
+  describe("folder tabs", () => {
+    const read = () => Bun.file(join(tmpDir, ".noodle", "ui-state.yml")).text()
+
+    it("keeps a request and a folder with the same ID apart", async () => {
+      const prefs: TabPrefs = { requestTab: "body", responseTab: "headers" }
+      const ids = new Set(["users"])
+      await saveFolderTabs(tmpDir, new Map([["users", "activity"]]), ids)
+      await saveUIState(tmpDir, new Map([["users", prefs]]), ids)
+      await saveLastRequest(tmpDir, "users/", ids, ids)
+      await saveExpandedFolders(tmpDir, ids)
+      expect(await loadUIState(tmpDir)).toEqual(new Map([["users", prefs]]))
+      expect(await loadFolderTabs(tmpDir)).toEqual(
+        new Map([["users", "activity"]]),
+      )
+    })
+
+    it("ignores a request that has the name of a reserved key", async () => {
+      await saveFolderTabs(tmpDir, new Map([["users", "auth"]]))
+      await saveUIState(
+        tmpDir,
+        new Map([
+          ["folder_tabs", { requestTab: "body", responseTab: "headers" }],
+        ]),
+      )
+      expect(await loadFolderTabs(tmpDir)).toEqual(new Map([["users", "auth"]]))
+    })
+
+    it("does not store General and removes folders that no longer exist", async () => {
+      await saveFolderTabs(
+        tmpDir,
+        new Map([
+          ["a", "headers"],
+          ["b", "auth"],
+          ["c", "tests"],
+        ]),
+      )
+      await saveFolderTabs(
+        tmpDir,
+        new Map([["a", "meta"]]),
+        new Set(["a", "b"]),
+      )
+      expect(await loadFolderTabs(tmpDir)).toEqual(new Map([["b", "auth"]]))
+      await saveLastRequest(tmpDir, "x", new Set(["x"]), new Set(["a"]))
+      expect(await read()).not.toContain("folder_tabs")
+    })
+
+    it.each([
+      "folder_tabs: activity\n",
+      "folder_tabs: [activity]\n",
+      "folder_tabs:\n  a: body\n  b: 1\n  c: null\n",
+      "{{ broken",
+      "",
+    ])("opens General for invalid saved values: %j", async (source) => {
+      mkdirSync(join(tmpDir, ".noodle"))
+      writeFileSync(join(tmpDir, ".noodle", "ui-state.yml"), source)
+      expect((await loadFolderTabs(tmpDir)).size).toBe(0)
     })
   })
 })

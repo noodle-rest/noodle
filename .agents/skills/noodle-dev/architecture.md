@@ -18,7 +18,7 @@ my-collection/
 │   └── production.env
 ├── .noodle/
 │   ├── collection-id         ← Concurrency-safe ID reservation
-│   └── ui-state.yml          ← Last selection, expanded folders, per-request tabs
+│   └── ui-state.yml          ← Last selection, expanded folders, request and folder tabs
 ├── .timeline/                ← Per-request response history (max 50 entries each)
 │   ├── list-users.yml
 │   ├── list-users.yml.bodies/  ← Gzip sidecars for bodies over 10 KB
@@ -49,7 +49,7 @@ Request IDs are their **relative path from collection root, minus the `.yml` ext
 - Navigation (`selectedId` in tree)
 - File I/O (`join(dir, ${id}.yml)`)
 - Timeline storage (`join(.timeline, ${id}.yml)`)
-- UI state persistence (per-request entry in `.noodle/ui-state.yml`)
+- UI state persistence (per-request entry and `folder_tabs` in `.noodle/ui-state.yml`)
 
 ### URL path parameters
 
@@ -79,7 +79,7 @@ Folder overrides are resolved in `requests/mergeFolderOverrides.ts` — walks an
 
 | File           | Format | Purpose |
 | -------------- | ------ | ------- |
-| `ui-state.yml` | YAML   | `lastRequest`, `expanded_folders`, and per-request `{ request, response }` tab preferences |
+| `ui-state.yml` | YAML   | `lastRequest`, `expanded_folders`, `folder_tabs`, and per-request `{ request, response }` tab preferences |
 
 ### `settings.yml`
 
@@ -158,7 +158,7 @@ display and completion.
 
 ### Timeline (`.timeline/`)
 
-Per-request response history stored as YAML arrays of `TimelineEntry` objects. Retention defaults to 50 entries per request and is configurable through `timeline_max_entries` (FIFO — `unshift` + truncate); `0` disables history. Files mirror the request ID structure: `.timeline/auth/login.yml` for request `auth/login`. Bodies over 10 KB are gzip-compressed into a sibling `.yml.bodies/` directory; the entry stores a `bodyRef` with its filename, encoding, and byte size. Eviction and timeline clearing remove associated sidecars. Response entries may carry optional `timings`, `transfer`, and `sentHeaders`; older entries omit them, and stored values are not validated, so formatters must tolerate bad ones. Request snapshots, assertion metadata, sent and received headers, and response bodies recursively redact known environment, proxy, TLS, credential, jar-sent cookie, response-cookie, and captured-secret values before persistence. Sensitive response headers such as `Set-Cookie` are field-masked, and redaction happens before body compression. Marking or updating a secret leaves existing entries and sidecars unchanged. Timeline files and sidecars remain sensitive because public variables and unknown server data stay visible.
+Per-request response history stored as YAML arrays of `TimelineEntry` objects. Retention defaults to 50 entries per request and is configurable through `timeline_max_entries` (FIFO — `unshift` + truncate); `0` disables history. Files mirror the request ID structure: `.timeline/auth/login.yml` for request `auth/login`. Bodies over 10 KB are gzip-compressed into a sibling `.yml.bodies/` directory; the entry stores a `bodyRef` with its filename, encoding, and byte size. Eviction and timeline clearing remove associated sidecars. Renaming or moving a request in the TUI moves its file and sidecars through `moveTimeline()`. Response entries may carry optional `timings`, `transfer`, and `sentHeaders`; older entries omit them, and stored values are not validated, so formatters must tolerate bad ones. Request snapshots, assertion metadata, sent and received headers, and response bodies recursively redact known environment, proxy, TLS, credential, jar-sent cookie, response-cookie, and captured-secret values before persistence. Sensitive response headers such as `Set-Cookie` are field-masked, and redaction happens before body compression. Marking or updating a secret leaves existing entries and sidecars unchanged. Timeline files and sidecars remain sensitive because public variables and unknown server data stay visible.
 
 Manual entries may also contain an entry-level `scripts` group with executed pre/post results, redacted logs/errors, persistence outcomes, inherited origins, and child-call summaries. An optional `tests` group retains ordered results, logs, and block errors with source paths. Individual diagnostic text and each serialized log array are capped at 10,000 bytes with `[TRUNCATED]` markers; script source, capture results, and RunScope values are excluded. Binary responses retain redacted metadata only, with no body or sidecar. Automation does not create timeline entries.
 
@@ -599,7 +599,7 @@ both consumers. Keep request execution and redaction in `executionResults.ts`,
 - `~/.config/noodle/config.yml` — theme, layout, undo confirmation, registered collections, and credential-free global proxy policy
 - `~/.config/noodle/cookies/<collection_id>.json` stores the encrypted cookie jar, with an explicitly warned plaintext fallback on macOS/Linux only
 - `<collection>/settings.yml`: collection ID/metadata, timeline retention, active environment, cookie toggle, credential-free proxy policy, and TLS metadata
-- `<collection>/.noodle/ui-state.yml` — last selected item, expanded folders, and per-request tab state
+- `<collection>/.noodle/ui-state.yml` — last selected item, expanded folders, and per-request and per-folder tab state
 
 ## State management
 
@@ -618,7 +618,7 @@ both consumers. Keep request execution and redaction in `executionResults.ts`,
 | `useEnvironmentEditor` | `src/hooks/useEnvironmentEditor.ts` | Full env CRUD state plus validated name/color creation                                      |
 | `useConfig`            | `src/hooks/useConfig.ts`            | `{theme, layout, confirm_undo_all, collections}` persisted to `~/.config/noodle/config.yml` |
 | `useTimeline`          | `src/ui/timeline/useTimeline.ts`    | `TimelineEntry[]` per-request response history                                              |
-| `useUIState`           | `src/ui/tabs/useUIState.ts`         | Per-request tab index state                                                                 |
+| `useUIState`           | `src/ui/tabs/useUIState.ts`         | Per-request and per-folder open tabs                                                        |
 
 ## Keymap layer architecture
 

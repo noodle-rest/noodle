@@ -1,0 +1,516 @@
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
+import { act, useState, type ComponentProps } from "react"
+import { useRenderer } from "@opentui/react"
+import { KeymapProvider } from "@opentui/keymap/react"
+import { existsSync, readFileSync } from "node:fs"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import {
+  filestore,
+  loadTimeline,
+  loadTimelineBody,
+  saveFolder,
+} from "../../src/filestore"
+import * as filestoreModule from "../../src/filestore"
+import { createNoodleKeymap } from "../../src/hooks/useKeymap"
+import { executor } from "../../src/requests"
+import type { Response } from "../../src/schema"
+import { AppInner } from "../../src/ui/AppInner"
+import { bindingDefaults } from "../../src/ui/keybind"
+import * as uiState from "../../src/ui/tabs/uiState"
+import * as formatting from "../../src/ui/editor/codeFormatting"
+import * as viewModule from "../../src/ui/MainView"
+import { RendererProvider } from "../../src/ui/RendererContext"
+import { ThemeProvider } from "../../src/ui/theme"
+import * as toast from "../../src/ui/Toast"
+import * as actionsModule from "../../src/ui/useCollectionFileActions"
+import { createTestRender, waitForHookState } from "../testRender"
+
+const testRender = createTestRender()
+const noop = () => {}
+const yes = () => true
+
+function Harness({
+  dir,
+  mode = "collection",
+}: {
+  dir: string
+  mode?: "collection" | "browse"
+}) {
+  const renderer = useRenderer()
+  const [keymap] = useState(() => createNoodleKeymap(renderer))
+  return (
+    <KeymapProvider keymap={keymap}>
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <RendererProvider renderer={renderer}>
+          <AppInner
+            appConfigDir={dir}
+            collectionDir={dir}
+            environmentsDir={join(dir, ".environments")}
+            envNames={[]}
+            envColors={{}}
+            activeIndex={0}
+            previewIndex={null}
+            setPreviewIndex={noop}
+            onThemeChange={noop}
+            keybinds={bindingDefaults()}
+            onKeybindChange={yes}
+            settingsScope="global"
+            globalSettingsCategory="appearance"
+            collectionSettingsCategory="general"
+            onSettingsScopeChange={noop}
+            onGlobalSettingsCategoryChange={noop}
+            onCollectionSettingsCategoryChange={noop}
+            initialLayout="stacked"
+            confirmUndoAll={false}
+            onConfirmUndoAllChange={noop}
+            externalEditors={[]}
+            onExternalEditorChange={noop}
+            onLayoutChange={yes}
+            onEnvChange={noop}
+            onEnvListChanged={async () => {}}
+            appProxyCredentials={{}}
+            collectionProxyCredentials={{}}
+            tlsPassphrases={{}}
+            cookiesEnabled={false}
+            timelineMaxEntries={50}
+            formatOnSave
+            noProxy
+            systemProxy={{ bypass: [] }}
+            onAppProxyChange={yes}
+            onCollectionProxyChange={yes}
+            onAppProxyCredentialsChange={async () => true}
+            onCollectionProxyCredentialsChange={async () => true}
+            onProxyAuthDisable={async () => true}
+            onTlsPassphraseChange={async () => true}
+            onTlsProfileRemove={async () => true}
+            onCollectionSettingsChange={yes}
+            onCollectionScriptsChange={async () => true}
+            initialLastRequestId="users"
+            collectionPaths={[dir]}
+            collectionSettingsByPath={{}}
+            activeCollectionDir={dir}
+            onCollectionsChange={yes}
+            onRegisterCollection={() => null}
+            onCollectionChange={noop}
+            onReloadCollection={noop}
+            onCollectionBootstrapped={noop}
+            onCollectionImported={noop}
+            mode={mode}
+          />
+        </RendererProvider>
+      </ThemeProvider>
+    </KeymapProvider>
+  )
+}
+
+describe("folder tabs and request history in the TUI", () => {
+  let dir: string
+  let h: Awaited<ReturnType<typeof testRender>>
+  let view!: ComponentProps<typeof viewModule.MainView>
+  let actions!: ReturnType<typeof actionsModule.useCollectionFileActions>
+  let notify: ReturnType<typeof spyOn<typeof toast, "showToast">>
+  let spies: { mockRestore: () => void }[] = []
+
+  // The request users.yml and the folder users/ have the same ID.
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "noodle-app-folders-"))
+    await mkdir(join(dir, "users"))
+    await writeFile(join(dir, "settings.yml"), "schema_version: 2\n")
+    for (const path of ["users", "orders"])
+      await saveFolder(dir, {
+        id: path,
+        name: path,
+        path,
+        children: [],
+        scripts: { pre: "const ready = 1" },
+      })
+    for (const id of ["users", "users/get", "orders/get"])
+      await filestore.saveRequest(dir, {
+        id,
+        name: `Request ${id}`,
+        method: "GET",
+        url: "https://example.com",
+        headers: {},
+        params: [],
+        timeout: 0,
+      })
+    const mainView = viewModule.MainView
+    const useActions = actionsModule.useCollectionFileActions
+    notify = spyOn(toast, "showToast").mockImplementation(() => {})
+    spies = [
+      notify,
+      spyOn(viewModule, "MainView").mockImplementation((props) => {
+        view = props
+        return mainView(props)
+      }),
+      spyOn(actionsModule, "useCollectionFileActions").mockImplementation(
+        (args) => {
+          actions = useActions(args)
+          return actions
+        },
+      ),
+    ]
+  })
+  afterEach(async () => {
+    if (!h.renderer.isDestroyed) await act(async () => h.renderer.destroy())
+    for (const spy of spies) spy.mockRestore()
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  async function start(mode?: "collection" | "browse") {
+    h = await act(async () =>
+      testRender(<Harness dir={dir} mode={mode} />, {
+        width: 120,
+        height: 40,
+        kittyKeyboard: true,
+      }),
+    )
+    await waitForHookState(h, () => view?.draft.draft?.id === "users")
+  }
+  async function restart(mode?: "collection" | "browse") {
+    await act(async () => h.renderer.destroy())
+    view = undefined!
+    await start(mode)
+  }
+  const selectFolder = async (path: string) => {
+    await act(async () => view.onFolderSelect?.(path))
+    await waitForHookState(h, () => view.folderDraft.folderDraft?.path === path)
+  }
+  const openTab = async (
+    tab: Parameters<typeof view.folderEb.enterBrowseAt>[0],
+  ) => {
+    await act(async () => view.folderEb.enterBrowseAt(tab))
+    await h.renderOnce()
+  }
+  const state = () => {
+    const path = join(dir, ".noodle", "ui-state.yml")
+    return existsSync(path) ? readFileSync(path, "utf8") : ""
+  }
+  const response = (body: string): Response => ({
+    status: 200,
+    statusText: "OK",
+    headers: {},
+    body,
+    timeMs: 5,
+  })
+
+  it("reopens each folder on its last tab, also after a restart", async () => {
+    await start()
+    await act(async () => view.eb.enterBrowseAt("body"))
+    await selectFolder("users")
+    expect(view.folderEb.activeTab).toBe("meta")
+    await openTab("activity")
+    await selectFolder("orders")
+    expect(view.folderEb.activeTab).toBe("meta")
+    await openTab("preScript")
+    await selectFolder("users")
+    expect(view.folderEb.activeTab).toBe("activity")
+    await selectFolder("orders")
+    expect(view.folderEb.activeTab).toBe("preScript")
+
+    const tabs = "folder_tabs:\n  users: activity\n  orders: preScript\n"
+    await waitForHookState(
+      h,
+      () => state().includes(tabs) && state().includes("request: body"),
+    )
+    await restart()
+    await waitForHookState(h, () => view.eb.activeTab === "body")
+    await selectFolder("users")
+    expect(view.folderEb.activeTab).toBe("activity")
+    await selectFolder("orders")
+    expect(view.folderEb.activeTab).toBe("preScript")
+
+    // General is the default, so it is removed instead of stored.
+    await openTab("meta")
+    await waitForHookState(h, () => !state().includes("orders: preScript"))
+    expect(state()).toContain("users: activity")
+    expect(state()).not.toContain("orders:")
+  })
+
+  it("saves a folder when the collection reloads during formatting", async () => {
+    const release = Promise.withResolvers<void>()
+    const format = formatting.formatCodeFields
+    const formatCall = spyOn(formatting, "formatCodeFields").mockImplementation(
+      async (...args) => {
+        await release.promise
+        return format(...args)
+      },
+    )
+    spies.push(formatCall)
+    await start()
+    await selectFolder("users")
+    await openTab("activity")
+    await act(async () => view.folderDraft.setDescription("edited"))
+    await act(async () => void actions.handleFolderSave())
+    await waitForHookState(h, () => formatCall.mock.calls.length === 1)
+    await filestore.saveRequest(dir, {
+      id: "users/fresh",
+      name: "Fresh",
+      method: "GET",
+      url: "https://example.com",
+      headers: {},
+      params: [],
+      timeout: 0,
+    })
+    await act(async () => actions.executeInitPending())
+    const hasFresh = () =>
+      view.folderDraft.folderDraft?.children.some(
+        (item) => item.type === "request" && item.data.name === "Fresh",
+      )
+    await waitForHookState(h, () => hasFresh() === true)
+    await act(async () => release.resolve())
+    await waitForHookState(h, () => !view.folderDraft.isDirty)
+    expect(readFileSync(join(dir, "users", "folder.yml"), "utf8")).toContain(
+      "description: edited",
+    )
+    expect(hasFresh()).toBe(true)
+  })
+
+  it("keeps tags that a reload brings in during formatting", async () => {
+    const release = Promise.withResolvers<void>()
+    const format = formatting.formatCodeFields
+    const formatCall = spyOn(formatting, "formatCodeFields").mockImplementation(
+      async (...args) => {
+        await release.promise
+        return format(...args)
+      },
+    )
+    spies.push(formatCall)
+    await start()
+    await selectFolder("users")
+    await act(async () => void actions.handleFolderSave())
+    await waitForHookState(h, () => formatCall.mock.calls.length === 1)
+    await saveFolder(dir, {
+      id: "users",
+      name: "users",
+      path: "users",
+      children: [],
+      scripts: { pre: "const ready = 1" },
+      tags: ["smoke"],
+    })
+    await act(async () => actions.executeInitPending())
+    await waitForHookState(
+      h,
+      () => view.folderDraft.folderDraft?.tags?.[0] === "smoke",
+    )
+    await act(async () => release.resolve())
+    await waitForHookState(h, () =>
+      notify.mock.calls.some(([message]) => message === "Operation failed"),
+    )
+    expect(readFileSync(join(dir, "users", "folder.yml"), "utf8")).toContain(
+      "smoke",
+    )
+  })
+
+  it("keeps General when it is chosen while the saved tabs load", async () => {
+    await mkdir(join(dir, ".noodle"))
+    await writeFile(
+      join(dir, ".noodle", "ui-state.yml"),
+      "folder_tabs:\n  users: activity\n  gone: auth\n",
+    )
+    const release = Promise.withResolvers<void>()
+    const load = uiState.loadFolderTabs
+    let loaded: Promise<unknown> | undefined
+    spies.push(
+      spyOn(uiState, "loadFolderTabs").mockImplementation((path) => {
+        const result = release.promise.then(() => load(path))
+        loaded = result
+        return result
+      }),
+    )
+    await start()
+    await selectFolder("users")
+    await openTab("meta")
+    await act(async () => {
+      release.resolve()
+      await loaded
+    })
+    await selectFolder("orders")
+    await selectFolder("users")
+    expect(view.folderEb.activeTab).toBe("meta")
+
+    // The saved tab of a folder that no longer exists is not kept either.
+    await saveFolder(dir, {
+      id: "gone",
+      name: "gone",
+      path: "gone",
+      children: [],
+    })
+    await act(async () => actions.executeInitPending())
+    await waitForHookState(h, () =>
+      view.items.some(
+        (item) => item.type === "folder" && item.data.path === "gone",
+      ),
+    )
+    await selectFolder("gone")
+    expect(view.folderEb.activeTab).toBe("meta")
+  })
+
+  it("opens General for unknown tabs and script tabs that are now empty", async () => {
+    await mkdir(join(dir, ".noodle"))
+    await writeFile(
+      join(dir, ".noodle", "ui-state.yml"),
+      "folder_tabs:\n  users: postScript\n  orders: future\n",
+    )
+    await start()
+    for (const path of ["users", "orders"]) {
+      await selectFolder(path)
+      expect(view.folderEb.activeTab).toBe("meta")
+    }
+  })
+
+  it("forgets the tab of a deleted folder", async () => {
+    await start()
+    await selectFolder("orders")
+    await openTab("auth")
+    await waitForHookState(h, () => state().includes("orders: auth"))
+    await act(async () => {
+      await rm(join(dir, "orders"), { recursive: true })
+      actions.executeInitPending()
+    })
+    await waitForHookState(h, () => !state().includes("orders: auth"))
+    await saveFolder(dir, {
+      id: "orders",
+      name: "orders",
+      path: "orders",
+      children: [],
+    })
+    await act(async () => actions.executeInitPending())
+    await waitForHookState(h, () =>
+      view.items.some(
+        (item) => item.type === "folder" && item.data.path === "orders",
+      ),
+    )
+    await selectFolder("orders")
+    expect(view.folderEb.activeTab).toBe("meta")
+  })
+
+  it("switches folder tabs in browse mode without writing a file", async () => {
+    await start("browse")
+    await selectFolder("users")
+    await openTab("activity")
+    expect(view.folderEb.activeTab).toBe("activity")
+    await selectFolder("orders")
+    expect(view.folderEb.activeTab).toBe("meta")
+    await openTab("headers")
+    // A write would be queued before this one, which starts later.
+    await restart()
+    await act(async () => view.eb.enterBrowseAt("auth"))
+    await waitForHookState(h, () => state().includes("request: auth"))
+    expect(state()).not.toContain("folder_tabs")
+  })
+
+  it("refreshes Activity when a send finishes after its folder is selected", async () => {
+    const pending = Promise.withResolvers<Response>()
+    spies.push(spyOn(executor, "send").mockReturnValue(pending.promise))
+    await start()
+    await act(async () => view.onRequestSelect?.("users/get"))
+    await waitForHookState(h, () => view.draft.draft?.id === "users/get")
+    await act(async () => view.onSend?.())
+    await selectFolder("users")
+    await openTab("activity")
+    await waitForHookState(h, () =>
+      h.captureCharFrame().includes("No activity yet."),
+    )
+    await act(async () => pending.resolve(response("late")))
+    await h.renderOnce()
+    await waitForHookState(h, () => h.captureCharFrame().includes("1c \u00B7"))
+    expect(h.captureCharFrame()).toContain("Request users/get")
+  })
+
+  it("keeps history with a request renamed during a send", async () => {
+    const large = "x".repeat(20_000)
+    const pending = Promise.withResolvers<Response>()
+    spies.push(
+      spyOn(executor, "send")
+        .mockResolvedValueOnce(response(large))
+        .mockReturnValueOnce(pending.promise),
+    )
+    await start()
+    await act(async () => view.onSend?.())
+    await waitForHookState(h, () => view.timelineEntries.length === 1)
+    await act(async () => view.onSend?.())
+    await waitForHookState(h, () => view.responseState.status === "sending")
+
+    // Already deleted outside Noodle: the history still moves.
+    await rm(join(dir, "users.yml"))
+    await act(async () =>
+      actions.handleEditRequestConfirm(
+        "All Users",
+        "GET",
+        "https://example.com",
+        "orders",
+      ),
+    )
+    const id = "orders/all-users"
+    await waitForHookState(
+      h,
+      () =>
+        view.draft.draft?.id === id &&
+        view.timelineEntries[0]?.request.id === id,
+    )
+    expect(view.timelineEntries).toHaveLength(1)
+    const ref = view.timelineEntries[0]!.response!.bodyRef!
+    expect(await loadTimelineBody(dir, id, ref)).toBe(large)
+
+    await act(async () => pending.resolve(response("late")))
+    await waitForHookState(h, () => view.timelineEntries.length === 2)
+    expect(view.timelineEntries[0]).toMatchObject({
+      request: { id },
+      response: { body: "late" },
+    })
+    expect(await loadTimeline(dir, id)).toHaveLength(2)
+    expect(existsSync(join(dir, ".timeline", "users.yml"))).toBe(false)
+    expect(existsSync(join(dir, "users.yml"))).toBe(false)
+  })
+
+  it("leaves history with the old request when its file cannot be deleted", async () => {
+    spies.push(
+      spyOn(executor, "send").mockResolvedValue(response("ok")),
+      spyOn(filestoreModule, "deleteRequest").mockRejectedValue(
+        new Error("busy"),
+      ),
+    )
+    await start()
+    await act(async () => view.onSend?.())
+    await waitForHookState(h, () => view.timelineEntries.length === 1)
+    await act(async () =>
+      actions.handleEditRequestConfirm(
+        "All Users",
+        "GET",
+        "https://example.com",
+      ),
+    )
+    await waitForHookState(h, () => view.draft.draft?.id === "all-users")
+    expect(notify.mock.calls.at(-1)).toEqual([
+      "Saved All Users, but its old file could not be deleted",
+      "warning",
+    ])
+    expect(await loadTimeline(dir, "users")).toHaveLength(1)
+    expect(await loadTimeline(dir, "all-users")).toEqual([])
+  })
+
+  it("renames a request and warns when its history cannot be moved", async () => {
+    await mkdir(join(dir, ".timeline"))
+    await writeFile(join(dir, ".timeline", "users.yml"), "entries: [")
+    await start()
+    await act(async () =>
+      actions.handleEditRequestConfirm(
+        "All Users",
+        "GET",
+        "https://example.com",
+      ),
+    )
+    await waitForHookState(h, () => view.draft.draft?.id === "all-users")
+    expect(notify.mock.calls.at(-1)).toEqual([
+      "Saved All Users, but its history could not be moved",
+      "warning",
+    ])
+    expect(existsSync(join(dir, "users.yml"))).toBe(false)
+    expect(readFileSync(join(dir, ".timeline", "users.yml"), "utf8")).toBe(
+      "entries: [",
+    )
+  })
+})

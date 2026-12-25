@@ -209,7 +209,12 @@ export function useFolderDraft(folder: Folder | null): UseFolderDraftResult {
 
   const key = folder?.path ?? ""
 
-  const folderDraft = folder ? (draftMap.get(key) ?? folder) : null
+  const draft = draftMap.get(key)
+  // Requests change on disk while a draft exists, so children stay live.
+  const folderDraft = useMemo(
+    () => (folder && draft ? { ...draft, children: folder.children } : folder),
+    [folder, draft],
+  )
 
   const isDirty = folderDraft
     ? !folderEqual(folderDraft, originalMap.get(key) ?? folderDraft)

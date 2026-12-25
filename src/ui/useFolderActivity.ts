@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { TimelineEntry, Method, Folder } from "../schema"
 import { responseExecutionSucceeded } from "../executionResults"
 import { loadTimeline } from "../filestore"
+import { flattenRequests } from "./tree"
 
 export interface RequestActivityStats {
   id: string
@@ -11,6 +12,7 @@ export interface RequestActivityStats {
   avgTimeMs: number | null
   callCount: number
   lastSent: number | null
+  unreadable?: true
 }
 
 export interface FolderActivityStats {
@@ -25,10 +27,12 @@ interface ChildRequest {
 
 export function computeFolderActivity(
   childRequests: ChildRequest[],
-  timelines: Map<string, TimelineEntry[]>,
+  // null marks a history file that could not be read.
+  timelines: Map<string, TimelineEntry[] | null>,
 ): FolderActivityStats {
   const requests: RequestActivityStats[] = childRequests.map((req) => {
-    const entries = timelines.get(req.id) ?? []
+    const timeline = timelines.get(req.id)
+    const entries = timeline ?? []
     const completed = entries.filter((entry) => !entry.cancelled)
     const timedEntries = completed.filter(
       (e) => e.response && e.response.status >= 200 && e.response.status < 400,
@@ -61,84 +65,66 @@ export function computeFolderActivity(
       avgTimeMs,
       callCount,
       lastSent,
+      ...(timeline === null && { unreadable: true as const }),
     }
   })
 
   return { requests }
 }
 
+const NO_REQUESTS: FolderActivityStats = { requests: [] }
+
+/** Nested requests, named by their path relative to the folder. */
+function folderRequests(folder: Folder): ChildRequest[] {
+  return flattenRequests(folder.children).map(({ id, name, method }) => {
+    const relativeId = id.slice(folder.path.length + 1)
+    const directory = relativeId.slice(0, relativeId.lastIndexOf("/") + 1)
+    return { id, name: directory + name, method }
+  })
+}
+
+/** Returns null until the stats of this folder have loaded. */
 export function useFolderActivity(
   collectionDir: string,
   folder: Folder | null,
   active: boolean,
-): { stats: FolderActivityStats | null; loading: boolean } {
-  const [stats, setStats] = useState<FolderActivityStats | null>(null)
-  const [loading, setLoading] = useState(false)
-  const loadedRef = useRef(false)
-  const lastDirRef = useRef("")
-  const lastPathRef = useRef("")
-  const loadIdRef = useRef(0)
+  historyVersion = 0,
+): FolderActivityStats | null {
+  const scope = JSON.stringify([collectionDir, folder?.path])
+  // A string, so folder edits that leave the requests alone do not reload.
+  const requestsKey = useMemo(
+    () => JSON.stringify(folder ? folderRequests(folder) : []),
+    [folder],
+  )
+  const [loaded, setLoaded] = useState<{
+    scope: string
+    stats: FolderActivityStats
+  } | null>(null)
 
-  const compute = useCallback(async () => {
-    const loadId = ++loadIdRef.current
-
-    if (!folder) {
-      setStats(null)
-      return
-    }
-
-    const childRequests = folder.children
-      .filter((c) => c.type === "request")
-      .map((c) => ({
-        id: c.data.id,
-        name: c.data.name,
-        method: c.data.method,
-      }))
-
-    if (childRequests.length === 0) {
-      setStats(computeFolderActivity([], new Map()))
-      return
-    }
-
-    if (loadId !== loadIdRef.current) return
-
-    setLoading(true)
-    try {
-      const entriesList = await Promise.all(
-        childRequests.map((req) => loadTimeline(collectionDir, req.id)),
-      )
-      if (loadId !== loadIdRef.current) return
-      const timelines = new Map<string, TimelineEntry[]>()
-      for (let i = 0; i < childRequests.length; i++) {
-        timelines.set(childRequests[i]!.id, entriesList[i]!)
-      }
-      setStats(computeFolderActivity(childRequests, timelines))
-    } catch {
-      if (loadId !== loadIdRef.current) return
-      setStats(null)
-    } finally {
-      if (loadId === loadIdRef.current) {
-        setLoading(false)
-      }
-    }
-  }, [collectionDir, folder])
-
+  const empty = requestsKey === "[]"
   useEffect(() => {
-    const path = folder?.path ?? ""
-    if (collectionDir !== lastDirRef.current || path !== lastPathRef.current) {
-      lastDirRef.current = collectionDir
-      lastPathRef.current = path
-      loadedRef.current = false
-      setStats(null)
+    if (!active || empty) return
+    let current = true
+    const requests = JSON.parse(requestsKey) as ChildRequest[]
+    void Promise.all(
+      requests.map(async (request) => {
+        const stats = (timeline: TimelineEntry[] | null) =>
+          computeFolderActivity([request], new Map([[request.id, timeline]]))
+            .requests[0]!
+        try {
+          return stats(await loadTimeline(collectionDir, request.id))
+        } catch {
+          return stats(null)
+        }
+      }),
+    ).then((requests) => {
+      if (current) setLoaded({ scope, stats: { requests } })
+    })
+    return () => {
+      current = false
     }
-  }, [collectionDir, folder])
+  }, [active, collectionDir, empty, historyVersion, requestsKey, scope])
 
-  useEffect(() => {
-    if (active && !loadedRef.current && folder) {
-      loadedRef.current = true
-      compute()
-    }
-  }, [active, folder, compute])
-
-  return { stats, loading }
+  if (empty) return NO_REQUESTS
+  return loaded?.scope === scope ? loaded.stats : null
 }

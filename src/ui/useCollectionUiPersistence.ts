@@ -32,6 +32,7 @@ export function useCollectionUiPersistence({
   selectedId,
   focusedFolderPath,
   requestIds,
+  folderPaths,
   expandedFolders,
 }: {
   collectionDir: string
@@ -39,6 +40,7 @@ export function useCollectionUiPersistence({
   selectedId: string | null
   focusedFolderPath: string | null
   requestIds: string[]
+  folderPaths: readonly string[]
   expandedFolders: Set<string>
 }): void {
   const saveLastRequestStarted = useRef(false)
@@ -60,17 +62,27 @@ export function useCollectionUiPersistence({
     if (!lastId) return
     if (saveLastRequestTimer.current) clearTimeout(saveLastRequestTimer.current)
     saveLastRequestTimer.current = setTimeout(() => {
-      saveLastRequest(collectionDir, lastId, new Set(requestIds)).catch(
-        (e: unknown) => {
-          console.error("Failed to save last request:", e)
-        },
-      )
+      saveLastRequest(
+        collectionDir,
+        lastId,
+        new Set(requestIds),
+        new Set(folderPaths),
+      ).catch((e: unknown) => {
+        console.error("Failed to save last request:", e)
+      })
     }, 200)
     return () => {
       if (saveLastRequestTimer.current)
         clearTimeout(saveLastRequestTimer.current)
     }
-  }, [collectionDir, focusedFolderPath, isCollection, requestIds, selectedId])
+  }, [
+    collectionDir,
+    focusedFolderPath,
+    folderPaths,
+    isCollection,
+    requestIds,
+    selectedId,
+  ])
 
   useEffect(() => {
     if (!isCollection) return

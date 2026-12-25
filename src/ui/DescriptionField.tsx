@@ -21,7 +21,7 @@ export function DescriptionField({
 }: {
   id: string
   value?: string
-  hint: string
+  hint?: string
   flush?: boolean
   active: boolean
   editing: boolean

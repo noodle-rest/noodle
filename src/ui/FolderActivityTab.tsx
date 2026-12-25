@@ -1,6 +1,28 @@
+import type { BoxRenderable } from "@opentui/core"
+import { stringWidth } from "bun"
+import { useRef, useState } from "react"
+import { truncateToWidth } from "./format"
 import { methodColor } from "./formatRequest"
 import type { Theme } from "./theme"
-import type { FolderActivityStats } from "./useFolderActivity"
+import type {
+  FolderActivityStats,
+  RequestActivityStats,
+} from "./useFolderActivity"
+
+const UNREADABLE = "unreadable"
+const MIN_NAME_WIDTH = 10
+
+type Column = "method" | "ok" | "avg" | "calls" | "last"
+const HEADERS: Record<Column, string> = {
+  method: "Method",
+  ok: "OK%",
+  avg: "Avg",
+  calls: "",
+  last: "Last",
+}
+const COLUMNS = Object.keys(HEADERS) as Column[]
+// Least important first.
+const DROP_ORDER: Column[] = ["calls", "avg", "last", "ok", "method"]
 
 function shortMethod(m: string): string {
   return m === "DELETE" ? "DEL" : m
@@ -27,73 +49,114 @@ function relativeTime(ts: number): string {
   return `${Math.floor(hr / 24)}d`
 }
 
-function nameColumn(name: string, max: number): string {
-  if (name.length <= max) return name
-  return name.slice(0, max - 1) + "\u2026"
+function cellsFor(
+  r: RequestActivityStats,
+  maxEntries: number,
+): Record<Column, string> {
+  // Older entries are evicted at the limit, so the real count is unknown there.
+  const calls =
+    r.callCount >= maxEntries ? `${r.callCount}+` : `${r.callCount}c`
+  return {
+    method: shortMethod(r.method),
+    ok: r.successRate !== null ? pct(r.successRate) : "\u2014",
+    avg: r.avgTimeMs !== null ? ms(r.avgTimeMs) : "\u2014",
+    calls: r.callCount > 0 ? `${calls} \u00B7` : "",
+    last: r.lastSent !== null ? relativeTime(r.lastSent) : "\u2014",
+  }
+}
+
+function fit(text: string, width: number): string {
+  const fitted = truncateToWidth(text, width)
+  return fitted + " ".repeat(Math.max(0, width - stringWidth(fitted)))
 }
 
 export function FolderActivityTab({
   stats,
-  loading,
+  maxEntries,
   theme,
 }: {
   stats: FolderActivityStats | null
-  loading: boolean
+  maxEntries: number
   theme: Theme
 }) {
-  if (loading) {
-    return <text fg={theme.textMuted}>Loading...</text>
-  }
+  const ref = useRef<BoxRenderable | null>(null)
+  const [width, setWidth] = useState(0)
+  return (
+    <box
+      ref={ref}
+      onSizeChange={() => setWidth(ref.current?.width ?? 0)}
+      style={{ flexDirection: "column", width: "100%" }}
+    >
+      {!stats ? (
+        <text fg={theme.textMuted}>Loading...</text>
+      ) : stats.requests.length === 0 ? (
+        <text fg={theme.textMuted}>No requests in this folder.</text>
+      ) : stats.requests.every((r) => r.callCount === 0 && !r.unreadable) ? (
+        <text fg={theme.textMuted}>
+          No activity yet. Send requests to see stats.
+        </text>
+      ) : width > 2 ? (
+        <ActivityTable
+          requests={stats.requests}
+          maxEntries={maxEntries}
+          width={width - 2}
+          theme={theme}
+        />
+      ) : null}
+    </box>
+  )
+}
 
-  if (!stats) {
-    return <text fg={theme.textMuted}>No activity data.</text>
-  }
-
-  if (stats.requests.length === 0) {
-    return <text fg={theme.textMuted}>No requests in this folder.</text>
-  }
-
-  if (stats.requests.every((r) => r.callCount === 0)) {
-    return (
-      <text fg={theme.textMuted}>
-        No activity yet. Send requests to see stats.
-      </text>
-    )
-  }
-
-  const widths = (() => {
-    const method =
+function ActivityTable({
+  requests,
+  maxEntries,
+  width,
+  theme,
+}: {
+  requests: RequestActivityStats[]
+  maxEntries: number
+  width: number
+  theme: Theme
+}) {
+  const rows = requests.map((r) => ({ r, cells: cellsFor(r, maxEntries) }))
+  const widths = Object.fromEntries(
+    COLUMNS.map((column) => [
+      column,
       Math.max(
-        ...stats.requests.map((r) => shortMethod(r.method).length),
-        "Method".length,
-      ) + 1
-    const name = Math.min(
-      Math.max(...stats.requests.map((r) => r.name.length), "Name".length),
-      20,
-    )
-    const ok = Math.max(
-      ...stats.requests.map((r) =>
-        r.successRate !== null ? pct(r.successRate).length : 1,
+        HEADERS[column].length,
+        ...rows.map(({ cells }) => cells[column].length),
       ),
-      "OK%".length,
-    )
-    const avg = Math.max(
-      ...stats.requests.map((r) =>
-        r.avgTimeMs !== null ? ms(r.avgTimeMs).length : 1,
-      ),
-      "Avg".length,
-    )
-    const last = Math.max(
-      ...stats.requests.map((r) => {
-        const lastSent =
-          r.lastSent !== null ? relativeTime(r.lastSent) : "\u2014"
-        const calls = r.callCount > 0 ? `${r.callCount}c \u00B7 ` : ""
-        return `${calls}${lastSent}`.length
-      }),
-      "Last".length,
-    )
-    return { method, name, ok, avg, last }
-  })()
+    ]),
+  ) as Record<Column, number>
+  const minNameWidth = Math.min(
+    MIN_NAME_WIDTH,
+    Math.max(...requests.map((r) => stringWidth(r.name))),
+  )
+
+  // Every column takes one more cell for the space next to it.
+  const visible = new Set(COLUMNS)
+  // An unreadable row needs the space for its warning.
+  if (
+    requests.some((r) => r.unreadable) &&
+    width - widths.method - UNREADABLE.length - 2 < minNameWidth
+  )
+    visible.delete("method")
+  const nameWidth = () =>
+    [...visible].reduce((left, column) => left - widths[column] - 1, width)
+  for (const column of DROP_ORDER) {
+    if (nameWidth() >= minNameWidth) break
+    visible.delete(column)
+  }
+
+  const cell = (column: Column, text: string) =>
+    column === "method" || column === "last"
+      ? text.padEnd(widths[column])
+      : text.padStart(widths[column])
+  const method = (text: string) =>
+    visible.has("method") ? `${cell("method", text)} ` : ""
+  const statColumns = COLUMNS.filter(
+    (column) => column !== "method" && visible.has(column),
+  )
 
   return (
     <box style={{ flexDirection: "column", gap: 1, padding: 1 }}>
@@ -101,53 +164,17 @@ export function FolderActivityTab({
         Activity stats for requests inside this folder.
       </text>
 
-      <box
-        style={{
-          flexDirection: "row",
-          justifyContent: "space-between",
-          paddingBottom: 0,
-        }}
-        border={["bottom"]}
-        borderColor={theme.borderSubtle}
-      >
-        <text
-          fg={theme.textMuted}
-          wrapMode="none"
-          style={{ flexShrink: 0, minWidth: widths.method }}
-        >
-          {"Method".padEnd(widths.method)}
-        </text>
-        <text
-          fg={theme.textMuted}
-          wrapMode="none"
-          style={{ flexShrink: 1, minWidth: widths.name }}
-        >
-          {"Name".padEnd(widths.name)}
-        </text>
-        <text
-          fg={theme.textMuted}
-          wrapMode="none"
-          style={{ flexShrink: 0, minWidth: widths.ok }}
-        >
-          {"OK%".padStart(widths.ok)}
-        </text>
-        <text
-          fg={theme.textMuted}
-          wrapMode="none"
-          style={{ flexShrink: 0, minWidth: widths.avg }}
-        >
-          {"Avg".padStart(widths.avg)}
-        </text>
-        <text
-          fg={theme.textMuted}
-          wrapMode="none"
-          style={{ flexShrink: 0, minWidth: widths.last }}
-        >
-          {"Last".padEnd(widths.last)}
+      <box border={["bottom"]} borderColor={theme.borderSubtle}>
+        <text fg={theme.textMuted} wrapMode="none">
+          {method(HEADERS.method) +
+            fit("Name", nameWidth()) +
+            statColumns
+              .map((column) => ` ${cell(column, HEADERS[column])}`)
+              .join("")}
         </text>
       </box>
 
-      {stats.requests.map((r, _i) => {
+      {rows.map(({ r, cells }) => {
         const statusColor =
           r.successRate === null
             ? theme.textMuted
@@ -156,64 +183,43 @@ export function FolderActivityTab({
               : r.successRate >= 0.5
                 ? theme.warning
                 : theme.error
-
-        const lastSentText =
-          r.lastSent !== null ? relativeTime(r.lastSent) : "\u2014"
-        const callsText = r.callCount > 0 ? `${r.callCount}c \u00B7 ` : ""
-
-        const method = shortMethod(r.method).padEnd(widths.method)
-        const name = nameColumn(r.name, widths.name).padEnd(widths.name)
-        const okPct =
-          r.successRate !== null
-            ? pct(r.successRate).padStart(widths.ok)
-            : "\u2014".padStart(widths.ok)
-        const avgTime =
-          r.avgTimeMs !== null
-            ? ms(r.avgTimeMs).padStart(widths.avg)
-            : "\u2014".padStart(widths.avg)
-        const last = `${callsText}${lastSentText}`
-
+        const statColor = {
+          method: theme.text,
+          ok: statusColor,
+          avg: r.avgTimeMs !== null ? theme.text : theme.textMuted,
+          calls: theme.textMuted,
+          last: theme.textMuted,
+        }
+        const methodText = method(cells.method)
         return (
-          <box
-            key={r.id}
-            style={{ flexDirection: "row", justifyContent: "space-between" }}
-          >
-            <text
-              fg={methodColor(r.method, theme)}
-              wrapMode="none"
-              style={{ flexShrink: 0, minWidth: widths.method }}
-            >
-              {method}
-            </text>
-            <text
-              fg={r.callCount > 0 ? theme.text : theme.textMuted}
-              wrapMode="none"
-              style={{ flexShrink: 1, minWidth: widths.name }}
-            >
-              {name}
-            </text>
-            <text
-              fg={statusColor}
-              wrapMode="none"
-              style={{ flexShrink: 0, minWidth: widths.ok }}
-            >
-              {okPct}
-            </text>
-            <text
-              fg={r.avgTimeMs !== null ? theme.text : theme.textMuted}
-              wrapMode="none"
-              style={{ flexShrink: 0, minWidth: widths.avg }}
-            >
-              {avgTime}
-            </text>
-            <text
-              fg={theme.textMuted}
-              wrapMode="none"
-              style={{ flexShrink: 0, minWidth: widths.last }}
-            >
-              {last}
-            </text>
-          </box>
+          <text key={r.id} wrapMode="none">
+            <span fg={methodColor(r.method, theme)}>{methodText}</span>
+            {r.unreadable ? (
+              <>
+                <span fg={theme.textMuted}>
+                  {fit(
+                    r.name,
+                    Math.min(
+                      nameWidth(),
+                      width - methodText.length - UNREADABLE.length - 1,
+                    ),
+                  )}
+                </span>
+                <span fg={theme.warning}> {UNREADABLE}</span>
+              </>
+            ) : (
+              <>
+                <span fg={r.callCount > 0 ? theme.text : theme.textMuted}>
+                  {fit(r.name, nameWidth())}
+                </span>
+                {statColumns.map((column) => (
+                  <span key={column} fg={statColor[column]}>
+                    {` ${cell(column, cells[column])}`}
+                  </span>
+                ))}
+              </>
+            )}
+          </text>
         )
       })}
     </box>

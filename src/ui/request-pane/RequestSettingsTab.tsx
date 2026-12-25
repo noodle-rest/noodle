@@ -295,7 +295,6 @@ export function SettingsSection({
         id={`settings-${SETTINGS_DESCRIPTION_ROW}`}
         value={request.description}
         flush
-        hint="Markdown notes saved in the request file. Never sent."
         active={descriptionFocused && browseActive}
         editing={descriptionFocused && inEdit}
         onChange={setEditValue}

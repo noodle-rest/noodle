@@ -145,9 +145,10 @@ export function useFolderEditBrowse(
   )
   const [editValue, setEditValue] = useState("")
   const [editKey, setEditKey] = useState("")
-  const [inactiveTab, setInactiveTab] = useState<FieldKind>(
-    options?.initialTab ?? "meta",
-  )
+  const [inactiveTab, setInactiveTab] = useState<{
+    path?: string
+    tab: FieldKind
+  }>({ path: folder?.path, tab: "meta" })
   const [revealedOptionalTabsByFolder, setRevealedOptionalTabsByFolder] =
     useState(() => new Map<string, FieldKind[]>())
   const [optionalTabMenuActive, setOptionalTabMenuActiveState] = useState(false)
@@ -189,25 +190,21 @@ export function useFolderEditBrowse(
   const onTabChangeRef = useRef(options?.onTabChange)
   onTabChangeRef.current = options?.onTabChange
 
-  useEffect(() => {
-    setInactiveTab(options?.initialTab ?? "meta")
-    setOptionalTabMenuActive(false)
-  }, [folder?.path, options?.initialTab])
+  // Only user actions report a tab, so a folder switch cannot save one.
+  const selectTab = useCallback((tab: FieldKind) => {
+    setInactiveTab({ path: draftRef.current?.path, tab })
+    onTabChangeRef.current?.(tab)
+  }, [])
 
   useEffect(() => {
+    setInactiveTab({ path: folder?.path, tab: "meta" })
+    setOptionalTabMenuActive(false)
     setEditState(initialFolderEditState())
   }, [folder?.path])
 
-  const isFirstTabChange = useRef(true)
-  useEffect(() => {
-    if (isFirstTabChange.current) {
-      isFirstTabChange.current = false
-      return
-    }
-    onTabChangeRef.current?.(inactiveTab)
-  }, [inactiveTab])
-
-  const requestedTab = options?.initialTab ?? inactiveTab
+  const requestedTab =
+    options?.initialTab ??
+    (inactiveTab.path === folder?.path ? inactiveTab.tab : "meta")
   const phase = scriptPhase(requestedTab)
   const activeTab: FieldKind =
     editState.mode !== "inactive"
@@ -249,7 +246,7 @@ export function useFolderEditBrowse(
 
   const enterBrowseAt = useCallback((field: FolderFieldKind, row?: number) => {
     setOptionalTabMenuActive(false)
-    setInactiveTab(field)
+    selectTab(field)
     const c = folderRowCount(draftRef.current)
     setEditKey("")
     setEditState((prev) => {
@@ -278,7 +275,7 @@ export function useFolderEditBrowse(
     ) => {
       if (field === "auth" && row === 0) return
       setOptionalTabMenuActive(false)
-      setInactiveTab(field)
+      selectTab(field)
       const currentFolder = draftRef.current
       const kv = folderCurrentKeyValueFor(currentFolder, field, row, addingRow)
       setEditKey(kv.key)
@@ -305,7 +302,7 @@ export function useFolderEditBrowse(
   const toggleAt = useCallback(
     (field: FolderFieldKind, row: number) => {
       setOptionalTabMenuActive(false)
-      setInactiveTab(field)
+      selectTab(field)
       setEditState((prev) => {
         const browsed =
           prev.mode === "inactive"
@@ -409,7 +406,7 @@ export function useFolderEditBrowse(
             )
       // Advance buffered key events before React commits the next render.
       tabNavigationRef.current = { tab, menuActive }
-      setInactiveTab(tab)
+      selectTab(tab)
       setOptionalTabMenuActiveState(menuActive)
       setEditState((prev) => {
         if (prev.mode !== "browsing") return prev
