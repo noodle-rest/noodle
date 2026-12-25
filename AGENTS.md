@@ -167,7 +167,7 @@ src/
     ├── FolderPane.tsx       # Folder editor: meta, headers, auth overrides, activity
     ├── FolderMetaTab.tsx    # Folder name/description editing
     ├── DescriptionField.tsx # Multi-line description row shared by request and folder tabs
-    ├── FolderActivityTab.tsx # Per-request activity stats in folder
+    ├── FolderActivityTab.tsx # Activity stats for a folder's requests, nested ones included
     ├── UrlBar.tsx           # URL editing bar with env substitution
     ├── Autocomplete.tsx     # Shared searchable variable, expression, path, and body-template menus
     ├── VarInput.tsx         # Variable-aware input/textarea with completion popup
@@ -227,8 +227,8 @@ src/
     │   ├── useOverlayIntercepts.ts     # All overlay keyboard intercepts
     │   └── useSaveFile.ts              # Save file logic with timeout, confirming state
     ├── tabs/                           # UI state persistence
-    │   ├── uiState.ts                  # ResponseTabKind, save/load last-request, expanded-folders
-    │   └── useUIState.ts               # Per-request tab index state
+    │   ├── uiState.ts                  # ResponseTabKind, save/load last-request, expanded-folders, folder tabs
+    │   └── useUIState.ts               # Per-request and per-folder open tabs
     └── timeline/                       # Timeline viewer; large bodies load from compressed sidecars
         ├── TimelineEntry.tsx           # Single timeline entry renderer
         ├── TimelineTab.tsx             # Full timeline tab
@@ -440,6 +440,9 @@ Text history remains compatible. Add no request YAML fields for response handlin
 - **Command palette commands return boolean**: `run()` returns `true` (close palette) or `false` (stay open).
 - **PickerOverlay isNavigable**: Pass to skip non-selectable items (section headers) during up/down/return navigation.
 - **Environment controls:** `e` opens the searchable picker from the main view; `F3` opens the full editor. New environments are created through `NewEnvironmentOverlay`, then persisted by `useEnvironmentEditor.createEnv()`. In environment browse mode, configurable `env_secret` (`s`) toggles secure storage and `env_reveal` (`r`) reveals the selected secret for the session.
+- **Request history on rename:** Renaming or moving a request in the TUI calls `moveTimeline()` under the timeline lock before the new ID is selected. It rewrites `request.id`, moves the sidecars, replaces history that a deleted request left at the new ID, and keeps the old files if it fails; the rename then succeeds with a warning. `saveTimelineEntry()` follows renames from this session, so a send that finishes later is saved under the current ID, unless another request file uses the old ID again.
+- **Folder Activity:** `useFolderActivity.ts` loads history for every nested request and reloads when the tab opens, `historyVersion` changes (after `appendEntry` has saved), or a request ID, name, or method changes; folder draft edits do not reload it. A history file that cannot be read marks only its own row. `useFolderDraft` always returns the live `children`.
+- **Folder tabs:** `.noodle/ui-state.yml` stores open folder tabs under `folder_tabs`, apart from request IDs; General is not stored. Every new top-level key must be added to `RESERVED_KEYS` in `uiState.ts`, or it is treated as a request. `useFolderEditBrowse` reports a tab only from user actions, so a folder switch never saves one.
 - **Timeline security:** Request snapshots resolve ordinary variables, redact declared environment secrets and settings secrets, and mask sensitive headers, auth credentials, OAuth signatures, assertions, and tokens before persistence. Response headers and bodies receive the same known-secret redaction, sensitive response headers such as `Set-Cookie` are field-masked, and body redaction happens before compression into sidecars. Marking or updating a secret does not rewrite existing history. Capture declarations and script source persist in request YAML but are excluded from timeline snapshots; capture results and RunScope values are not persisted. Manual timeline entries retain bounded, redacted pre/post and scripted-test diagnostics and logs, including test invocation logs and script persistence outcomes. Cancelled manual sends carry `cancelled: true`, retain any completed response and partial diagnostics, and are excluded from folder success-rate and timing calculations. History loads merge entries saved while loading; late completions retain their original request and collection, and one failed save must not stop the save queue. `src/timelineEntry.ts` redacts before `src/filestore/timeline.ts` applies the existing 10,000-byte diagnostic text and per-log-array budget with `[TRUNCATED]` markers; preserve safe logs rather than replacing them with empty arrays. Successful prepared request mutations are included in manual timeline request snapshots, while automation runs do not create timeline entries. Timeline YAML and gzip sidecars may still contain sensitive public variables or server data that Noodle does not know is secret.
 - **Cookie jar security:** Jar contents are encrypted at rest (`~/.config/noodle/cookies/`), and jar-sent `Cookie` headers and response `Set-Cookie` headers are masked in timeline snapshots. Ordinary non-script cookie policy does not use short values as unrestricted substring-redaction tokens. Post-enabled execution registers applicable, received, read, staged, overwritten, and deleted values, including failed invocations and short values, for existing redaction before outward results and timeline persistence; short values may over-redact public output. Deliberately encoded/exfiltrated secrets and unknown server data remain risks, and successful cookie transactions retain deferred disk durability.
 - **Visual response view:** `m` or the footer action switches the focused Body tab between Source and Visual. `ResponseVisualBody` renders JSON/XML parsed by `responseVisual.ts` as expandable rows and compact tables. `/` searches labels and values literally, case-insensitively; Source retains JSONPath. Visual copying returns the original body. Preserve the 5 MiB opt-in rendering guard, response-scoped search/expansion state, and viewport-width content sizing with intrinsic row width used only as the horizontal-scroll minimum. NDJSON responses keep one value per line in Source; Visual shows one row per line (`createNdjsonView()` parses only newly appended live text) and marks invalid lines `INVALID` with their error. A notice counts invalid lines, and the Source JSONPath filter sees the valid values as an array.
@@ -572,6 +575,8 @@ In the cookie jar, only these cookie jar targets are available:
 | `Ctrl+T` | Toggle form entry text/file (browse context) |
 | `Ctrl+D` | Revert current field |
 | `Ctrl+R` | Revert all fields |
+
+In a folder's Activity tab, `↑/↓`, `PageUp`/`PageDown`, and `Home`/`End` scroll the table; `←/→` switch tabs.
 
 ### Edit mode (editing a field value)
 | Key | Action |
