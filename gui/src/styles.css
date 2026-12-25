@@ -165,39 +165,21 @@ aside {
   background: var(--backgroundPanel);
   border-right: 1px solid var(--line);
 }
-.filter {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 8px 8px 6px;
-}
-.filter label {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 8px;
-  background: var(--hover);
-  border-radius: 6px;
-  color: var(--muted);
-}
-.filter label:focus-within {
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-.filter input {
-  width: 100%;
-  padding: 0;
-  background: none;
-  border: 0;
-  outline: none;
-  color: var(--text);
-}
 nav {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 8px 12px;
+  padding: 8px 8px 12px;
+}
+.create {
+  display: flex;
+  gap: 2px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+.create button:first-child {
+  flex: 1;
+  justify-content: flex-start;
 }
 ul {
   list-style: none;

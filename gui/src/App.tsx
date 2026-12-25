@@ -26,13 +26,7 @@ import {
 } from "./RequestPane"
 import { ResponsePane, type ResponseTab, type Sending } from "./ResponsePane"
 import { applyTheme, themeChoices } from "./theme"
-import {
-  allRequests,
-  ancestors,
-  filterTree,
-  folderPaths,
-  parentPath,
-} from "./tree"
+import { allRequests, ancestors, folderPaths, parentPath } from "./tree"
 
 interface Open extends OpenRequest {
   draft: Request
@@ -51,7 +45,12 @@ type DialogKind =
   | "conflict"
   | "quit"
 
-type Picker = "commands" | "collections" | "environments" | "themes"
+type Picker =
+  | "commands"
+  | "requests"
+  | "collections"
+  | "environments"
+  | "themes"
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
@@ -67,7 +66,6 @@ export function App({ initial }: { initial: Settings }) {
   const [dir, setDir] = useState(collections[0]?.path ?? "")
   const [collection, setCollection] = useState<Collection | null>(null)
   const [loadError, setLoadError] = useState("")
-  const [query, setQuery] = useState("")
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // Requests opened in this session, with their unsaved changes and responses.
@@ -78,7 +76,6 @@ export function App({ initial }: { initial: Settings }) {
   const [picker, setPicker] = useState<Picker | null>(null)
   const [requestTab, setRequestTab] = useState<RequestTab>("Headers")
   const [responseTab, setResponseTab] = useState<ResponseTab>("Body")
-  const search = useRef<HTMLInputElement>(null)
 
   const keyOf = (id: string) => `${dir}\n${id}`
   const key = selectedId === null ? "" : keyOf(selectedId)
@@ -155,7 +152,6 @@ export function App({ initial }: { initial: Settings }) {
     setCollection(null)
     setLoadError("")
     setSelectedId(null)
-    setQuery("")
     reload().then(
       (loaded) => {
         if (latest.current.dir !== dir) return
@@ -350,7 +346,7 @@ export function App({ initial }: { initial: Settings }) {
       // Inside an editor, its own search handles the key.
       f: target.closest?.(".editor")
         ? undefined
-        : () => search.current?.select(),
+        : () => collection && setPicker("requests"),
     }[event.key]
     if (!run) return
     event.preventDefault()
@@ -410,7 +406,7 @@ export function App({ initial }: { initial: Settings }) {
             </li>
           )
         }
-        const open = query.trim() !== "" || expanded.has(item.path)
+        const open = expanded.has(item.path)
         return (
           <li key={item.path}>
             <button
@@ -428,7 +424,6 @@ export function App({ initial }: { initial: Settings }) {
     </ul>
   )
 
-  const visible = filterTree(collection?.tree ?? [], query)
   const nameField = (value = "") => (
     <label>
       <span>Name</span>
@@ -483,7 +478,7 @@ export function App({ initial }: { initial: Settings }) {
     }
   > = {
     commands: () => ({
-      placeholder: "Search requests and commands",
+      placeholder: "Search commands",
       items: [
         ...(current
           ? [
@@ -522,7 +517,12 @@ export function App({ initial }: { initial: Settings }) {
               },
               { label: "New folder…", run: () => setDialog("new-folder") },
               {
-                group: "Switch",
+                group: "Go to",
+                label: "Find request…",
+                shortcut: shortcut("F"),
+                run: () => setPicker("requests"),
+              },
+              {
                 label: "Switch environment…",
                 shortcut: shortcut("E"),
                 run: () => setPicker("environments"),
@@ -530,7 +530,7 @@ export function App({ initial }: { initial: Settings }) {
             ]
           : []),
         {
-          ...(!collection && { group: "Switch" }),
+          ...(!collection && { group: "Go to" }),
           label: "Switch collection…",
           shortcut: shortcut("O"),
           run: () => setPicker("collections"),
@@ -545,14 +545,18 @@ export function App({ initial }: { initial: Settings }) {
           shortcut: shortcut("L"),
           run: switchLayout,
         },
-        ...allRequests(collection?.tree ?? []).map((request, index) => ({
-          ...(index === 0 && { group: "Go to request" }),
-          label: request.name,
-          detail: request.url,
-          method: request.method,
-          run: () => select(request.id),
-        })),
       ],
+    }),
+    requests: () => ({
+      placeholder: "Find request",
+      items: allRequests(collection?.tree ?? []).map((request) => ({
+        label: request.name,
+        detail: request.url,
+        keywords: request.id,
+        method: request.method,
+        active: request.id === selectedId,
+        run: () => select(request.id),
+      })),
     }),
     collections: () => ({
       placeholder: "Switch collection",
@@ -616,7 +620,7 @@ export function App({ initial }: { initial: Settings }) {
           title={`Commands  ${shortcut("K")}`}
           onClick={() => setPicker("commands")}
         >
-          <Icon name="search" />
+          <Icon name="commands" />
         </button>
         <button
           aria-haspopup="dialog"
@@ -635,39 +639,6 @@ export function App({ initial }: { initial: Settings }) {
       </header>
 
       <aside>
-        <div className="filter">
-          <label>
-            <Icon name="filter" size={14} />
-            <input
-              ref={search}
-              aria-label="Filter requests"
-              placeholder="Filter"
-              title={shortcut("F")}
-              spellCheck={false}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => event.key === "Escape" && setQuery("")}
-            />
-          </label>
-          <button
-            className="icon-button"
-            aria-label="New folder"
-            title="New folder"
-            disabled={!collection}
-            onClick={() => setDialog("new-folder")}
-          >
-            <Icon name="folder" />
-          </button>
-          <button
-            className="icon-button"
-            aria-label="New request"
-            title={`New request  ${shortcut("N")}`}
-            disabled={!collection}
-            onClick={() => setDialog("new-request")}
-          >
-            <Icon name="plus" />
-          </button>
-        </div>
         <nav aria-label="Requests">
           {loadError && (
             <p className="error" role="alert">
@@ -683,13 +654,30 @@ export function App({ initial }: { initial: Settings }) {
           {dir && !collection && !loadError && (
             <p className="hint">Loading requests…</p>
           )}
-          {collection && !visible.length && (
-            <p className="hint">
-              {query.trim() ? "No matching requests." : "No requests here yet."}
-            </p>
+          {collection && !collection.tree.length && (
+            <p className="hint">No requests here yet.</p>
           )}
-          {renderTree(visible)}
+          {renderTree(collection?.tree ?? [])}
         </nav>
+        <div className="create">
+          <button
+            title={`New request  ${shortcut("N")}`}
+            disabled={!collection}
+            onClick={() => setDialog("new-request")}
+          >
+            <Icon name="plus" />
+            New request
+          </button>
+          <button
+            className="icon-button"
+            aria-label="New folder"
+            title="New folder"
+            disabled={!collection}
+            onClick={() => setDialog("new-folder")}
+          >
+            <Icon name="folder" />
+          </button>
+        </div>
       </aside>
 
       <main>

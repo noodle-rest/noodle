@@ -1,6 +1,11 @@
 /** Keeps the items that contain every typed word; matches in the label come first. */
 export function filterItems<
-  T extends { label: string; detail?: string; method?: string },
+  T extends {
+    label: string
+    detail?: string
+    keywords?: string
+    method?: string
+  },
 >(items: T[], query: string): T[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return items
@@ -10,7 +15,9 @@ export function filterItems<
   const elsewhere = items.filter(
     (item) =>
       !has(item.label) &&
-      has(`${item.label} ${item.detail ?? ""} ${item.method ?? ""}`),
+      has(
+        `${item.label} ${item.detail ?? ""} ${item.keywords ?? ""} ${item.method ?? ""}`,
+      ),
   )
   return [...inLabel, ...elsewhere]
 }

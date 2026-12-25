@@ -5,6 +5,8 @@ import { filterItems } from "./filterItems"
 export interface PaletteItem {
   label: string
   detail?: string
+  /** Text that also finds the item but is not shown. */
+  keywords?: string
   /** Starts a group with this title. */
   group?: string
   shortcut?: string
@@ -21,7 +23,7 @@ export interface PaletteItem {
 // scroll through more instead of typing.
 const LIMIT = 200
 
-/** Every picker: commands, collections, environments, and themes. */
+/** Every picker: commands, requests, collections, environments, and themes. */
 export function Palette({
   placeholder,
   items,
@@ -164,7 +166,11 @@ export function Palette({
           </div>
         ))}
         {!shown.length && (
-          <p className="hint">Nothing matches “{query.trim()}”.</p>
+          <p className="hint">
+            {query.trim()
+              ? `Nothing matches “${query.trim()}”.`
+              : "Nothing here yet."}
+          </p>
         )}
       </div>
       <div className="palette-footer">
