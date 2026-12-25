@@ -224,6 +224,51 @@ describe("import", () => {
     },
   )
 
+  const noted = { type: "string", description: "SECRET" }
+  const json = (schema: object) => ({ content: { "application/json": schema } })
+  it.each(
+    ["3.0.3", "3.1.0"].flatMap((version) =>
+      [
+        { parameters: [{ name: "a", in: "query", schema: noted }] },
+        {
+          parameters: [{ name: "a", in: "query", ...json({ schema: noted }) }],
+        },
+        { requestBody: json({ schema: noted }) },
+        {
+          requestBody: json({
+            schema: { type: "object", properties: { a: noted } },
+          }),
+        },
+        {
+          parameters: [
+            {
+              name: "a",
+              in: "query",
+              schema: { $ref: "#/components/schemas/S" },
+            },
+          ],
+        },
+        {
+          requestBody: json({ schema: { $ref: "#/components/schemas/S" } }),
+        },
+      ].map((operation) => [version, operation] as const),
+    ),
+  )(
+    "warns when only an OpenAPI %s schema has a description: %j",
+    async (openapi, operation) => {
+      const result = await openApiImporter.import(
+        JSON.stringify({
+          openapi,
+          info: { title: "Shop", version: "1" },
+          servers: [{ url: "https://a.test" }],
+          paths: { "/users": { post: operation } },
+          components: { schemas: { S: noted } },
+        }),
+      )
+      expect(descriptionWarnings(result.warnings)).toHaveLength(1)
+    },
+  )
+
   it.each([
     [{ in: "query", name: "q", type: "string", description: "SECRET" }],
     [{ in: "formData", name: "f", type: "string", description: "SECRET" }],

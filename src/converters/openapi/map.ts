@@ -305,24 +305,26 @@ function collectBody(
   return {}
 }
 
-// Checks the body and its top-level fields, not nested schemas.
-function hasBodyDescription(
-  requestBody: unknown,
+// Checks a parameter or body, its schemas, and their top-level fields.
+function hasFieldDescription(
+  raw: unknown,
   resolve: ResolveRef = (value) => value,
 ): boolean {
-  if (hasDescription(requestBody)) return true
-  const body = resolve(requestBody)
-  if (!isMapping(body)) return false
-  if (hasDescription(body)) return true
-  if (!isMapping(body.content)) return false
-  return Object.values(body.content).some((media) => {
+  // A 3.1 reference can carry its own description, which resolve() drops.
+  if (hasDescription(raw)) return true
+  const field = resolve(raw)
+  if (!isMapping(field)) return false
+  if (hasDescription(field)) return true
+  const content = isMapping(field.content) ? Object.values(field.content) : []
+  return [field, ...content].some((media) => {
     const schema = isMapping(media) ? resolve(media.schema, true) : undefined
+    if (!isMapping(schema)) return false
     return (
-      isMapping(schema) &&
-      isMapping(schema.properties) &&
-      Object.values(schema.properties).some((property) =>
-        hasDescription(resolve(property, true)),
-      )
+      hasDescription(schema) ||
+      (isMapping(schema.properties) &&
+        Object.values(schema.properties).some((property) =>
+          hasDescription(resolve(property, true)),
+        ))
     )
   })
 }
@@ -370,8 +372,7 @@ function collectParams(
       )
       return
     }
-    // A 3.1 reference can carry its own description, which resolve() drops.
-    if (hasDescription(raw) || hasDescription(p))
+    if (hasFieldDescription(raw, resolve))
       warn?.("description", FIELD_DESCRIPTIONS_MESSAGE)
     if (resolve) {
       const schema = resolve(p.schema, true)
@@ -824,7 +825,7 @@ export function mapCollection(n: Normalized): ImportResult {
         )
 
       const { contentType, ...body } = collectBody(op, resolve, warn)
-      if (hasBodyDescription(op.requestBody, resolve))
+      if (hasFieldDescription(op.requestBody, resolve))
         warn("description", FIELD_DESCRIPTIONS_MESSAGE)
       if (
         contentType &&

@@ -80,7 +80,8 @@ Swagger operation, tag, and `info` descriptions, and the matching Postman and
 Insomnia fields. An OpenAPI `summary` stays the request name. An import into an
 existing collection never changes that collection's own description. For OpenAPI
 and Swagger, dropped field descriptions use `openapi-field-not-converted` with
-`field: "description"`; only the body and its top-level fields are checked.
+`field: "description"`; each parameter
+and body is checked with its schema and top-level fields, not nested schemas.
 An OpenAPI path item `description` is not imported or reported.
 
 A running API can be imported without saving its document first:
