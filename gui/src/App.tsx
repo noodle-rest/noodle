@@ -1,4 +1,11 @@
-import { ChevronDown, FolderPlus, Plus, X } from "lucide-react"
+import {
+  ChevronDown,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Plus,
+  X,
+} from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type { Method, Request } from "../../src/schema"
 import { Dialog } from "./Dialog"
@@ -59,8 +66,8 @@ type Pane = "sidebar" | "url" | "request" | "response"
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
 
-/** A fifth of the window, within reason. */
-const defaultSidebar = () => Math.min(280, Math.max(200, innerWidth / 5))
+/** A share of the window, within reason. */
+const defaultSidebar = () => Math.min(320, Math.max(220, innerWidth * 0.23))
 
 const isDirty = ({ request, draft }: Open) =>
   request !== draft && JSON.stringify(request) !== JSON.stringify(draft)
@@ -440,6 +447,7 @@ export function App({ initial }: { initial: Settings }) {
               onClick={() => toggle(item.path)}
             >
               <ChevronDown size={14} />
+              {open ? <FolderOpen /> : <Folder />}
               <span className="name">{item.name}</span>
             </button>
             {open && renderTree(item.children, depth + 1)}
@@ -685,7 +693,9 @@ export function App({ initial }: { initial: Settings }) {
         <span className="space" data-tauri-drag-region />
         {dirty && (
           <button onClick={() => void save()}>
-            Save <kbd>{shortcut("S")}</kbd>
+            <span className="label">
+              Save <kbd>{shortcut("S")}</kbd>
+            </span>
           </button>
         )}
         <button
@@ -730,7 +740,7 @@ export function App({ initial }: { initial: Settings }) {
         label="Resize the sidebar"
         vertical
         value={sidebar}
-        min={180}
+        min={200}
         max={480}
         step={20}
         onChange={setSidebar}
@@ -813,8 +823,9 @@ export function App({ initial }: { initial: Settings }) {
             onClick={() => setDialog("new-request")}
           >
             <Plus />
-            New request
-            <kbd>{shortcut("N")}</kbd>
+            <span className="label">
+              New request <kbd>{shortcut("N")}</kbd>
+            </span>
           </button>
           <button
             className="icon-button"
@@ -829,7 +840,9 @@ export function App({ initial }: { initial: Settings }) {
         <div className="hints" role="group" aria-label="Shortcuts">
           {hints.map(({ keys, label, run }) => (
             <button key={label} onClick={() => void run()}>
-              <kbd>{shortcut(keys)}</kbd> {label}
+              <span className="label">
+                <kbd>{shortcut(keys)}</kbd> {label}
+              </span>
             </button>
           ))}
         </div>
