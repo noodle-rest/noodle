@@ -43,6 +43,12 @@ import type {
 import { createScriptSourceResolver } from "../scriptSourceResolver"
 import { buildTimelineEntry } from "../timelineEntry"
 import { validateJsonContent } from "../ui/editor/jsonValidation"
+import {
+  keybindOverrides,
+  parseOverrides,
+  type KeybindOverrides,
+} from "../ui/keybind"
+import { KEYBINDS_FILE_NAME } from "../ui/keybindConfig"
 import { listPathCompletions } from "../ui/path-completion/pathCompletion"
 import {
   loadExpandedFolders,
@@ -103,6 +109,24 @@ const requestPath = (root: string, id: string) => {
   validateId(id)
   validateRequestBasename(id)
   return join(root, `${id}.yml`)
+}
+
+/** The keys that differ from the terminal app's defaults, or why they cannot be read. */
+async function changedKeybinds(): Promise<{
+  keybinds: KeybindOverrides
+  keybindError?: string
+}> {
+  const file = join(getNoodleConfigDir(), KEYBINDS_FILE_NAME)
+  try {
+    const saved = (await exists(file))
+      ? yaml.load(await readFile(file, "utf8"))
+      : {}
+    const names = (saved ?? {}) as Record<string, unknown>
+    return { keybinds: keybindOverrides(parseOverrides(names)) }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    return { keybinds: {}, keybindError: `${KEYBINDS_FILE_NAME}: ${reason}` }
+  }
 }
 
 const loadWithoutVault = (root: string, name: string) =>
@@ -311,6 +335,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
         version: pkg.version,
         theme,
         layout,
+        ...(await changedKeybinds()),
         collections: await Promise.all(
           collections.map(async (path) => ({
             path,

@@ -236,6 +236,7 @@ function BodyTab({
         {type === "json" && (
           <button
             className="btn quiet end"
+            data-action="format"
             onClick={() => {
               const edits = formatJsonCode(body)
               if (edits) setBody(applyCodeEdits(body, edits))

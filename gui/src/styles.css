@@ -130,14 +130,15 @@ kbd {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 0 10px 0 16px;
+  padding: 0 10px;
   background: var(--backgroundPanel);
 }
 /* Room for the window buttons, which macOS draws over the page. */
 .mac .titlebar {
-  padding-left: 92px;
+  padding-left: 84px;
 }
 .titlebar strong {
+  margin-left: 4px;
   color: var(--primary);
   font-weight: 600;
 }
@@ -871,6 +872,25 @@ textarea.field {
 .split.side-by-side {
   grid-template-columns: var(--share) var(--gap) 1fr;
 }
+/* One pane fills the space of both. */
+.split:is(.only-request, .only-response) {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.split.only-request > :not(:first-child),
+.split.only-response > :not(:last-child),
+.no-sidebar :is(aside, aside + .divider) {
+  display: none;
+}
+.no-sidebar main {
+  grid-column: 1 / -1;
+  padding-left: var(--gap);
+}
+.no-sidebar .statusbar {
+  display: flex;
+}
+.no-sidebar .hints {
+  flex: 1;
+}
 .divider {
   display: grid;
   place-items: center;
@@ -1314,6 +1334,43 @@ dialog {
 }
 dialog::backdrop {
   background: rgb(0 0 0 / 42%);
+}
+.shortcuts section + section {
+  margin-top: 16px;
+}
+.shortcuts h3 {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.shortcuts dl {
+  margin: 0;
+}
+.shortcuts dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 28px;
+}
+.shortcuts dd {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.shortcuts kbd {
+  color: var(--text);
+  font-size: 13px;
+}
+.shortcuts footer {
+  align-items: center;
+  justify-content: space-between;
+}
+.shortcuts .hint {
+  margin: 0;
+  padding: 0;
 }
 dialog h2 {
   margin: 0 0 14px;

@@ -1,0 +1,53 @@
+import { expect, it } from "bun:test"
+import { appKeys, keyLabel, pressedKey } from "./keys"
+
+const press = (key: string, code: string, held = "") => ({
+  key,
+  code,
+  ctrlKey: held.includes("c"),
+  metaKey: held.includes("m"),
+  altKey: held.includes("a"),
+  shiftKey: held.includes("s"),
+})
+
+it("uses the changed keys of keybinds.yml before its own", () => {
+  expect(appKeys({}).command_palette).toEqual(["ctrl+k", "ctrl+p"])
+  const keys = appKeys({
+    request_clone: "ctrl+k",
+    request_save: "alt+control+D",
+    theme_picker: "",
+    layout_toggle: "tab",
+    env_picker: "ctrl+x ctrl+e",
+    pane_expand: "f6",
+  })
+  expect(keys.request_clone).toEqual(["ctrl+k"])
+  expect(keys.command_palette).toEqual(["ctrl+p"])
+  expect(keys.request_save).toEqual(["ctrl+alt+d"])
+  expect(keys.theme_picker).toEqual([])
+  expect(keys.pane_expand).toEqual(["f6"])
+  // Keys that the app cannot use leave its own in place.
+  expect(keys.layout_toggle).toEqual(["ctrl+l"])
+  expect(keys.env_picker).toEqual(["ctrl+e"])
+})
+
+it("reads key presses and leaves typing alone", () => {
+  expect(pressedKey(press("˜", "KeyN", "ma"), false, true)).toBe("ctrl+alt+n")
+  expect(pressedKey(press("K", "KeyK", "cs"), true, false)).toBe("ctrl+shift+k")
+  expect(pressedKey(press("Enter", "Enter", "m"), true, true)).toBe(
+    "ctrl+return",
+  )
+  expect(pressedKey(press("?", "Slash", "s"), false, true)).toBe("?")
+  expect(pressedKey(press("F2", "F2"), true, true)).toBe("f2")
+  expect(pressedKey(press("m", "KeyM"), true, true)).toBeNull()
+  expect(pressedKey(press("v", "KeyV", "m"), true, true)).toBeNull()
+  expect(pressedKey(press("b", "KeyB", "c"), true, true)).toBeNull()
+  expect(pressedKey(press("b", "KeyB", "c"), true, false)).toBe("ctrl+b")
+  expect(pressedKey(press("l", "KeyL", "m"), false, false)).toBeNull()
+})
+
+it("writes keys like the platform", () => {
+  expect(keyLabel("ctrl+alt+n", true)).toBe("⌥⌘N")
+  expect(keyLabel("ctrl+alt+n", false)).toBe("Ctrl+Alt+N")
+  expect(keyLabel("ctrl+return", true)).toBe("⌘↵")
+  expect(keyLabel("f1", false)).toBe("F1")
+})

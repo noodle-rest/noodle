@@ -171,6 +171,22 @@ describe("noodle serve", () => {
     )
   })
 
+  it("sends the changed keys of keybinds.yml", async () => {
+    const config = join(home, ".config", "noodle")
+    expect(await call("settings")).toMatchObject({ keybinds: {} })
+    await mkdir(config, { recursive: true })
+    const save = (text: string) => writeFile(join(config, "keybinds.yml"), text)
+    await save("layout_toggle: f6\nrequest_save: ctrl+s\nrequest_send: f9\n")
+    expect((await call("settings")).keybinds).toEqual({ layout_toggle: "f6" })
+    await save("")
+    expect(await call("settings")).toMatchObject({ keybinds: {} })
+    await save("nope: f6\n")
+    expect(await call("settings")).toMatchObject({
+      keybinds: {},
+      keybindError: "keybinds.yml: Unknown keybinding: nope",
+    })
+  })
+
   it("completes paths below the home folder", async () => {
     await mkdir(join(home, "uploads"))
     await writeFile(join(home, "uploads", "photo.png"), "")

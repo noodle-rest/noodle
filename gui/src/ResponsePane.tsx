@@ -22,7 +22,7 @@ import {
 import { CodeEditor } from "./CodeEditor"
 import { call, type SendResult } from "./noodle"
 import { shortMethod } from "./Palette"
-import { shortcut } from "./platform"
+import { keyLabel } from "./keys"
 import { Tabs } from "./Tabs"
 
 export const RESPONSE_TABS = [
@@ -133,7 +133,7 @@ export function ResponsePane({
     <div className="empty">
       <Send size={22} />
       Send the request to see its response
-      <kbd>{shortcut("↵")}</kbd>
+      <kbd>{keyLabel("ctrl+return")}</kbd>
     </div>
   )
 

@@ -1,4 +1,4 @@
-import { ChevronDown, Folder, FolderOpen, X } from "lucide-react"
+import { ChevronDown, Folder, FolderOpen, PanelLeft, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type { Method, Request } from "../../src/schema"
 import { Select } from "./controls"
@@ -17,9 +17,16 @@ import {
   type TreeItem,
 } from "./noodle"
 import { searchEditor } from "./CodeEditor"
+import {
+  actionNames,
+  appKeys,
+  keyLabel,
+  pressedKey,
+  type ActionName,
+} from "./keys"
 import { Menu } from "./Menu"
 import { Palette, shortMethod, type PaletteItem } from "./Palette"
-import { isMac, shortcut } from "./platform"
+import { isMac } from "./platform"
 import {
   METHODS,
   RequestPane,
@@ -28,6 +35,7 @@ import {
   type RequestTab,
 } from "./RequestPane"
 import { ResponsePane, type ResponseTab, type Sending } from "./ResponsePane"
+import { Shortcuts } from "./Shortcuts"
 import { applyTheme, themeChoices } from "./theme"
 import { allRequests, ancestors, folderPaths, parentPath } from "./tree"
 
@@ -49,6 +57,7 @@ type DialogKind =
   | "discard"
   | "conflict"
   | "quit"
+  | "shortcuts"
 
 type Picker =
   | "commands"
@@ -72,7 +81,12 @@ const EMPTY_REQUEST = { url: "", params: [] } as unknown as Request
 
 export function App({ initial }: { initial: Settings }) {
   const [settings, setSettings] = useState(initial)
-  const { theme, layout, collections } = settings
+  const { theme, layout, collections, keybinds, keybindError } = settings
+  const keys = appKeys(keybinds)
+  /** The shortcut of an action as text, unless it has none. */
+  const keyFor = (name: ActionName) => keys[name][0] && keyLabel(keys[name][0])
+  const withKey = (label: string, name: ActionName) =>
+    [label, keyFor(name)].filter(Boolean).join("  ")
   const [dir, setDir] = useState(collections[0]?.path ?? "")
   const [collection, setCollection] = useState<Collection | null>(null)
   const [loadError, setLoadError] = useState("")
@@ -82,11 +96,21 @@ export function App({ initial }: { initial: Settings }) {
   const [opened, setOpened] = useState<Record<string, Open>>({})
   const [openError, setOpenError] = useState("")
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>()
+  const [dismissed, setDismissed] = useState<string>()
+  // Stays while requests open and close, until it is read or the file is fixed.
+  const shownNotice =
+    notice ??
+    (keybindError && keybindError !== dismissed
+      ? { text: keybindError, error: true }
+      : undefined)
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   const [picker, setPicker] = useState<Picker | null>(null)
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [sidebar, setSidebar] = useState(defaultSidebar)
+  const [sidebarHidden, setSidebarHidden] = useState(false)
   const [pane, setPane] = useState<Pane>("sidebar")
+  /** The pane that hides the other one, until another request opens. */
+  const [full, setFull] = useState<Pane | null>(null)
   const [inEditor, setInEditor] = useState(false)
   const [requestTab, setRequestTab] = useState<RequestTab>("Headers")
   const [responseTab, setResponseTab] = useState<ResponseTab>("Body")
@@ -354,48 +378,65 @@ export function App({ initial }: { initial: Settings }) {
   const searchPane = () =>
     searchEditor(document.querySelector(`[data-pane="${activePane}"]`)!)
 
+  const copyBody = async () => {
+    if (!response?.body) return
+    await navigator.clipboard.writeText(response.body)
+    setCopied(response)
+  }
+  const toggleSidebar = () => {
+    setSidebarHidden(!sidebarHidden)
+    if (pane === "sidebar") setPane("url")
+  }
+  useEffect(() => setFull(null), [key])
+  const canExpand = activePane === "request" || activePane === "response"
+  const toggleFull = () => {
+    if (full) setFull(null)
+    else if (canExpand) setFull(activePane)
+  }
+
+  const run: Record<ActionName, (target: Element) => unknown> = {
+    command_palette: () => setPicker("commands"),
+    request_find: (target) => {
+      const editor = target.closest<HTMLElement>(".editor")
+      if (editor) searchEditor(editor.parentElement!)
+      else if (bodyText) searchPane()
+      else if (collection) setPicker("requests")
+    },
+    collection_switcher: () => setPicker("collections"),
+    env_picker: () => collection && setPicker("environments"),
+    theme_picker: () => setPicker("themes"),
+    help_toggle: () => setDialog("shortcuts"),
+    request_send: () => send(),
+    request_save: () => save(),
+    request_new: () => collection && setDialog("new-request"),
+    folder_new: () => collection && setDialog("new-folder"),
+    request_clone: () => current && setDialog("duplicate"),
+    request_delete: () => current && !current.sending && setDialog("delete"),
+    // Only the JSON body has this button.
+    editor_format: () =>
+      document.querySelector<HTMLElement>('[data-action="format"]')?.click(),
+    response_copy_body: copyBody,
+    sidebar_toggle: toggleSidebar,
+    pane_expand: toggleFull,
+    layout_toggle: switchLayout,
+  }
+
   const keyDown = (event: KeyboardEvent) => {
-    if (!event.metaKey && !event.ctrlKey) return
     // AltGr types letters, such as the Polish ń, and also reports Ctrl and Alt.
     if (!isMac && event.getModifierState("AltGraph")) return
-    // Any dialog, palette, or menu, also the list of a Select.
-    if (document.querySelector("dialog[open]")) return
     const target = event.target as Element
-    // On a Mac, Control with a letter moves the cursor in text fields.
-    if (
-      isMac &&
-      !event.metaKey &&
-      event.key.length === 1 &&
-      event.key !== "s" &&
-      target.closest?.("input, textarea, .cm-editor")
-    )
-      return
-    const plain = {
-      k: () => setPicker("commands"),
-      p: () => setPicker("commands"),
-      o: () => setPicker("collections"),
-      e: () => collection && setPicker("environments"),
-      t: () => setPicker("themes"),
-      l: switchLayout,
-      Enter: send,
-      s: () => save(),
-      n: () => collection && setDialog("new-request"),
-      // Inside an editor, its own search handles the key.
-      f: target.closest?.(".editor")
-        ? undefined
-        : bodyText
-          ? searchPane
-          : () => collection && setPicker("requests"),
+    const typing = !!target.closest?.("input, textarea, .cm-editor")
+    const pressed = pressedKey(event, typing)
+    const name = actionNames.find((name) => keys[name].includes(pressed!))
+    if (!name) return
+    // Any dialog, palette, or menu, also the list of a Select.
+    if (document.querySelector("dialog[open]")) {
+      if (dialog !== "shortcuts" || name !== "help_toggle") return
+      event.preventDefault()
+      return setDialog(null)
     }
-    // Option changes the letter in "key" on a Mac, so this one goes by "code".
-    const run = !event.altKey
-      ? plain[event.key as keyof typeof plain]
-      : event.code === "KeyN"
-        ? () => collection && setDialog("new-folder")
-        : undefined
-    if (!run) return
     event.preventDefault()
-    void run()
+    void run[name](target)
   }
   const keyDownRef = useRef(keyDown)
   keyDownRef.current = keyDown
@@ -528,65 +569,64 @@ export function App({ initial }: { initial: Settings }) {
   }
   const dirty = !!current && isDirty(current)
   const busy = !!current?.sending
-  const hints: {
-    keys: string
-    label: string
-    done?: boolean
-    run: () => unknown
-  }[] = [
+  const hint = (
+    action: ActionName,
+    label: string,
+    run: () => unknown,
+    done = false,
+  ) => ({ action, label, run, done })
+  const hints = [
     ...(activePane !== "sidebar"
       ? [
-          { keys: "↵", label: "Send", run: send },
-          ...(dirty ? [{ keys: "S", label: "Save", run: () => save() }] : []),
+          hint("request_send", "Send", send),
+          ...(dirty ? [hint("request_save", "Save", () => save())] : []),
           ...(inEditor || bodyText
-            ? [
-                {
-                  keys: "F",
-                  label: "Search text",
-                  run: searchPane,
-                },
-              ]
+            ? [hint("request_find", "Search text", searchPane)]
             : []),
           ...(bodyText
             ? [
-                {
-                  keys: "",
-                  label: copied === response ? "Copied" : "Copy body",
-                  done: copied === response,
-                  run: () =>
-                    navigator.clipboard
-                      .writeText(bodyText)
-                      .then(() => setCopied(response)),
-                },
+                copied === response
+                  ? hint("response_copy_body", "Copied", copyBody, true)
+                  : hint("response_copy_body", "Copy body", copyBody),
               ]
             : []),
         ]
       : [
           ...(collection
             ? [
-                {
-                  keys: "F",
-                  label: "Find request",
-                  run: () => setPicker("requests"),
-                },
+                hint("request_find", "Find request", () =>
+                  setPicker("requests"),
+                ),
               ]
             : []),
-          {
-            keys: "O",
-            label: "Switch collection",
-            run: () => setPicker("collections"),
-          },
+          hint("collection_switcher", "Switch collection", () =>
+            setPicker("collections"),
+          ),
         ]),
-    { keys: "L", label: "Layout", run: switchLayout },
-    { keys: "K", label: "Commands", run: () => setPicker("commands") },
+    hint("layout_toggle", "Layout", switchLayout),
+    hint("command_palette", "Commands", () => setPicker("commands")),
   ]
-  const requestActions: { label: string; dialog: DialogKind; off?: boolean }[] =
-    [
-      { label: "Rename", dialog: "rename", off: !current || busy },
-      { label: "Duplicate", dialog: "duplicate", off: !current },
-      { label: "Discard changes", dialog: "discard", off: !dirty },
-      { label: "Delete", dialog: "delete", off: !current || busy },
-    ]
+  const requestActions: {
+    label: string
+    dialog: DialogKind
+    off?: boolean
+    action?: ActionName
+  }[] = [
+    { label: "Rename", dialog: "rename", off: !current || busy },
+    {
+      label: "Duplicate",
+      dialog: "duplicate",
+      off: !current,
+      action: "request_clone",
+    },
+    { label: "Discard changes", dialog: "discard", off: !dirty },
+    {
+      label: "Delete",
+      dialog: "delete",
+      off: !current || busy,
+      action: "request_delete",
+    },
+  ]
 
   const pickers: Record<
     Picker,
@@ -607,22 +647,23 @@ export function App({ initial }: { initial: Settings }) {
                 : {
                     group: "Request",
                     label: "Send request",
-                    shortcut: shortcut("↵"),
+                    shortcut: keyFor("request_send"),
                     run: () => void send(),
                   },
               ...(dirty
                 ? [
                     {
                       label: "Save request",
-                      shortcut: shortcut("S"),
+                      shortcut: keyFor("request_save"),
                       run: () => void save(),
                     },
                   ]
                 : []),
               ...requestActions
                 .filter(({ off }) => !off)
-                .map(({ label, dialog }) => ({
+                .map(({ label, dialog, action }) => ({
                   label: `${label}…`,
+                  shortcut: action && keyFor(action),
                   run: () => setDialog(dialog),
                 })),
             ]
@@ -632,23 +673,23 @@ export function App({ initial }: { initial: Settings }) {
               {
                 group: "Create",
                 label: "New request…",
-                shortcut: shortcut("N"),
+                shortcut: keyFor("request_new"),
                 run: () => setDialog("new-request"),
               },
               {
                 label: "New folder…",
-                shortcut: shortcut("N", true),
+                shortcut: keyFor("folder_new"),
                 run: () => setDialog("new-folder"),
               },
               {
                 group: "Go to",
                 label: "Find request…",
-                shortcut: shortcut("F"),
+                shortcut: keyFor("request_find"),
                 run: () => setPicker("requests"),
               },
               {
                 label: "Switch environment…",
-                shortcut: shortcut("E"),
+                shortcut: keyFor("env_picker"),
                 run: () => setPicker("environments"),
               },
             ]
@@ -656,18 +697,37 @@ export function App({ initial }: { initial: Settings }) {
         {
           ...(!collection && { group: "Go to" }),
           label: "Switch collection…",
-          shortcut: shortcut("O"),
+          shortcut: keyFor("collection_switcher"),
           run: () => setPicker("collections"),
         },
         {
           label: "Change theme…",
-          shortcut: shortcut("T"),
+          shortcut: keyFor("theme_picker"),
           run: () => setPicker("themes"),
         },
         {
           label: layoutLabel,
-          shortcut: shortcut("L"),
+          shortcut: keyFor("layout_toggle"),
           run: switchLayout,
+        },
+        {
+          label: sidebarHidden ? "Show the sidebar" : "Hide the sidebar",
+          shortcut: keyFor("sidebar_toggle"),
+          run: toggleSidebar,
+        },
+        ...(full || canExpand
+          ? [
+              {
+                label: full ? "Show both panes" : `Expand the ${activePane}`,
+                shortcut: keyFor("pane_expand"),
+                run: toggleFull,
+              },
+            ]
+          : []),
+        {
+          label: "Keyboard shortcuts…",
+          shortcut: keyFor("help_toggle"),
+          run: () => setDialog("shortcuts"),
         },
       ],
     }),
@@ -725,19 +785,31 @@ export function App({ initial }: { initial: Settings }) {
 
   return (
     <div
-      className={isMac ? "app mac" : "app"}
+      className={`app ${isMac ? "mac" : ""} ${sidebarHidden ? "no-sidebar" : ""}`}
       style={{ "--sidebar": `${sidebar}px` } as React.CSSProperties}
       data-active={activePane}
       onPointerDown={activate}
       onFocus={activate}
     >
       <header className="titlebar" data-tauri-drag-region>
+        <button
+          className="icon-button"
+          aria-label="Sidebar"
+          aria-pressed={!sidebarHidden}
+          title={withKey(
+            sidebarHidden ? "Show the sidebar" : "Hide the sidebar",
+            "sidebar_toggle",
+          )}
+          onClick={toggleSidebar}
+        >
+          <PanelLeft />
+        </button>
         <strong>Noodle</strong>
         <span className="version">v{settings.version}</span>
         <span className="slash">/</span>
         <button
           aria-haspopup="dialog"
-          title={`Switch collection  ${shortcut("O")}`}
+          title={withKey("Switch collection", "collection_switcher")}
           onClick={() => setPicker("collections")}
         >
           <span className="name">{collectionName}</span>
@@ -747,14 +819,14 @@ export function App({ initial }: { initial: Settings }) {
         {dirty && (
           <button onClick={() => void save()}>
             <span className="label">
-              Save <kbd>{shortcut("S")}</kbd>
+              Save <kbd>{keyFor("request_save")}</kbd>
             </span>
           </button>
         )}
         <button
           aria-haspopup="dialog"
           aria-label={`Environment: ${environment ?? "none"}`}
-          title={`Switch environment  ${shortcut("E")}`}
+          title={withKey("Switch environment", "env_picker")}
           disabled={!collection}
           onClick={() => setPicker("environments")}
         >
@@ -816,14 +888,14 @@ export function App({ initial }: { initial: Settings }) {
               ) : (
                 <button
                   className="send primary"
-                  title={`Send  ${shortcut("↵")}`}
+                  title={withKey("Send", "request_send")}
                   onClick={() => void send()}
                 >
                   Send
                 </button>
               )}
             </UrlField>
-            <Split layout={layout}>
+            <Split layout={layout} full={full}>
               <RequestPane
                 key={`request ${key}`}
                 request={current.draft}
@@ -859,16 +931,18 @@ export function App({ initial }: { initial: Settings }) {
             {selectedId ? "Loading…" : "Select a request, or create one."}
           </p>
         )}
-        {notice && (
+        {shownNotice && (
           <div
-            className={notice.error ? "notice error" : "notice"}
-            role={notice.error ? "alert" : "status"}
+            className={shownNotice.error ? "notice error" : "notice"}
+            role={shownNotice.error ? "alert" : "status"}
           >
-            {notice.text}
+            {shownNotice.text}
             <button
               className="icon-button"
               aria-label="Dismiss"
-              onClick={() => setNotice(undefined)}
+              onClick={() =>
+                notice ? setNotice(undefined) : setDismissed(keybindError)
+              }
             >
               <X size={14} />
             </button>
@@ -883,7 +957,7 @@ export function App({ initial }: { initial: Settings }) {
             onClick={() => setDialog("new-request")}
           >
             <span className="label">
-              <kbd>{shortcut("N")}</kbd> New request
+              <kbd>{keyFor("request_new")}</kbd> New request
             </span>
           </button>
           <button
@@ -891,20 +965,20 @@ export function App({ initial }: { initial: Settings }) {
             onClick={() => setDialog("new-folder")}
           >
             <span className="label">
-              <kbd>{shortcut("N", true)}</kbd>{" "}
+              <kbd>{keyFor("folder_new")}</kbd>{" "}
               <span className="name">New folder</span>
             </span>
           </button>
         </div>
         <div className="hints" role="group" aria-label="Shortcuts">
-          {hints.map(({ keys, label, done, run }) => (
+          {hints.map(({ action, label, done, run }) => (
             <button
-              key={keys}
+              key={action}
               className={done ? "s2" : undefined}
               onClick={() => void run()}
             >
               <span className="label">
-                {keys && <kbd>{shortcut(keys)}</kbd>} {label}
+                {keyFor(action) && <kbd>{keyFor(action)}</kbd>} {label}
               </span>
             </button>
           ))}
@@ -931,6 +1005,7 @@ export function App({ initial }: { initial: Settings }) {
           onClose={() => setMenuAt(null)}
         />
       )}
+      {dialog === "shortcuts" && <Shortcuts keys={keys} onClose={close} />}
       {dialog === "new-request" && (
         <Dialog
           title="New request"
@@ -1112,16 +1187,18 @@ function Divider({
 
 function Split({
   layout,
+  full,
   children: [first, second],
 }: {
   layout: "stacked" | "side-by-side"
+  full: Pane | null
   children: [React.ReactNode, React.ReactNode]
 }) {
   const [share, setShare] = useState(50)
   const box = useRef<HTMLDivElement>(null)
   return (
     <div
-      className={`split ${layout}`}
+      className={`split ${layout} ${full ? `only-${full}` : ""}`}
       ref={box}
       style={{ "--share": `${share}%` } as React.CSSProperties}
     >
