@@ -1,4 +1,5 @@
 import { ndjsonItemsFor } from "../ndjson"
+import { escapeTerminalControls } from "./humanOutput"
 
 export interface CommandResult<T> {
   data: T
@@ -57,7 +58,7 @@ export async function emitCommand<T>(
       )
     else
       process.stderr.write(
-        `${caughtErrorExitCode === 2 ? "configuration error" : "error"}: ${message}\n`,
+        `${caughtErrorExitCode === 2 ? "configuration error" : "error"}: ${escapeTerminalControls(message)}\n`,
       )
     process.exitCode = caughtErrorExitCode
   }

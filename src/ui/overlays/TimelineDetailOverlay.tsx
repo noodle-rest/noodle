@@ -24,6 +24,7 @@ import {
   formatTransferSize,
   statusColor,
 } from "../format"
+import { shortMethod } from "../../format"
 import { methodColor } from "../formatRequest"
 import { CodeEditorRenderable } from "../editor/CodeEditor"
 import { HeaderTable } from "../HeaderTable"
@@ -36,7 +37,6 @@ import {
   formatRequestDisplayName,
   formatRequestUrl,
   buildDetailRequestHeaders,
-  shortMethod,
   truncateUrl,
 } from "../timeline/formatTimeline"
 

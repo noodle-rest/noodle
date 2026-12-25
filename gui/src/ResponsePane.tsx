@@ -9,6 +9,7 @@ import {
   responseMetricRows,
   timingWaterfall,
 } from "../../src/ui/format"
+import { relativeTime } from "../../src/format"
 import {
   buildDetailRequestHeaders,
   entryIsError,
@@ -16,7 +17,6 @@ import {
   entryStatus,
   entryTiming,
   formatRequestUrl,
-  relativeTime,
 } from "../../src/ui/timeline/formatTimeline"
 import { CodeEditor, searchEditor } from "./CodeEditor"
 import { Icon } from "./Icon"

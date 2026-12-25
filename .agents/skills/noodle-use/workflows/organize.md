@@ -29,7 +29,7 @@ mv <dir>/users/get.yml <dir>/users/get-users.yml
 ```
 
 Update any references:
-- If there's a timeline file at `.timeline/users/get.yml`, it becomes orphaned. The old response history is lost.
+- If there's a timeline file at `.timeline/users/get.yml` or `.timeline/.runs/users/get.yml`, it becomes orphaned. The old response history is lost.
 - If `last-request` points to this ID, it's now stale.
 - UI state at `.noodle/ui-state/users/get.yml` is orphaned.
 

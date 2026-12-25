@@ -41,6 +41,7 @@ Collection runs can save the existing JSON envelope with `--json --output result
 |--------|------|
 | Create new collection, request, folder, or environment | [workflows/create.md](workflows/create.md) |
 | Configure collection metadata, history, cookies, proxy, or TLS | [workflows/create.md](workflows/create.md#configure-collection-settings) |
+| Check past results, times, and failures before sending a request again | [workflows/automation.md](workflows/automation.md#check-activity-before-sending-again) |
 | Script collection discovery, validation, execution, or simple mutations | [workflows/automation.md](workflows/automation.md) |
 | Refactor, rename, restructure existing collection | [workflows/organize.md](workflows/organize.md) |
 | Audit collection for REST best practices and security | [workflows/evaluate.md](workflows/evaluate.md) |
@@ -192,7 +193,7 @@ runtime changes but fails automation with redacted persistence diagnostics.
 Treat collections containing scripts as trusted code. A script can read selected-environment secrets with `noodle.env.get`
 and place them in the URL, headers, or body sent by the following HTTP request.
 
-Manual timeline history retains bounded, redacted pre/post outcome summaries, persistence outcomes, script/test logs, and scripted test results/errors. Source code, capture results, and RunScope values remain excluded; oversized diagnostic text and logs use `[TRUNCATED]` markers. Automation runs do not create timeline entries.
+Manual timeline history retains bounded, redacted pre/post outcome summaries, persistence outcomes, script/test logs, and scripted test results/errors. Source code, capture results, and RunScope values remain excluded; oversized diagnostic text and logs use `[TRUNCATED]` markers. Automation runs create no timeline entries, only small Activity records.
 
 ### Scripted response tests
 

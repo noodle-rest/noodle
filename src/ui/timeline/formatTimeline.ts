@@ -3,19 +3,6 @@ import type { TimelineEntry, Method } from "../../schema"
 import { REDACTED } from "../../secrets/redact"
 import { formatTransferSize, truncateToWidth } from "../format"
 
-export function relativeTime(ts: number): string {
-  const diff = Date.now() - ts
-  const sec = Math.floor(diff / 1000)
-  if (sec < 5) return "now"
-  if (sec < 60) return `${sec}s`
-  const min = Math.floor(sec / 60)
-  if (min < 60) return `${min}m`
-  const hr = Math.floor(min / 60)
-  if (hr < 24) return `${hr}h`
-  const days = Math.floor(hr / 24)
-  return `${days}d`
-}
-
 export function truncateUrl(url: string, max = 60): string {
   if (stringWidth(url) <= max) return url
   return truncateToWidth(url, max - 3, false) + "..."
@@ -72,10 +59,6 @@ export function entryTiming(entry: TimelineEntry): string {
 
 export function entryIsError(entry: TimelineEntry): boolean {
   return !entry.cancelled && entry.error !== undefined
-}
-
-export function shortMethod(m: string): string {
-  return m === "DELETE" ? "DEL" : m
 }
 
 export function formatRequestDisplayName(entry: TimelineEntry): string {
