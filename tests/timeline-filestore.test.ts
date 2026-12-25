@@ -672,6 +672,22 @@ describe("moveTimeline", () => {
     ])
   })
 
+  it("keeps the history of a folder named like a body directory", async () => {
+    await save("get", LARGE)
+    await save("get.yml.bodies/a", LARGE)
+    await save("list.yml.bodies/b", LARGE)
+    await moveTimeline(dir, "get", "list")
+    await moveTimeline(dir, "list.yml.bodies/b", "get")
+    for (const id of ["list", "get.yml.bodies/a", "get"]) {
+      const [entry] = await loadTimeline(dir, id)
+      const ref = entry!.response!.bodyRef!
+      expect(await loadTimelineBody(dir, id, ref)).toBe(LARGE)
+    }
+    await moveTimeline(dir, "unsent", "list")
+    expect(await loadTimeline(dir, "list")).toEqual([])
+    expect(await loadTimeline(dir, "get.yml.bodies/a")).toHaveLength(1)
+  })
+
   it("leaves no foreign history when the renamed request was never sent", async () => {
     await save("new", LARGE)
     await moveTimeline(dir, "old", "new")

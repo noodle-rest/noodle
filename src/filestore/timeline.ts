@@ -3,11 +3,12 @@ import { randomUUID } from "node:crypto"
 import { gzip, gunzip } from "node:zlib"
 import { promisify } from "node:util"
 import {
-  cp,
+  copyFile,
   mkdir,
   readFile,
   readdir,
   rm,
+  rmdir,
   unlink,
   writeFile,
 } from "node:fs/promises"
@@ -178,6 +179,21 @@ async function removeBody(
 ): Promise<void> {
   if (!ref || !isSafeBodyFile(ref.file)) return
   await unlink(join(bodyDir(colDir, reqId), ref.file)).catch(() => {})
+}
+
+// A folder can have the name of a body directory, so only body files are touched.
+async function listBodies(dir: string): Promise<string[]> {
+  try {
+    return (await readdir(dir)).filter(isSafeBodyFile)
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return []
+    throw e
+  }
+}
+
+async function removeBodies(dir: string): Promise<void> {
+  for (const file of await listBodies(dir)) await unlink(join(dir, file))
+  await rmdir(dir).catch(() => {})
 }
 
 async function removeEntryBodies(
@@ -392,7 +408,7 @@ export async function moveTimeline(
       if (!kept) {
         // Removed first, so a failed move never shows another request's history.
         await rm(to, { force: true })
-        await rm(toBodies, { recursive: true, force: true })
+        await removeBodies(toBodies)
       }
       const entries = await loadTimeline(colDir, fromId)
       if (kept && entries.length > 0)
@@ -402,11 +418,10 @@ export async function moveTimeline(
 
       try {
         await mkdir(dirname(to), { recursive: true })
-        await cp(fromBodies, toBodies, { recursive: true }).catch(
-          (e: NodeJS.ErrnoException) => {
-            if (e.code !== "ENOENT") throw e
-          },
-        )
+        const bodies = await listBodies(fromBodies)
+        if (bodies.length > 0) await mkdir(toBodies, { recursive: true })
+        for (const file of bodies)
+          await copyFile(join(fromBodies, file), join(toBodies, file))
         await writeFile(
           temporary,
           yaml.dump(
@@ -420,12 +435,12 @@ export async function moveTimeline(
         await replaceFile(temporary, to)
       } catch (e) {
         await rm(temporary, { force: true }).catch(() => {})
-        await rm(toBodies, { recursive: true, force: true }).catch(() => {})
+        await removeBodies(toBodies).catch(() => {})
         throw e
       }
       // The history is already at the new ID, so a leftover copy is harmless.
       await rm(from, { force: true }).catch(() => {})
-      await rm(fromBodies, { recursive: true, force: true }).catch(() => {})
+      await removeBodies(fromBodies).catch(() => {})
     } catch (e) {
       keptHistory.add(from)
       throw new Error("filestore.moveTimeline: failed to move timeline", {
