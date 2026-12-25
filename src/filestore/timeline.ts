@@ -523,10 +523,10 @@ export function saveRuns(
         await mkdir(dirname(path), { recursive: true })
         await replaceTimeline(
           path,
-          [{ ...run, ...(envName && { envName }) }, ...saved].slice(
-            0,
-            maxEntries,
-          ),
+          // A long run can save after a newer one.
+          [{ ...run, ...(envName && { envName }) }, ...saved]
+            .sort((a, b) => b.timestamp - a.timestamp)
+            .slice(0, maxEntries),
         )
       }),
     ),
@@ -761,8 +761,11 @@ async function pruneEntries(colDir: string, maxEntries: number): Promise<void> {
     const dir = timelineDir(colDir)
     try {
       if (maxEntries === 0) {
-        await rm(dir, { recursive: true, force: true })
         await mkdir(dir, { recursive: true })
+        for (const name of await readdir(dir))
+          // pruneRuns() removes the runs, and another process may hold their lock.
+          if (!name.startsWith(".runs"))
+            await rm(join(dir, name), { recursive: true, force: true })
         return
       }
       for (const filePath of await collectTimelineFiles(dir)) {

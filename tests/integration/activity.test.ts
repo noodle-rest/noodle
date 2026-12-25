@@ -564,6 +564,29 @@ scripts:
     expect(await readdir(join(dir, ".timeline"))).toEqual([])
   })
 
+  it("keeps the newest runs when an older one is saved later", async () => {
+    await saveRuns(dir, [["health", record({ id: "new", timestamp: 2 })]], 2, 0)
+    await saveRuns(dir, [["health", record({ id: "old", timestamp: 1 })]], 2, 0)
+    expect((await loadRuns(dir, "health")).map(({ id }) => id)).toEqual([
+      "new",
+      "old",
+    ])
+    await saveRuns(
+      dir,
+      [["health", record({ id: "older", timestamp: 0 })]],
+      1,
+      0,
+    )
+    expect((await loadRuns(dir, "health")).map(({ id }) => id)).toEqual(["new"])
+  })
+
+  it("leaves the lock of a running writer when it clears the history", async () => {
+    await send("health")
+    await mkdir(join(dir, ".timeline/.runs.lock"))
+    await pruneTimeline(dir, 0)
+    expect(await readdir(join(dir, ".timeline"))).toEqual([".runs.lock"])
+  })
+
   it("follows request and environment renames", async () => {
     await saveRuns(dir, [["health", record({ id: "a" })]], 50, 0)
     await saveRuns(dir, [["orders/get", record({ id: "left behind" })]], 50, 0)

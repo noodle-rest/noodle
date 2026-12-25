@@ -946,6 +946,8 @@ async function runRequest(
   consoleTiming = false,
   signal?: AbortSignal,
   stream?: ResponseStreamOptions,
+  /** False saves the redaction of a response body that nobody reads. */
+  detailBody = true,
 ): Promise<RequestRunResult> {
   const lifecycle = await executeRequestLifecycle({
     request,
@@ -1158,14 +1160,20 @@ async function runRequest(
       )
     }
   }
+  const detailResponse = detailBody ? response : { ...response, body: "" }
   onDetail?.(
     {
       requestId: request.id,
       entry: buildTimelineEntry(
         lifecycle.request,
         lifecycle.status === "cancelled"
-          ? { status: "cancelled", response, execution, error: lifecycle.error }
-          : { status: "done", response, execution },
+          ? {
+              status: "cancelled",
+              response: detailResponse,
+              execution,
+              error: lifecycle.error,
+            }
+          : { status: "done", response: detailResponse, execution },
         environment?.name,
         undefined,
         responseSecretValues,
@@ -1550,6 +1558,7 @@ export async function collectionRun(
               syntaxPreflight,
               signal,
               { maxStreamBytes },
+              onDetail !== undefined,
             )),
             durationMs: Math.max(0, performance.now() - executionStartedAt),
             ...(stage ? { stage } : {}),
@@ -1671,6 +1680,7 @@ export async function requestRun(
         false,
         options.signal,
         options.stream,
+        false,
       )
     } finally {
       await closeCookieJar(cookies)
