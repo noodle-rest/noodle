@@ -458,8 +458,11 @@ export interface ActivityRun {
 function withRunsLock(
   colDir: string,
   operation: () => Promise<void>,
+  onlyExisting = false,
 ): Promise<void> {
   return withTimelineLock(colDir, async () => {
+    // Checked here, after the saves that wait before this operation.
+    if (onlyExisting && !existsSync(runsDir(colDir))) return
     const lock = await acquireFileLock(runsDir(colDir), {
       // Short, because manual history and a quit wait for it too.
       lockTimeoutMs: 2000,
@@ -491,7 +494,8 @@ async function readRuns(path: string): Promise<ActivityRun[]> {
     throw e
   }
   const data = yaml.load(raw)
-  if (!Array.isArray(data)) throw new Error("run history is not a list")
+  if (!Array.isArray(data) || data.some((run) => !(run instanceof Object)))
+    throw new Error("run history is not a list of runs")
   return data as ActivityRun[]
 }
 
@@ -538,21 +542,25 @@ async function moveRuns(
   fromId: string,
   toId: string,
 ): Promise<void> {
-  if (!existsSync(runsDir(colDir))) return
   const from = runsPath(colDir, fromId)
   const to = runsPath(colDir, toId)
   try {
-    await withRunsLock(colDir, async () => {
-      const kept = keptHistory.has(to)
-      // Removed first, so a failed move never shows another request's runs.
-      if (!kept) await rm(to, { force: true })
-      if (existsSync(from)) {
-        if (kept) throw new Error("the new ID holds runs kept by a failed move")
-        await mkdir(dirname(to), { recursive: true })
-        await replaceFile(from, to)
-      }
-      keptHistory.delete(to)
-    })
+    await withRunsLock(
+      colDir,
+      async () => {
+        const kept = keptHistory.has(to)
+        // Removed first, so a failed move never shows another request's runs.
+        if (!kept) await rm(to, { force: true })
+        if (existsSync(from)) {
+          if (kept)
+            throw new Error("the new ID holds runs kept by a failed move")
+          await mkdir(dirname(to), { recursive: true })
+          await replaceFile(from, to)
+        }
+        keptHistory.delete(to)
+      },
+      true,
+    )
   } catch (e) {
     keptHistory.add(from)
     throw e
@@ -565,16 +573,19 @@ async function updateRuns(
   read: typeof readRuns,
   change: (runs: ActivityRun[]) => ActivityRun[] | null,
 ): Promise<void> {
-  if (!existsSync(runsDir(colDir))) return
-  await withRunsLock(colDir, async () => {
-    const paths = await collectTimelineFiles(runsDir(colDir))
-    await settleAll(
-      paths.map(async (path) => {
-        const changed = change(await read(path))
-        if (changed) await replaceTimeline(path, changed)
-      }),
-    )
-  })
+  await withRunsLock(
+    colDir,
+    async () => {
+      const paths = await collectTimelineFiles(runsDir(colDir))
+      await settleAll(
+        paths.map(async (path) => {
+          const changed = change(await read(path))
+          if (changed) await replaceTimeline(path, changed)
+        }),
+      )
+    },
+    true,
+  )
 }
 
 /** Moves the history and the runs of a renamed request. */
@@ -743,12 +754,12 @@ export async function pruneTimeline(
 }
 
 async function pruneRuns(colDir: string, maxEntries: number): Promise<void> {
-  if (maxEntries === 0) {
-    if (!existsSync(runsDir(colDir))) return
-    return withRunsLock(colDir, () =>
-      rm(runsDir(colDir), { recursive: true, force: true }),
+  if (maxEntries === 0)
+    return withRunsLock(
+      colDir,
+      () => rm(runsDir(colDir), { recursive: true, force: true }),
+      true,
     )
-  }
   await updateRuns(
     colDir,
     (path) => readRuns(path).catch(() => []),

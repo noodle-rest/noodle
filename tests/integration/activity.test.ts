@@ -607,6 +607,26 @@ scripts:
     expect((await loadRuns(dir, "health")).map(({ id }) => id)).toEqual(["new"])
   })
 
+  it("starts a damaged run file over", async () => {
+    const path = join(dir, ".timeline/.runs/health.yml")
+    await mkdir(join(path, ".."), { recursive: true })
+    await writeFile(path, "- null\n- id: a\n  timestamp: 1\n")
+    expect((await collectionActivity(dir, ["health"])).requests).toMatchObject([
+      { state: "unreadable" },
+    ])
+    await run(["health"])
+    expect(await loadRuns(dir, "health")).toHaveLength(1)
+  })
+
+  it("moves the first run of a request that is renamed while it is saved", async () => {
+    await Promise.all([
+      saveRuns(dir, [["health", record({ id: "first" })]], 50, Date.now()),
+      moveTimeline(dir, "health", "renamed"),
+    ])
+    expect(await loadRuns(dir, "health")).toEqual([])
+    expect(await loadRuns(dir, "renamed")).toMatchObject([{ id: "first" }])
+  })
+
   it("leaves the lock of a running writer when it clears the history", async () => {
     await send("health")
     await mkdir(join(dir, ".timeline/.runs.lock"))
