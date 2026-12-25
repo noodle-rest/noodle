@@ -11,6 +11,7 @@
     "dev": "bun dev/run.ts",
     "dev:server": "bun dev/server.ts",
     "dev:check": "bun dev/check.ts",
+    "gui": "cd gui && bun install --frozen-lockfile && bun run tauri dev",
     "test": "bun scripts/test.ts",
     "script:generate": "bun scripts/generate-script-api.ts",
     "script:check": "bun scripts/generate-script-api.ts --check",
