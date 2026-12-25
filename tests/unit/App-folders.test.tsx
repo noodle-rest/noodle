@@ -33,6 +33,9 @@ import { createTestRender, waitForHookState } from "../testRender"
 const testRender = createTestRender()
 const noop = () => {}
 const yes = () => true
+// Stable, as in the app: new ones would refresh every binding.
+const keybinds = bindingDefaults()
+let setHistoryLimit!: (limit: number) => void
 
 function Harness({
   dir,
@@ -45,6 +48,8 @@ function Harness({
 }) {
   const renderer = useRenderer()
   const [keymap] = useState(() => createNoodleKeymap(renderer))
+  const [historyLimit, setLimit] = useState(50)
+  setHistoryLimit = setLimit
   return (
     <KeymapProvider keymap={keymap}>
       <ThemeProvider activeIndex={0} previewIndex={null}>
@@ -59,7 +64,7 @@ function Harness({
             previewIndex={null}
             setPreviewIndex={noop}
             onThemeChange={noop}
-            keybinds={bindingDefaults()}
+            keybinds={keybinds}
             onKeybindChange={yes}
             settingsScope="global"
             globalSettingsCategory="appearance"
@@ -79,7 +84,7 @@ function Harness({
             collectionProxyCredentials={{}}
             tlsPassphrases={{}}
             cookiesEnabled={false}
-            timelineMaxEntries={50}
+            timelineMaxEntries={historyLimit}
             formatOnSave
             noProxy
             systemProxy={{ bypass: [] }}
@@ -600,6 +605,21 @@ describe("folder tabs and request history in the TUI", () => {
         expect(await readdir(downloads)).toEqual(["users-activity.csv"])
       },
     )
+
+    it("uses a changed history limit", async () => {
+      for (const timestamp of [1_000, 2_000, 3_000])
+        await saveSend("users/get", timestamp)
+      await start()
+      await selectFolder("users")
+      await act(async () => setHistoryLimit(2))
+      await openTab("activity")
+      await focusFolder()
+      await act(async () => h.mockInput.pressKey("x"))
+      await waitForHookState(h, () => notify.mock.calls.length > 0)
+      expect(
+        readFileSync(join(downloads, "users-activity.csv"), "utf8"),
+      ).toContain("GET,sent,2,2,")
+    })
 
     it("reports a failure, and is absent without a selected folder", async () => {
       await writeFile(downloads, "not a folder")

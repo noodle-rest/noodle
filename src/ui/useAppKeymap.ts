@@ -67,6 +67,7 @@ export function useAppKeymap(args: UseAppKeymapArgs): void {
   const bindingDeps = [
     args.runtime.keybinds,
     args.runtime.collectionDir,
+    args.runtime.timelineMaxEntries,
     args.runtime.confirmUndoAll,
   ]
 

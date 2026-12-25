@@ -496,9 +496,8 @@ async function collectTimelineFiles(dir: string): Promise<string[]> {
   const nested = await Promise.all(
     entries.map((entry) => {
       const path = join(dir, entry.name)
-      if (entry.isDirectory() && !entry.name.endsWith(".yml.bodies")) {
-        return collectTimelineFiles(path)
-      }
+      // A body directory can also be a folder that holds history.
+      if (entry.isDirectory()) return collectTimelineFiles(path)
       return Promise.resolve(
         entry.isFile() && entry.name.endsWith(".yml") ? [path] : [],
       )

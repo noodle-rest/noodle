@@ -233,8 +233,15 @@ async function loadHistories(
 function csvCell(value: string | number | null): string {
   if (typeof value !== "string") return String(value ?? "")
   // A spreadsheet would run text from a server or a file name as a formula.
-  const text = /^[=+\-@]/.test(value) ? `'${value}` : value
+  const text = /^[\s\p{Cc}]*[=+\-@]/u.test(value) ? `'${value}` : value
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+}
+
+/** An exported file gets shared, and a URL can hold credentials. */
+function withoutUrls(text: string): string {
+  return text
+    .replace(/(\binvalid url) .*/i, "$1")
+    .replace(/[a-z][a-z\d+.-]*:\/\/\S+/gi, "<url>")
 }
 
 /** What the Activity tab shows, with one row per request. */
@@ -255,7 +262,7 @@ export function activityCsv(
       round(request.typicalMs),
       round(request.slowestMs),
       request.lastSent && new Date(request.lastSent).toISOString(),
-      request.lastFailure,
+      request.lastFailure && withoutUrls(request.lastFailure),
     ]
   })
   const header =

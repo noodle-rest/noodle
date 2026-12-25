@@ -886,6 +886,13 @@ describe("renameTimelineEnvironment", () => {
     },
   )
 
+  it("includes a folder named like a body directory", async () => {
+    await save("get", "dev", undefined, "x".repeat(20_000))
+    await save("get.yml.bodies/a", "dev")
+    await renameTimelineEnvironment(dir, "dev", "development")
+    expect(await names("get.yml.bodies/a")).toEqual(["development"])
+  })
+
   it("waits for running history updates before a quit", async () => {
     await save("a", "dev")
     await save("b", "dev")

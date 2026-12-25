@@ -325,10 +325,23 @@ describe("activityCsv", () => {
     )
   })
 
+  it("leaves URLs out of the failure reasons", () => {
+    const reason = (message: string) =>
+      csv([history([{ error: { message } }])], null)
+        .split("\r\n")[1]!
+        .split("Z,")[1]
+    expect(
+      reason('requests.send: invalid url "api/x?token=a"b": not a URL'),
+    ).toBe("requests.send: invalid url")
+    expect(reason("Cannot reach https://user:pw@host/x?token=a now")).toBe(
+      "Cannot reach <url> now",
+    )
+  })
+
   it("quotes separators and keeps text from running as a formula", () => {
     const rows = csv(
       [
-        history([{ error: { message: '=HYPERLINK("http://x"),1' } }], "a,b"),
+        history([{ error: { message: '=SUM("a"),1' } }], "a,b"),
         history([], "@SUM"),
         history([], "=1"),
         history([], "+1"),
@@ -338,7 +351,8 @@ describe("activityCsv", () => {
       null,
     )
     expect(rows).toContain('"a,b"')
-    expect(rows).toContain(`,"'=HYPERLINK(""http://x""),1"\r\n`)
+    expect(csv([history([])], "\t =1")).toContain("\r\n'\t =1,List")
+    expect(rows).toContain(`,"'=SUM(""a""),1"\r\n`)
     for (const name of ["'@SUM", "'=1", "'+1", "'-1", "東京"])
       expect(rows).toContain(`,${name},GET`)
   })
