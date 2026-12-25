@@ -18,7 +18,14 @@ import {
   type ResolveRef,
   type Warn,
 } from "./schemaExample"
-import { slugify, METHOD_UPPER, setOwn } from "../shared"
+import {
+  descriptionFields,
+  FIELD_DESCRIPTIONS_MESSAGE,
+  hasDescription,
+  slugify,
+  METHOD_UPPER,
+  setOwn,
+} from "../shared"
 import {
   openApiPathTemplateToColon,
   URL_PATH_TOKEN_RE,
@@ -30,7 +37,8 @@ export { slugify, METHOD_UPPER }
 
 export interface Normalized {
   openapi: string
-  info?: { title?: unknown }
+  info?: { title?: unknown; description?: unknown }
+  tags?: unknown
   servers?: unknown
   paths: Record<string, unknown>
   security?: unknown
@@ -297,6 +305,28 @@ function collectBody(
   return {}
 }
 
+// Checks the body and its top-level fields, not nested schemas.
+function hasBodyDescription(
+  requestBody: unknown,
+  resolve: ResolveRef = (value) => value,
+): boolean {
+  if (hasDescription(requestBody)) return true
+  const body = resolve(requestBody)
+  if (!isMapping(body)) return false
+  if (hasDescription(body)) return true
+  if (!isMapping(body.content)) return false
+  return Object.values(body.content).some((media) => {
+    const schema = isMapping(media) ? resolve(media.schema, true) : undefined
+    return (
+      isMapping(schema) &&
+      isMapping(schema.properties) &&
+      Object.values(schema.properties).some((property) =>
+        hasDescription(resolve(property, true)),
+      )
+    )
+  })
+}
+
 export function convertTpl(v: string): string {
   return v.replace(/\{\{(\w+)\}\}/g, "$$$1")
 }
@@ -340,6 +370,9 @@ function collectParams(
       )
       return
     }
+    // A 3.1 reference can carry its own description, which resolve() drops.
+    if (hasDescription(raw) || hasDescription(p))
+      warn?.("description", FIELD_DESCRIPTIONS_MESSAGE)
     if (resolve) {
       const schema = resolve(p.schema, true)
       if (schema === undefined && p.schema !== undefined)
@@ -791,6 +824,8 @@ export function mapCollection(n: Normalized): ImportResult {
         )
 
       const { contentType, ...body } = collectBody(op, resolve, warn)
+      if (hasBodyDescription(op.requestBody, resolve))
+        warn("description", FIELD_DESCRIPTIONS_MESSAGE)
       if (
         contentType &&
         !Object.keys(headers).some(
@@ -803,6 +838,7 @@ export function mapCollection(n: Normalized): ImportResult {
       const req: Request = {
         id: reqId,
         name: reqName,
+        ...descriptionFields(op.description),
         method,
         url,
         timeout: 0,
@@ -835,6 +871,7 @@ export function mapCollection(n: Normalized): ImportResult {
     }
   }
 
+  const tagObjects = Array.isArray(n.tags) ? n.tags.filter(isMapping) : []
   for (const [tag, reqs] of tagFolders) {
     const folderId = slugify(tag) || `tag-untitled`
     rootItems.push({
@@ -842,6 +879,9 @@ export function mapCollection(n: Normalized): ImportResult {
       data: {
         id: folderId,
         name: tag,
+        ...descriptionFields(
+          tagObjects.find((entry) => entry.name === tag)?.description,
+        ),
         path: folderId,
         children: reqs.map((r) => {
           r.id = `${folderId}/${r.id}`
@@ -967,6 +1007,7 @@ export function mapCollection(n: Normalized): ImportResult {
 
   return {
     collection: { id, name, items: rootItems },
+    ...descriptionFields(n.info?.description),
     environments,
     ...(warnings.length ? { warnings } : {}),
   }

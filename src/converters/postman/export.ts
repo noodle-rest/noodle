@@ -357,6 +357,7 @@ function postmanRequest(
   const body = postmanBody(request)
   const auth = postmanAuth(request.auth)
   const result: PostmanObject = {
+    ...(request.description ? { description: request.description } : {}),
     method: request.method,
     header: Object.entries(headers).map(([key, entry]) => ({
       key: toPostmanTpl(key),
@@ -370,7 +371,10 @@ function postmanRequest(
   return result
 }
 
-export function exportPostman(collection: Collection): PostmanExportResult {
+export function exportPostman(
+  collection: Collection,
+  description?: string,
+): PostmanExportResult {
   let operationCount = 0
 
   const items = (entries: CollectionItem[]): PostmanObject[] =>
@@ -379,6 +383,9 @@ export function exportPostman(collection: Collection): PostmanExportResult {
         const auth = folderAuth(entry.data.overrides?.auth)
         const result: PostmanObject = {
           name: entry.data.name,
+          ...(entry.data.description
+            ? { description: entry.data.description }
+            : {}),
           item: items(entry.data.children),
         }
         if (auth) result.auth = auth
@@ -404,7 +411,11 @@ export function exportPostman(collection: Collection): PostmanExportResult {
   const auth = postmanAuth(collection.auth)
   return {
     document: {
-      info: { name: collection.name, schema: POSTMAN_SCHEMA },
+      info: {
+        name: collection.name,
+        ...(description ? { description } : {}),
+        schema: POSTMAN_SCHEMA,
+      },
       item: items(collection.items),
       ...(auth ? { auth } : {}),
     },

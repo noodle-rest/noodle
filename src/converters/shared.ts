@@ -1,6 +1,26 @@
 import * as yaml from "../yaml"
 import type { Method } from "../schema"
 import type { UnsupportedImportWarning } from "./index"
+import { normalizeDescription } from "../lang/description"
+
+export const FIELD_DESCRIPTIONS_MESSAGE =
+  "Descriptions of parameters, headers, or body fields were not imported."
+
+// Copied as written: variables in a description are never converted.
+export function descriptionFields(value: unknown): { description?: string } {
+  const description =
+    typeof value === "string" ? normalizeDescription(value) : undefined
+  return description ? { description } : {}
+}
+
+export function hasDescription(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "description" in value &&
+    !!descriptionFields(value.description).description
+  )
+}
 
 export type FieldWarn = (
   code: UnsupportedImportWarning["code"],

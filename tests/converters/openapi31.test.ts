@@ -336,7 +336,7 @@ describe("OpenAPI 3.1 request bodies", () => {
       bodyType: "multipart",
       formData: [{ name: "file", value: "", type: "file", enabled: true }],
     })
-    expect(result.warnings).toBeUndefined()
+    expect(result.warnings).toMatchObject([{ field: "description" }])
   })
 
   it.each(["multipart/form-data", "application/x-www-form-urlencoded"])(
@@ -457,9 +457,9 @@ describe("OpenAPI 3.1 request bodies", () => {
         next: { ...node, description: "next" },
       },
     }
-    expect(requestBody({ schema: node }, { schemas: { Node } })).toEqual({
+    expect(requestBody({ schema: node }, { schemas: { Node } })).toMatchObject({
       body: { id: 0 },
-      warnings: undefined,
+      warnings: [{ field: "description" }],
     })
   })
 

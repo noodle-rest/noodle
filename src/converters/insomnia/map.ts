@@ -18,7 +18,10 @@ import {
   unconvertedScriptWarning,
 } from "../scriptCompatibility"
 import {
+  descriptionFields,
+  FIELD_DESCRIPTIONS_MESSAGE,
   fieldWarner,
+  hasDescription,
   METHOD_UPPER,
   setOwn,
   slugify,
@@ -388,6 +391,15 @@ function mapRequest(
       "body",
       "Noodle has no body type for this text. Set the Content-Type header by hand.",
     )
+  if (
+    [
+      resource.headers,
+      resource.parameters,
+      resource.pathParameters,
+      asRecord(resource.body)?.params,
+    ].some((fields) => Array.isArray(fields) && fields.some(hasDescription))
+  )
+    warn("unsupported-description", "description", FIELD_DESCRIPTIONS_MESSAGE)
   if (hasTemplate(request))
     warn(
       "unsupported-variable",
@@ -653,6 +665,7 @@ export async function mapExport(
             id: folderId,
             name: stringValue(resource.name) || folderId,
             path,
+            ...descriptionFields(resource.description),
             children: mapItems(resourceId, path, childAncestorIds),
           },
         })
@@ -685,7 +698,11 @@ export async function mapExport(
         usedIds.add(requestId)
         items.push({
           type: "request",
-          data: { ...request, ...scriptFields.get(resource) },
+          data: {
+            ...request,
+            ...descriptionFields(resource.description),
+            ...scriptFields.get(resource),
+          },
         })
       }
     }
@@ -716,6 +733,7 @@ export async function mapExport(
       name,
       items,
     },
+    ...descriptionFields(workspace.description),
     environments: mapEnvironments(resources, workspaceId, warnFor),
     ...(warnings.length ? { warnings } : {}),
   }

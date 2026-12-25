@@ -41,6 +41,7 @@ export interface UnsupportedImportWarning {
     | "unsupported-variable"
     | "unsupported-setting"
     | "unsupported-example"
+    | "unsupported-description"
   format: "postman" | "insomnia"
   itemPath: string[]
   field: string
@@ -75,6 +76,7 @@ const DOCS_SECTIONS: Record<ImportWarning["code"], string> = {
   "unsupported-variable": "variables",
   "unsupported-setting": "settings",
   "unsupported-example": "saved-examples",
+  "unsupported-description": "what-is-not-imported",
 }
 
 export function importWarningDocsUrl(
@@ -126,6 +128,8 @@ export function importWarningHelp(warnings: ImportWarning[]): string[] {
 
 export interface ImportResult<W extends ImportWarning = ImportWarning> {
   collection: Collection
+  // Saved to settings.yml when the import creates the collection.
+  description?: string
   environments: Environment[]
   warnings?: W[]
 }

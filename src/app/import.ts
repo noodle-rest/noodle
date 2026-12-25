@@ -650,7 +650,14 @@ export async function writeImport(plan: ImportPlan): Promise<ImportSummary> {
       await saveSettings(collDir, {
         ...settings,
         collectionId: settings.collectionId ?? randomUUID(),
-        ...(!intoExisting ? { schemaVersion: AUTH_INHERITANCE_VERSION } : {}),
+        ...(!intoExisting
+          ? {
+              schemaVersion: AUTH_INHERITANCE_VERSION,
+              ...(result.description
+                ? { description: result.description }
+                : {}),
+            }
+          : {}),
         ...(result.collection.auth ? { auth: result.collection.auth } : {}),
         ...(result.collection.scripts
           ? { scripts: result.collection.scripts }

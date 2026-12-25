@@ -36,6 +36,7 @@ export interface OpenApiExportResult {
 
 export interface OpenApiExportOptions {
   servers?: OpenApiObject[]
+  description?: string
 }
 
 const PATH_PARAM_RE = /:([\w-]+)(?=\/|\.|$)/g
@@ -58,6 +59,21 @@ function collectRequests(
       ? [{ request: item.data, tag }]
       : collectRequests(item.data.children, item.data.name),
   )
+}
+
+// Tags are folder names; the first description wins when a name repeats.
+function folderDescriptions(
+  items: CollectionItem[],
+  descriptions = new Map<string, string>(),
+): Map<string, string> {
+  for (const item of items) {
+    if (item.type === "request") continue
+    const { name, description, children } = item.data
+    if (description && !descriptions.has(name))
+      descriptions.set(name, description)
+    folderDescriptions(children, descriptions)
+  }
+  return descriptions
 }
 
 function serverFor(url: string): OpenApiObject {
@@ -580,12 +596,13 @@ function serverKey(server: OpenApiObject | undefined): string | undefined {
 
 export function exportOpenApi(
   collection: Collection,
-  { servers = [] }: OpenApiExportOptions = {},
+  { servers = [], description }: OpenApiExportOptions = {},
 ): OpenApiExportResult {
   const paths: Record<string, OpenApiObject> = {}
   const schemes: Record<string, OpenApiObject> = {}
   const operations: { operation: OpenApiObject; server?: OpenApiObject }[] = []
   const seenOperations = new Map<string, string>()
+  const tagDescriptions = folderDescriptions(collection.items)
 
   for (const { request, tag } of collectRequests(collection.items)) {
     const effective = mergeFolderOverrides(request, collection, request.id)
@@ -604,6 +621,7 @@ export function exportOpenApi(
     const operation: OpenApiObject = {
       operationId: effective.id,
       summary: effective.name,
+      ...(request.description ? { description: request.description } : {}),
       responses: { default: { description: "Response" } },
     }
     if (tag) operation.tags = [tag]
@@ -621,7 +639,19 @@ export function exportOpenApi(
 
   const document: OpenApiObject = {
     openapi: "3.0.3",
-    info: { title: collection.name, version: "1.0.0" },
+    info: {
+      title: collection.name,
+      ...(description ? { description } : {}),
+      version: "1.0.0",
+    },
+    ...(tagDescriptions.size
+      ? {
+          tags: [...tagDescriptions].map(([name, text]) => ({
+            name,
+            description: text,
+          })),
+        }
+      : {}),
     paths,
   }
   if (Object.keys(schemes).length > 0) {
