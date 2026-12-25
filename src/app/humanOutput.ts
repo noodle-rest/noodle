@@ -7,6 +7,7 @@ import {
 } from "../converters"
 import type {
   AuditIssue,
+  CollectionActivityResult,
   CollectionInspectResult,
   CollectionListResult,
   CollectionRunPreview,
@@ -15,6 +16,9 @@ import type {
   RequestRunResult,
   WorkspaceAuditResult,
 } from "./services"
+import { stringWidth } from "bun"
+import { activitySummary, elsewhereNote, requestCells } from "../folderActivity"
+import { relativeTime, shortMethod } from "../format"
 import { scriptExecutionSucceeded } from "../preRequestScript"
 import { scriptSourceLabel } from "../scriptInheritance"
 import { formatScriptRequestSummary } from "../scriptRequests"
@@ -209,6 +213,68 @@ export function formatCollectionInspect(data: CollectionInspectResult): string {
     `Available environments: ${data.environments.join(", ") || "none"}`,
     ...(data.tree.length ? ["", ...formatTree(data.tree)] : []),
   ].join("\n")
+}
+
+/** Aligns the columns and drops the ones without text. */
+function formatRows(rows: string[][]): string {
+  const widths = (rows[0] ?? []).map((_, column) =>
+    Math.max(...rows.map((row) => stringWidth(row[column]!))),
+  )
+  return rows
+    .map((row) =>
+      row
+        .map((cell, column) =>
+          cell.padEnd(cell.length + widths[column]! - stringWidth(cell)),
+        )
+        .filter((_, column) => widths[column]! > 0)
+        .join("  ")
+        .trimEnd(),
+    )
+    .join("\n")
+}
+
+export function formatCollectionActivity(
+  data: CollectionActivityResult,
+): string {
+  const { sent, success, results } = activitySummary(data)
+  const listed = data.requests.filter(({ state }) => state !== "never-sent")
+  const unsent = data.requests.filter(({ state }) => state === "never-sent")
+  const sections = [
+    formatRows([
+      ["Environment", data.environment ?? "No environment"],
+      ["Sent", sent],
+      ["Success", success ? `${success} ${results}` : "no completed sends"],
+    ]),
+    data.onlyElsewhere && elsewhereNote(data.environment).join("\n"),
+    formatRows(
+      listed.map((request) => {
+        const { method, time, slowest, last } = requestCells(request)
+        const state = request.state.replaceAll("-", " ")
+        return [
+          method,
+          request.name,
+          request.state === "sent" ? time : state,
+          slowest,
+          last,
+        ]
+      }),
+    ),
+    data.failures.length > 0 &&
+      `Recent failures\n${formatRows(
+        data.failures.map(({ timestamp, source, method, name, reason }) => [
+          relativeTime(timestamp),
+          source,
+          shortMethod(method),
+          name,
+          reason,
+        ]),
+      )}`,
+    unsent.length > 0 &&
+      `Never sent\n${formatRows(
+        unsent.map(({ method, name }) => [shortMethod(method), name]),
+      )}`,
+  ]
+  return escapeTerminalControls(sections.filter(Boolean).join("\n\n"))
 }
 
 export function formatCollectionFormat(data: {

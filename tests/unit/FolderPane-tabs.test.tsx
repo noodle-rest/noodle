@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ScrollBoxRenderable } from "@opentui/core"
@@ -28,6 +28,9 @@ import type {
   TimelineEntry,
 } from "../../src/schema"
 import * as filestore from "../../src/filestore"
+import { collectionActivity } from "../../src/app/services"
+import { formatCollectionActivity } from "../../src/app/humanOutput"
+import { flattenRequests } from "../../src/ui/tree"
 
 const testRender = createTestRender()
 const empty: Folder = { id: "api", path: "api", name: "API", children: [] }
@@ -396,8 +399,9 @@ describe("folder Activity tab", () => {
   ) => {
     const h = await mount(api, interactive, { collectionDir: dir, ...options })
     await h.openActivity()
-    await h.waitFor((frame) => frame.includes("Manual sends only"))
-    await h.waitFor((frame) => !frame.includes("Loading..."))
+    await h.waitFor((frame) =>
+      /Environment|No activity yet|No requests in this folder/.test(frame),
+    )
     await h.settle()
     return h
   }
@@ -537,7 +541,7 @@ describe("folder Activity tab", () => {
     await send("api/one")
     const api = folder("api", [request("api/one", "One")])
     const h = await openFolder(api)
-    expect(h.captureCharFrame()).toContain("of 1 saved send")
+    expect(h.captureCharFrame()).toContain("of 1 result")
     expect(load).toHaveBeenCalledTimes(1)
 
     await act(() => h.draft().setDescription("edited"))
@@ -552,9 +556,9 @@ describe("folder Activity tab", () => {
     })
     await h.historySaved()
     await h.settle()
-    expect(h.captureCharFrame()).toContain("of 1 saved send")
+    expect(h.captureCharFrame()).toContain("of 1 result")
     await act(async () => release.resolve())
-    await h.waitFor((frame) => frame.includes("of 2 saved sends"))
+    await h.waitFor((frame) => frame.includes("of 2 results"))
 
     // The description draft is still open while the requests change.
     await h.switchFolder({
@@ -578,14 +582,14 @@ describe("folder Activity tab", () => {
     expect(load).toHaveBeenCalledTimes(3)
     const refund = () => line(h.captureCharFrame(), "payments/Refund")
     expect(h.captureCharFrame()).toMatch(/Environment +dev/)
-    expect(h.captureCharFrame()).toMatch(/Success +69% of 13 saved sends/)
+    expect(h.captureCharFrame()).toMatch(/Success +69% of 13 results/)
     expect(neverSent(h.captureCharFrame())).toContain("payments/Refund")
     expect(h.captureCharFrame()).not.toContain("404 Not Found")
 
     await h.setEnvironment("prod")
     await h.settle()
     expect(h.captureCharFrame()).toMatch(/Environment +prod/)
-    expect(h.captureCharFrame()).toMatch(/Success +0% of 1 saved send\b/)
+    expect(h.captureCharFrame()).toMatch(/Success +0% of 1 result\b/)
     expect(refund()).toContain("\u2014")
     expect(neverSent(h.captureCharFrame())).not.toContain("Refund")
     expect(neverSent(h.captureCharFrame())).toContain("List invoices")
@@ -642,6 +646,77 @@ describe("folder Activity tab", () => {
       expect(h.editor().editState.mode).toBe("browsing")
     },
   )
+
+  it("mixes runs with manual sends and shows the same numbers as the command", async () => {
+    await writeFile(join(dir, "settings.yml"), "environment: dev\n")
+    await mkdir(join(dir, ".environments"))
+    await writeFile(join(dir, ".environments/dev.env"), "")
+    const api = await seedExample()
+    for (const { id, name, method } of flattenRequests(api.children))
+      await filestore.saveRequest(dir, {
+        id,
+        name,
+        method,
+        url: "https://example.com",
+        headers: {},
+        params: [],
+        timeout: 0,
+      })
+    const run = {
+      timestamp: minutesAgo(2),
+      envName: "dev",
+      sent: 200,
+      failed: 0,
+      typicalMs: 300,
+      slowestMs: 9_000,
+    }
+    const failed = { failed: 3, reason: "500 Internal Server Error" }
+    await filestore.saveRuns(
+      dir,
+      [
+        ["api/create", { ...run, ...failed, id: "run-1", source: "runner" }],
+        ["api/payments/refund", { ...run, id: "run-2", source: "cli" }],
+      ],
+      50,
+      0,
+    )
+    const h = await openFolder(api, {
+      environment: "dev",
+      width: 110,
+      height: 30,
+    })
+    const frame = h.captureCharFrame()
+    expect(frame).not.toContain("Never sent")
+    expect(line(frame, "payments/Refund")).toMatch(/300ms +max 9.0s/)
+    expect(line(frame, "3 of 200 failed")).toContain("2m  runner  POST  Create")
+
+    const activity = await collectionActivity(dir, ["api/"])
+    const printed = formatCollectionActivity(activity)
+    for (const label of ["Sent", "Success"])
+      expect(content(frame)).toContain(
+        printed.split("\n").find((row) => row.startsWith(label))!,
+      )
+    for (const { name } of activity.requests) {
+      const cells = (text: string, start: string) =>
+        text
+          .split("\n")
+          .find((row) => row.includes(start))!
+          .match(/\d[\d.]*m?s?\b/g)
+      expect(cells(printed, `${name} `)).toEqual(
+        cells(content(frame), `${name.slice("api/".length)} `),
+      )
+    }
+    expect(activity.failures.map(({ source }) => source)).toEqual([
+      "runner",
+      "manual",
+      "manual",
+      "manual",
+      "manual",
+    ])
+
+    await h.click("activity-failure-api/create-run-1")
+    expect(h.opened).toEqual([{ requestId: "api/create" }])
+  })
 
   it("still edits with Enter on the other tabs", async () => {
     const h = await openFolder(await seedExample(), { environment: "dev" })
@@ -748,66 +823,60 @@ describe("folder Activity tab", () => {
     expect(h.opened).toEqual([{ requestId: ids[0]! }])
   })
 
-  it("marks the saved sends when a request reached the history limit", async () => {
+  it("marks the results when a request reached the history limit", async () => {
     await send("api/full", { count: 3 })
     const api = folder("api", [request("api/full", "Full")])
     const h = await openFolder(api, { timelineMaxEntries: 3 })
-    expect(h.captureCharFrame()).toContain("of 3+ saved sends")
+    expect(h.captureCharFrame()).toContain("of 3+ results")
     const below = await openFolder(api, { timelineMaxEntries: 4 })
-    expect(below.captureCharFrame()).toContain("of 3 saved sends")
+    expect(below.captureCharFrame()).toContain("of 3 results")
   })
 
   const FRAME_120 = `
-  Manual sends only, not Runner or CLI
-
   Environment  dev
   Sent         2 of 3 requests
-  Success      69% of 13 saved sends
+  Success      69% of 13 results
 
   GET   List invoices  120ms  max 900ms  ━━─────────────────────────────────────────────────────────────────────  1m
   POST  Create         4.2s   max 4.2s   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  3h
 
   Recent failures
-  3m  GET   List invoices  Test failed: returns 20 items
-  3h  POST  Create         500 Internal Server Error
-  4h  POST  Create         500 Internal Server Error
-  5h  POST  Create         500 Internal Server Error
+  3m  manual  GET   List invoices  Test failed: returns 20 items
+  3h  manual  POST  Create         500 Internal Server Error
+  4h  manual  POST  Create         500 Internal Server Error
+  5h  manual  POST  Create         500 Internal Server Error
 
   Never sent
   GET  payments/Refund`
   const FRAME_80 = `
-  Manual sends only, not Runner or CLI
-
   Environment  dev
   Sent         2 of 3 requests
-  Success      69% of 13 saved sends
+  Success      69% of 13 results
 
   GET   List invoices  120ms  max 900ms  ━──────────────────────────────  1m
   POST  Create         4.2s   max 4.2s   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  3h
 
   Recent failures
-  3m  GET   List invoices  Test failed: returns 20 items
-  3h  POST  Create         500 Internal Server Error
-  4h  POST  Create         500 Internal Server Error
-  5h  POST  Create         500 Internal Server Error
+  3m  manual  GET   List invoices  Test failed: returns 20 items
+  3h  manual  POST  Create         500 Internal Server Error
+  4h  manual  POST  Create         500 Internal Server Error
+  5h  manual  POST  Create         500 Internal Server Error
 
   Never sent
   GET  payments/Refund`
   const FRAME_44 = `
-  Manual sends only, not Runner or CLI
-
   Environment  dev
   Sent         2 of 3 requests
-  Success      69% of 13 saved sends
+  Success      69% of 13 results
 
   GET   List invoices  120ms  1m
   POST  Create         4.2s   3h
 
   Recent failures
-  3m  GET   List invoices  Test failed:…
-  3h  POST  Create         500 Internal…
-  4h  POST  Create         500 Internal…
-  5h  POST  Create         500 Internal…
+  3m  manual  List invoic…  Test failed…
+  3h  manual  Create        500 Interna…
+  4h  manual  Create        500 Interna…
+  5h  manual  Create        500 Interna…
 
   Never sent
   GET  payments/Refund`

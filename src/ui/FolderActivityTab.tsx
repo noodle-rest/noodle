@@ -13,16 +13,19 @@ import {
   useState,
   type RefObject,
 } from "react"
+import {
+  activitySummary,
+  computeFolderActivity,
+  elsewhereNote,
+  requestCells,
+  type FolderActivity,
+  type RequestHistory,
+} from "../folderActivity"
+import { relativeTime, shortMethod } from "../format"
 import { truncateToWidth } from "./format"
 import { methodColor } from "./formatRequest"
 import { scrollByKey } from "./overlays/scrollByKey"
 import type { Theme } from "./theme"
-import { relativeTime, shortMethod } from "./timeline/formatTimeline"
-import {
-  computeFolderActivity,
-  type FolderActivity,
-  type RequestHistory,
-} from "./useFolderActivity"
 
 const LABEL_WIDTH = 13
 const GAP = 2
@@ -30,7 +33,7 @@ const MIN_BAR_WIDTH = 10
 
 export interface ActivityTarget {
   requestId: string
-  /** Key of the history entry to show, for a failure. */
+  /** Key of the history entry to show, for a failed manual send. */
   entryKey?: string
 }
 
@@ -47,7 +50,7 @@ export interface FolderActivityControls {
 }
 
 type RequestColumn = "method" | "time" | "slowest" | "bar" | "last"
-type FailureColumn = "method" | "last"
+type FailureColumn = "method" | "last" | "source"
 
 // Columns to hide when the text next to them gets narrower than this.
 const REQUEST_COLUMNS: [RequestColumn, number][] = [
@@ -60,6 +63,7 @@ const REQUEST_COLUMNS: [RequestColumn, number][] = [
 const FAILURE_COLUMNS: [FailureColumn, number][] = [
   ["method", 28],
   ["last", 24],
+  ["source", 16],
 ]
 
 /** Hides columns, least important first; `rest` is left for the text. */
@@ -78,11 +82,6 @@ function fitColumns<C extends string>(
   for (const [column, minimum] of order)
     if (rest() < Math.min(textWidth, minimum)) fitted[column] = 0
   return { ...fitted, rest: Math.max(0, rest()) }
-}
-
-function ms(value: number): string {
-  const rounded = Math.round(value)
-  return rounded < 1000 ? `${rounded}ms` : `${(rounded / 1000).toFixed(1)}s`
 }
 
 function fit(text: string, width: number): string {
@@ -109,17 +108,7 @@ function requestLines(
   width: number,
   theme: Theme,
 ): Segment[][] {
-  const cells = requests.map((request) => ({
-    method: shortMethod(request.method),
-    time:
-      request.state !== "sent"
-        ? ""
-        : request.typicalMs === null
-          ? "\u2014"
-          : ms(request.typicalMs),
-    slowest: request.slowestMs === null ? "" : `max ${ms(request.slowestMs)}`,
-    last: request.lastSent === null ? "" : relativeTime(request.lastSent),
-  }))
+  const cells = requests.map(requestCells)
   const slowestTypical = Math.max(0, ...requests.map((r) => r.typicalMs ?? 0))
   const nameWidth = widest(requests.map(({ name }) => name))
   const columns = fitColumns(
@@ -203,6 +192,7 @@ function failureLines(
     {
       method: widest(cells.map(({ method }) => method)),
       last: widest(cells.map(({ last }) => last)),
+      source: widest(failures.map(({ source }) => source)),
     },
     FAILURE_COLUMNS,
     nameWidth + GAP + reasonWidth,
@@ -218,6 +208,7 @@ function failureLines(
     const cell = cells[index]!
     return joinColumns([
       [columns.last, [fit(cell.last, columns.last), theme.textMuted]],
+      [columns.source, [fit(failure.source, columns.source), theme.textMuted]],
       [
         columns.method,
         [fit(cell.method, columns.method), methodColor(failure.method, theme)],
@@ -236,40 +227,29 @@ function summaryLines(
   environment: string | null,
   theme: Theme,
 ): Segment[][] {
-  const { requests, sentRequests, completed, succeeded, limited } = activity
+  const { completed, succeeded } = activity
+  const { sent, success, results } = activitySummary(activity)
   const label = (text: string): Segment => [
     text.padEnd(LABEL_WIDTH),
     theme.textMuted,
   ]
   const rate = completed > 0 ? succeeded / completed : 0
-  // Rounding must not hide the last failures.
-  const percent = rate < 1 ? Math.min(99, Math.round(rate * 100)) : 100
   return [
     [label("Environment"), [environment ?? "No environment", theme.text]],
-    [
-      label("Sent"),
-      [
-        `${sentRequests} of ${requests.length} request${requests.length === 1 ? "" : "s"}`,
-        theme.text,
-      ],
-    ],
-    completed === 0
+    [label("Sent"), [sent, theme.text]],
+    success === undefined
       ? [label("Success"), ["no completed sends", theme.textMuted]]
       : [
           label("Success"),
           [
-            `${percent}%`,
+            success,
             rate >= 0.9
               ? theme.success
               : rate >= 0.5
                 ? theme.warning
                 : theme.error,
           ],
-          [
-            // Older sends are evicted at the limit.
-            ` of ${completed}${limited ? "+" : ""} saved send${completed === 1 && !limited ? "" : "s"}`,
-            theme.text,
-          ],
+          [` ${results}`, theme.text],
         ],
   ]
 }
@@ -376,9 +356,10 @@ export function FolderActivityTab({
     })
     return [
       ...listed.map(requestRow),
-      ...activity.failures.map(({ requestId, key }) => ({
+      ...activity.failures.map(({ requestId, key, source }) => ({
         id: `activity-failure-${requestId}-${key}`,
-        target: { requestId, entryKey: key },
+        // Runs have no Timeline entry.
+        target: { requestId, ...(source === "manual" && { entryKey: key }) },
       })),
       ...unsent.map(requestRow),
     ]
@@ -472,7 +453,6 @@ export function FolderActivityTab({
       onSizeChange={() => setMeasured(ref.current?.width ?? 0)}
       style={{ flexDirection: "column", width: "100%", gap: 1, padding: 1 }}
     >
-      {note("Manual sends only, not Runner or CLI")}
       {!activity ? (
         note("Loading...")
       ) : activity.requests.length === 0 ? (
@@ -495,12 +475,9 @@ export function FolderActivityTab({
           </box>
           {activity.onlyElsewhere ? (
             <box style={{ flexDirection: "column" }}>
-              {note(
-                environment
-                  ? `No saved sends in ${environment}.`
-                  : "No saved sends without an environment.",
-              )}
-              {note("Other environments have some.")}
+              {elsewhereNote(environment).map((text) => (
+                <box key={text}>{note(text)}</box>
+              ))}
             </box>
           ) : null}
           {listed.length > 0 ? (

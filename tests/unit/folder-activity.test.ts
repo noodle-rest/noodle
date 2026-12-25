@@ -5,7 +5,7 @@ import {
   activitySend,
   computeFolderActivity,
   failureReason,
-} from "../../src/ui/useFolderActivity"
+} from "../../src/folderActivity"
 import type { TimelineEntry } from "../../src/schema"
 
 const request: TimelineEntry["request"] = {
@@ -202,14 +202,14 @@ describe("computeFolderActivity", () => {
     }
     expect(
       compute([
-        { ...cancelled, timestamp: 999 },
+        { ...cancelled, timestamp: 1_001 },
         { response: response(200, 100) },
       ]),
     ).toMatchObject({
       completed: 1,
       succeeded: 1,
       failures: [],
-      requests: [{ typicalMs: 100, lastSent: 999 }],
+      requests: [{ typicalMs: 100, lastSent: 1_001 }],
     })
     expect(compute([cancelled])).toMatchObject({
       sentRequests: 1,
@@ -272,6 +272,7 @@ describe("computeFolderActivity", () => {
     expect(send).toEqual({
       key: "send-1",
       timestamp: 1_000,
+      source: "manual",
       envName: "dev",
       cancelled: false,
       timeMs: 120,
@@ -292,7 +293,7 @@ describe("activityCsv", () => {
       environment,
     )
   const header =
-    "\uFEFFenvironment,request,method,state,saved_sends,succeeded,median_ms,slowest_ms,last_sent,last_failure"
+    "\uFEFFenvironment,request,method,state,results,succeeded,median_ms,slowest_ms,last_sent,last_failure"
 
   it("writes one row per request with its own counts and newest failure", () => {
     const dev = { envName: "dev" }

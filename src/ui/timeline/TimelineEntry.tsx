@@ -2,6 +2,7 @@ import type { TimelineEntry as TimelineEntryType } from "../../schema"
 import { MouseButton } from "@opentui/core"
 import { useState } from "react"
 import { stringWidth } from "bun"
+import { relativeTime, shortMethod } from "../../format"
 import { useTheme } from "../theme"
 import { statusColor } from "../format"
 import {
@@ -11,9 +12,7 @@ import {
   entryAssertionStatus,
   entryStatus,
   entryTiming,
-  relativeTime,
   truncateUrl,
-  shortMethod,
   formatRequestUrl,
 } from "./formatTimeline"
 import { methodColor } from "../formatRequest"

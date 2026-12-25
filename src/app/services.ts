@@ -19,6 +19,8 @@ import {
   saveRequest,
   saveSettings,
   ensureCollectionBootstrapped,
+  DEFAULT_TIMELINE_MAX_ENTRIES,
+  type ActivityRun,
 } from "../filestore"
 import { ensureAuthInheritance } from "../filestore/migrate"
 import { formatJson } from "../lang/formatJson"
@@ -73,6 +75,7 @@ import {
   redactKnownSecrets,
   redactResponseHeaders,
   redactResponseTransfer,
+  type RedactionSecret,
 } from "../secrets/redact"
 import type { AssertionResult } from "../assertions"
 import { RunScope, type CaptureResult } from "../runScope"
@@ -107,6 +110,16 @@ import { validateId, validateRequestBasename } from "../requestId"
 export { validateId } from "../requestId"
 import { effectiveRequestTags, isValidTag } from "../tags"
 import { buildTimelineEntry } from "../timelineEntry"
+import { flattenRequests } from "../ui/tree"
+import {
+  activityRequests,
+  activityWithoutUrls,
+  computeFolderActivity,
+  loadHistories,
+  recordRun,
+  type RunRecorder,
+  type FolderActivity,
+} from "../folderActivity"
 import { isValidVariableName } from "../variableReference"
 import {
   responseByteSize,
@@ -140,11 +153,6 @@ export function validateCollectionName(name: string): void {
   )
     throw new Error(`invalid collection name "${name}"`)
   validateFilenameSegment(name)
-}
-export function flattenRequests(items: CollectionItem[]): Request[] {
-  return items.flatMap((item) =>
-    item.type === "request" ? [item.data] : flattenRequests(item.data.children),
-  )
 }
 function folderPaths(items: CollectionItem[]): string[] {
   return items.flatMap((item) =>
@@ -496,6 +504,56 @@ export async function collectionInspect(
     ),
     settings,
     tree: collectionTree(collection.items),
+  }
+}
+
+/** Parser diagnostics can quote request bodies, headers or settings. */
+function withoutFileContent(error: unknown): unknown {
+  if (error instanceof Error && "fileErrors" in error) {
+    const files = extractFileErrors(error).map(({ file }) =>
+      JSON.stringify(file),
+    )
+    return new Error(`Invalid collection files: ${files.join(", ")}`)
+  }
+  if (
+    error instanceof Error &&
+    error.message.startsWith("filestore.loadSettings:")
+  )
+    return new Error("Invalid or unreadable settings.yml")
+  return error
+}
+
+export interface CollectionActivityResult extends FolderActivity {
+  path: string
+  environment: string | null
+}
+
+/** Reads saved history only; it changes no files and sends nothing. */
+export async function collectionActivity(
+  path: string,
+  targets: string[] = [],
+  environmentName?: string,
+): Promise<CollectionActivityResult> {
+  const dir = await requireCollectionRoot(path)
+  try {
+    const { items } = await filestore.loadCollection(dir, {
+      loadScripts: false,
+      migrate: false,
+    })
+    const settings = await loadSettings(dir)
+    const requests = requestsForTargets(items, targets)
+    const environment = (environmentName ?? settings.environment) || null
+    const names = await env.listEnvironments(join(dir, ".environments"))
+    if (environment && !names.includes(environment))
+      throw new Error(`environment not found: ${JSON.stringify(environment)}`)
+    const activity = computeFolderActivity(
+      await loadHistories(dir, activityRequests(requests)),
+      environment,
+      settings.timelineMaxEntries ?? DEFAULT_TIMELINE_MAX_ENTRIES,
+    )
+    return { path: dir, environment, ...activityWithoutUrls(activity) }
+  } catch (error) {
+    throw withoutFileContent(error)
   }
 }
 
@@ -852,6 +910,8 @@ export interface CollectionRunOptions {
   signal?: AbortSignal
   onEvent?: (event: CollectionRunEvent) => void
   maxStreamBytes?: number
+  /** Who started the run, for its Activity record. */
+  source?: ActivityRun["source"]
 }
 export type ResponseStreamOptions = Pick<
   TransportExecutionOptions,
@@ -876,7 +936,11 @@ async function runRequest(
   tlsPolicy?: TlsPolicy,
   cookies?: CollectionCookieJar,
   persistCaptures = false,
-  onDetail?: RunDetail,
+  /** The secrets stay apart from the detail, which callers keep and show. */
+  onDetail?: (
+    detail: RequestRunDetail,
+    secrets: readonly RedactionSecret[],
+  ) => void,
   output?: PreparedResponseOutput,
   scriptSources?: ScriptSourceResolver,
   consoleTiming = false,
@@ -945,21 +1009,24 @@ async function runRequest(
       ),
       ...lifecycle.execution,
     }
-    onDetail?.({
-      requestId: request.id,
-      entry: buildTimelineEntry(
-        lifecycle.request,
-        {
-          status: lifecycle.status,
-          error: detailError,
-          execution: lifecycle.execution,
-        },
-        environment?.name,
-        undefined,
-        lifecycle.secretValues,
-        lifecycle.prepared !== undefined,
-      ),
-    })
+    onDetail?.(
+      {
+        requestId: request.id,
+        entry: buildTimelineEntry(
+          lifecycle.request,
+          {
+            status: lifecycle.status,
+            error: detailError,
+            execution: lifecycle.execution,
+          },
+          environment?.name,
+          undefined,
+          lifecycle.secretValues,
+          lifecycle.prepared !== undefined,
+        ),
+      },
+      lifecycle.secretValues,
+    )
     return result
   }
 
@@ -1091,19 +1158,22 @@ async function runRequest(
       )
     }
   }
-  onDetail?.({
-    requestId: request.id,
-    entry: buildTimelineEntry(
-      lifecycle.request,
-      lifecycle.status === "cancelled"
-        ? { status: "cancelled", response, execution, error: lifecycle.error }
-        : { status: "done", response, execution },
-      environment?.name,
-      undefined,
-      responseSecretValues,
-      true,
-    ),
-  })
+  onDetail?.(
+    {
+      requestId: request.id,
+      entry: buildTimelineEntry(
+        lifecycle.request,
+        lifecycle.status === "cancelled"
+          ? { status: "cancelled", response, execution, error: lifecycle.error }
+          : { status: "done", response, execution },
+        environment?.name,
+        undefined,
+        responseSecretValues,
+        true,
+      ),
+    },
+    responseSecretValues,
+  )
   return result
 }
 
@@ -1308,22 +1378,7 @@ export async function previewCollectionRun(
   options: CollectionRunSelection,
 ): Promise<CollectionRunPreview> {
   const plan = await prepareCollectionRun(path, options, true)
-  if (!plan.ok) {
-    // Parser diagnostics can quote request bodies, headers or settings.
-    const error = plan.error
-    if (error instanceof Error && "fileErrors" in error) {
-      const files = extractFileErrors(error).map(({ file }) =>
-        JSON.stringify(file),
-      )
-      throw new Error(`Invalid collection files: ${files.join(", ")}`)
-    }
-    if (
-      error instanceof Error &&
-      error.message.startsWith("filestore.loadSettings:")
-    )
-      throw new Error("Invalid or unreadable settings.yml")
-    throw error
-  }
+  if (!plan.ok) throw withoutFileContent(plan.error)
   return {
     dryRun: true,
     environment: plan.environment,
@@ -1351,7 +1406,12 @@ export async function collectionRun(
   delayMs = 0,
   dataPath?: string,
   syntaxPreflight = false,
-  { signal, onEvent, maxStreamBytes }: CollectionRunOptions = {},
+  {
+    signal,
+    onEvent,
+    maxStreamBytes,
+    source = "cli",
+  }: CollectionRunOptions = {},
 ): Promise<CollectionRunResult> {
   const startedAt = performance.now()
   const plan = await prepareCollectionRun(path, {
@@ -1373,6 +1433,7 @@ export async function collectionRun(
   let environment: Environment | undefined
   let policy: ProxyPolicy | undefined
   let tlsPolicy: TlsPolicy | undefined
+  let activity: RunRecorder | undefined
   const scriptSources = createScriptSourceResolver(dir, syntaxPreflight)
   try {
     onEvent?.({
@@ -1411,6 +1472,7 @@ export async function collectionRun(
         return configurationRunResult(error, selected, startedAt)
       stopped = "cancelled"
     }
+    activity = recordRun(dir, source, settings.timelineMaxEntries)
     onProgress?.(0, selected)
     let completed = 0
     for (let iteration = 0; iteration < (rows?.length ?? 1); iteration++) {
@@ -1473,13 +1535,15 @@ export async function collectionRun(
               tlsPolicy,
               iterationCookies,
               false,
-              onDetail
-                ? (detail) =>
-                    onDetail({
+              onDetail || activity
+                ? (detail, secrets) => {
+                    activity?.add(detail.entry, secrets)
+                    onDetail?.({
                       ...detail,
                       ...(stage ? { stage } : {}),
                       ...(rows ? { iteration } : {}),
                     })
+                  }
                 : undefined,
               undefined,
               scriptSources,
@@ -1511,7 +1575,7 @@ export async function collectionRun(
     await closeCookieJar(cookies)
   }
   for (const warning of cookies?.warnings ?? []) warnings.add(warning)
-  return {
+  const result: CollectionRunResult = {
     ...(rows ? { iterations: rows.length } : {}),
     ...(stopped === "cancelled" ? { cancelled: true as const } : {}),
     results,
@@ -1523,6 +1587,9 @@ export async function collectionRun(
     },
     ...(warnings.size ? { warnings: [...warnings] } : {}),
   }
+  // After the summary, so waiting for another writer adds nothing to its time.
+  await activity?.save()
+  return result
 }
 export async function requestCreate(
   id: string,
@@ -1580,6 +1647,7 @@ export async function requestRun(
     onProgress?.(0, 1)
     const cookieAccess = await cookieJarFor(dir, settings, CONFIG_DIR)
     const cookies = cookieAccess.jar
+    const activity = recordRun(dir, "cli", settings.timelineMaxEntries)
     let result: RequestRunResult
     try {
       result = await runRequest(
@@ -1597,7 +1665,7 @@ export async function requestRun(
         await tlsPolicyFor(dir, settings, insecure),
         cookies,
         true,
-        undefined,
+        activity && ((detail, secrets) => activity.add(detail.entry, secrets)),
         destination,
         scriptSources,
         false,
@@ -1607,6 +1675,7 @@ export async function requestRun(
     } finally {
       await closeCookieJar(cookies)
     }
+    await activity?.save()
     const warnings = cookies?.warnings ?? cookieAccess.warnings
     if (warnings.length > 0) {
       result.warnings = [...new Set([...(result.warnings ?? []), ...warnings])]
