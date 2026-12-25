@@ -1,115 +1,140 @@
-use std::process::{Command, Stdio};
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 
-use serde_json::Value;
-use tauri::{Manager, RunEvent, State};
+use tauri::ipc::Channel;
+use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
 
 // shortcut: runs noodle from this checkout with the bun on PATH; bundle a noodle
 // binary before the app is distributed.
 const CLI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/app/cli.ts");
 
-/// Process ID of the request being sent. The UI sends one at a time.
+/// The running `noodle serve`. It stops when its stdin closes.
+struct Noodle {
+    stdin: ChildStdin,
+    messages: Channel<String>,
+}
+
 #[derive(Default)]
-struct Running(Mutex<Option<u32>>);
+struct Session {
+    noodle: Option<Noodle>,
+    unsaved: bool,
+}
 
-fn noodle(args: &[&str], running: Option<&Running>) -> Result<Value, String> {
-    let child = Command::new("bun")
-        .arg(CLI)
-        .args(args)
-        .arg("--json")
-        .stdin(Stdio::null())
+type Shared = Mutex<Session>;
+
+fn start_noodle() -> Result<Child, String> {
+    Command::new("bun")
+        .args([CLI, "serve"])
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Could not start noodle: {e}"))?;
-    if let Some(running) = running {
-        *running.0.lock().unwrap() = Some(child.id());
-    }
-    let output = child.wait_with_output();
-    if let Some(running) = running {
-        *running.0.lock().unwrap() = None;
-    }
-    let output = output.map_err(|e| format!("Could not read from noodle: {e}"))?;
-    // Cancelled before noodle was ready to report it.
-    if output.stdout.is_empty() && output.status.code().is_none() {
-        return Err("Request cancelled".into());
-    }
-    // Failed requests exit nonzero but still print their result.
-    serde_json::from_slice(&output.stdout).map_err(|_| {
-        match String::from_utf8_lossy(&output.stderr).trim() {
-            "" => "noodle returned no result".into(),
-            stderr => stderr.into(),
+        .map_err(|e| format!("Could not start noodle: {e}"))
+}
+
+/// Starts noodle and relays every line it writes. Replaces a previous process.
+#[tauri::command]
+fn connect(session: State<Shared>, messages: Channel<String>) -> Result<(), String> {
+    let mut child = start_noodle()?;
+    let stdout = child.stdout.take().unwrap();
+    session.lock().unwrap().noodle = Some(Noodle {
+        stdin: child.stdin.take().unwrap(),
+        messages: messages.clone(),
+    });
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if messages.send(line).is_err() {
+                break;
+            }
         }
-    })
+        let _ = messages.send(r#"{"event":"exit"}"#.into());
+        let _ = child.wait();
+    });
+    Ok(())
 }
 
-/// A value that starts with "-" would be read as an option.
-fn positional(value: &str) -> Result<&str, String> {
-    if value.starts_with('-') {
-        return Err(format!("Invalid argument: {value}"));
-    }
-    Ok(value)
+#[tauri::command(async)]
+fn send(session: State<Shared>, message: &str) -> Result<(), String> {
+    let mut session = session.lock().unwrap();
+    let noodle = session.noodle.as_mut().ok_or("noodle is not running")?;
+    writeln!(noodle.stdin, "{message}").map_err(|e| format!("Could not reach noodle: {e}"))
 }
 
-// shortcut: reads one line instead of parsing YAML; replace it when noodle serves
-// its settings.
 #[tauri::command]
-fn theme_name() -> Option<String> {
-    let path = std::env::home_dir()?.join(".config/noodle/config.yml");
-    let config = std::fs::read_to_string(path).ok()?;
-    let name = config
-        .lines()
-        .find_map(|line| line.strip_prefix("theme:"))?;
-    Some(name.trim().trim_matches(['"', '\'']).into())
+fn set_unsaved(session: State<Shared>, unsaved: bool) {
+    session.lock().unwrap().unsaved = unsaved;
 }
 
-#[tauri::command(async)]
-fn list_collections() -> Result<Value, String> {
-    noodle(&["workspace", "list"], None)
-}
-
-#[tauri::command(async)]
-fn inspect_collection(dir: &str) -> Result<Value, String> {
-    noodle(&["collection", "inspect", positional(dir)?], None)
-}
-
-#[tauri::command(async)]
-fn run_request(running: State<Running>, dir: &str, id: &str, env: &str) -> Result<Value, String> {
-    let collection = format!("--collection={dir}");
-    let environment = format!("--env={env}");
-    let mut args = vec!["request", "run", positional(id)?, &collection];
-    if !env.is_empty() {
-        args.push(&environment);
-    }
-    noodle(&args, Some(&running))
-}
-
-// shortcut: uses the Unix kill command; Windows needs its own way to cancel.
 #[tauri::command]
-fn cancel_request(running: State<Running>) {
-    if let Some(pid) = *running.0.lock().unwrap() {
-        let _ = Command::new("kill")
-            .args(["-INT", &pid.to_string()])
-            .status();
-    }
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
+/// Returns whether the interface must first ask about unsaved changes.
+fn must_ask(app: &AppHandle) -> bool {
+    let session = app.state::<Shared>();
+    let session = session.lock().unwrap();
+    session.unsaved
+        && session
+            .noodle
+            .as_ref()
+            .is_some_and(|noodle| noodle.messages.send(r#"{"event":"quit"}"#.into()).is_ok())
 }
 
 fn main() {
     tauri::Builder::default()
-        .manage(Running::default())
-        .invoke_handler(tauri::generate_handler![
-            theme_name,
-            list_collections,
-            inspect_collection,
-            run_request,
-            cancel_request
-        ])
+        .manage(Shared::default())
+        .invoke_handler(tauri::generate_handler![connect, send, set_unsaved, quit])
+        // The default Quit item ends the app without asking about unsaved changes.
+        .menu(|app| {
+            let quit = MenuItemBuilder::with_id("quit", "Quit Noodle")
+                .accelerator("CmdOrCtrl+Q")
+                .build(app)?;
+            let noodle = SubmenuBuilder::new(app, "Noodle")
+                .about(None)
+                .separator()
+                .hide()
+                .hide_others()
+                .show_all()
+                .separator()
+                .item(&quit)
+                .build()?;
+            let edit = SubmenuBuilder::new(app, "Edit")
+                .undo()
+                .redo()
+                .separator()
+                .cut()
+                .copy()
+                .paste()
+                .select_all()
+                .build()?;
+            let window = SubmenuBuilder::new(app, "Window")
+                .minimize()
+                .close_window()
+                .build()?;
+            MenuBuilder::new(app)
+                .items(&[&noodle, &edit, &window])
+                .build()
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == "quit" && !must_ask(app) {
+                app.exit(0);
+            }
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && must_ask(window.app_handle())
+            {
+                api.prevent_close();
+            }
+        })
         .build(tauri::generate_context!())
         .expect("could not start the Noodle window")
         .run(|app, event| {
-            // Otherwise an endless stream would keep running without a window.
+            // Closing stdin lets noodle cancel requests and finish saving history.
             if let RunEvent::Exit = event {
-                cancel_request(app.state());
+                app.state::<Shared>().lock().unwrap().noodle = None;
             }
         });
 }
@@ -119,14 +144,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_a_collection_through_the_cli() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../dev/collection");
-        let result = inspect_collection(dir).unwrap();
-        assert!(!result["data"]["tree"].as_array().unwrap().is_empty());
-    }
-
-    #[test]
-    fn rejects_values_that_look_like_options() {
-        assert!(inspect_collection("--help").is_err());
+    fn talks_to_noodle_and_stops_it() {
+        let mut child = start_noodle().unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        writeln!(stdin, r#"{{"id":1,"method":"settings"}}"#).unwrap();
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        assert!(line.starts_with(r#"{"id":1,"result":{"theme":"#), "{line}");
+        drop(stdin);
+        assert!(child.wait().unwrap().success());
     }
 }

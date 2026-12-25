@@ -1,70 +1,105 @@
-import { invoke } from "@tauri-apps/api/core"
+import { Channel, invoke } from "@tauri-apps/api/core"
+import type { ServeEvent, ServeMethods } from "../../src/app/serve"
 
-// The only module that talks to noodle; replacing the shell means replacing this file.
+// The only module that talks to noodle and the window; replacing the shell means
+// replacing this file.
 
-// shortcut: these mirror the CLI JSON by hand; share them with src/app/services.ts
-// once its types can be imported without the terminal UI.
-export type TreeItem =
-  | {
-      type: "request"
-      id: string
-      name: string
-      description?: string
-      method: string
-      url: string
-    }
-  | { type: "folder"; path: string; name: string; children: TreeItem[] }
+type Method = keyof ServeMethods
+type Params<K extends Method> = Parameters<ServeMethods[K]>[0]
+type Result<K extends Method> = Awaited<ReturnType<ServeMethods[K]>>
 
-export type RequestItem = Extract<TreeItem, { type: "request" }>
+export type Collection = Result<"open">
+export type TreeItem = Collection["tree"][number]
+export type { OpenRequest, SendResult } from "../../src/app/serve"
 
-export interface Collection {
-  path: string
-  environments: string[]
-  settings: { name?: string; environment?: string }
-  tree: TreeItem[]
-}
-
-export interface RunResult {
-  url: string
-  ok: boolean
-  cancelled?: true
-  failureCategories: string[]
-  error?: string
-  warnings?: string[]
-  response?: {
-    status: number
-    statusText: string
-    headers: Record<string, string>
-    body?: string
-    bodyKind?: "binary"
-    size?: number
-    contentType?: string
-    timeMs: number
-    transfer?: { decodedBytes: number }
+export class NoodleError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message)
   }
 }
 
-interface Envelope<T> {
-  data: T | null
-  errors: string[]
+interface Pending {
+  resolve: (result: unknown) => void
+  reject: (error: Error) => void
+  onProgress?: (progress: ServeEvent) => void
 }
 
-async function call<T>(command: string, args?: Record<string, unknown>) {
-  const { data, errors } = await invoke<Envelope<T>>(command, args)
-  // A failed request still carries its result, so only missing data is an error.
-  if (data === null) throw new Error(errors.join("\n") || "noodle failed")
-  return data
+const pending = new Map<number, Pending>()
+let nextId = 0
+let connection: Promise<void> | undefined
+let quitRequested = () => {}
+
+function receive(line: string) {
+  let message
+  try {
+    message = JSON.parse(line)
+  } catch {
+    return // Not a protocol message.
+  }
+  if (message.event === "quit") return quitRequested()
+  if (message.event === "exit") {
+    connection = undefined
+    for (const { reject } of pending.values())
+      reject(new NoodleError("noodle stopped. Try again to restart it."))
+    pending.clear()
+    return
+  }
+  const call = pending.get(message.id)
+  if (message.event === "progress") return call?.onProgress?.(message)
+  pending.delete(message.id)
+  if (message.error)
+    call?.reject(new NoodleError(message.error.message, message.error.code))
+  else call?.resolve(message.result)
 }
 
-export const loadThemeName = () => invoke<string | null>("theme_name")
+function connect(): Promise<void> {
+  const messages = new Channel<string>()
+  messages.onmessage = receive
+  return invoke<void>("connect", { messages }).catch((error) => {
+    connection = undefined
+    throw new NoodleError(String(error))
+  })
+}
 
-export const listCollections = async () =>
-  (await call<{ collections: string[] }>("list_collections")).collections
+function start<K extends Method>(
+  method: K,
+  params: Params<K>,
+  onProgress?: Pending["onProgress"],
+): { id: number; result: Promise<Result<K>> } {
+  const id = ++nextId
+  const result = (async () => {
+    await (connection ??= connect())
+    return new Promise<unknown>((resolve, reject) => {
+      pending.set(id, {
+        resolve,
+        reject,
+        onProgress,
+      })
+      invoke("send", {
+        message: JSON.stringify({ id, method, params }),
+      }).catch((error) => {
+        pending.delete(id)
+        reject(new NoodleError(String(error)))
+      })
+    })
+  })()
+  return { id, result: result as Promise<Result<K>> }
+}
 
-export const inspectCollection = (dir: string) =>
-  call<Collection>("inspect_collection", { dir })
+export const call = <K extends Method>(method: K, params: Params<K>) =>
+  start(method, params).result
 
-export const runRequest = async (dir: string, id: string, env: string) =>
-  (await call<{ result: RunResult }>("run_request", { dir, id, env })).result
+export const sendRequest = (
+  params: Params<"send">,
+  onProgress: (progress: ServeEvent) => void,
+) => start("send", params, onProgress)
 
-export const cancelRequest = () => invoke<void>("cancel_request")
+export const setUnsaved = (unsaved: boolean) =>
+  void invoke("set_unsaved", { unsaved })
+export const quit = () => void invoke("quit")
+export function onQuitRequest(ask: () => void) {
+  quitRequested = ask
+}

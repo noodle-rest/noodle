@@ -6,7 +6,7 @@ import type {
   ResponseTransfer,
 } from "../schema"
 import { formatJson } from "../lang/formatJson"
-import type { Theme } from "./theme"
+import type { Theme } from "./theme-data"
 import { stringWidth } from "bun"
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })

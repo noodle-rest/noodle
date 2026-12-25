@@ -1,6 +1,6 @@
 import { expect, it } from "bun:test"
 import type { TreeItem } from "./noodle"
-import { filterTree, findRequest } from "./tree"
+import { allRequests, ancestors, filterTree, folderPaths } from "./tree"
 
 const get: TreeItem = {
   type: "request",
@@ -35,8 +35,12 @@ it("filters nested requests by name, ID, or URL and drops empty folders", () => 
   expect(filterTree(tree, "  ")).toBe(tree)
 })
 
-it("finds nested requests by ID", () => {
-  expect(findRequest(tree, "users/admin/get")).toBe(get)
-  expect(findRequest(tree, "users/admin")).toBeUndefined()
-  expect(findRequest(tree, null)).toBeUndefined()
+it("lists requests, folders, and ancestors", () => {
+  expect(allRequests(tree).map(({ id }) => id)).toEqual([
+    "users/admin/get",
+    "ping",
+  ])
+  expect(folderPaths(tree)).toEqual(["users", "users/admin", "users/empty"])
+  expect(ancestors("users/admin/get")).toEqual(["users", "users/admin"])
+  expect(ancestors("ping")).toEqual([])
 })

@@ -1,4 +1,6 @@
-import type { RequestItem, TreeItem } from "./noodle"
+import type { TreeItem } from "./noodle"
+
+type RequestItem = Extract<TreeItem, { type: "request" }>
 
 export function filterTree(items: TreeItem[], query: string): TreeItem[] {
   const text = query.trim().toLowerCase()
@@ -15,17 +17,23 @@ export function filterTree(items: TreeItem[], query: string): TreeItem[] {
   })
 }
 
-export function findRequest(
-  items: TreeItem[],
-  id: string | null,
-): RequestItem | undefined {
-  for (const item of items) {
-    if (item.type === "request") {
-      if (item.id === id) return item
-      continue
-    }
-    const found = findRequest(item.children, id)
-    if (found) return found
-  }
-  return undefined
+export function allRequests(items: TreeItem[]): RequestItem[] {
+  return items.flatMap((item) =>
+    item.type === "request" ? [item] : allRequests(item.children),
+  )
+}
+
+export function folderPaths(items: TreeItem[]): string[] {
+  return items.flatMap((item) =>
+    item.type === "folder" ? [item.path, ...folderPaths(item.children)] : [],
+  )
+}
+
+export const parentPath = (id: string) =>
+  id.slice(0, Math.max(0, id.lastIndexOf("/")))
+
+/** "a/b/c" gives ["a", "a/b"]. */
+export const ancestors = (id: string): string[] => {
+  const parent = parentPath(id)
+  return parent ? [...ancestors(parent), parent] : []
 }

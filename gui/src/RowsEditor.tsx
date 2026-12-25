@@ -1,0 +1,115 @@
+import { useRef, useState } from "react"
+import { duplicateNames, type Row } from "./rows"
+
+const BLANK: Row = { name: "", value: "", enabled: true }
+
+export function RowsEditor({
+  rows: saved,
+  onChange,
+  nouns,
+  uniqueNames,
+  fixedNames,
+  fileValues,
+}: {
+  rows: Row[]
+  onChange: (rows: Row[]) => void
+  nouns: string
+  /** The rows are stored by name, so only the last of two equal names is kept. */
+  uniqueNames?: boolean
+  /** The names come from elsewhere; only the values can be edited. */
+  fixedNames?: boolean
+  fileValues?: boolean
+}) {
+  // Rows without a name yet exist only here.
+  const [rows, setRows] = useState(saved)
+  const known = useRef(JSON.stringify(saved))
+  const incoming = JSON.stringify(saved)
+  if (incoming !== known.current) {
+    known.current = incoming
+    setRows(saved)
+  }
+
+  const duplicates = uniqueNames ? duplicateNames(rows) : new Set<string>()
+
+  function edit(next: Row[]) {
+    const named = next.filter(({ name }) => name !== "")
+    const kept = uniqueNames
+      ? [...new Map(named.map((row) => [row.name, row])).values()]
+      : named
+    known.current = JSON.stringify(kept)
+    setRows(next)
+    onChange(kept)
+  }
+  const change = (index: number, patch: Partial<Row>) =>
+    edit(
+      index === rows.length
+        ? [...rows, { ...BLANK, ...(fileValues && { type: "text" }), ...patch }]
+        : rows.map((row, i) => (i === index ? { ...row, ...patch } : row)),
+    )
+
+  return (
+    <div className="rows">
+      {(fixedNames ? rows : [...rows, BLANK]).map((row, index) => {
+        const isNew = index === rows.length
+        return (
+          <div className="kv" key={index}>
+            <input
+              type="checkbox"
+              aria-label={`Use ${row.name || nouns}`}
+              checked={row.enabled}
+              disabled={isNew || fixedNames}
+              onChange={(event) =>
+                change(index, { enabled: event.target.checked })
+              }
+            />
+            <input
+              className="mono"
+              aria-label="Name"
+              aria-invalid={duplicates.has(row.name)}
+              placeholder={isNew ? `Add ${nouns}` : "Name"}
+              value={row.name}
+              readOnly={fixedNames}
+              onChange={(event) => change(index, { name: event.target.value })}
+            />
+            {fileValues && (
+              <select
+                aria-label="Type"
+                value={row.type ?? "text"}
+                disabled={isNew}
+                onChange={(event) =>
+                  change(index, { type: event.target.value as Row["type"] })
+                }
+              >
+                <option value="text">Text</option>
+                <option value="file">File</option>
+              </select>
+            )}
+            <input
+              className="mono"
+              aria-label="Value"
+              placeholder={row.type === "file" ? "@/path/to/file" : "Value"}
+              value={row.value}
+              onChange={(event) => change(index, { value: event.target.value })}
+            />
+            {!fixedNames && (
+              <button
+                className="quiet"
+                aria-label={`Remove ${row.name || nouns}`}
+                disabled={isNew}
+                onClick={() => edit(rows.filter((_, i) => i !== index))}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        )
+      })}
+      {duplicates.size > 0 && (
+        <p className="error">
+          {[...duplicates].join(", ")} appears more than once. Only the last one
+          is kept.
+        </p>
+      )}
+    </div>
+  )
+}
