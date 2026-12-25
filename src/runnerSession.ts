@@ -300,7 +300,10 @@ export function retainRunnerSnapshot(snapshot: RunnerSnapshot): RunnerSnapshot {
           headers: {},
           params: [],
           bodyTruncated:
-            entry.request.body !== undefined || entry.request.bodyTruncated,
+            entry.request.body !== undefined ||
+            entry.request.formData !== undefined ||
+            entry.request.filePath !== undefined ||
+            entry.request.bodyTruncated,
         },
         response: entry.response
           ? {

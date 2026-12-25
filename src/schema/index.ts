@@ -404,6 +404,8 @@ export type SecretStatus = "process" | "keychain" | "missing" | "disabled"
 
 export interface TimelineEntry {
   ok?: boolean
+  // Capture results are not saved, only that one failed.
+  captureFailed?: true
   cancelled?: true
   id?: string
   timestamp: number
@@ -425,6 +427,9 @@ export interface TimelineEntry {
     pathParams?: ParamEntry[]
     body?: string
     bodyType?: BodyType
+    // Enabled form fields and the file of a binary body, without file contents.
+    formData?: FormEntry[]
+    filePath?: string
     bodyRef?: TimelineBodyRef
     bodyTruncated?: boolean
     auth?: Auth

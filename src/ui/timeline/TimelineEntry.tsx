@@ -4,40 +4,46 @@ import { useState } from "react"
 import { stringWidth } from "bun"
 import { relativeTime, shortMethod } from "../../format"
 import { useTheme } from "../theme"
-import { statusColor } from "../format"
+import {
+  EXECUTION_STATUS_SYMBOLS,
+  statusColor,
+  truncateToWidth,
+} from "../format"
 import {
   entryMethod,
   entryIsError,
   entryMetrics,
-  entryAssertionStatus,
+  entryResultsStatus,
   entryStatus,
   entryTiming,
-  truncateUrl,
   formatRequestUrl,
 } from "./formatTimeline"
 import { methodColor } from "../formatRequest"
 
 // Rows show TTFB and sizes only while the URL keeps this many columns.
 const METRICS_URL_WIDTH = 40
+const MIN_URL_WIDTH = 10
 
 export function TimelineEntry({
   id,
   entry,
   isSelected,
   containerWidth,
+  methodWidth,
   onActivate,
 }: {
   id?: string
   entry: TimelineEntryType
   isSelected: boolean
   containerWidth: number
+  methodWidth: number
   onActivate?: () => void
 }) {
   const theme = useTheme()
   const [hovered, setHovered] = useState(false)
   const status = entryStatus(entry)
   const hasError = entryIsError(entry)
-  const assertionStatus = entryAssertionStatus(entry)
+  const resultsStatus = entryResultsStatus(entry)
 
   const rowBg =
     isSelected || (hovered && onActivate) ? theme.backgroundElement : undefined
@@ -45,26 +51,31 @@ export function TimelineEntry({
 
   const method = entryMethod(entry)
   const urlStr = formatRequestUrl(entry)
-  const timingStr = hasError ? "ERR" : entryTiming(entry)
-  const reltimeStr = relativeTime(entry.timestamp)
-
-  const ROW_PADDING = 2
-  // icon (2) + method box (6) + status box (4) = 12
-  const FIXED_ELEMENTS = 12 + (assertionStatus ? 2 : 0)
-  const baseStr = timingStr + " " + reltimeStr
-  const urlSpace =
-    containerWidth - ROW_PADDING - FIXED_ELEMENTS - baseStr.length
+  // Padding (2), icon (2), method, and status (4); one column keeps the URL
+  // apart from the text on the right.
+  const free =
+    containerWidth - 2 - 2 - (methodWidth + 1) - 4 - (resultsStatus ? 2 : 0) - 1
+  const reltime = relativeTime(entry.timestamp)
+  const timing = entryTiming(entry)
+  // Narrow rows drop the duration of a cancelled send, then the timing.
+  const base =
+    // The status column already says ERR when there is no response.
+    status === 0
+      ? reltime
+      : ([
+          `${timing} ${reltime}`,
+          ...(entry.cancelled ? [`cancelled ${reltime}`] : []),
+        ].find((text) => free - text.length >= MIN_URL_WIDTH) ?? reltime)
+  const urlSpace = free - base.length
   const metrics =
     entryMetrics(entry).find(
       (text) =>
-        // One extra column keeps the URL apart from the metrics.
-        urlSpace - text.length >
+        urlSpace - stringWidth(text) >=
         Math.min(stringWidth(urlStr), METRICS_URL_WIDTH),
     ) ?? ""
-  const rightStr = metrics + baseStr
   const urlMaxLength =
     containerWidth > 0
-      ? Math.max(10, urlSpace - metrics.length - (metrics ? 1 : 0))
+      ? Math.max(MIN_URL_WIDTH, urlSpace - stringWidth(metrics))
       : 999
 
   return (
@@ -107,50 +118,39 @@ export function TimelineEntry({
           <text fg={rowFg} style={{ marginRight: 1 }}>
             ⏎
           </text>
-          <box style={{ width: 5, marginRight: 1 }}>
+          <box style={{ width: methodWidth, marginRight: 1 }}>
             <text fg={methodColor(method, theme)}>{shortMethod(method)}</text>
           </box>
           <box style={{ width: 3, marginRight: 1 }}>
             {status !== null ? (
-              <text fg={statusColor(status, theme)}>
+              <text
+                fg={status === 0 ? theme.error : statusColor(status, theme)}
+              >
                 {status === 0 ? "ERR" : status}
               </text>
             ) : (
               <text fg={theme.textMuted}>---</text>
             )}
           </box>
-          {assertionStatus ? (
-            <text
-              fg={
-                assertionStatus === "passed"
-                  ? theme.success
-                  : assertionStatus === "failed"
-                    ? theme.error
-                    : theme.warning
-              }
-              style={{ marginRight: 1 }}
-            >
-              {assertionStatus === "passed"
-                ? "✓"
-                : assertionStatus === "failed"
-                  ? "✗"
-                  : "–"}
+          {resultsStatus ? (
+            <text fg={theme[resultsStatus]} style={{ marginRight: 1 }}>
+              {EXECUTION_STATUS_SYMBOLS[resultsStatus]}
             </text>
           ) : null}
           <text
             fg={theme.text}
             wrapMode="none"
-            style={{ flexShrink: 1, minWidth: 10 }}
+            style={{ flexShrink: 1, minWidth: MIN_URL_WIDTH }}
           >
-            {truncateUrl(urlStr, urlMaxLength)}
+            {truncateToWidth(urlStr, urlMaxLength)}
           </text>
         </box>
         <text
-          fg={hasError ? theme.error : theme.textMuted}
+          fg={hasError && status !== 0 ? theme.error : theme.textMuted}
           wrapMode="none"
           style={{ flexShrink: 0 }}
         >
-          {rightStr}
+          {metrics + base}
         </text>
       </box>
     </box>

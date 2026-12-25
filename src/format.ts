@@ -13,6 +13,11 @@ export function relativeTime(ts: number): string {
   return `${days}d`
 }
 
+/** Local date and time, for example "2026-12-25 14:03:21". */
+export function localTime(ts: number): string {
+  return new Date(ts).toLocaleString("sv-SE")
+}
+
 export function shortMethod(m: string): string {
   return m === "DELETE" ? "DEL" : m
 }

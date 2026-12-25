@@ -60,6 +60,7 @@ interface MainViewProps {
   timelineTargetRef?: RefObject<string | null>
   initialResponseTab?: import("./tabs/uiState").ResponseTabKind
   onResponseTabChange: (tab: import("./tabs/uiState").ResponseTabKind) => void
+  timelineEmptyText?: string
   onOpenTimelineEntry?: (entry: import("../schema").TimelineEntry) => void
   setSelectOpen: (open: boolean) => void
   urlbarSubFocus: UrlBarSubFocus
@@ -156,6 +157,7 @@ export function MainView({
   timelineTargetRef,
   initialResponseTab,
   onResponseTabChange,
+  timelineEmptyText,
   onOpenTimelineEntry,
   setSelectOpen,
   urlbarSubFocus,
@@ -446,6 +448,7 @@ export function MainView({
             timelineTargetRef={timelineTargetRef}
             initialResponseTab={initialResponseTab}
             onResponseTabChange={onResponseTabChange}
+            timelineEmptyText={timelineEmptyText}
             onOpenTimelineEntry={onOpenTimelineEntry}
             setSelectOpen={setSelectOpen}
             urlbarSubFocus={urlbarSubFocus}

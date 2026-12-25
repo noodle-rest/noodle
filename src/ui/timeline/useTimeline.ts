@@ -10,6 +10,8 @@ import {
 export interface UseTimelineResult {
   entries: TimelineEntry[]
   loading: boolean
+  /** The saved history exists but could not be read. */
+  failed: boolean
   /** `sentAt` finds the current ID of a request renamed during the send. */
   appendEntry: (entry: TimelineEntry, sentAt?: number) => Promise<void>
   reload: () => Promise<void>
@@ -23,6 +25,7 @@ export function useTimeline(
 ): UseTimelineResult {
   const [entries, setEntries] = useState<TimelineEntry[]>([])
   const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
   const lastKeyRef = useRef("")
   const loadGenerationRef = useRef(0)
   const mountedRef = useRef(true)
@@ -39,12 +42,14 @@ export function useTimeline(
     const generation = ++loadGenerationRef.current
     if (!collectionDir || !requestId) {
       setEntries([])
+      setFailed(false)
       setLoading(false)
       return
     }
     const appended: TimelineEntry[] = []
     appendedDuringLoadRef.current = appended
     setLoading(true)
+    setFailed(false)
     try {
       const loaded = await loadTimeline(collectionDir, requestId)
       if (mountedRef.current && generation === loadGenerationRef.current) {
@@ -58,6 +63,8 @@ export function useTimeline(
       }
     } catch {
       // Selection changes clear entries; a failed refresh keeps the visible history.
+      if (mountedRef.current && generation === loadGenerationRef.current)
+        setFailed(true)
     } finally {
       if (mountedRef.current && generation === loadGenerationRef.current) {
         appendedDuringLoadRef.current = null
@@ -133,5 +140,5 @@ export function useTimeline(
     [collectionDir, maxEntries],
   )
 
-  return { entries, loading, appendEntry, reload: doLoad }
+  return { entries, loading, failed, appendEntry, reload: doLoad }
 }
