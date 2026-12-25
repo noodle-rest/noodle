@@ -99,6 +99,7 @@ export function RowsEditor({
                 value={row.value}
                 variables={variables}
                 body={row.type === "file" ? undefined : "text"}
+                paths={row.type === "file"}
                 onChange={(value) => change(index, { value })}
               />
             ) : (

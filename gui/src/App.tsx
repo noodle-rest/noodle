@@ -836,6 +836,8 @@ export function App({ initial }: { initial: Settings }) {
                 request={current.draft}
                 saved={current.request}
                 edit={edit}
+                dir={dir}
+                environment={environment}
                 variables={variables}
                 tab={requestTab}
                 onTab={setRequestTab}

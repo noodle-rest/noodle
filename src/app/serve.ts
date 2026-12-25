@@ -34,6 +34,7 @@ import { responseByteSize, responseContentType } from "../responseBody"
 import { RunScope } from "../runScope"
 import { loadAppProxyCredentials } from "../secrets"
 import type {
+  Environment,
   NetworkEvent,
   Request,
   Response,
@@ -41,6 +42,8 @@ import type {
 } from "../schema"
 import { createScriptSourceResolver } from "../scriptSourceResolver"
 import { buildTimelineEntry } from "../timelineEntry"
+import { validateJsonContent } from "../ui/editor/jsonValidation"
+import { listPathCompletions } from "../ui/path-completion/pathCompletion"
 import {
   loadExpandedFolders,
   loadLastRequest,
@@ -102,18 +105,18 @@ const requestPath = (root: string, id: string) => {
   return join(root, `${id}.yml`)
 }
 
-/** Names only, without the vault; undefined for a file that cannot be read. */
+const loadWithoutVault = (root: string, name: string) =>
+  env.loadEnvironment(join(root, ".environments"), name, {
+    resolveSecrets: false,
+  })
+
+const secretNames = ({ secretVars = {} }: Environment) =>
+  Object.keys(secretVars).filter((name) => secretVars[name] !== "disabled")
+
+/** Names only; undefined for a file that cannot be read. */
 async function variableNames(root: string, name: string) {
-  const dir = join(root, ".environments")
-  const loaded = await env
-    .loadEnvironment(dir, name, { resolveSecrets: false })
-    .catch(() => undefined)
-  if (!loaded) return undefined
-  const secrets = Object.entries(loaded.secretVars ?? {})
-  return [
-    ...Object.keys(loaded.vars),
-    ...secrets.flatMap(([key, status]) => (status === "disabled" ? [] : key)),
-  ]
+  const loaded = await loadWithoutVault(root, name).catch(() => undefined)
+  return loaded && [...Object.keys(loaded.vars), ...secretNames(loaded)]
 }
 
 async function readRequest(root: string, id: string): Promise<OpenRequest> {
@@ -378,6 +381,27 @@ export function createServer(emit: (event: ServeEvent) => void) {
         await saveLastRequest(root, params.lastRequest)
       if (params.expandedFolders)
         await saveExpandedFolders(root, new Set(params.expandedFolders))
+    },
+
+    /** Why a JSON body would not be valid when sent; the values stay in noodle. */
+    async bodyProblem(params: {
+      dir: string
+      environment?: string
+      body: string
+    }) {
+      const { dir, environment, body } = params
+      if (!environment) return validateJsonContent(body, null, true)
+      const root = await requireCollectionRoot(dir)
+      const loaded = await loadWithoutVault(root, environment)
+      // A secret counts as a value that fits, because only the vault knows it.
+      const secrets = secretNames(loaded).map((name) => [name, "0"])
+      const vars = { ...loaded.vars, ...Object.fromEntries(secrets) }
+      return validateJsonContent(body, { ...loaded, vars }, true)
+    },
+
+    /** Files and folders below the home folder that complete an `@/` path. */
+    async paths({ value }: { value: string }) {
+      return listPathCompletions(value, { kind: "file" })
     },
 
     async get({ dir, id }: { dir: string; id: string }) {

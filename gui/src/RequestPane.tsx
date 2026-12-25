@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import type { BodyType, FormEntry, Method, Request } from "../../src/schema"
 import {
   applyCodeEdits,
@@ -19,6 +19,7 @@ import {
   TagsField,
   optionsOf,
 } from "./controls"
+import { call } from "./noodle"
 import { headersToRows, rowsToHeaders } from "./rows"
 import { RowsEditor } from "./RowsEditor"
 import { Tabs } from "./Tabs"
@@ -103,6 +104,8 @@ export function RequestPane({
   onTab,
   collectionTlsVerify,
   variables,
+  dir,
+  environment,
 }: {
   request: Request
   saved: Request
@@ -112,6 +115,8 @@ export function RequestPane({
   collectionTlsVerify: boolean
   /** Names in the active environment, when they are known. */
   variables?: string[]
+  dir: string
+  environment?: string
 }) {
   const enabled = (rows: { enabled: boolean }[]) =>
     rows.filter((row) => row.enabled).length || undefined
@@ -158,7 +163,7 @@ export function RequestPane({
           </p>
         )
       ) : tab === "Body" ? (
-        <BodyTab request={request} edit={edit} variables={variables} />
+        <BodyTab {...{ request, edit, variables, dir, environment }} />
       ) : tab === "Auth" ? (
         <AuthTab
           auth={request.auth ?? { type: "inherit" }}
@@ -180,14 +185,35 @@ function BodyTab({
   request,
   edit,
   variables,
+  dir,
+  environment,
 }: {
   request: Request
   edit: Edit
   variables?: string[]
+  dir: string
+  environment?: string
 }) {
   const [formatError, setFormatError] = useState(false)
   const type = request.bodyType ?? "json"
   const body = request.body ?? ""
+  const [problem, setProblem] = useState<string | null>(null)
+  useEffect(() => {
+    if (type !== "json") return
+    let current = true
+    const check = async () => {
+      const found = await call("bodyProblem", { dir, environment, body }).catch(
+        () => null,
+      )
+      if (current) setProblem(found)
+    }
+    const timer = setTimeout(check, 300)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+    // New variable names mean that the environment was read again.
+  }, [dir, environment, variables, body, type])
   const setBody = (next: string) => {
     setFormatError(false)
     edit({ body: next })
@@ -250,19 +276,26 @@ function BodyTab({
         <div className="settings">
           <Setting wide label="File" help="@/ stands for your home folder.">
             {(field) => (
-              <input
-                {...field}
-                className="field mono"
-                placeholder="@/path/to/file"
-                spellCheck={false}
-                value={request.filePath ?? ""}
-                onChange={(event) => edit({ filePath: event.target.value })}
-              />
+              <div {...field} role="group" className="field">
+                <VarInput
+                  paths
+                  label="File"
+                  placeholder="@/path/to/file"
+                  value={request.filePath ?? ""}
+                  variables={variables}
+                  onChange={(filePath) => edit({ filePath })}
+                />
+              </div>
             )}
           </Setting>
         </div>
       ) : (
         <p className="empty">This request has no body.</p>
+      )}
+      {type === "json" && problem && (
+        <p className="error body-problem" role="status">
+          {problem}
+        </p>
       )}
     </>
   )

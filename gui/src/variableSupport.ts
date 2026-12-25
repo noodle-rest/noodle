@@ -16,12 +16,14 @@ import {
   variableCompletionItem,
   type BodyCompletion,
 } from "../../src/ui/variable-completion/variableCompletion"
+import { call } from "./noodle"
 import { variableMarks, variableMatches } from "./variableMatches"
 
 /** Completes variables, and in bodies also `$random` and `$time`, by the rules of the TUI. */
 export function completeVariables(
   variables: string[] = [],
   body?: BodyCompletion,
+  paths?: boolean,
 ): Extension {
   const complete = ({
     state,
@@ -68,12 +70,15 @@ export function completeVariables(
   }
   return [
     // Not `override`, which would remove the closing tags of XML.
-    EditorState.languageData.of(() => [{ autocomplete: complete }]),
+    EditorState.languageData.of(() => [
+      { autocomplete: complete },
+      ...(paths ? [{ autocomplete: completePath }] : []),
+    ]),
     autocompletion({
       icons: false,
       interactionDelay: 0,
       activateOnTypingDelay: 0,
-      activateOnCompletion: ({ label }) => label.endsWith("."),
+      activateOnCompletion: ({ label }) => /[./]$/.test(label),
       tooltipClass: () => "completions",
     }),
     tooltips({ parent: document.body }),
@@ -82,16 +87,40 @@ export function completeVariables(
     EditorView.updateListener.of(({ transactions, state, view }) => {
       if (
         transactions.some((change) => change.isUserEvent("delete")) &&
-        variableMatches(
-          state.doc.toString(),
-          state.selection.main.head,
-          variables,
-          body,
-        )
+        ((paths && state.doc.toString().startsWith("@")) ||
+          variableMatches(
+            state.doc.toString(),
+            state.selection.main.head,
+            variables,
+            body,
+          ))
       )
         startCompletion(view)
     }),
   ]
+}
+
+/** Completes an `@/` path with the files and folders of the home folder. */
+async function completePath({
+  state,
+}: CompletionContext): Promise<CompletionResult | null> {
+  const value = state.doc.toString()
+  if (!value.startsWith("@")) return null
+  const items = await call("paths", { value }).catch(() => [])
+  const query = value.slice(Math.max(1, value.lastIndexOf("/") + 1))
+  return {
+    from: 0,
+    to: value.length,
+    filter: false,
+    getMatch: ({ label }) => {
+      const at = label.toLowerCase().indexOf(query.toLowerCase())
+      return query && at >= 0 ? [at, at + query.length] : []
+    },
+    options: items.map(({ name, type, value }) => ({
+      label: type === "directory" ? `${name}/` : name,
+      apply: value,
+    })),
+  }
 }
 
 function details(item: {

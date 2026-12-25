@@ -56,6 +56,7 @@ export function VarInput({
   variables,
   url,
   body,
+  paths,
   label,
   placeholder,
   onChange,
@@ -67,6 +68,8 @@ export function VarInput({
   url?: boolean
   /** Part of a body, where `$random` and `$time` work too. */
   body?: BodyCompletion
+  /** The value is a file, so `@/` paths complete too. */
+  paths?: boolean
   label: string
   placeholder: string
   onChange: (value: string) => void
@@ -119,10 +122,10 @@ export function VarInput({
         url
           ? markUrl(variables)
           : markVariables("part-variable", variables, body),
-        completeVariables(variables, body),
+        completeVariables(variables, body, paths),
       ]),
     })
-  }, [variables, url, body, label, placeholder])
+  }, [variables, url, body, paths, label, placeholder])
 
   return (
     <div

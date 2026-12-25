@@ -148,6 +148,41 @@ describe("noodle serve", () => {
     ])
   })
 
+  it("explains why a JSON body is not valid without showing values", async () => {
+    await writeFile(
+      join(dir, ".environments", "staging.env"),
+      "count=7\nlabel=hidden\n# @secret token\ntoken=\n",
+    )
+    const problem = (body: string, environment?: string) =>
+      call("bodyProblem", { dir, environment, body })
+    expect(
+      await problem(
+        '{"a": $count, "b": "$label", "c": $token, "d": $random.uuid}',
+        "staging",
+      ),
+    ).toBeNull()
+    expect(await problem("", "staging")).toBeNull()
+    expect(await problem('{"a": 1,}', "staging")).toContain("line 1, column")
+    const unquoted = await problem('{"a": $label}', "staging")
+    expect(unquoted).toContain("in value of $label")
+    expect(unquoted).not.toContain("hidden")
+    expect(await problem('{"a": $count}')).toContain(
+      'unresolved variable "count"',
+    )
+  })
+
+  it("completes paths below the home folder", async () => {
+    await mkdir(join(home, "uploads"))
+    await writeFile(join(home, "uploads", "photo.png"), "")
+    expect(await call("paths", { value: "@/upl" })).toEqual([
+      { name: "uploads", type: "directory", value: "@/uploads/" },
+    ])
+    expect(await call("paths", { value: "@/uploads/PHO" })).toEqual([
+      { name: "photo.png", type: "file", value: "@/uploads/photo.png" },
+    ])
+    expect(await call("paths", { value: "@/../" })).toEqual([])
+  })
+
   it("shares the theme, layout, and environment with the TUI", async () => {
     const config = join(home, ".config", "noodle", "config.yml")
     await mkdir(join(home, ".config", "noodle"), { recursive: true })

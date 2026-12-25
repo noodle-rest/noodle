@@ -486,6 +486,12 @@ main {
   border: 0;
   outline: none;
 }
+.field > .var-input {
+  margin: 0 0 0 -6px;
+}
+.field > .var-input .cm-scroller {
+  line-height: 28px;
+}
 .field::placeholder {
   color: var(--muted);
   opacity: 1;
@@ -997,6 +1003,11 @@ textarea.field {
 }
 .toolbar {
   padding-left: 9px;
+}
+.body-problem {
+  flex: none;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
 }
 .toolbar .end {
   margin-left: auto;
