@@ -46,14 +46,13 @@ export interface FolderActivityControls {
   } | null>
 }
 
-type RequestColumn = "method" | "time" | "slowest" | "bar" | "results" | "last"
+type RequestColumn = "method" | "time" | "slowest" | "bar" | "last"
 type FailureColumn = "method" | "last"
 
 // Columns to hide when the text next to them gets narrower than this.
 const REQUEST_COLUMNS: [RequestColumn, number][] = [
   ["slowest", 32],
   ["bar", 24],
-  ["results", 16],
   ["last", 16],
   ["method", 12],
   ["time", 8],
@@ -112,7 +111,12 @@ function requestLines(
 ): Segment[][] {
   const cells = requests.map((request) => ({
     method: shortMethod(request.method),
-    time: request.typicalMs === null ? "\u2014" : ms(request.typicalMs),
+    time:
+      request.state !== "sent"
+        ? ""
+        : request.typicalMs === null
+          ? "\u2014"
+          : ms(request.typicalMs),
     slowest: request.slowestMs === null ? "" : `max ${ms(request.slowestMs)}`,
     last: request.lastSent === null ? "" : relativeTime(request.lastSent),
   }))
@@ -124,7 +128,6 @@ function requestLines(
       time: widest(cells.map(({ time }) => time)),
       slowest: widest(cells.map(({ slowest }) => slowest)),
       bar: requests.some((r) => r.typicalMs !== null) ? MIN_BAR_WIDTH : 0,
-      results: Math.max(0, ...requests.map(({ results }) => results.length)),
       last: widest(cells.map(({ last }) => last)),
     },
     REQUEST_COLUMNS,
@@ -141,10 +144,12 @@ function requestLines(
       columns.method,
       [fit(cell.method, columns.method), methodColor(request.method, theme)],
     ]
+    // These have their own section, which already says it.
+    if (request.state === "never-sent")
+      return joinColumns([method, [name, [request.name, theme.text]]])
     if (request.state !== "sent") {
       const [state, color] = {
         unreadable: ["unreadable", theme.warning],
-        "never-sent": ["never sent", theme.textMuted],
         "no-saved-sends": ["no saved sends", theme.textMuted],
       }[request.state] as Segment
       const free = width - (columns.method && columns.method + GAP)
@@ -155,7 +160,7 @@ function requestLines(
         [1, [truncateToWidth(state, free), color]],
       ])
     }
-    const { typicalMs, results } = request
+    const { typicalMs } = request
     const bar =
       typicalMs === null || track === 0
         ? 0
@@ -177,13 +182,6 @@ function requestLines(
         track,
         ["\u2501".repeat(bar), theme.info],
         [(bar ? "\u2500" : " ").repeat(track - bar), theme.borderSubtle],
-      ],
-      [
-        columns.results,
-        ...results.map((success): Segment =>
-          success ? ["\u2713", theme.success] : ["\u2717", theme.error],
-        ),
-        [" ".repeat(Math.max(0, columns.results - results.length)), ""],
       ],
       [columns.last, [cell.last, theme.textMuted]],
     ])
@@ -361,23 +359,30 @@ export function FolderActivityTab({
     [histories, environment, maxEntries],
   )
   const hasHistory = histories?.some(({ sends }) => sends?.length !== 0)
+  const [listed, unsent] = useMemo(() => {
+    const requests = activity?.requests ?? []
+    return [
+      requests.filter(({ state }) => state !== "never-sent"),
+      requests.filter(({ state }) => state === "never-sent"),
+    ]
+  }, [activity])
 
-  const rows = useMemo(
-    () =>
-      activity && hasHistory
-        ? [
-            ...activity.requests.map(({ id }) => ({
-              id: `activity-request-${id}`,
-              target: { requestId: id } as ActivityTarget,
-            })),
-            ...activity.failures.map(({ requestId, key }) => ({
-              id: `activity-failure-${requestId}-${key}`,
-              target: { requestId, entryKey: key },
-            })),
-          ]
-        : [],
-    [activity, hasHistory],
-  )
+  // In the order of the sections.
+  const rows = useMemo(() => {
+    if (!activity || !hasHistory) return []
+    const requestRow = ({ id }: { id: string }) => ({
+      id: `activity-request-${id}`,
+      target: { requestId: id } as ActivityTarget,
+    })
+    return [
+      ...listed.map(requestRow),
+      ...activity.failures.map(({ requestId, key }) => ({
+        id: `activity-failure-${requestId}-${key}`,
+        target: { requestId, entryKey: key },
+      })),
+      ...unsent.map(requestRow),
+    ]
+  }, [activity, hasHistory, listed, unsent])
   const [selectedId, setSelectedId] = useState<string>()
   // Keys can arrive before React commits the previous one.
   const selectedIdRef = useRef(selectedId)
@@ -498,15 +503,26 @@ export function FolderActivityTab({
               {note("Other environments have some.")}
             </box>
           ) : null}
-          <box style={{ flexDirection: "column" }}>
-            {renderRows(requestLines(activity.requests, width, theme), 0)}
-          </box>
+          {listed.length > 0 ? (
+            <box style={{ flexDirection: "column" }}>
+              {renderRows(requestLines(listed, width, theme), 0)}
+            </box>
+          ) : null}
           {activity.failures.length > 0 ? (
             <box style={{ flexDirection: "column" }}>
               {note("Recent failures")}
               {renderRows(
                 failureLines(activity.failures, width, theme),
-                activity.requests.length,
+                listed.length,
+              )}
+            </box>
+          ) : null}
+          {unsent.length > 0 ? (
+            <box style={{ flexDirection: "column" }}>
+              {note("Never sent")}
+              {renderRows(
+                requestLines(unsent, width, theme),
+                listed.length + activity.failures.length,
               )}
             </box>
           ) : null}

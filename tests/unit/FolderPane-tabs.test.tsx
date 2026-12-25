@@ -378,6 +378,8 @@ describe("folder Activity tab", () => {
   }
   const line = (frame: string, text: string) =>
     frame.split("\n").find((row) => row.includes(text)) ?? ""
+  /** The rows below the section heading "Never sent", which is the last one. */
+  const neverSent = (frame: string) => frame.split("Never sent")[1] ?? ""
   /** The rows inside the pane border, without the tab bar. */
   const content = (frame: string) =>
     frame
@@ -477,7 +479,8 @@ describe("folder Activity tab", () => {
     )
     const frame = h.captureCharFrame()
     expect(line(frame, "v1/payments/Refund")).toContain("120ms")
-    expect(line(frame, "v1/orders/Refund")).toContain("never sent")
+    expect(neverSent(frame)).toContain("v1/orders/Refund")
+    expect(neverSent(frame)).not.toContain("v1/payments/Refund")
     expect(frame).toMatch(/Sent +1 of 2 requests/)
   })
 
@@ -525,7 +528,7 @@ describe("folder Activity tab", () => {
       const h = await openFolder(
         folder("api", [request("api/good", "Good"), request("api/bad", "Bad")]),
       )
-      expect(line(h.captureCharFrame(), "Good")).toContain("\u2713")
+      expect(line(h.captureCharFrame(), "Good")).toContain("120ms")
       expect(line(h.captureCharFrame(), "Bad")).toContain("unreadable")
     },
   )
@@ -568,19 +571,24 @@ describe("folder Activity tab", () => {
   })
 
   it("follows the environment without reading history again", async () => {
-    const h = await openFolder(await seedExample(), { environment: "dev" })
+    const h = await openFolder(await seedExample(), {
+      environment: "dev",
+      height: 30,
+    })
     expect(load).toHaveBeenCalledTimes(3)
     const refund = () => line(h.captureCharFrame(), "payments/Refund")
     expect(h.captureCharFrame()).toMatch(/Environment +dev/)
     expect(h.captureCharFrame()).toMatch(/Success +69% of 13 saved sends/)
-    expect(refund()).toContain("never sent")
+    expect(neverSent(h.captureCharFrame())).toContain("payments/Refund")
     expect(h.captureCharFrame()).not.toContain("404 Not Found")
 
     await h.setEnvironment("prod")
     await h.settle()
     expect(h.captureCharFrame()).toMatch(/Environment +prod/)
     expect(h.captureCharFrame()).toMatch(/Success +0% of 1 saved send\b/)
-    expect(refund()).toContain("\u2717")
+    expect(refund()).toContain("\u2014")
+    expect(neverSent(h.captureCharFrame())).not.toContain("Refund")
+    expect(neverSent(h.captureCharFrame())).toContain("List invoices")
     expect(h.captureCharFrame()).toContain("404 Not Found")
     expect(h.captureCharFrame()).not.toContain("500 Internal")
     expect(load).toHaveBeenCalledTimes(3)
@@ -593,6 +601,8 @@ describe("folder Activity tab", () => {
     expect(frame).toContain("Other environments have some.")
     expect(frame).not.toContain("No activity yet.")
     expect(frame).not.toContain("Recent failures")
+    for (const name of ["List invoices", "Create", "payments/Refund"])
+      expect(neverSent(frame)).toContain(name)
 
     await h.setEnvironment(null)
     await h.settle()
@@ -619,7 +629,7 @@ describe("folder Activity tab", () => {
       await h.press("return")
       await h.press("down")
       await h.press("return")
-      await h.pressBatch(["down", "down", "return"])
+      await h.pressBatch(["down", "return"])
       await h.click("activity-request-api/payments/refund")
       await h.click(`activity-failure-api/list-${failed.entryKey}`)
       expect(h.opened).toEqual([
@@ -675,17 +685,21 @@ describe("folder Activity tab", () => {
     expect(await selected()).toBe("r0")
     await h.press("up")
     expect(await selected()).toBe("r0")
+    // The sections in order: sent requests, failures, unsent requests.
     await h.press("down")
+    expect(await selected()).toBe("r29")
     await h.press("down")
-    expect(await selected()).toBe("r2")
+    expect(await selected()).toBe("failure")
+    await h.press("down")
+    expect(await selected()).toBe("r1")
     await h.press("pagedown")
     expect(Number((await selected()).slice(1))).toBeGreaterThan(5)
     expect(box.scrollTop).toBeGreaterThan(0)
     await h.press("end")
-    expect(await selected()).toBe("failure")
+    expect(await selected()).toBe("r28")
     expect(box.scrollTop).toBe(bottom)
     await h.press("up")
-    expect(await selected()).toBe("r29")
+    expect(await selected()).toBe("r27")
     await h.press("pageup")
     expect(Number((await selected()).slice(1))).toBeLessThan(25)
     await h.press("home")
@@ -716,6 +730,7 @@ describe("folder Activity tab", () => {
         timestamp: minutesAgo(minutes),
         response: response(500, 1, `Broken ${minutes}`),
       })
+    for (const id of ids.slice(1)) await send(id)
     for (const minutes of [50, 40, 30, 20, 10]) await fail(minutes)
     const h = await openFolder(
       folder(
@@ -749,15 +764,17 @@ describe("folder Activity tab", () => {
   Sent         2 of 3 requests
   Success      69% of 13 saved sends
 
-  GET   List invoices    120ms  max 900ms  ━━─────────────────────────────────────────────────────────  ✓✓✓✓✓✗✓✓  1m
-  POST  Create           4.2s   max 4.2s   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  ✗✗✓✓✗     3h
-  GET   payments/Refund  never sent
+  GET   List invoices  120ms  max 900ms  ━━─────────────────────────────────────────────────────────────────────  1m
+  POST  Create         4.2s   max 4.2s   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  3h
 
   Recent failures
   3m  GET   List invoices  Test failed: returns 20 items
   3h  POST  Create         500 Internal Server Error
   4h  POST  Create         500 Internal Server Error
-  5h  POST  Create         500 Internal Server Error`
+  5h  POST  Create         500 Internal Server Error
+
+  Never sent
+  GET  payments/Refund`
   const FRAME_80 = `
   Manual sends only, not Runner or CLI
 
@@ -765,15 +782,17 @@ describe("folder Activity tab", () => {
   Sent         2 of 3 requests
   Success      69% of 13 saved sends
 
-  GET   List invoices    120ms  max 900ms  ━──────────────────  ✓✓✓✓✓✗✓✓  1m
-  POST  Create           4.2s   max 4.2s   ━━━━━━━━━━━━━━━━━━━  ✗✗✓✓✗     3h
-  GET   payments/Refund  never sent
+  GET   List invoices  120ms  max 900ms  ━──────────────────────────────  1m
+  POST  Create         4.2s   max 4.2s   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  3h
 
   Recent failures
   3m  GET   List invoices  Test failed: returns 20 items
   3h  POST  Create         500 Internal Server Error
   4h  POST  Create         500 Internal Server Error
-  5h  POST  Create         500 Internal Server Error`
+  5h  POST  Create         500 Internal Server Error
+
+  Never sent
+  GET  payments/Refund`
   const FRAME_44 = `
   Manual sends only, not Runner or CLI
 
@@ -781,27 +800,29 @@ describe("folder Activity tab", () => {
   Sent         2 of 3 requests
   Success      69% of 13 saved sends
 
-  GET   List invoices    120ms  1m
-  POST  Create           4.2s   3h
-  GET   payments/Refund  never sent
+  GET   List invoices  120ms  1m
+  POST  Create         4.2s   3h
 
   Recent failures
   3m  GET   List invoices  Test failed:…
   3h  POST  Create         500 Internal…
   4h  POST  Create         500 Internal…
-  5h  POST  Create         500 Internal…`
+  5h  POST  Create         500 Internal…
+
+  Never sent
+  GET  payments/Refund`
 
   it.each([
     [120, FRAME_120],
     [80, FRAME_80],
     [44, FRAME_44],
   ])(
-    "renders the summary, requests, and failures at %i columns",
+    "renders the summary, requests, failures, and unsent requests at %i columns",
     async (width, expected) => {
       const h = await openFolder(await seedExample(), {
         environment: "dev",
         width,
-        height: 24,
+        height: 26,
       })
       expect(content(h.captureCharFrame())).toBe(expected.slice(1))
     },
@@ -818,6 +839,7 @@ describe("folder Activity tab", () => {
         request("api/long", long),
         request("api/wide", wide),
         request("api/bad", "Broken history file"),
+        request("api/unsent", `${wide} unsent`),
       ]),
       { height: 30 },
     )

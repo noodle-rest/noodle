@@ -104,8 +104,8 @@ describe("computeFolderActivity", () => {
       failures: [],
     })
     expect(dev.requests).toMatchObject([
-      { state: "sent", typicalMs: 100, lastSent: 40, results: [true] },
-      { state: "never-sent", typicalMs: null, lastSent: null, results: [] },
+      { state: "sent", typicalMs: 100, lastSent: 40 },
+      { state: "never-sent", typicalMs: null, lastSent: null },
     ])
     expect(computeFolderActivity(histories, "prod", 50)).toMatchObject({
       sentRequests: 2,
@@ -192,24 +192,7 @@ describe("computeFolderActivity", () => {
     expect(compute([{ response: broken }]).requests[0]!.typicalMs).toBeNull()
   })
 
-  it("shows the 8 latest results from oldest to newest", () => {
-    const statuses = [500, 200, 200, 200, 200, 200, 500, 200, 500, 500]
-    const { requests } = compute(
-      statuses.map((status) => ({ response: response(status) })),
-    )
-    expect(requests[0]!.results).toEqual([
-      true,
-      false,
-      true,
-      true,
-      true,
-      true,
-      true,
-      false,
-    ])
-  })
-
-  it("leaves cancelled sends out of results, times, and failures", () => {
+  it("leaves cancelled sends out of times and failures", () => {
     const cancelled = {
       cancelled: true as const,
       ok: false,
@@ -225,12 +208,12 @@ describe("computeFolderActivity", () => {
       completed: 1,
       succeeded: 1,
       failures: [],
-      requests: [{ typicalMs: 100, results: [true], lastSent: 999 }],
+      requests: [{ typicalMs: 100, lastSent: 999 }],
     })
     expect(compute([cancelled])).toMatchObject({
       sentRequests: 1,
       completed: 0,
-      requests: [{ state: "sent", results: [], typicalMs: null }],
+      requests: [{ state: "sent", typicalMs: null }],
     })
   })
 

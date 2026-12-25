@@ -7,7 +7,6 @@ import { scriptExecutionSucceeded } from "../preRequestScript"
 import { entryKey } from "./timeline/formatTimeline"
 import { flattenRequests } from "./tree"
 
-const RECENT_RESULTS = 8
 const RECENT_FAILURES = 5
 
 /** A saved send without its request and response, which can be large. */
@@ -37,8 +36,6 @@ export interface RequestActivity extends ChildRequest {
   state: "sent" | "never-sent" | "no-saved-sends" | "unreadable"
   typicalMs: number | null
   slowestMs: number | null
-  /** Success of the latest sends, oldest first. */
-  results: boolean[]
   lastSent: number | null
 }
 
@@ -183,10 +180,6 @@ export function computeFolderActivity(
                 : "never-sent",
         typicalMs: median(times),
         slowestMs: times.at(-1) ?? null,
-        results: finished
-          .slice(0, RECENT_RESULTS)
-          .map((send) => send.failure === undefined)
-          .reverse(),
         lastSent: selected[0]?.timestamp ?? null,
       }
     },
