@@ -11,23 +11,23 @@ const press = (key: string, code: string, held = "") => ({
 })
 
 it("uses the changed keys of keybinds.yml before its own", () => {
-  expect(appKeys({}).command_palette).toEqual(["ctrl+k", "ctrl+p"])
+  expect(appKeys({}).command_palette).toEqual(["ctrl+p"])
   const keys = appKeys({
-    request_clone: "ctrl+k",
+    request_clone: "ctrl+p",
     request_save: "alt+control+D",
     theme_picker: "",
     layout_toggle: "tab",
     env_picker: "ctrl+x ctrl+e",
     pane_expand: "f6",
   })
-  expect(keys.request_clone).toEqual(["ctrl+k"])
-  expect(keys.command_palette).toEqual(["ctrl+p"])
+  expect(keys.request_clone).toEqual(["ctrl+p"])
+  expect(keys.command_palette).toEqual([])
   expect(keys.request_save).toEqual(["ctrl+alt+d"])
   expect(keys.theme_picker).toEqual([])
   expect(keys.pane_expand).toEqual(["f6"])
   // Keys that the app cannot use leave its own in place.
   expect(keys.layout_toggle).toEqual(["ctrl+l"])
-  expect(keys.env_picker).toEqual(["ctrl+e"])
+  expect(keys.env_picker).toEqual(["e"])
 })
 
 it("reads key presses and leaves typing alone", () => {
@@ -43,6 +43,9 @@ it("reads key presses and leaves typing alone", () => {
   expect(pressedKey(press("b", "KeyB", "c"), true, true)).toBeNull()
   expect(pressedKey(press("b", "KeyB", "c"), true, false)).toBe("ctrl+b")
   expect(pressedKey(press("l", "KeyL", "m"), false, false)).toBeNull()
+  // ⌘W stays with the window.
+  expect(pressedKey(press("w", "KeyW", "c"), false, true)).toBe("ctrl+w")
+  expect(pressedKey(press("w", "KeyW", "m"), false, true)).toBeNull()
 })
 
 it("writes keys like the platform", () => {
@@ -50,4 +53,5 @@ it("writes keys like the platform", () => {
   expect(keyLabel("ctrl+alt+n", false)).toBe("Ctrl+Alt+N")
   expect(keyLabel("ctrl+return", true)).toBe("⌘↵")
   expect(keyLabel("f1", false)).toBe("F1")
+  expect(keyLabel("ctrl+w", true)).toBe("⌃W")
 })

@@ -1,0 +1,274 @@
+import { EditorView } from "codemirror"
+import { flushSync } from "react-dom"
+import { menuTarget } from "./menuKeys"
+
+/**
+ * Keyboard navigation like the terminal app. The focused element is the whole
+ * state: a focused row is selected, and a focused text inside it is being edited.
+ */
+export type Pane = "sidebar" | "url" | "request" | "response"
+
+const TEXT =
+  'textarea, .cm-content, input:not([type="checkbox"], [type="radio"])'
+const ROW = ".toolbar, .kv, .setting"
+const ITEMS: Record<Pane, string> = {
+  sidebar: ".row",
+  url: ".none",
+  request: ROW,
+  response: ".timeline > li > button",
+}
+
+const all = (root: ParentNode, selector: string) => [
+  ...root.querySelectorAll<HTMLElement>(selector),
+]
+/** The panes in view, in the order of Tab. */
+const panes = () =>
+  all(document, "[data-pane]").filter((pane) => pane.offsetParent)
+const paneElement = (name: Pane) =>
+  panes().find(({ dataset }) => dataset.pane === name)
+
+/** Whether keys go into this text; a text to read leaves them to the app. */
+export const isTyping = (target: Element) =>
+  !!target.closest(".cm-panel") ||
+  (target.matches(TEXT) && target.getAttribute("aria-readonly") !== "true")
+
+const editor = (field: HTMLElement) =>
+  field.matches(".cm-content")
+    ? EditorView.findFromDOM(field.closest<HTMLElement>(".cm-editor")!)
+    : null
+
+const textOf = (field: HTMLElement) =>
+  editor(field)?.state.doc.toString() ?? (field as HTMLInputElement).value
+
+function setText(field: HTMLElement, text: string) {
+  const view = editor(field)
+  if (view)
+    return view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: text },
+    })
+  // Past React, which would not see the change of a value that it set itself.
+  Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(field),
+    "value",
+  )!.set!.call(field, text)
+  field.dispatchEvent(new Event("input", { bubbles: true }))
+}
+
+const fieldsOf = (row: Element) =>
+  all(row, TEXT).filter((field) => !field.matches(":disabled, :read-only"))
+
+function editText(field: HTMLElement) {
+  field.focus()
+  const view = editor(field)
+  const end = textOf(field).length
+  if (view) view.dispatch({ selection: { anchor: end } })
+  else if ((field as HTMLInputElement).type === "number")
+    (field as HTMLInputElement).select()
+  else (field as HTMLInputElement).setSelectionRange(end, end)
+}
+
+/** The row that is being edited, with its texts from before. */
+let editing: { row: Element; texts: string[] } | null = null
+/** The last row in the sidebar, with the open request at that time. */
+let visited: { row: HTMLElement; open: Element | null } | null = null
+
+const openRow = () => document.querySelector('.row[aria-current="true"]')
+
+export function noteFocus(target: Element) {
+  const row = target.closest<HTMLElement>(".row")
+  if (row) visited = { row, open: openRow() }
+  const edited = isTyping(target) ? target.closest(ROW) : null
+  if (edited !== (editing?.row ?? null))
+    editing = edited && { row: edited, texts: fieldsOf(edited).map(textOf) }
+}
+
+function sidebarRow(root: Element) {
+  const open = openRow()
+  const row = visited?.row
+  // Another request may have opened since, from the palette for example.
+  if (row && root.contains(row) && visited!.open === open) return row
+  return (open ?? root.querySelector(".row")) as HTMLElement | null
+}
+
+/** Focuses the first thing of a pane, or its last one in the address bar. */
+export function enterPane(name: Pane, backward = false): boolean {
+  const root = paneElement(name)
+  if (!root) return false
+  const find = (selector: string) => root.querySelector<HTMLElement>(selector)
+  const target =
+    name === "sidebar"
+      ? sidebarRow(root)
+      : name === "url"
+        ? find(backward ? ".cm-content" : ".pick")
+        : (find(ITEMS[name]) ?? find(".cm-content") ?? find(".scroll"))
+  ;(target ?? root).focus()
+  return true
+}
+
+/** Ends editing a row: its changes stay, or its texts from before return. */
+function finish(row: HTMLElement, undo: boolean) {
+  const before = editing?.row === row ? editing.texts : []
+  if (undo)
+    fieldsOf(row).forEach((field, index) => {
+      const text = before[index]
+      // Each one before the next, which starts from the result.
+      if (text !== undefined && text !== textOf(field))
+        flushSync(() => setText(field, text))
+    })
+  const remove = row.querySelector<HTMLElement>(".icon-button:enabled")
+  if (row.matches(".kv") && remove && fieldsOf(row).every((f) => !textOf(f)))
+    flushSync(() => remove.click())
+  row.focus()
+}
+
+function editRow(row: HTMLElement, key: string) {
+  if (key === " " && row.matches(".kv"))
+    return row.querySelector<HTMLElement>(".check:enabled")?.click()
+  const [field] = fieldsOf(row)
+  if (field) return key === "Enter" ? editText(field) : undefined
+  const choices = all(row, 'input[type="radio"]')
+  const chosen = choices.findIndex((choice) => choice.matches(":checked"))
+  if (choices.length) choices[(chosen + 1) % choices.length]!.click()
+  else row.querySelector<HTMLElement>("button, .switch")?.click()
+}
+
+/** The selected row of the request, while none of its texts is being edited. */
+export const selectedRow = () => {
+  const target = document.activeElement
+  if (!target || isTyping(target)) return null
+  return target.closest<HTMLElement>(ROW)
+}
+
+/** Handles the keys that move between and inside the panes; false for others. */
+export function navigate(event: KeyboardEvent, active: Pane): boolean {
+  const { key, shiftKey } = event
+  if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing)
+    return false
+  const target = event.target as HTMLElement
+  // These have their own keys: a text search, a divider, and a list of completions.
+  if (
+    target.closest(".cm-panel") ||
+    (key.startsWith("Arrow") && target.closest('[role="separator"]')) ||
+    document.querySelector(".cm-tooltip-autocomplete")
+  )
+    return false
+  const root = paneElement(active)
+  const typing = isTyping(target)
+  const row = target.closest<HTMLElement>(ROW)
+
+  if (typing && row) {
+    if (key === "Escape") finish(row, true)
+    else if (key === "Enter") {
+      // A line of a description, or one more tag.
+      if (target.matches("textarea")) return false
+      if (target.closest(".tags") && textOf(target)) return false
+      finish(row, false)
+    } else if (key !== "Tab") return false
+    else if (target.matches("textarea")) finish(row, false)
+    else if (!shiftKey) {
+      const fields = fieldsOf(row)
+      const next = fields[(fields.indexOf(target) + 1) % fields.length]!
+      if (next !== target) editText(next)
+    } else {
+      const tab = root?.querySelector<HTMLElement>(
+        '.tabs [aria-pressed="true"]',
+      )
+      // In the terminal app it does nothing in a header or a param.
+      if (!["h", "p"].includes(tab?.dataset.jump ?? "")) enterPane("url", true)
+    }
+    return true
+  }
+
+  const body = root?.querySelector<HTMLElement>(".editor .cm-content")
+  const inBody = typing && active === "request"
+  if (key === "Tab") {
+    if (inBody && shiftKey) return enterPane("request")
+    if (active === "request" && row?.matches(".toolbar") && body && !shiftKey) {
+      body.focus()
+      return true
+    }
+    const onUrl = target.matches(".cm-content")
+    if (active === "url" && root?.contains(target) && onUrl === shiftKey)
+      return enterPane("url", !shiftKey)
+    const order = panes()
+    const at = order.indexOf(root!) + (shiftKey ? -1 : 1)
+    const next = order[(at + order.length) % order.length]
+    return !!next && enterPane(next.dataset.pane as Pane, shiftKey)
+  }
+  if (key === "Escape") {
+    // The search of a response closes first.
+    if (target.closest(".cm-editor")?.querySelector(".cm-panel")) return false
+    if (inBody) return enterPane("request")
+    if (active === "request" && target !== root && root?.contains(target))
+      root.focus()
+    else if (!enterPane("sidebar")) root?.focus()
+    return true
+  }
+  if (typing || shiftKey || !root) return false
+
+  if (key === "Enter" || key === " ") {
+    if (active !== "request" || target.closest("button")) return false
+    if (row) editRow(row, key)
+    else if (key === "Enter") enterPane("request")
+    return true
+  }
+
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[key]
+  if (step && active === "sidebar") {
+    const folder = sidebarRow(root)
+    if (folder?.ariaExpanded === String(step < 0)) folder.click()
+    folder?.focus()
+    return true
+  }
+  if (step) {
+    const tabs = all(root, ".tabs button")
+    if (!tabs.length) return false
+    const at = tabs.findIndex((tab) => tab.ariaPressed === "true") + step
+    tabs[(at + tabs.length) % tabs.length]!.click()
+    // Without a selected row, the request stays without one.
+    if (active === "request" && target === root) root.focus()
+    return true
+  }
+
+  // In a text, the arrows move its own cursor.
+  if (target.closest(".editor")) return false
+  // Nothing to move to: only Enter opens the methods, or selects a row again.
+  if (active === "url" || (active === "request" && !row))
+    return key.startsWith("Arrow")
+  if (active === "request" && row?.matches(".toolbar") && body) {
+    if (key !== "ArrowDown" && key !== "ArrowUp") return false
+    body.focus()
+    return true
+  }
+  const items = all(root, ITEMS[active])
+  const at = items.indexOf(
+    (active === "sidebar"
+      ? sidebarRow(root)
+      : target.closest<HTMLElement>(ITEMS[active]))!,
+  )
+  let next = menuTarget(
+    items.map(() => ""),
+    at,
+    key,
+  )
+  if (!items[next]) return false
+  // Only lists that can grow, and the history, go around.
+  const around = at >= 0 && (key === "ArrowDown") !== next > at
+  const wraps = active === "response" || items[at]?.matches(".kv")
+  if (around && key.startsWith("Arrow") && !wraps) next = at
+  const item = items[next]!
+  item.focus()
+  if (active === "sidebar" && !item.ariaExpanded && item !== openRow())
+    item.click()
+  return true
+}
+
+/** The targets of the jump mode, by the letters of the terminal app. */
+export function jumpTo(letter: string): boolean {
+  const target = all(document, `[data-jump="${CSS.escape(letter)}"]`)[0]
+  const pane = target?.closest<HTMLElement>("[data-pane]")
+  if (!target?.offsetParent || !pane) return false
+  const name = pane.dataset.pane as Pane
+  if (target.matches(".tabs button")) target.click()
+  return enterPane(name, target.matches(".var-input"))
+}

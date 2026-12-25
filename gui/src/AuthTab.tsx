@@ -31,6 +31,7 @@ export function AuthTab({
   return (
     <div className="settings">
       <Setting
+        field="auth"
         label="Type"
         help={
           auth.type === "inherit"

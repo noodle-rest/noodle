@@ -3,26 +3,33 @@ import { isMac } from "./platform"
 
 /**
  * The actions with a shortcut, by their name in keybinds.yml. Ctrl is ⌘ on a Mac.
- * The keys differ from the terminal app's where a window needs its own, like ⌘W.
+ * The keys are those of the terminal app.
  */
 export const ACTIONS = {
-  command_palette: ["General", "Commands", "ctrl+k", "ctrl+p"],
+  command_palette: ["General", "Commands", "ctrl+p"],
   request_find: ["General", "Find request, or search text", "ctrl+f"],
   collection_switcher: ["General", "Switch collection", "ctrl+o"],
-  env_picker: ["General", "Switch environment", "ctrl+e"],
+  env_picker: ["General", "Switch environment, from the sidebar", "e"],
+  env_cycle: ["General", "Next environment", "ctrl+u"],
   theme_picker: ["General", "Change theme", "ctrl+t"],
   help_toggle: ["General", "Keyboard shortcuts", "f1"],
   request_send: ["Request", "Send", "ctrl+return"],
   request_save: ["Request", "Save", "ctrl+s"],
   request_new: ["Request", "New request", "ctrl+n"],
   folder_new: ["Request", "New folder", "ctrl+alt+n"],
-  request_clone: ["Request", "Duplicate"],
-  request_delete: ["Request", "Delete"],
+  request_clone: ["Request", "Duplicate", "ctrl+k"],
+  request_delete: ["Request", "Delete", "ctrl+w"],
   editor_format: ["Request", "Format JSON body", "ctrl+alt+f"],
   response_copy_body: ["Request", "Copy response body", "ctrl+alt+b"],
+  response_query: ["Request", "Search the response body", "/"],
+  browse_delete: ["Request", "Remove or restore the selected row", "ctrl+d"],
+  browse_toggle_form_type: ["Request", "Form row: text or file", "ctrl+t"],
+  browse_revert_all: ["Request", "Discard changes", "ctrl+r"],
+  global_undo_all: ["Request", "Discard changes of all requests", "ctrl+z"],
   sidebar_toggle: ["View", "Show or hide the sidebar", "ctrl+b"],
   pane_expand: ["View", "Expand the active pane", "f2"],
   layout_toggle: ["View", "Change layout", "ctrl+l"],
+  jump_mode: ["Navigation", "Jump: shows a letter on each target", "g"],
 } satisfies Partial<Record<KeybindName, [string, string, ...string[]]>>
 
 export type ActionName = keyof typeof ACTIONS
@@ -77,6 +84,9 @@ export function appKeys(changed: KeybindOverrides): Keys {
   ) as Keys
 }
 
+/** ⌘W closes the window, so on a Mac this one is the real Control. */
+const CONTROL_ONLY = "ctrl+w"
+
 const EVENT_KEYS: Record<string, string> = {
   Enter: "return",
   " ": "space",
@@ -112,18 +122,20 @@ export function pressedKey(
     if (mac && !metaKey && key.length === 1 && key !== "s") return null
   }
   const shift = shiftKey && (key.length > 1 || /[a-z0-9]/.test(key))
-  return [
+  const pressed = [
     ...(command ? ["ctrl"] : []),
     ...(altKey ? ["alt"] : []),
     ...(shift ? ["shift"] : []),
     key,
   ].join("+")
+  return metaKey && pressed === CONTROL_ONLY ? null : pressed
 }
 
 const MAC_LABELS: Record<string, string> = { ctrl: "⌘", alt: "⌥", shift: "⇧" }
 
 /** "ctrl+alt+n" as the platform writes it: "⌥⌘N" or "Ctrl+Alt+N". */
 export function keyLabel(binding: string, mac = isMac): string {
+  if (mac && binding === CONTROL_ONLY) return "⌃W"
   const parts = binding.split("+")
   const last = parts.pop()!
   const key = last === "return" ? "↵" : last[0]!.toUpperCase() + last.slice(1)

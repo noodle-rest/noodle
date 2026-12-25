@@ -62,7 +62,7 @@ export function RowsEditor({
         const isNew = index === rows.length
         const valueHint = row.type === "file" ? "@/path/to/file" : "Value"
         return (
-          <div className="kv" key={index}>
+          <div className="kv" tabIndex={-1} key={index}>
             <input
               type="checkbox"
               className="check"

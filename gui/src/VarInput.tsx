@@ -59,6 +59,7 @@ export function VarInput({
   paths,
   label,
   placeholder,
+  jump,
   onChange,
 }: {
   value: string
@@ -72,6 +73,8 @@ export function VarInput({
   paths?: boolean
   label: string
   placeholder: string
+  /** The letter of the jump mode. */
+  jump?: string
   onChange: (value: string) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
@@ -130,6 +133,7 @@ export function VarInput({
   return (
     <div
       className="var-input mono"
+      data-jump={jump}
       ref={host}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}

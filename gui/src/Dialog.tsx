@@ -22,7 +22,11 @@ export function Dialog({
   const dialog = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
-  useEffect(() => dialog.current!.showModal(), [])
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    dialog.current!.showModal()
+    return () => before?.focus()
+  }, [])
   return (
     <dialog ref={dialog} onClose={onClose} aria-label={title}>
       <form

@@ -1,6 +1,8 @@
 import { ChevronDown, Folder, FolderOpen, PanelLeft, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import type { Method, Request } from "../../src/schema"
+import { syncPathParamsWithUrl } from "../../src/ui/urlParams"
 import { Select } from "./controls"
 import { Dialog } from "./Dialog"
 import {
@@ -25,6 +27,14 @@ import {
   type ActionName,
 } from "./keys"
 import { Menu } from "./Menu"
+import {
+  isTyping,
+  jumpTo,
+  navigate,
+  noteFocus,
+  selectedRow,
+  type Pane,
+} from "./navigation"
 import { Palette, shortMethod, type PaletteItem } from "./Palette"
 import { isMac } from "./platform"
 import {
@@ -58,6 +68,7 @@ type DialogKind =
   | "conflict"
   | "quit"
   | "shortcuts"
+  | "discard-all"
 
 type Picker =
   | "commands"
@@ -65,8 +76,6 @@ type Picker =
   | "collections"
   | "environments"
   | "themes"
-
-type Pane = "sidebar" | "url" | "request" | "response"
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
@@ -112,6 +121,8 @@ export function App({ initial }: { initial: Settings }) {
   /** The pane that hides the other one, until another request opens. */
   const [full, setFull] = useState<Pane | null>(null)
   const [inEditor, setInEditor] = useState(false)
+  /** Shows a letter on each target, until one is pressed. */
+  const [jumping, setJumping] = useState(false)
   const [requestTab, setRequestTab] = useState<RequestTab>("Headers")
   const [responseTab, setResponseTab] = useState<ResponseTab>("Body")
   /** The response whose body was copied last. */
@@ -394,6 +405,53 @@ export function App({ initial }: { initial: Settings }) {
     else if (canExpand) setFull(activePane)
   }
 
+  /** The form field of a selected row; the row for a new one has none. */
+  const formIndex = (row: Element) => {
+    const { bodyType, formData = [] } = current!.draft
+    if (requestTab !== "Body" || bodyType !== "multipart") return -1
+    // Rows without a name are not part of the request yet.
+    const rows = [...row.parentElement!.querySelectorAll(".kv")].filter(
+      (kv) => kv.querySelector<HTMLInputElement>('[aria-label="Name"]')?.value,
+    )
+    const index = rows.indexOf(row)
+    return index < formData.length ? index : -1
+  }
+  const revertRow = (row: HTMLElement) => {
+    const saved = current!.request
+    const { field } = row.dataset
+    if (field === "body") {
+      const { body, bodyType, formData, filePath } = saved
+      return edit({ body, bodyType, formData, filePath })
+    }
+    if (field) return edit({ [field]: saved[field as keyof Request] })
+    if (requestTab !== "Path")
+      return row.querySelector<HTMLElement>(".icon-button:enabled")?.click()
+    const name = row.querySelector<HTMLInputElement>("input.mono")!.value
+    const value = saved.pathParams?.find((it) => it.name === name)?.value ?? ""
+    edit({
+      pathParams: syncPathParamsWithUrl(
+        current!.draft.pathParams ?? [],
+        current!.draft.url,
+      ).map((it) => (it.name === name ? { ...it, value } : it)),
+    })
+  }
+
+  /** Where a key works, for those that do not work everywhere. */
+  const works: Partial<Record<ActionName, (typing: boolean) => boolean>> = {
+    env_picker: () =>
+      activePane === "sidebar" || keys.env_picker[0]!.length > 1,
+    request_delete: (typing) => !typing,
+    response_query: () => !!bodyText,
+    browse_delete: () => activePane === "request" && !!selectedRow(),
+    browse_toggle_form_type: () =>
+      activePane === "request" &&
+      !!selectedRow() &&
+      formIndex(selectedRow()!) >= 0,
+    browse_revert_all: (typing) =>
+      !typing && activePane === "request" && !!current && isDirty(current),
+    global_undo_all: (typing) => !typing && hasUnsaved,
+  }
+
   const run: Record<ActionName, (target: Element) => unknown> = {
     command_palette: () => setPicker("commands"),
     request_find: (target) => {
@@ -404,6 +462,13 @@ export function App({ initial }: { initial: Settings }) {
     },
     collection_switcher: () => setPicker("collections"),
     env_picker: () => collection && setPicker("environments"),
+    env_cycle: () => {
+      const names = collection?.environments.map(({ name }) => name) ?? []
+      if (!names.length) return
+      switchEnvironment(
+        names[(names.indexOf(environment ?? "") + 1) % names.length],
+      )
+    },
     theme_picker: () => setPicker("themes"),
     help_toggle: () => setDialog("shortcuts"),
     request_send: () => send(),
@@ -416,6 +481,21 @@ export function App({ initial }: { initial: Settings }) {
     editor_format: () =>
       document.querySelector<HTMLElement>('[data-action="format"]')?.click(),
     response_copy_body: copyBody,
+    response_query: searchPane,
+    browse_delete: () => revertRow(selectedRow()!),
+    browse_toggle_form_type: () => {
+      const index = formIndex(selectedRow()!)
+      edit({
+        formData: current!.draft.formData!.map((field, i) =>
+          i === index
+            ? { ...field, type: field.type === "file" ? "text" : "file" }
+            : field,
+        ),
+      })
+    },
+    browse_revert_all: () => setDialog("discard"),
+    global_undo_all: () => setDialog("discard-all"),
+    jump_mode: () => setJumping(true),
     sidebar_toggle: toggleSidebar,
     pane_expand: toggleFull,
     layout_toggle: switchLayout,
@@ -425,10 +505,36 @@ export function App({ initial }: { initial: Settings }) {
     // AltGr types letters, such as the Polish ń, and also reports Ctrl and Alt.
     if (!isMac && event.getModifierState("AltGraph")) return
     const target = event.target as Element
-    const typing = !!target.closest?.("input, textarea, .cm-editor")
+    const typing = isTyping(target)
     const pressed = pressedKey(event, typing)
-    const name = actionNames.find((name) => keys[name].includes(pressed!))
-    if (!name) return
+    if (jumping && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault()
+      const letter = event.key.toLowerCase()
+      if (letter === "s") flushSync(() => setSidebarHidden(false))
+      if (
+        letter === "escape" ||
+        keys.jump_mode.includes(pressed!) ||
+        jumpTo(letter)
+      )
+        setJumping(false)
+      return
+    }
+    const matches = actionNames.filter(
+      (name) =>
+        keys[name].includes(pressed!) && (works[name]?.(typing) ?? true),
+    )
+    // A key of the selected row goes first: Ctrl+T also opens the themes.
+    const name = matches.find((name) => works[name]) ?? matches[0]
+    if (!name) {
+      if (document.querySelector("dialog[open]")) return
+      if (event.key === "Escape" && !typing && notice?.error)
+        setNotice(undefined)
+      else if (!navigate(event, activePane)) return
+      // Editors must not handle the key too.
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     // Any dialog, palette, or menu, also the list of a Select.
     if (document.querySelector("dialog[open]")) {
       if (dialog !== "shortcuts" || name !== "help_toggle") return
@@ -462,7 +568,15 @@ export function App({ initial }: { initial: Settings }) {
   }, [notice])
 
   // Clicks count too: Safari's engine does not focus a clicked button.
-  const activate = ({ target }: { target: EventTarget }) => {
+  const activate = ({
+    target,
+    type,
+  }: {
+    target: EventTarget
+    type: string
+  }) => {
+    if (type === "focus") noteFocus(target as Element)
+    else setJumping(false)
     const area = (target as Element).closest<HTMLElement>("[data-pane]")
     if (!area) return
     setPane(area.dataset.pane as Pane)
@@ -785,7 +899,7 @@ export function App({ initial }: { initial: Settings }) {
 
   return (
     <div
-      className={`app ${isMac ? "mac" : ""} ${sidebarHidden ? "no-sidebar" : ""}`}
+      className={`app ${isMac ? "mac" : ""} ${sidebarHidden ? "no-sidebar" : ""} ${jumping ? "jumping" : ""}`}
       style={{ "--sidebar": `${sidebar}px` } as React.CSSProperties}
       data-active={activePane}
       onPointerDown={activate}
@@ -838,8 +952,14 @@ export function App({ initial }: { initial: Settings }) {
         </button>
       </header>
 
-      <aside data-pane="sidebar">
-        <nav aria-label="Requests">
+      <aside data-pane="sidebar" data-jump="s" tabIndex={-1}>
+        <nav
+          aria-label="Requests"
+          onClick={({ target }) =>
+            // Safari's engine does not do this, and the arrows start here.
+            (target as Element).closest<HTMLElement>(".row")?.focus()
+          }
+        >
           {loadError && (
             <p className="error" role="alert">
               {loadError}
@@ -1115,6 +1235,25 @@ export function App({ initial }: { initial: Settings }) {
             Another app changed or deleted it after you opened it. Keeping your
             version replaces the file. Loading the file discards your changes.
           </p>
+        </Dialog>
+      )}
+      {dialog === "discard-all" && (
+        <Dialog
+          title="Discard all unsaved changes?"
+          confirm="Discard"
+          danger
+          onClose={close}
+          onConfirm={async () => {
+            for (const [target] of unsaved)
+              update(target, ({ request }) => ({ draft: request }))
+          }}
+        >
+          <p>These requests go back to their saved version:</p>
+          <ul>
+            {unsaved.map(([target, open]) => (
+              <li key={target}>{open.request.name}</li>
+            ))}
+          </ul>
         </Dialog>
       )}
       {dialog === "quit" && (

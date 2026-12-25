@@ -34,6 +34,14 @@ export const RESPONSE_TABS = [
   "Results",
 ] as const
 export type ResponseTab = (typeof RESPONSE_TABS)[number]
+export const RESPONSE_JUMPS: Record<ResponseTab, string> = {
+  Body: "r",
+  Headers: "e",
+  Network: "n",
+  Timeline: "l",
+  Cookies: "k",
+  Results: "i",
+}
 
 export interface Sending {
   id: number
@@ -138,10 +146,16 @@ export function ResponsePane({
   )
 
   return (
-    <section className="pane" data-pane="response" aria-label="Response">
+    <section
+      className="pane"
+      data-pane="response"
+      aria-label="Response"
+      tabIndex={-1}
+    >
       <div className="head">
         <Tabs
           tabs={RESPONSE_TABS}
+          jumps={RESPONSE_JUMPS}
           value={tab}
           onChange={onTab}
           badges={{
@@ -212,7 +226,7 @@ export function ResponsePane({
           nothingYet
         )
       ) : tab === "Headers" ? (
-        <div className="scroll">
+        <div className="scroll" tabIndex={-1}>
           <HeaderTable title="Received" headers={pairs(response.headers)} />
           {response.sentHeaders && (
             <HeaderTable title="Sent" headers={pairs(response.sentHeaders)} />
@@ -263,7 +277,7 @@ function Cookies({
   if (!sentCookies.length && !cookies.length)
     return <p className="empty">No cookies were sent or received.</p>
   return (
-    <div className="scroll">
+    <div className="scroll" tabIndex={-1}>
       {cookies.length > 0 && (
         <HeaderTable
           title="Received"
@@ -331,7 +345,7 @@ function Results({ items }: { items: ReturnType<typeof resultItems> }) {
       </p>
     )
   return (
-    <ul className="scroll results">
+    <ul className="scroll results" tabIndex={-1}>
       {items.map(({ passed, name, detail }, index) => (
         <li key={index}>
           <strong className={passed ? "s2" : "s4"}>
@@ -352,7 +366,7 @@ function Network({ result, empty }: { result?: SendResult; empty: ReactNode }) {
     ? timingWaterfall(response, TRACK).filter(({ ms }) => ms !== undefined)
     : []
   return (
-    <div className="scroll">
+    <div className="scroll" tabIndex={-1}>
       {phases.length > 0 && (
         <div className="waterfall">
           {phases.map(({ label, ms, offset, width }) => (
@@ -430,7 +444,7 @@ function Timeline({
   if (!entries.length)
     return <p className="empty">Every request you send is listed here.</p>
   return (
-    <ul className="scroll timeline">
+    <ul className="scroll timeline" tabIndex={-1}>
       {entries.map((entry) => {
         const key = entryKey(entry)
         const status = entryStatus(entry)

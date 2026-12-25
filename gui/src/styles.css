@@ -801,6 +801,61 @@ textarea.field {
   border-color: var(--active);
 }
 
+/* Keyboard: the selected row, and the letters of the jump mode. */
+[data-pane]:focus,
+.scroll:focus,
+:is(.kv, .setting, .toolbar):focus {
+  outline: none;
+}
+:is(.kv, .setting) {
+  position: relative;
+  isolation: isolate;
+}
+:is(.kv, .setting):focus::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -8px;
+  background: var(--hover);
+  border-radius: 6px;
+}
+.toolbar:focus > .pick {
+  background: var(--hover);
+  color: var(--text);
+}
+.timeline > li > button:focus-visible {
+  outline: none;
+  background: var(--hover);
+}
+/* In the sidebar only one row looks selected. */
+.row:focus-visible {
+  outline: none;
+  background: var(--selected);
+  color: var(--text);
+}
+nav:has(.folder:focus-visible) .row[aria-current="true"] {
+  background: none;
+}
+.jumping [data-jump] {
+  position: relative;
+}
+.jumping [data-jump]::after {
+  content: attr(data-jump);
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  padding: 0 5px;
+  background: var(--secondary);
+  color: var(--background);
+  border-radius: 4px;
+  font: 600 11px/14px var(--mono);
+}
+/* Above the text of the target. */
+.jumping :is(.tabs button, .pick)::after {
+  top: -6px;
+  left: -2px;
+}
 /* Status bar */
 .statusbar {
   grid-column: 1 / -1;

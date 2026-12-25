@@ -2,6 +2,15 @@ import { useEffect, useRef } from "react"
 import { ACTIONS, actionNames, keyLabel, type Keys } from "./keys"
 import { isMac } from "./platform"
 
+// Fixed, like in the terminal app.
+const MOVES = [
+  ["Next or previous pane", "Tab", "⇧Tab"],
+  ["Move in a list", "↑", "↓"],
+  ["Next or previous tab, or open a folder", "←", "→"],
+  ["Edit the selected row, or keep the edit", "↵"],
+  ["Turn the selected row on or off", "Space"],
+  ["Cancel the edit, or go back to the sidebar", "Esc"],
+]
 const groups = [...new Set(actionNames.map((name) => ACTIONS[name][0]))]
 
 export function Shortcuts({
@@ -13,9 +22,11 @@ export function Shortcuts({
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
     dialog.current!.showModal()
     // Opening focuses Close, which scrolls a small window to the end.
     dialog.current!.scrollTop = 0
+    return () => before?.focus()
   }, [])
   return (
     <dialog
@@ -39,6 +50,17 @@ export function Shortcuts({
                       <kbd key={key}>{keyLabel(key)}</kbd>
                     ))}
                     {!keys[name].length && "Not set"}
+                  </dd>
+                </div>
+              ))}
+            {group === "Navigation" &&
+              MOVES.map(([label, ...keys]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>
+                    {keys.map((key) => (
+                      <kbd key={key}>{key}</kbd>
+                    ))}
                   </dd>
                 </div>
               ))}

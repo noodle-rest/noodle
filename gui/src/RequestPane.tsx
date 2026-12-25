@@ -34,6 +34,14 @@ export const REQUEST_TABS = [
   "Settings",
 ] as const
 export type RequestTab = (typeof REQUEST_TABS)[number]
+export const REQUEST_JUMPS: Record<RequestTab, string> = {
+  Headers: "h",
+  Params: "p",
+  Path: "x",
+  Body: "b",
+  Auth: "a",
+  Settings: "t",
+}
 
 export const METHODS = (
   ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as Method[]
@@ -75,9 +83,10 @@ export function UrlField({
   children: ReactNode
 }) {
   return (
-    <div className="url" data-pane="url">
+    <div className="url" data-pane="url" tabIndex={-1}>
       <Select
         look="bare"
+        jump="m"
         aria-label="Method"
         options={METHODS}
         value={request.method}
@@ -85,6 +94,7 @@ export function UrlField({
       />
       <VarInput
         url
+        jump="u"
         label="URL"
         placeholder="https://api.example.com/users"
         value={buildDisplayUrl(request.url, request.params) ?? ""}
@@ -125,9 +135,15 @@ export function RequestPane({
     request.url,
   )
   return (
-    <section className="pane" data-pane="request" aria-label="Request">
+    <section
+      className="pane"
+      data-pane="request"
+      aria-label="Request"
+      tabIndex={-1}
+    >
       <Tabs
         tabs={REQUEST_TABS}
+        jumps={REQUEST_JUMPS}
         value={tab}
         onChange={onTab}
         badges={{
@@ -220,7 +236,7 @@ function BodyTab({
   }
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar" tabIndex={-1} data-field="body">
         <Select
           look="quiet"
           aria-label="Body type"
@@ -275,7 +291,12 @@ function BodyTab({
         />
       ) : type === "binary" ? (
         <div className="settings">
-          <Setting wide label="File" help="@/ stands for your home folder.">
+          <Setting
+            field="filePath"
+            wide
+            label="File"
+            help="@/ stands for your home folder."
+          >
             {(field) => (
               <div {...field} role="group" className="field">
                 <VarInput
@@ -320,7 +341,11 @@ function SettingsTab({
     <div className="settings">
       <section className="group">
         <h3>Connection</h3>
-        <Setting label="Timeout" help="0 waits without a limit.">
+        <Setting
+          field="timeout"
+          label="Timeout"
+          help="0 waits without a limit."
+        >
           {(field) => (
             <div className="field number">
               <input
@@ -337,6 +362,7 @@ function SettingsTab({
           )}
         </Setting>
         <Setting
+          field="tls"
           label="TLS verification"
           help={
             tls === "inherit"
@@ -365,7 +391,7 @@ function SettingsTab({
             />
           )}
         </Setting>
-        <Setting label="Send cookies">
+        <Setting field="sendCookies" label="Send cookies">
           {(field) => (
             <Switch
               {...field}
@@ -377,7 +403,7 @@ function SettingsTab({
       </section>
       <section className="group">
         <h3>Redirects</h3>
-        <Setting label="Follow redirects">
+        <Setting field="followRedirects" label="Follow redirects">
           {(field) => (
             <Switch
               {...field}
@@ -386,7 +412,7 @@ function SettingsTab({
             />
           )}
         </Setting>
-        <Setting label="Max redirects" off={!follow}>
+        <Setting field="maxRedirects" label="Max redirects" off={!follow}>
           {(field) => (
             <div className="field number">
               <input
@@ -405,7 +431,7 @@ function SettingsTab({
       </section>
       <section className="group">
         <h3>Details</h3>
-        <Setting wide label="Tags">
+        <Setting wide field="tags" label="Tags">
           {({ id }) => (
             <TagsField
               id={id}
@@ -416,7 +442,7 @@ function SettingsTab({
             />
           )}
         </Setting>
-        <Setting wide label="Description">
+        <Setting wide field="description" label="Description">
           {(field) => (
             <textarea
               {...field}

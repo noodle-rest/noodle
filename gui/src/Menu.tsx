@@ -1,5 +1,6 @@
 import { Check } from "lucide-react"
 import { useLayoutEffect, useRef } from "react"
+import { flushSync } from "react-dom"
 import { menuTarget } from "./menuKeys"
 
 export interface MenuItem {
@@ -71,6 +72,17 @@ export function Menu({
         if (event.key === "Escape") {
           event.preventDefault()
           return onClose()
+        }
+        if (event.key === "Tab") {
+          event.preventDefault()
+          const { key, shiftKey } = event
+          flushSync(onClose)
+          // The key goes on from where the menu opened, which has the focus then.
+          return queueMicrotask(() =>
+            document.activeElement!.dispatchEvent(
+              new KeyboardEvent("keydown", { key, shiftKey, bubbles: true }),
+            ),
+          )
         }
         const buttons = [
           ...menu.current!.querySelectorAll<HTMLElement>("button:enabled"),

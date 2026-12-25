@@ -11,6 +11,7 @@ export function Setting({
   warn,
   wide,
   off,
+  field,
   children,
 }: {
   label: string
@@ -18,11 +19,17 @@ export function Setting({
   warn?: boolean
   wide?: boolean
   off?: boolean
+  /** The part of the request that it edits, for restoring it. */
+  field?: string
   children: (field: { id: string; "aria-describedby"?: string }) => ReactNode
 }) {
   const id = useId()
   return (
-    <div className={`setting${wide ? " wide" : ""}${off ? " off" : ""}`}>
+    <div
+      className={`setting${wide ? " wide" : ""}${off ? " off" : ""}`}
+      tabIndex={-1}
+      data-field={field}
+    >
       <div className="what">
         <label id={`${id}-label`} htmlFor={id}>
           {label}
@@ -66,6 +73,7 @@ export const optionsOf = <T extends string>(labels: Record<T, string>) =>
 
 export function Select<T extends string>({
   look,
+  jump,
   options,
   value,
   defaultValue = options[0]!.id,
@@ -79,6 +87,8 @@ export function Select<T extends string>({
   disabled?: boolean
   /** Quiet has no outline, for toolbars and tables. Bare has no arrow either. */
   look?: "quiet" | "bare"
+  /** The letter of the jump mode. */
+  jump?: string
   options: Option<T>[]
   value?: T
   /** For a form, which reads the choice by `name`. */
@@ -100,6 +110,7 @@ export function Select<T extends string>({
         {...props}
         type="button"
         role="combobox"
+        data-jump={jump}
         aria-haspopup="listbox"
         aria-expanded={!!at}
         className={`field pick ${look ?? ""}`}
