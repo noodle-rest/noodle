@@ -70,7 +70,7 @@ export interface CodeEditorScrollBarOptions extends Omit<
   ScrollBarOptions,
   "orientation" | "onChange"
 > {
-  target: CodeEditorRenderable | null
+  target: TextareaRenderable | null
 }
 
 export class CodeEditorRenderable extends TextareaRenderable {
@@ -1045,8 +1045,8 @@ export class CodeEditorRenderable extends TextareaRenderable {
 }
 
 export class CodeEditorScrollBarRenderable extends ScrollBarRenderable {
-  private _target: CodeEditorRenderable | null = null
-  private readonly _targetRef: { current: CodeEditorRenderable | null }
+  private _target: TextareaRenderable | null = null
+  private readonly _targetRef: { current: TextareaRenderable | null }
   private readonly _syncTarget = () => this.syncTarget()
   private readonly _clearTarget = () => {
     this.target = null
@@ -1061,8 +1061,16 @@ export class CodeEditorScrollBarRenderable extends ScrollBarRenderable {
       ...options,
       orientation: "vertical",
       onChange: (position) => {
-        if (targetRef.current?.scrollY !== position)
-          targetRef.current?.scrollTo(position)
+        const target = targetRef.current
+        if (!target || target.scrollY === position) return
+        if (target instanceof CodeEditorRenderable) {
+          target.scrollTo(position)
+          return
+        }
+        // A plain textarea moves its cursor along, as its mouse wheel does.
+        const { offsetX, width, height } = target.editorView.getViewport()
+        target.editorView.setViewport(offsetX, position, width, height, true)
+        target.requestRender()
       },
     })
     this._targetRef = targetRef
@@ -1070,7 +1078,7 @@ export class CodeEditorScrollBarRenderable extends ScrollBarRenderable {
     this.onLifecyclePass = () => this.syncTarget()
   }
 
-  set target(target: CodeEditorRenderable | null) {
+  set target(target: TextareaRenderable | null) {
     if (target === this._target) return
     this._target?.off("line-info-change", this._syncTarget)
     this._target?.off("scroll-change", this._syncTarget)
@@ -1085,8 +1093,9 @@ export class CodeEditorScrollBarRenderable extends ScrollBarRenderable {
 
   private syncTarget(): void {
     if (!this._target) return
-    this.scrollSize = this._target.totalVirtualLineCount
-    this.viewportSize = this._target.viewport.height
+    const { editorView, height } = this._target
+    this.scrollSize = editorView.getTotalVirtualLineCount()
+    this.viewportSize = Math.min(editorView.getViewport().height, height)
     this.scrollPosition = this._target.scrollY
   }
 

@@ -1,4 +1,5 @@
 import { scriptPhase } from "../../scriptAuthoring"
+import { isEditingDescription } from "../editMode"
 import type { UseBindingsLayer } from "@opentui/keymap/react"
 import {
   cloneRequest,
@@ -232,7 +233,9 @@ export function createRequestLayers(
     commands: [
       {
         name: "edit.commit",
-        enabled: () => !request.ebRef.current.isEditingTextBody,
+        enabled: () =>
+          !request.ebRef.current.isEditingTextBody &&
+          !isEditingDescription(request.ebRef.current.editState),
         run: () => {
           request.ebRef.current.commitEdit()
         },
@@ -241,6 +244,13 @@ export function createRequestLayers(
         name: "edit.cancel",
         enabled: () => !request.ebRef.current.isEditingTextBody,
         run: () => request.ebRef.current.cancelEdit(),
+      },
+      {
+        name: "edit.description-commit",
+        enabled: () => isEditingDescription(request.ebRef.current.editState),
+        run: () => {
+          request.ebRef.current.commitEdit()
+        },
       },
       {
         name: "edit.text-body-escape",
@@ -285,6 +295,8 @@ export function createRequestLayers(
       { key: "return", cmd: "edit.commit" },
       { key: "escape", cmd: "edit.cancel" },
       { key: "escape", cmd: "edit.text-body-escape" },
+      { key: "tab", cmd: "edit.description-commit" },
+      { key: "shift+tab", cmd: "edit.description-commit" },
       { key: "tab", cmd: "edit.tab" },
       { key: "shift+tab", cmd: "edit.text-body-shift-tab" },
       { key: keybinds.request_send, cmd: "edit.text-body-send" },

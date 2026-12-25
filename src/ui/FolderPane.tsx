@@ -118,7 +118,9 @@ export function FolderPane({
         row === 0 ? "auth-field" : `auth-${row}`,
       )
     } else if (field === "meta") {
-      scrollRef.current?.scrollChildIntoView("folder-meta-field")
+      scrollRef.current?.scrollChildIntoView(
+        row === 0 ? "folder-meta-field" : `folder-meta-${row}`,
+      )
     }
   }, [editState.cursor, editState.mode])
 
@@ -296,6 +298,7 @@ export function FolderPane({
                 {activeTab === "meta" && (
                   <FolderMetaTab
                     name={folder.name}
+                    description={folder.description}
                     editState={editState}
                     editValue={editValue}
                     setEditValue={setEditValue}
@@ -304,10 +307,10 @@ export function FolderPane({
                     activeEnv={activeEnv}
                     onActivate={
                       onFieldActivate
-                        ? () => {
+                        ? (row) => {
                             onPaneFocus?.()
                             onInteraction?.()
-                            onFieldActivate("meta", 0)
+                            onFieldActivate("meta", row)
                           }
                         : undefined
                     }

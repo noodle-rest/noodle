@@ -36,6 +36,7 @@ function createDraftMutators(calls: string[]): UseFolderDraftResult {
     originalFolder: folder,
     setName: () => calls.push("setName"),
     setSeq: noop,
+    setDescription: () => calls.push("setDescription"),
     setHeaderRow: () => calls.push("setHeaderRow"),
     addHeaderRow: () => calls.push("addHeaderRow"),
     removeHeaderRow: () => calls.push("removeHeaderRow"),

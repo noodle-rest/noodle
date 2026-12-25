@@ -250,6 +250,7 @@ export function requestEquals(a: Request, b: Request): boolean {
   if (a.maxRedirects !== b.maxRedirects) return false
   if ((a.sendCookies ?? true) !== (b.sendCookies ?? true)) return false
   if (a.tls?.verify !== b.tls?.verify) return false
+  if (a.description !== b.description) return false
   if (!isDeepStrictEqual(a.tags, b.tags)) return false
   if (!isDeepStrictEqual(a.scripts, b.scripts)) return false
   if (a.tests !== b.tests) return false

@@ -31,7 +31,7 @@ describe("RequestSettingsTab tags", () => {
           }}
           editState={{
             mode: "browsing",
-            cursor: { field: "settings", row: 5, addingRow: false },
+            cursor: { field: "settings", row: 6, addingRow: false },
             editingRow: -1,
           }}
           editValue=""
@@ -88,7 +88,7 @@ describe("RequestSettingsTab tags", () => {
           }}
           editState={{
             mode: "browsing",
-            cursor: { field: "settings", row: 5, addingRow: false },
+            cursor: { field: "settings", row: 6, addingRow: false },
             editingRow: -1,
           }}
           editValue=""
@@ -133,8 +133,8 @@ describe("RequestSettingsTab tags", () => {
           }}
           editState={{
             mode: "editing",
-            cursor: { field: "settings", row: 5, addingRow: false },
-            editingRow: 5,
+            cursor: { field: "settings", row: 6, addingRow: false },
+            editingRow: 6,
           }}
           editValue="inline draft"
           setEditValue={() => {}}

@@ -27,6 +27,7 @@ export interface KeybindingHintsContext {
   responseFileSaved?: boolean
   settingsCategory?: SettingsCategory
   settingsEditing?: SettingsEditing
+  editingDescription?: boolean
   runnerPhase?: RunnerPhase
   runnerStopping?: boolean
   keybinds: Keybinds
@@ -288,6 +289,17 @@ function getFooterHints(ctx: KeybindingHintsContext): HintSegment[] {
       ]
     }
     return []
+  }
+
+  if (
+    ctx.editingDescription &&
+    (ctx.focus === "request" || ctx.focus === "folder")
+  ) {
+    return [
+      { key: "Enter", word: "new line" },
+      { key: "Tab", word: "done" },
+      { key: "Esc", word: "cancel" },
+    ]
   }
 
   if (ctx.focus === "sidebar") {

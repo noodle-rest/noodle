@@ -735,17 +735,17 @@ describe("moveRowCursor — settings", () => {
   })
 
   it("follows the visual tags-first order", () => {
-    const counts = { ...c(0, 0), settings: 8 }
+    const counts = { ...c(0, 0), settings: 9 }
     let s = enterEditBrowse(inactive, counts, "settings")
-    expect(s.cursor.row).toBe(5)
-    s = moveRowCursor(s, +1, counts)
     expect(s.cursor.row).toBe(6)
     s = moveRowCursor(s, +1, counts)
     expect(s.cursor.row).toBe(7)
     s = moveRowCursor(s, +1, counts)
+    expect(s.cursor.row).toBe(8)
+    s = moveRowCursor(s, +1, counts)
     expect(s.cursor.row).toBe(0)
-    expect(moveRowFirst(s, counts).cursor.row).toBe(5)
-    expect(moveRowLast(s, counts).cursor.row).toBe(4)
+    expect(moveRowFirst(s, counts).cursor.row).toBe(6)
+    expect(moveRowLast(s, counts).cursor.row).toBe(5)
   })
 })
 

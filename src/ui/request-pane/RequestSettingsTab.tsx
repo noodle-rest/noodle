@@ -1,7 +1,12 @@
 import type { Request, Environment } from "../../schema"
 import { MouseButton } from "@opentui/core"
 import { useState } from "react"
-import type { EditState } from "../editMode"
+import {
+  SETTINGS_DESCRIPTION_ROW,
+  SETTINGS_FIXED_ROW_COUNT,
+  type EditState,
+} from "../editMode"
+import { DescriptionField } from "../DescriptionField"
 import type { Theme } from "../theme"
 import { VarInput } from "../VarInput"
 import { Checkbox } from "../Checkbox"
@@ -90,7 +95,10 @@ export function SettingsSection({
   const tagsActive =
     (inEdit || browseActive) &&
     editState.cursor.field === "settings" &&
-    editState.cursor.row >= rows.length
+    editState.cursor.row >= SETTINGS_FIXED_ROW_COUNT
+  const descriptionFocused =
+    editState.cursor.field === "settings" &&
+    editState.cursor.row === SETTINGS_DESCRIPTION_ROW
 
   return (
     <box style={{ flexDirection: "column", gap: 1 }}>
@@ -120,7 +128,7 @@ export function SettingsSection({
           }}
         >
           {[...(request.tags ?? []), null].map((tag, index) => {
-            const row = rows.length + index
+            const row = SETTINGS_FIXED_ROW_COUNT + index
             const active =
               browseActive &&
               editState.cursor.field === "settings" &&
@@ -283,6 +291,20 @@ export function SettingsSection({
           </box>
         )
       })}
+      <DescriptionField
+        id={`settings-${SETTINGS_DESCRIPTION_ROW}`}
+        value={request.description}
+        flush
+        hint="Markdown notes saved in the request file. Never sent."
+        active={descriptionFocused && browseActive}
+        editing={descriptionFocused && inEdit}
+        onChange={setEditValue}
+        onActivate={
+          interactive && onActivateRow
+            ? () => onActivateRow(SETTINGS_DESCRIPTION_ROW)
+            : undefined
+        }
+      />
     </box>
   )
 }

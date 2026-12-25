@@ -8,7 +8,7 @@ import type {
   KvEntry,
   ResponseAssertion,
 } from "../schema"
-import type { FieldKind } from "../ui/editMode"
+import { SETTINGS_DESCRIPTION_ROW, type FieldKind } from "../ui/editMode"
 import { syncParamsWithUrl, syncPathParamsWithUrl } from "../ui/urlParams"
 import {
   replaceRow,
@@ -26,6 +26,7 @@ import {
 } from "./draftUtils"
 import type { Method } from "../schema"
 import { updateAuthField } from "../ui/authRows"
+import { normalizeDescription } from "../lang/description"
 
 export type DraftOp =
   | { kind: "setScript"; phase: ScriptPhase; source: string }
@@ -77,6 +78,7 @@ export type DraftOp =
   | { kind: "removeFormRow"; index: number }
   | { kind: "toggleFormRow"; index: number }
   | { kind: "setFilePath"; filePath: string }
+  | { kind: "setDescription"; description: string }
   | { kind: "setTags"; tags: string[] }
   | { kind: "setCaptures"; captures: Record<string, KvEntry> }
   | { kind: "toggleCaptureRow"; index: number }
@@ -189,6 +191,9 @@ export function applyDraft(
       break
     case "setFilePath":
       draft.filePath = op.filePath
+      break
+    case "setDescription":
+      draft.description = normalizeDescription(op.description)
       break
     case "setTags":
       draft.tags = op.tags.length > 0 ? op.tags : undefined
@@ -319,6 +324,11 @@ export function applyDraft(
         draft.bodyType = original.bodyType
         draft.formData = original.formData
         draft.filePath = original.filePath
+      } else if (
+        op.field === "settings" &&
+        op.row === SETTINGS_DESCRIPTION_ROW
+      ) {
+        draft.description = original.description
       } else if (op.field === "settings") {
         draft.timeout = original.timeout
         draft.followRedirects = original.followRedirects

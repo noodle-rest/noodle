@@ -10,9 +10,11 @@ export function SettingsField({
   description,
   error,
   active = false,
+  fill = true,
   border = true,
   alignItems = "center",
   stacked = false,
+  flush = false,
   children,
   onMouseDown,
 }: {
@@ -21,16 +23,20 @@ export function SettingsField({
   description?: string
   error?: string
   active?: boolean
+  // Off when the content has its own background, which a filled row would hide.
+  fill?: boolean
   border?: boolean
   alignItems?: "center" | "flex-start"
   stacked?: boolean
+  // No indent, for tabs whose other rows have none.
+  flush?: boolean
   children: ReactNode
   onMouseDown?: () => void
 }) {
   const theme = useTheme()
   const [hovered, setHovered] = useState(false)
   // Lines wrapped text up with the title: bar (if any) plus one column.
-  const textIndent = border ? 2 : 1
+  const textIndent = flush ? 0 : border ? 2 : 1
 
   return (
     <box style={{ flexDirection: "column", width: "100%" }}>
@@ -46,14 +52,16 @@ export function SettingsField({
           alignItems: stacked ? "stretch" : alignItems,
           width: "100%",
           minWidth: 0,
-          paddingLeft: 1,
+          paddingLeft: flush ? 0 : 1,
           // Hover is lighter than the active row so an idle Select, which uses
           // backgroundElement, stays visible on it.
-          backgroundColor: active
-            ? theme.backgroundElement
-            : hovered
-              ? lerpColor(theme.backgroundPanel, theme.backgroundElement, 0.5)
-              : undefined,
+          backgroundColor: !fill
+            ? undefined
+            : active
+              ? theme.backgroundElement
+              : hovered
+                ? lerpColor(theme.backgroundPanel, theme.backgroundElement, 0.5)
+                : undefined,
         }}
         onMouseDown={
           onMouseDown

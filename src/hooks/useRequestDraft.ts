@@ -64,6 +64,7 @@ export interface UseRequestDraftResult {
   removeFormRow: (index: number) => void
   toggleFormRow: (index: number) => void
   setFilePath: (path: string) => void
+  setDescription: (description: string) => void
   setTags: (tags: string[]) => void
   setCaptures: (captures: Record<string, KvEntry>) => void
   toggleCaptureRow: (index: number) => void
@@ -244,6 +245,10 @@ export function useRequestDraft(
     (filePath: string) => apply({ kind: "setFilePath", filePath }),
     [apply],
   )
+  const setDescription = useCallback(
+    (description: string) => apply({ kind: "setDescription", description }),
+    [apply],
+  )
   const setTags = useCallback(
     (tags: string[]) => apply({ kind: "setTags", tags }),
     [apply],
@@ -394,6 +399,7 @@ export function useRequestDraft(
       removeFormRow: removeFormRowCb,
       toggleFormRow: toggleFormRowCb,
       setFilePath: setFilePathCb,
+      setDescription,
       setTags,
       setCaptures,
       toggleCaptureRow,
@@ -441,6 +447,7 @@ export function useRequestDraft(
       removeFormRowCb,
       toggleFormRowCb,
       setFilePathCb,
+      setDescription,
       setTags,
       setCaptures,
       toggleCaptureRow,

@@ -130,6 +130,10 @@ function createContext(keymap: ReturnType<typeof createTestKeymap>["keymap"]) {
   const folder = {
     folderEbRef: {
       current: {
+        editState: {
+          mode: "editing",
+          cursor: { field: "meta", row: 0, addingRow: false },
+        },
         browseUp: () => calls.folderUp++,
         commitEdit: () => calls.folderCommit++,
       },

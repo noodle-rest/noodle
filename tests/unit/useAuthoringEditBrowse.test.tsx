@@ -437,13 +437,13 @@ describe("useEditBrowse authored rows", () => {
       const [step, setStep] = useState(0)
       useEffect(() => {
         if (step === 0) {
-          editor.enterBrowseAt("settings", 5)
+          editor.enterBrowseAt("settings", 6)
           setStep(1)
         } else if (step === 1 && editor.editState.mode === "browsing") {
           editor.enterEdit()
           setStep(2)
         } else if (step === 2) {
-          editor.activateAt("settings", 6)
+          editor.activateAt("settings", 7)
           setStep(3)
         } else if (step === 3) {
           finalMode = editor.editState.mode
