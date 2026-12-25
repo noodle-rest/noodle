@@ -19,12 +19,13 @@ export function entryStatus(entry: TimelineEntry): number | null {
   return null
 }
 
-/** Failed captures are not saved; only `ok` tells that a check failed. */
+/** In older entries only `ok` tells that a capture failed. */
 export function entryResultsStatus(
   entry: TimelineEntry,
 ): ExecutionStatus | null {
   const status = executionStatus(entry)
-  return entry.ok === false && entry.response && entry.response.status < 400
+  return entry.captureFailed ||
+    (entry.ok === false && entry.response && entry.response.status < 400)
     ? "error"
     : status
 }
@@ -153,6 +154,10 @@ export function requestBodyText(
   // A hand-edited timeline file can hold anything here; that is not shown.
   if (Array.isArray(request.formData))
     return request.formData
+      .filter(
+        (field) =>
+          typeof field?.name === "string" && typeof field.value === "string",
+      )
       .map(
         ({ name, value, type }) =>
           `${name}: ${type === "file" ? "[file] " : ""}${value}`,

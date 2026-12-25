@@ -88,17 +88,15 @@ export function buildTimelineEntry(
     isSensitiveFormField(resolvePublicVars(field.name))
   // The server can echo a hidden field. Very short values would hide other text.
   const hiddenFieldValues = (formFields ?? [])
-    .filter(
-      (field) =>
-        field.type === "text" &&
-        field.value.length >= MIN_COOKIE_SUBSTRING_LENGTH &&
-        hidesField(field),
-    )
-    .map((field) => field.value)
+    .filter((field) => field.type === "text" && hidesField(field))
+    .map((field) => resolvePublicVars(field.value))
+    .filter((value) => value.length >= MIN_COOKIE_SUBSTRING_LENGTH)
   secretValues.push(
-    ...[...requestSensitiveValues(req), ...hiddenFieldValues]
-      .map(resolvePublicVars)
-      .filter((value) => variableReferences(value).length === 0),
+    ...[
+      ...requestSensitiveValues(req).map(resolvePublicVars),
+      ...hiddenFieldValues,
+      // A prepared value holds no references, only literal dollar signs.
+    ].filter((value) => prepared || variableReferences(value).length === 0),
     ...(response ? responseSensitiveValues(response) : []),
   )
   const redact = (value: string) => redactKnownSecrets(value, secretValues)
@@ -269,6 +267,9 @@ export function buildTimelineEntry(
               result.execution,
             ),
         }),
+    ...(result.execution?.captures?.results.some(
+      (capture) => !capture.success,
+    ) && { captureFailed: true as const }),
     envName,
     scripts: result.execution?.scripts
       ? {

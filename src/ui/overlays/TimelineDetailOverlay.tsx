@@ -266,7 +266,7 @@ export function TimelineDetailOverlay({
     ...(execution && scriptConsoleEntries(execution).length
       ? [{ id: "console", label: "Console" }]
       : []),
-    ...(hasResults
+    ...(hasResults || unsavedFailure
       ? [
           {
             id: "results",
@@ -442,9 +442,9 @@ export function TimelineDetailOverlay({
     "body",
   ]
   const section = sections.includes(scrolledSection) ? scrolledSection : "body"
-  const nextSection = (step: number) =>
+  const nextSection = (step: number, from: Section = section) =>
     sections[
-      (sections.indexOf(section) + step + sections.length) % sections.length
+      (sections.indexOf(from) + step + sections.length) % sections.length
     ]!
   const scroll = (key: string) => {
     if (!showsDetails) {
@@ -485,7 +485,8 @@ export function TimelineDetailOverlay({
       const ids = tabs.map((tab) => tab.id as DetailTab)
       const step = name === "left" ? -1 : 1
       selectTab(ids[(ids.indexOf(activeTab) + step + ids.length) % ids.length]!)
-    } else if (name === "tab") setScrolledSection(nextSection(shift ? -1 : 1))
+    } else if (name === "tab")
+      setScrolledSection((from) => nextSection(shift ? -1 : 1, from))
     else if (name === "v" && isLarge) setShowLargeBody(true)
     else if (name === "return" && largeValues.values.length)
       setShowLargeValues((shown) => !shown)
@@ -635,6 +636,11 @@ export function TimelineDetailOverlay({
             />
           ) : activeTab === "results" ? (
             <box style={{ flexDirection: "column", flexGrow: 1, minHeight: 0 }}>
+              {unsavedFailure ? (
+                <text fg={theme.warning} style={{ flexShrink: 0 }}>
+                  A check failed that history does not save, such as a capture.
+                </text>
+              ) : null}
               <scrollbox
                 ref={bodyScrollRef}
                 scrollY
@@ -784,12 +790,6 @@ export function TimelineDetailOverlay({
                         {entry.error.message}
                       </text>
                     </box>
-                  ) : null}
-                  {unsavedFailure ? (
-                    <text fg={theme.warning} wrapMode="word">
-                      A check failed that history does not save, such as a
-                      capture.
-                    </text>
                   ) : null}
                   {warnings.map((warning, index) => (
                     <text key={index} fg={theme.warning} wrapMode="char">

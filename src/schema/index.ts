@@ -404,6 +404,8 @@ export type SecretStatus = "process" | "keychain" | "missing" | "disabled"
 
 export interface TimelineEntry {
   ok?: boolean
+  // Capture results are not saved, only that one failed.
+  captureFailed?: true
   cancelled?: true
   id?: string
   timestamp: number

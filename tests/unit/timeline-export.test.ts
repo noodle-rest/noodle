@@ -63,6 +63,22 @@ describe("exportTimelineEntry", () => {
     expect(parsed.response?.body).toBe('{"exported":true}')
   })
 
+  it("shortens names that are too long for a file system", async () => {
+    const id = `folder/${"é".repeat(120)}`
+    const path = await exportTimelineEntry("", {
+      timestamp: 1000,
+      request: {
+        id,
+        name: "Long",
+        method: "GET",
+        url: "https://example.com",
+        headers: {},
+        params: [],
+      },
+    })
+    expect(basename(path)).toStartWith(`${"é".repeat(100)}-`)
+  })
+
   it("holds both saved bodies and never replaces an earlier export", async () => {
     const dir = await mkdtemp(join(tempDir, "collection-"))
     const large = (name: string) => `${name}${"x".repeat(20_000)}`

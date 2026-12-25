@@ -376,7 +376,12 @@ export async function exportTimelineEntry(
     request: await withBody(entry.request),
     response: entry.response && (await withBody(entry.response)),
   }
-  const name = entry.request.id.split(/[\\/]/).at(-1) || "request"
+  const base = entry.request.id.split(/[\\/]/).at(-1) || "request"
+  // File systems limit names to 255 bytes; the time and a suffix need room.
+  const name = Buffer.from(base)
+    .subarray(0, 200)
+    .toString("utf8")
+    .replace(/\uFFFD+$/, "")
   const time = localTime(entry.timestamp).replace(" ", "-").replaceAll(":", "")
   const output = await prepareResponseOutput(
     join(await getDownloadsDir(), `${name}-${time}.yml`),

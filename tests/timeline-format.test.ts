@@ -1050,6 +1050,20 @@ describe("buildTimelineEntry", () => {
       "1 day",
     ])
     expect(login.response?.body).toBe("got [REDACTED] 1")
+    // Prepared values are literal, so a dollar sign is no variable.
+    const literal = buildTimelineEntry(
+      {
+        ...base,
+        bodyType: "urlencoded",
+        formData: [field("password", "pa$word"), field("repeat", "pa$word")],
+      },
+      result,
+      undefined,
+      undefined,
+      [],
+      true,
+    )
+    expect(JSON.stringify(literal)).not.toContain("pa$word")
     const binary = buildTimelineEntry(
       { ...base, bodyType: "binary", filePath: "./$CITY.bin", formData: [] },
       result,
@@ -1092,8 +1106,35 @@ describe("buildTimelineEntry", () => {
     expect(entryResultsStatus(entry({ ok: false, tests: tests(false) }))).toBe(
       "error",
     )
-    // Failed captures are not saved.
+    // Older entries do not say that a capture failed.
     expect(entryResultsStatus(entry({ ok: false }))).toBe("error")
+    const missing = {
+      variable: "TOKEN",
+      expression: "body.token",
+      success: false as const,
+      failureReason: "missing" as const,
+      message: "Not found",
+    }
+    const notFound = (results: (typeof missing)[]) =>
+      buildTimelineEntry(
+        { ...entry({}).request, method: "GET", timeout: 0 },
+        {
+          status: "done",
+          response: {
+            status: 404,
+            statusText: "Not Found",
+            headers: {},
+            body: "{}",
+            timeMs: 1,
+          },
+          execution: {
+            tests: tests(true),
+            captures: { evaluated: true, results },
+          },
+        },
+      )
+    expect(entryResultsStatus(notFound([missing]))).toBe("error")
+    expect(entryResultsStatus(notFound([]))).toBe("success")
   })
 
   it("persists redacted assertion results without capture runtime data", () => {

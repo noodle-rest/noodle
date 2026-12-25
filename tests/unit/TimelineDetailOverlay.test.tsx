@@ -143,34 +143,36 @@ describe("TimelineDetailOverlay", () => {
     h.cleanup()
   })
 
-  it("marks a failed check that history does not save", async () => {
-    const h = await renderOverlay(
-      makeEntry({
-        ok: false,
-        response: okResponse,
-        assertions: {
-          evaluated: true,
-          results: [
-            {
-              expression: "status",
-              operator: "equals",
-              expected: 200,
-              actual: 200,
-              passed: true,
-              message: "Assertion passed",
-            },
-          ],
+  it("explains a failed check that history does not save", async () => {
+    const assertions = {
+      evaluated: true,
+      results: [
+        {
+          expression: "status",
+          operator: "equals" as const,
+          expected: 200,
+          actual: 200,
+          passed: true,
+          message: "Assertion passed",
         },
-      }),
-      () => {},
-      true,
-      { initialTab: "response" },
-    )
-    await act(async () => h.renderOnce())
-    const frame = h.captureCharFrame()
-    expect(frame).toContain("Results ✗")
-    expect(frame).toContain("A check failed that history does not save")
-    h.cleanup()
+      ],
+    }
+    for (const saved of [{}, { assertions }]) {
+      const h = await renderOverlay(
+        makeEntry({ ok: false, response: okResponse, ...saved }),
+        () => {},
+        true,
+        { initialTab: "response" },
+      )
+      await act(async () => h.renderOnce())
+      expect(h.captureCharFrame()).toContain("Results ✗")
+      await act(async () => h.host.press("right"))
+      await act(async () => h.renderOnce())
+      expect(h.captureCharFrame()).toContain(
+        "A check failed that history does not save",
+      )
+      h.cleanup()
+    }
   })
 
   it("keeps the root open when it folds XML with a prolog", async () => {
@@ -303,6 +305,10 @@ describe("TimelineDetailOverlay", () => {
     })
     expect(form).toContain("title: Report")
     expect(form).toContain("doc: [file] @/a.pdf")
+    const edited = [null, { name: "kept", value: "yes", type: "text" }]
+    expect(
+      await view({ bodyType: "multipart", formData: edited as never }),
+    ).toContain("kept: yes")
     expect(await view({ bodyType: "binary", filePath: "./a.bin" })).toContain(
       "[file] ./a.bin",
     )
