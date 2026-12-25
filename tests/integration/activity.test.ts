@@ -246,9 +246,11 @@ DEL  users/Delete`.slice(1),
     expect(await counts("prod")).toEqual(["prod", 1, 0])
     await settings("", "")
     expect(await counts()).toEqual([null, 1, 1])
-    expect(formatCollectionActivity(await collectionActivity(dir))).toContain(
-      "No environment",
-    )
+    const activity = await collectionActivity(dir)
+    expect(formatCollectionActivity(activity)).toContain("No environment")
+    expect(
+      formatCollectionActivity({ ...activity, environment: "a\nb" }),
+    ).toStartWith("Environment  a b\nSent")
   })
 
   it("prints no URL from a request name and no control characters in errors", async () => {
@@ -415,6 +417,29 @@ describe("records of runs", () => {
     ])
   })
 
+  it("counts a response that could not be saved to its file as failed", async () => {
+    const output = join(dir, "out.bin")
+    respond = async () => {
+      // Another process takes the name while the request runs.
+      await writeFile(output, "taken")
+      return new Response("ok")
+    }
+    const { code } = await cli([
+      "request",
+      "run",
+      "health",
+      "--collection",
+      dir,
+      "--noproxy",
+      "--output",
+      output,
+    ])
+    expect(code).toBe(1)
+    expect(await loadRuns(dir, "health")).toMatchObject([
+      { sent: 1, failed: 1, reason: "Response could not be saved" },
+    ])
+  })
+
   it("redacts the reason and removes URLs from it", async () => {
     await writeFile(
       join(dir, ".environments/dev.env"),
@@ -424,11 +449,13 @@ describe("records of runs", () => {
     try {
       await request(
         "health",
-        `name: Health\nscripts:\n  post: throw new Error("activity-secret at https://host/x " + "y".repeat(5000))`,
+        `name: Health\nscripts:\n  post: throw new Error("activity-secret at https://host/x or https:host?a=b " + "y".repeat(5000))`,
       )
       await run(["health"])
       const [{ reason }] = (await loadRuns(dir, "health")) as [ActivityRun]
-      expect(reason).toStartWith("Post script failed: [REDACTED] at <url> yyyy")
+      expect(reason).toStartWith(
+        "Post script failed: [REDACTED] at <url> or <url> yyyy",
+      )
       expect(reason!.length).toBe(500)
     } finally {
       delete process.env.NOODLE_ACTIVITY_SECRET

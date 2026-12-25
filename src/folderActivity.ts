@@ -81,7 +81,7 @@ export interface FolderActivity {
   onlyElsewhere: boolean
 }
 
-function oneLine(text: string): string {
+export function oneLine(text: string): string {
   return stripANSI(text)
     .replace(/\s+/g, " ")
     .replace(/\p{Cc}/gu, "")
@@ -314,7 +314,7 @@ function csvCell(value: string | number | null): string {
 
 /** For text that leaves the tab: a URL can hold credentials. */
 function hideUrls(text: string): string {
-  return text.replace(/[a-z][a-z\d+.-]{0,30}:\/\/\S+/gi, "<url>")
+  return text.replace(/(?:[a-z][a-z\d+.-]{0,30}:\/\/|https?:)\S+/gi, "<url>")
 }
 
 /** Also hides the invalid URL that an error quotes. */

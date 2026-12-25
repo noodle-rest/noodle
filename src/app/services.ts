@@ -1137,6 +1137,7 @@ async function runRequest(
       ),
     )
   }
+  let saveError: Error | undefined
   // A cancelled body is partial; saving it would look like a complete download.
   if (output && lifecycle.status !== "cancelled") {
     try {
@@ -1148,6 +1149,8 @@ async function runRequest(
         responseSecretValues,
       )
     } catch (error) {
+      // A failed response already has its reason. The message can hold a path.
+      if (result.ok) saveError = new Error("Response could not be saved")
       result.ok = false
       result.error = redactKnownSecrets(
         errorMessage(error),
@@ -1173,7 +1176,14 @@ async function runRequest(
               execution,
               error: lifecycle.error,
             }
-          : { status: "done", response: detailResponse, execution },
+          : saveError
+            ? {
+                status: "error",
+                response: detailResponse,
+                execution,
+                error: saveError,
+              }
+            : { status: "done", response: detailResponse, execution },
         environment?.name,
         undefined,
         responseSecretValues,

@@ -17,7 +17,12 @@ import type {
   WorkspaceAuditResult,
 } from "./services"
 import { stringWidth } from "bun"
-import { activitySummary, elsewhereNote, requestCells } from "../folderActivity"
+import {
+  activitySummary,
+  elsewhereNote,
+  oneLine,
+  requestCells,
+} from "../folderActivity"
 import { relativeTime, shortMethod } from "../format"
 import { scriptExecutionSucceeded } from "../preRequestScript"
 import { scriptSourceLabel } from "../scriptInheritance"
@@ -237,15 +242,16 @@ export function formatCollectionActivity(
   data: CollectionActivityResult,
 ): string {
   const { sent, success, results } = activitySummary(data)
+  const environment = data.environment && oneLine(data.environment)
   const listed = data.requests.filter(({ state }) => state !== "never-sent")
   const unsent = data.requests.filter(({ state }) => state === "never-sent")
   const sections = [
     formatRows([
-      ["Environment", data.environment ?? "No environment"],
+      ["Environment", environment ?? "No environment"],
       ["Sent", sent],
       ["Success", success ? `${success} ${results}` : "no completed sends"],
     ]),
-    data.onlyElsewhere && elsewhereNote(data.environment).join("\n"),
+    data.onlyElsewhere && elsewhereNote(environment).join("\n"),
     formatRows(
       listed.map((request) => {
         const { method, time, slowest, last } = requestCells(request)
