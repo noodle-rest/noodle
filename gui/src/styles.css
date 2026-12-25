@@ -155,6 +155,12 @@ kbd {
   color: var(--muted);
   font-size: 13px;
 }
+.request-name {
+  /* A long name is cut before anything else gets smaller. */
+  flex-shrink: 99999;
+  padding: 0 8px;
+  font-weight: 500;
+}
 .slash {
   color: var(--muted);
   opacity: 0.6;
@@ -756,6 +762,9 @@ textarea.field {
 .hints button:hover {
   color: var(--text);
 }
+.hints .s2 {
+  color: var(--success);
+}
 .hints kbd {
   color: var(--text);
 }
@@ -855,7 +864,6 @@ textarea.field {
   font-size: 12px;
   font-weight: 400;
 }
-.meta,
 .toolbar {
   display: flex;
   align-items: center;
@@ -863,43 +871,54 @@ textarea.field {
   height: 38px;
   padding: 0 10px 0 18px;
 }
-.meta:has(> :empty:only-child) {
-  display: none;
-}
-.meta > div {
-  flex: 1;
+/* The tabs, and the result of the last send, which keeps its place while they scroll. */
+.head {
   display: flex;
-  gap: 12px;
+  flex: none;
+  align-items: center;
+}
+.head .tabs {
+  flex: 1;
+}
+/* The badges of the terminal app: the status last. What does not fit wraps out of sight, the status never. */
+.status:not(:empty) {
+  display: flex;
+  flex: none;
+  flex-flow: row-reverse wrap;
+  max-width: 70%;
+  height: 24px;
+  margin: 0 10px 0 14px;
+  border-radius: 5px;
   overflow: hidden;
   color: var(--muted);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
+  line-height: 24px;
   white-space: nowrap;
 }
-.meta > div > * {
-  flex: none;
-}
-.meta strong {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+[data-active="response"] .status {
   color: var(--text);
+}
+.status > :is(span, strong) {
+  flex: none;
+  padding: 0 8px;
+  background: var(--selected);
+}
+.status > strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--muted);
+  color: var(--backgroundPanel);
   font-weight: 500;
 }
-.meta .dot {
-  width: 7px;
-  height: 7px;
-}
-.meta .dot {
-  background: var(--muted);
-}
-.meta .s2 .dot {
+.status > .s2 {
   background: var(--success);
 }
-.meta .s3 .dot {
+.status > .s3 {
   background: var(--info);
 }
-.meta .s4 .dot,
-.meta .s5 .dot {
+.status > :is(.s4, .s5) {
   background: var(--error);
 }
 .toolbar {

@@ -1,5 +1,5 @@
-import { Check, Copy, Search, Send, TriangleAlert } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Send, TriangleAlert } from "lucide-react"
+import { useEffect, useState, type ReactNode } from "react"
 import { formatJson } from "../../src/lang/formatJson"
 import type { TimelineBodyRef, TimelineEntry } from "../../src/schema"
 import {
@@ -19,7 +19,7 @@ import {
   entryTiming,
   formatRequestUrl,
 } from "../../src/ui/timeline/formatTimeline"
-import { CodeEditor, searchEditor } from "./CodeEditor"
+import { CodeEditor } from "./CodeEditor"
 import { call, type SendResult } from "./noodle"
 import { shortMethod } from "./Palette"
 import { shortcut } from "./platform"
@@ -121,9 +121,6 @@ export function ResponsePane({
   onEnvironment: () => void
 }) {
   const response = result?.response
-  const section = useRef<HTMLElement>(null)
-  const [copied, setCopied] = useState(false)
-  useEffect(() => setCopied(false), [result])
   const error = failure ?? result?.error
   const cancelled = result?.status === "cancelled"
   const results = resultItems(result?.execution)
@@ -141,26 +138,21 @@ export function ResponsePane({
   )
 
   return (
-    <section
-      className="pane"
-      data-pane="response"
-      aria-label="Response"
-      ref={section}
-    >
-      <Tabs
-        tabs={RESPONSE_TABS}
-        value={tab}
-        onChange={onTab}
-        badges={{
-          Results: failed ? (
-            <span className="s4">{failed} failed</span>
-          ) : (
-            results.length || undefined
-          ),
-        }}
-      />
-      <div className="meta">
-        <div role="status">
+    <section className="pane" data-pane="response" aria-label="Response">
+      <div className="head">
+        <Tabs
+          tabs={RESPONSE_TABS}
+          value={tab}
+          onChange={onTab}
+          badges={{
+            Results: failed ? (
+              <span className="s4">{failed} failed</span>
+            ) : (
+              results.length || undefined
+            ),
+          }}
+        />
+        <div className="status" role="status">
           {sending?.status !== undefined ? (
             <>
               <Status code={sending.status} />
@@ -169,38 +161,14 @@ export function ResponsePane({
           ) : response ? (
             <>
               <Status code={response.status} text={response.statusText} />
-              <span>{Math.round(response.timeMs)} ms</span>
               <span>
-                {formatTransferSize(response.size, response.transfer)}
+                {formatTransferSize(response.size, response.transfer)} in{" "}
+                {Math.round(response.timeMs)}ms
               </span>
-              {cancelled && <span>Cancelled</span>}
+              {cancelled && <span className="warning">Cancelled</span>}
             </>
           ) : null}
         </div>
-        {showsText && (
-          <>
-            <button
-              className="icon-button"
-              aria-label="Search in the body"
-              title={`Search in the body  ${shortcut("F")}`}
-              onClick={() => searchEditor(section.current!)}
-            >
-              <Search />
-            </button>
-            <button
-              className={copied ? "icon-button s2" : "icon-button"}
-              aria-label={copied ? "Copied" : "Copy the body"}
-              title={copied ? "Copied" : "Copy the body"}
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(response.body)
-                  .then(() => setCopied(true))
-              }
-            >
-              {copied ? <Check /> : <Copy />}
-            </button>
-          </>
-        )}
       </div>
       {error && (response || !NEEDS_RESPONSE.includes(tab)) && (
         <p className={cancelled ? "hint" : "error"} role="alert">
@@ -272,10 +240,7 @@ const NEEDS_RESPONSE: ResponseTab[] = ["Body", "Headers", "Cookies"]
 function Status({ code, text = "" }: { code: number; text?: string }) {
   return (
     <strong className={statusClass(code)}>
-      <span className="dot" />
-      <span>
-        {code} {text}
-      </span>
+      {code} {text}
     </strong>
   )
 }

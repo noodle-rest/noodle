@@ -95,6 +95,8 @@ export function App({ initial }: { initial: Settings }) {
   const [inEditor, setInEditor] = useState(false)
   const [requestTab, setRequestTab] = useState<RequestTab>("Headers")
   const [responseTab, setResponseTab] = useState<ResponseTab>("Body")
+  /** The response whose body was copied last. */
+  const [copied, setCopied] = useState<object>()
 
   const keyOf = (id: string) => `${dir}\n${id}`
   const key = selectedId === null ? "" : keyOf(selectedId)
@@ -339,6 +341,18 @@ export function App({ initial }: { initial: Settings }) {
   useEffect(() => setUnsaved(hasUnsaved), [hasUnsaved])
   useEffect(() => onQuitRequest(() => setDialog("quit")), [])
 
+  const activePane = current ? pane : "sidebar"
+  const response = current?.result?.response
+  // The response text, while its pane is the active one and shows it.
+  const bodyText =
+    activePane === "response" &&
+    responseTab === "Body" &&
+    response?.bodyKind !== "binary"
+      ? response?.body
+      : undefined
+  const searchPane = () =>
+    searchEditor(document.querySelector(`[data-pane="${activePane}"]`)!)
+
   const keyDown = (event: KeyboardEvent) => {
     if ((!event.metaKey && !event.ctrlKey) || event.altKey) return
     // Any dialog, palette, or menu, also the list of a Select.
@@ -366,7 +380,9 @@ export function App({ initial }: { initial: Settings }) {
       // Inside an editor, its own search handles the key.
       f: target.closest?.(".editor")
         ? undefined
-        : () => collection && setPicker("requests"),
+        : bodyText
+          ? searchPane
+          : () => collection && setPicker("requests"),
     }[event.key]
     if (!run) return
     event.preventDefault()
@@ -503,21 +519,35 @@ export function App({ initial }: { initial: Settings }) {
   }
   const dirty = !!current && isDirty(current)
   const busy = !!current?.sending
-  const activePane = current ? pane : "sidebar"
-  const hints: { keys: string; label: string; run: () => unknown }[] = [
+  const hints: {
+    keys: string
+    label: string
+    done?: boolean
+    run: () => unknown
+  }[] = [
     ...(activePane !== "sidebar"
       ? [
           { keys: "↵", label: "Send", run: send },
           ...(dirty ? [{ keys: "S", label: "Save", run: () => save() }] : []),
-          ...(inEditor
+          ...(inEditor || bodyText
             ? [
                 {
                   keys: "F",
                   label: "Search text",
+                  run: searchPane,
+                },
+              ]
+            : []),
+          ...(bodyText
+            ? [
+                {
+                  keys: "",
+                  label: copied === response ? "Copied" : "Copy body",
+                  done: copied === response,
                   run: () =>
-                    searchEditor(
-                      document.querySelector(`[data-pane="${activePane}"]`)!,
-                    ),
+                    navigator.clipboard
+                      .writeText(bodyText)
+                      .then(() => setCopied(response)),
                 },
               ]
             : []),
@@ -700,6 +730,18 @@ export function App({ initial }: { initial: Settings }) {
           <span className="name">{collectionName}</span>
           <ChevronDown size={14} />
         </button>
+        {current && (
+          <>
+            <span className="slash">/</span>
+            <span
+              className="name request-name"
+              title={current.request.name}
+              data-tauri-drag-region
+            >
+              {current.request.name}
+            </span>
+          </>
+        )}
         <span className="space" data-tauri-drag-region />
         {dirty && (
           <button onClick={() => void save()}>
@@ -847,10 +889,14 @@ export function App({ initial }: { initial: Settings }) {
           </button>
         </div>
         <div className="hints" role="group" aria-label="Shortcuts">
-          {hints.map(({ keys, label, run }) => (
-            <button key={label} onClick={() => void run()}>
+          {hints.map(({ keys, label, done, run }) => (
+            <button
+              key={keys}
+              className={done ? "s2" : undefined}
+              onClick={() => void run()}
+            >
               <span className="label">
-                <kbd>{shortcut(keys)}</kbd> {label}
+                {keys && <kbd>{shortcut(keys)}</kbd>} {label}
               </span>
             </button>
           ))}

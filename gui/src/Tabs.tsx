@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useEffect, useRef, type ReactNode } from "react"
 
 export function Tabs<T extends string>({
   tabs,
@@ -11,8 +11,15 @@ export function Tabs<T extends string>({
   onChange: (tab: T) => void
   badges?: Partial<Record<T, ReactNode>>
 }) {
+  const list = useRef<HTMLDivElement>(null)
+  // The tabs scroll when the pane is narrow.
+  useEffect(() => {
+    void list
+      .current!.querySelector('[aria-pressed="true"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [value])
   return (
-    <div className="tabs">
+    <div className="tabs" ref={list}>
       {tabs.map((tab) => (
         <button
           key={tab}
