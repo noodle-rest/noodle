@@ -312,6 +312,15 @@ precedence for CI and other automation.
 - `info` (blue) for development
 - `accent` (purple) for other
 
+## Document requests and folders
+
+Add Markdown notes in a top-level `description` of a request file or a non-root
+`folder.yml`. See [Descriptions](../schema.md#descriptions) for the rules.
+
+Older Noodle versions reject files that contain it. In a shared collection,
+confirm that everyone uses Noodle 1.2.0 or later before you add the first one.
+Run `noodle collection audit <dir> --json` after the edit.
+
 ## Configure collection settings
 
 When the user asks to change collection metadata or behavior:

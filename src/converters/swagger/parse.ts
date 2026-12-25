@@ -58,8 +58,9 @@ function requestBody(
   if (body) {
     const media = consumes.find(isSupportedMedia)
     // Produces no body, but lets the mapper report the lost one.
-    if (!media) return { content: {} }
+    if (!media) return { description: body.description, content: {} }
     return {
+      description: body.description,
       content: {
         [media]: isMapping(body.schema) ? { schema: body.schema } : {},
       },
@@ -75,11 +76,16 @@ function requestBody(
     const name = parameter.name
     if (typeof name !== "string" || name === "") continue
     if (parameter.type === "file") {
-      properties[name] = { type: "string", format: "binary" }
+      properties[name] = {
+        type: "string",
+        format: "binary",
+        description: parameter.description,
+      }
       hasFile = true
     } else {
       properties[name] = {
         type: typeof parameter.type === "string" ? parameter.type : "string",
+        description: parameter.description,
       }
     }
   }
@@ -206,6 +212,7 @@ export function parseSwaggerSpec(
     openapi: "3.0.0",
     source: "swagger",
     info: root.info as Normalized["info"],
+    tags: root.tags,
     servers: host
       ? [{ url: `${scheme}://${host}${basePath || (ownHost ? "/" : "")}` }]
       : [],

@@ -160,6 +160,7 @@ async function walk(
 
       let folderMeta: {
         meta?: import("../schema").FolderMeta
+        description?: string
         tags?: string[]
         overrides?: import("../schema").FolderOverrides
         scripts?: Folder["scripts"]
@@ -196,6 +197,9 @@ async function walk(
         name: folderMeta.meta?.name ?? entry.name,
         path: childRel,
         seq: folderMeta.meta?.seq,
+        ...(folderMeta.description
+          ? { description: folderMeta.description }
+          : {}),
         tags: folderMeta.tags,
         overrides: folderMeta.overrides,
         ...(folderMeta.scripts ? { scripts: folderMeta.scripts } : {}),

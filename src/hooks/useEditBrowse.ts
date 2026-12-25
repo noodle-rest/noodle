@@ -34,6 +34,8 @@ import {
   toggleSubfield,
   cursorForField,
   cycleField,
+  SETTINGS_DESCRIPTION_ROW,
+  SETTINGS_FIXED_ROW_COUNT,
   type EditState,
   type SectionRowCount,
   type FieldKind,
@@ -58,7 +60,7 @@ function rowCount(req: Request | null): SectionRowCount {
       auth: 1,
       assertions: 0,
       captures: 0,
-      settings: 6,
+      settings: SETTINGS_FIXED_ROW_COUNT + 1,
     }
   const authRows = authRowCount(req.auth)
   const body =
@@ -78,7 +80,7 @@ function rowCount(req: Request | null): SectionRowCount {
     auth: authRows,
     assertions: req.assertions?.length ?? 0,
     captures: Object.keys(req.captures ?? {}).length,
-    settings: 6 + (req.tags?.length ?? 0),
+    settings: SETTINGS_FIXED_ROW_COUNT + 1 + (req.tags?.length ?? 0),
   }
 }
 
@@ -169,7 +171,9 @@ function currentValueFor(
         ? "inherit"
         : String(draft.tls.verify)
     }
-    if (row >= 5) return draft.tags?.[row - 5] ?? ""
+    if (row === SETTINGS_DESCRIPTION_ROW) return draft.description ?? ""
+    if (row >= SETTINGS_FIXED_ROW_COUNT)
+      return draft.tags?.[row - SETTINGS_FIXED_ROW_COUNT] ?? ""
     return ""
   }
   if (field === "headers") {
@@ -483,7 +487,7 @@ export function useEditBrowse(
       const currentDraft = draftRef.current
       setEditError(null)
 
-      if (field === "settings" && row >= 5) {
+      if (field === "settings" && row >= SETTINGS_FIXED_ROW_COUNT) {
         setEditState((prev) => {
           const browsed =
             prev.mode === "inactive"
@@ -496,7 +500,8 @@ export function useEditBrowse(
             cursor: { field, row, addingRow: false },
           }
         })
-        onTagEditRef.current?.(row - 5, currentDraft?.tags?.[row - 5] ?? "")
+        const tagIndex = row - SETTINGS_FIXED_ROW_COUNT
+        onTagEditRef.current?.(tagIndex, currentDraft?.tags?.[tagIndex] ?? "")
         return
       }
 
@@ -842,8 +847,9 @@ export function useEditBrowse(
     }
     if (field === "settings" && row === 3) return
     const currentDraft = draftRef.current
-    if (field === "settings" && row >= 5) {
-      onTagEditRef.current?.(row - 5, currentDraft?.tags?.[row - 5] ?? "")
+    if (field === "settings" && row >= SETTINGS_FIXED_ROW_COUNT) {
+      const tagIndex = row - SETTINGS_FIXED_ROW_COUNT
+      onTagEditRef.current?.(tagIndex, currentDraft?.tags?.[tagIndex] ?? "")
       return
     }
     if (field === "assertions") {
@@ -1071,6 +1077,8 @@ export function useEditBrowse(
         draftMutators.setMaxRedirects(
           Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 5,
         )
+      } else if (row === SETTINGS_DESCRIPTION_ROW) {
+        draftMutators.setDescription(val)
       }
     } else if (field === "pathParams") {
       const current = draftRef.current
@@ -1171,14 +1179,14 @@ export function useEditBrowse(
       return
     }
     if (field === "settings") {
-      if (row >= 5) {
+      if (row >= SETTINGS_FIXED_ROW_COUNT) {
         const tags = [...(draftRef.current?.tags ?? [])]
-        const tagIndex = row - 5
+        const tagIndex = row - SETTINGS_FIXED_ROW_COUNT
         if (tagIndex >= tags.length) return
         tags.splice(tagIndex, 1)
         draftMutators.setTags(tags)
       } else {
-        draftMutators.revertField(field)
+        draftMutators.revertField(field, row)
       }
     } else if (field === "pathParams") {
       if (addingRow) return

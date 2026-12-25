@@ -12,6 +12,7 @@ import {
   cancelEditing,
   toggleSubfield,
   cycleFolderField,
+  FOLDER_DESCRIPTION_ROW,
   type EditState,
   type FolderRowCount,
   type FolderFieldKind,
@@ -67,10 +68,10 @@ export interface UseFolderEditBrowseOptions {
 }
 
 function folderRowCount(folder: Folder | null): FolderRowCount {
-  if (!folder) return { meta: 1, headers: 0, auth: 1 }
+  if (!folder) return { meta: 2, headers: 0, auth: 1 }
   const authRows = authRowCount(folder.overrides?.auth)
   return {
-    meta: 1,
+    meta: 2,
     headers: Object.keys(folder.overrides?.headers ?? {}).length,
     auth: authRows,
     preScript: folder.scripts?.pre ? 1 : 0,
@@ -91,6 +92,7 @@ function folderCurrentValueFor(
   if (field === "activity") return ""
   if (field === "meta") {
     if (row === 0) return folder.name ?? ""
+    if (row === FOLDER_DESCRIPTION_ROW) return folder.description ?? ""
     return ""
   }
   if (field === "auth") {
@@ -124,8 +126,7 @@ function folderCurrentKeyValueFor(
       : { key: "", value: "" }
   }
   if (field === "meta") {
-    if (row === 0) return { key: "", value: folder.name ?? "" }
-    return { key: "", value: "" }
+    return { key: "", value: folderCurrentValueFor(folder, field, row, false) }
   }
   if (field === "auth") {
     const val = folderCurrentValueFor(folder, field, row, false)
@@ -473,7 +474,8 @@ export function useFolderEditBrowse(
     const addingRow = state.cursor.addingRow
     const val = editValueRef.current
     if (field === "meta") {
-      draftMutators.setName(val)
+      if (row === FOLDER_DESCRIPTION_ROW) draftMutators.setDescription(val)
+      else draftMutators.setName(val)
     } else if (field === "auth") {
       const currentAuth = draftRef.current?.overrides?.auth
       const definition = authFieldAtRow(currentAuth, row)
@@ -515,6 +517,12 @@ export function useFolderEditBrowse(
       draftMutators.setScript(
         phase,
         scriptText(draftMutators.originalFolder ?? {}, phase),
+      )
+      return
+    }
+    if (field === "meta" && row === FOLDER_DESCRIPTION_ROW) {
+      draftMutators.setDescription(
+        draftMutators.originalFolder?.description ?? "",
       )
       return
     }

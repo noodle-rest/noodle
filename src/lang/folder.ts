@@ -2,6 +2,7 @@ import * as yaml from "../yaml"
 import type { Folder, FolderMeta, FolderOverrides } from "../schema"
 import { parseScripts, parseTests, serializeScriptFields } from "./scriptSource"
 import { authToObj, parseAuth } from "./auth"
+import { parseDescription, serializeDescription } from "./description"
 import { parseKvMap, parseTags } from "./parse"
 
 interface RawFolderMeta {
@@ -11,6 +12,7 @@ interface RawFolderMeta {
 
 interface RawFolder {
   meta?: unknown
+  description?: unknown
   tags?: unknown
   headers?: unknown
   auth?: unknown
@@ -19,6 +21,7 @@ interface RawFolder {
 
 export function parseFolder(yamlText: string): {
   meta?: FolderMeta
+  description?: string
   tags?: string[]
   overrides?: FolderOverrides
   scripts?: Folder["scripts"]
@@ -40,6 +43,7 @@ export function parseFolder(yamlText: string): {
 
   const knownKeys = new Set([
     "meta",
+    "description",
     "tags",
     "headers",
     "auth",
@@ -77,8 +81,11 @@ export function parseFolder(yamlText: string): {
     if (auth.type !== "inherit") overrides.auth = auth
   }
 
+  const description = parseDescription(raw.description, "lang.parseFolder")
+
   return {
     meta,
+    ...(description ? { description } : {}),
     tags: parseTags(raw.tags, "lang.parseFolder"),
     overrides,
     ...(raw.scripts !== undefined
@@ -112,6 +119,8 @@ export function serializeFolder(folder: Folder): string {
       out += `  seq: ${String(folder.seq)}\n`
     }
   }
+
+  out += serializeDescription(folder.description)
 
   if (folder.tags?.length) {
     out += yaml.dump({ tags: folder.tags }, { lineWidth: -1, noRefs: true })

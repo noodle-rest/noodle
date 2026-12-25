@@ -1,24 +1,27 @@
 import type { Environment } from "../schema"
 import { MouseButton } from "@opentui/core"
 import { useState } from "react"
-import type { EditState } from "./editMode"
+import { DescriptionField } from "./DescriptionField"
+import { FOLDER_DESCRIPTION_ROW, type EditState } from "./editMode"
 import type { Theme } from "./theme"
 import { LeftBar } from "./borders"
 import { VarInput } from "./VarInput"
 
 export interface FolderMetaTabProps {
   name: string
+  description?: string
   editState: EditState
   editValue: string
   setEditValue: (v: string) => void
   browseActive: boolean
   theme: Theme
   activeEnv?: Environment | null
-  onActivate?: () => void
+  onActivate?: (row: number) => void
 }
 
 export function FolderMetaTab({
   name,
+  description,
   editState,
   setEditValue,
   browseActive,
@@ -31,7 +34,7 @@ export function FolderMetaTab({
   const cursorHere = editState.cursor.field === "meta"
   const editingRow = inEdit && cursorHere ? editState.cursor.row : -1
 
-  const nameActive = browseActive && cursorHere
+  const nameActive = browseActive && cursorHere && editState.cursor.row === 0
   const nameEditing = editingRow === 0
 
   return (
@@ -57,7 +60,7 @@ export function FolderMetaTab({
           !nameEditing && onActivate
             ? (event) => {
                 if (event.button !== MouseButton.LEFT) return
-                onActivate()
+                onActivate(0)
                 event.stopPropagation()
               }
             : undefined
@@ -89,6 +92,21 @@ export function FolderMetaTab({
           />
         )}
       </box>
+      <DescriptionField
+        id={`folder-meta-${FOLDER_DESCRIPTION_ROW}`}
+        value={description}
+        hint="Markdown notes saved in folder.yml. Never sent."
+        active={
+          browseActive &&
+          cursorHere &&
+          editState.cursor.row === FOLDER_DESCRIPTION_ROW
+        }
+        editing={editingRow === FOLDER_DESCRIPTION_ROW}
+        onChange={setEditValue}
+        onActivate={
+          onActivate ? () => onActivate(FOLDER_DESCRIPTION_ROW) : undefined
+        }
+      />
     </box>
   )
 }

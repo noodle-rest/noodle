@@ -336,7 +336,7 @@ describe("OpenAPI 3.1 request bodies", () => {
       bodyType: "multipart",
       formData: [{ name: "file", value: "", type: "file", enabled: true }],
     })
-    expect(result.warnings).toBeUndefined()
+    expect(result.warnings).toMatchObject([{ field: "description" }])
   })
 
   it.each(["multipart/form-data", "application/x-www-form-urlencoded"])(
@@ -457,10 +457,9 @@ describe("OpenAPI 3.1 request bodies", () => {
         next: { ...node, description: "next" },
       },
     }
-    expect(requestBody({ schema: node }, { schemas: { Node } })).toEqual({
-      body: { id: 0 },
-      warnings: undefined,
-    })
+    const result = requestBody({ schema: node }, { schemas: { Node } })
+    expect(result.body).toEqual({ id: 0 })
+    expect(result.warnings).toMatchObject([{ field: "description" }])
   })
 
   it("terminates a required recursive reference with a nullable type array", () => {

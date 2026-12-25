@@ -13,6 +13,7 @@ import {
   cacheSet,
 } from "./draftUtils"
 import { updateAuthField } from "../ui/authRows"
+import { normalizeDescription } from "../lang/description"
 
 const authTypeCache = new Map<string, Record<string, Auth>>()
 
@@ -20,6 +21,7 @@ export type FolderDraftOp =
   | { kind: "setScript"; phase: ScriptPhase; source: string }
   | { kind: "setName"; name: string }
   | { kind: "setSeq"; seq: number }
+  | { kind: "setDescription"; description: string }
   | { kind: "setHeaderRow"; index: number; key: string; value: string }
   | { kind: "addHeaderRow"; key: string; value: string }
   | { kind: "removeHeaderRow"; index: number }
@@ -57,6 +59,9 @@ export function applyDraftOp(
       break
     case "setSeq":
       draft.seq = op.seq
+      break
+    case "setDescription":
+      draft.description = normalizeDescription(op.description)
       break
     case "addHeaderRow":
       draft.overrides = {
@@ -152,6 +157,7 @@ export function folderEqual(a: Folder, b: Folder): boolean {
     return false
   if (a.name !== b.name) return false
   if (a.seq !== b.seq) return false
+  if (a.description !== b.description) return false
   if (!recordsEqual(a.overrides?.headers ?? {}, b.overrides?.headers ?? {}))
     return false
   if (
@@ -169,6 +175,7 @@ export interface UseFolderDraftResult {
   setName: (name: string) => void
   setScript: (phase: ScriptPhase, source: string) => void
   setSeq: (seq: number) => void
+  setDescription: (description: string) => void
   setHeaderRow: (index: number, key: string, value: string) => void
   addHeaderRow: (key: string, value: string) => void
   removeHeaderRow: (index: number) => void
@@ -254,6 +261,10 @@ export function useFolderDraft(folder: Folder | null): UseFolderDraftResult {
     (seq: number) => dispatch({ kind: "setSeq", seq }),
     [dispatch],
   )
+  const setDescription = useCallback(
+    (description: string) => dispatch({ kind: "setDescription", description }),
+    [dispatch],
+  )
   const setHeaderRow = useCallback(
     (index: number, key: string, value: string) =>
       dispatch({ kind: "setHeaderRow", index, key, value }),
@@ -324,6 +335,7 @@ export function useFolderDraft(folder: Folder | null): UseFolderDraftResult {
       setName,
       setScript,
       setSeq,
+      setDescription,
       setHeaderRow,
       addHeaderRow,
       removeHeaderRow,
@@ -345,6 +357,7 @@ export function useFolderDraft(folder: Folder | null): UseFolderDraftResult {
       setName,
       setScript,
       setSeq,
+      setDescription,
       setHeaderRow,
       addHeaderRow,
       removeHeaderRow,

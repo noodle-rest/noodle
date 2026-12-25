@@ -122,6 +122,7 @@ export interface Folder extends ScriptFields {
   name: string
   path: string
   seq?: number
+  description?: string
   tags?: string[]
   overrides?: FolderOverrides
   children: CollectionItem[]
@@ -263,6 +264,7 @@ export type Auth =
 export interface Request extends ScriptFields {
   id: string
   name: string
+  description?: string
   method: Method
   url: string
   timeout: number

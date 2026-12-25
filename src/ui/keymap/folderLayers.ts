@@ -1,5 +1,6 @@
 import type { UseBindingsLayer } from "@opentui/keymap/react"
 import { cloneRequest, deleteFolder, saveFolder } from "../commandActions"
+import { isEditingDescription } from "../editMode"
 import type { AppKeymapContext } from "./types"
 
 export function createFolderLayers(
@@ -161,7 +162,15 @@ export function createFolderLayers(
     commands: [
       {
         name: "folder-edit.commit",
-        enabled: canEdit,
+        enabled: () =>
+          canEdit() &&
+          !isEditingDescription(folder.folderEbRef.current.editState),
+        run: () => folder.folderEbRef.current.commitEdit(),
+      },
+      {
+        name: "folder-edit.description-commit",
+        enabled: () =>
+          isEditingDescription(folder.folderEbRef.current.editState),
         run: () => folder.folderEbRef.current.commitEdit(),
       },
       {
@@ -177,6 +186,8 @@ export function createFolderLayers(
     bindings: [
       { key: "return", cmd: "folder-edit.commit" },
       { key: "escape", cmd: "folder-edit.cancel" },
+      { key: "tab", cmd: "folder-edit.description-commit" },
+      { key: "shift+tab", cmd: "folder-edit.description-commit" },
       { key: "tab", cmd: "folder-edit.tab" },
     ],
   }

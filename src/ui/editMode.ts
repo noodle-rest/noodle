@@ -57,7 +57,18 @@ export interface FolderRowCount {
   tests?: number
 }
 
-const SETTINGS_FIXED_ROW_COUNT = 5
+// Request Settings rows before the tags, which are shown first.
+export const SETTINGS_FIXED_ROW_COUNT = 6
+export const SETTINGS_DESCRIPTION_ROW = 5
+export const FOLDER_DESCRIPTION_ROW = 1
+
+export function isEditingDescription({ mode, cursor }: EditState): boolean {
+  return (
+    mode === "editing" &&
+    ((cursor.field === "settings" && cursor.row === SETTINGS_DESCRIPTION_ROW) ||
+      (cursor.field === "meta" && cursor.row === FOLDER_DESCRIPTION_ROW))
+  )
+}
 
 function settingsRowAt(position: number, count: number): number {
   const tagRowCount = count - SETTINGS_FIXED_ROW_COUNT

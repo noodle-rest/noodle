@@ -128,7 +128,7 @@ import { useTimeline } from "./timeline/useTimeline"
 import { buildTimelineEntry } from "../timelineEntry"
 import { flattenRequests, getRequestIds, findFolderByPath } from "./tree"
 import { useUIState } from "./tabs/useUIState"
-import type { FieldKind } from "./editMode"
+import { isEditingDescription, type FieldKind } from "./editMode"
 import type { ResponseTabKind } from "./tabs/uiState"
 import { collapseUserPath } from "../userPath"
 import { VariableCompletionInterceptor } from "./variable-completion/variableCompletionInterceptor"
@@ -994,9 +994,10 @@ export function AppInner({
   const handleOpenRunner = useCallback(
     (scope: string | null, configure = false) => {
       if (!runnerRef.current.isRunning()) {
-        if (eb.commitEdit() === false) return false
-        folderEb.commitEdit()
-        envEditor.commitEdit()
+        // The keymap keeps an old copy of this callback, so read the refs.
+        if (ebRef.current.commitEdit() === false) return false
+        folderEbRef.current.commitEdit()
+        envEditorRef.current.commitEdit()
       }
       if (
         runnerRef.current.isRunning() ||
@@ -1400,6 +1401,9 @@ export function AppInner({
   const scriptActionsRef = useRef(scriptActions)
   scriptActionsRef.current = scriptActions
 
+  const editingDescription =
+    isEditingDescription(eb.editState) ||
+    isEditingDescription(folderEb.editState)
   const hints = useMemo(
     () =>
       getKeybindingHints({
@@ -1420,6 +1424,7 @@ export function AppInner({
         responseFileSaved: !!responseFileActions.savedPath,
         settingsCategory,
         settingsEditing,
+        editingDescription,
         runnerPhase: runner.phase,
         runnerStopping: runner.stopping,
         keybinds,
@@ -1441,6 +1446,7 @@ export function AppInner({
       responseFileActions.savedPath,
       settingsCategory,
       settingsEditing,
+      editingDescription,
       runner.phase,
       runner.stopping,
       keybinds,

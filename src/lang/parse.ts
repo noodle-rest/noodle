@@ -23,6 +23,7 @@ import {
 import { isValidVariableName } from "../requests/substitute"
 import { isValidTag } from "../tags"
 import { parseAuth } from "./auth"
+import { parseDescription } from "./description"
 import { parseScripts, parseTests } from "./scriptSource"
 
 const METHODS: readonly Method[] = [
@@ -76,6 +77,7 @@ export function parseRequest(id: string, yamlText: string): Request {
 
   const knownKeys = new Set([
     "name",
+    "description",
     "method",
     "url",
     "timeout",
@@ -187,6 +189,7 @@ export function parseRequest(id: string, yamlText: string): Request {
 
   const auth = parseAuth(raw.auth, "lang.parseRequest", true)
   const tls = parseRequestTls(raw.tls)
+  const description = parseDescription(raw.description, "lang.parseRequest")
   const tags = parseTags(raw.tags, "lang.parseRequest")
   const scripts = parseScripts(raw.scripts)
   const tests = parseTests(raw.tests)
@@ -234,6 +237,7 @@ export function parseRequest(id: string, yamlText: string): Request {
   const request: Omit<Request, "pathParams" | "tls"> = {
     id,
     name: raw.name,
+    ...(description ? { description } : {}),
     method,
     url: raw.url,
     timeout,

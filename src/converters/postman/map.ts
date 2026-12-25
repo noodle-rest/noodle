@@ -30,7 +30,10 @@ import {
   unconvertedScriptWarning,
 } from "../scriptCompatibility"
 import {
+  descriptionFields,
+  FIELD_DESCRIPTIONS_MESSAGE,
   fieldWarner,
+  hasDescription,
   slugify,
   METHOD_UPPER,
   setOwn,
@@ -707,8 +710,32 @@ async function mapEvents(
   return fields
 }
 
+// The library turns a description string into an object with "content".
+const descriptionText = (value: unknown) =>
+  (value as { content?: unknown } | null | undefined)?.content
+
+function hasFieldDescriptions(request: Record<string, unknown> | undefined) {
+  const url = request?.url as Record<string, unknown> | undefined
+  const body = request?.body as Record<string, unknown> | undefined
+  return [
+    request?.header,
+    url?.query,
+    url?.variable,
+    body?.urlencoded,
+    body?.formdata,
+  ].some(
+    (fields) =>
+      Array.isArray(fields) &&
+      fields.some((field) =>
+        hasDescription({ description: descriptionText(field?.description) }),
+      ),
+  )
+}
+
 // Fields the postman-collection objects do not keep.
 type RawItem = { variable?: unknown; item?: RawItem[] } | null | undefined
+
+type RawInfo = { description?: unknown } | undefined
 
 const hasEntries = (value: unknown) => Array.isArray(value) && value.length > 0
 
@@ -775,6 +802,7 @@ async function mapItems(
           id: folderId,
           name,
           path: path.slice(0, -1),
+          ...descriptionFields(descriptionText(json.description)),
           overrides,
           ...fields,
           children: await mapItems(
@@ -805,10 +833,23 @@ async function mapItems(
           "response",
           `${response.length} saved example${response.length === 1 ? " was" : "s were"} not imported.`,
         )
+      if (hasFieldDescriptions(request))
+        warn(
+          "unsupported-description",
+          "description",
+          FIELD_DESCRIPTIONS_MESSAGE,
+        )
+      const requestText = descriptionFields(
+        descriptionText(request?.description),
+      )
       result.push({
         type: "request",
         data: {
           ...mapRequest(item as Item, parentPath, idx, usedIds, method, warn),
+          // Older exports keep it on the item instead of the request.
+          ...(requestText.description
+            ? requestText
+            : descriptionFields(descriptionText(json.description))),
           ...fields,
         },
       })
@@ -826,7 +867,8 @@ export async function mapCollection(
   const collectionId = slugify(name)
   const warnings: PostmanWarning[] = []
   const warn = fieldWarner("postman", [name], warnings)
-  const fields = await mapEvents(col.toJSON(), [name], false, warnings)
+  const collectionJson = col.toJSON()
+  const fields = await mapEvents(collectionJson, [name], false, warnings)
   const rootItems = await mapItems(
     col.items,
     raw?.item,
@@ -873,6 +915,9 @@ export async function mapCollection(
       ...fields,
       ...(auth.type !== "none" && auth.type !== "inherit" ? { auth } : {}),
     },
+    ...descriptionFields(
+      descriptionText((collectionJson.info as RawInfo)?.description),
+    ),
     environments,
     ...(warnings.length ? { warnings } : {}),
   }

@@ -105,6 +105,7 @@ export function parseSpec(
   return {
     openapi,
     info: resolved.info as Normalized["info"],
+    tags: resolved.tags,
     servers: documentUrl
       ? resolveServers(resolved.servers, documentUrl)
       : resolved.servers,

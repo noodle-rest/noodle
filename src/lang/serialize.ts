@@ -2,6 +2,7 @@ import * as yaml from "../yaml"
 import type { Request } from "../schema"
 import { serializeScriptFields } from "./scriptSource"
 import { authToObj } from "./auth"
+import { serializeDescription } from "./description"
 
 function yamlVal(val: string, indent = 0): string {
   const dumped = yaml.dump(val, { lineWidth: -1 }).trim()
@@ -17,6 +18,7 @@ export function serializeRequest(req: Request): string {
   let out = ""
 
   out += `name: ${yamlVal(req.name)}\n`
+  out += serializeDescription(req.description)
   out += `method: ${yamlVal(req.method)}\n`
   out += `url: ${yamlVal(req.url)}\n`
   out += `timeout: ${String(req.timeout)}\n`

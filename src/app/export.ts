@@ -11,7 +11,7 @@ import {
 import { exportOpenApi } from "../converters/openapi"
 import { exportPostman, exportPostmanEnvironment } from "../converters/postman"
 import { env } from "../env"
-import { filestore } from "../filestore"
+import { filestore, loadSettings } from "../filestore"
 import { serializeOpenApiYaml } from "../lang/openApiYaml"
 import type { Environment } from "../schema"
 
@@ -141,8 +141,10 @@ export async function runExport(options: ExportOptions): Promise<ExportResult> {
     throw new Error("export output must be outside the collection directory")
   }
 
+  const { description } = await loadSettings(collectionPath)
+
   if (options.format === "postman") {
-    const exported = exportPostman(collection)
+    const exported = exportPostman(collection, description)
     const environments = await exportEnvironments(collectionPath)
     const files = [
       join(outputPath, "collection.postman_collection.json"),
@@ -185,6 +187,7 @@ export async function runExport(options: ExportOptions): Promise<ExportResult> {
 
   const exported = exportOpenApi(collection, {
     servers: await environmentServers(collectionPath),
+    description,
   })
 
   try {

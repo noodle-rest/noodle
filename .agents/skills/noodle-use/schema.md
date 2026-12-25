@@ -9,6 +9,7 @@ One request per file. Fields:
 | Field | Required | Type | Default | Description |
 |-------|----------|------|---------|-------------|
 | `name` | yes | string | n/a | Display name for the request |
+| `description` | no | string | n/a | Markdown notes about the request. See [Descriptions](#descriptions). |
 | `method` | yes | string | n/a | HTTP method: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS` |
 | `url` | yes | string | n/a | Full URL. May contain `$var` references |
 | `timeout` | yes | number | `0` | Request timeout in ms. `0` = no timeout. Expiry is a transport failure. |
@@ -38,6 +39,30 @@ Body checks match literal text and form fields/filenames, not binary or multipar
 file contents or every encoded representation. Review destinations before sending
 sensitive uploads; these checks are not general data-loss prevention.
 Caller-triggered cancellation propagates instead of being reported as a timeout.
+
+### Descriptions
+
+Requests and non-root folders accept an optional top-level `description` with
+Markdown source. Write several lines as a YAML block:
+
+```yaml
+name: Create order
+description: |-
+  # Create an order
+
+  Needs a customer. `$TOKEN` stays as written here.
+method: POST
+url: $BASE_URL/orders
+```
+
+- It must be a string. Noodle trims outer whitespace and omits empty text.
+- It is documentation only: it is never sent, and `$name` in it is neither
+  substituted nor required to exist. Do not put secrets in it.
+- `collection inspect --json` and `collection list --json` return it for each
+  request and folder that has one.
+- Parameters, headers, and body fields have no description field.
+- **Requires Noodle 1.2.0.** Older versions reject the file with an unknown field
+  error, so everyone who shares the collection must update before you add one.
 
 ### Params
 
@@ -1015,7 +1040,7 @@ timeout: 0
 
 ## Folder file (`folder.yml`)
 
-Optional. Defines display name, sort order, suite tags, and inheritable headers/auth for requests in that directory.
+Optional. Defines display name, sort order, Markdown description, suite tags, and inheritable headers/auth for requests in that directory.
 
 This file applies only when it is inside a child directory. A `folder.yml` at
 the collection root is ignored and cannot provide collection-wide headers,
@@ -1025,6 +1050,7 @@ authentication, metadata, or ordering.
 meta:
   name: Display Name
   seq: 5
+description: Endpoints for the public API.
 tags:
   - smoke
   - users
@@ -1035,7 +1061,7 @@ auth:
   token: $TOKEN
 ```
 
-All four sections (`meta`, `tags`, `headers`, `auth`) are optional. Omit `meta` to use the directory name as display name. Omit `seq` to sort alphabetically. Omit `headers` for no header overrides. Omit `auth` (or use `type: inherit`) to inherit auth; `type: none` sends no auth.
+The sections `meta`, `description`, `tags`, `headers`, and `auth` are optional. `description` follows the same rules as in requests; see [Descriptions](#descriptions). Omit `meta` to use the directory name as display name. Omit `seq` to sort alphabetically. Omit `headers` for no header overrides. Omit `auth` (or use `type: inherit`) to inherit auth; `type: none` sends no auth.
 
 ### Tag inheritance
 
@@ -1202,8 +1228,8 @@ runs. A missing or empty file uses defaults.
   `path_params` names and values; `body`; enabled `form_data` names and values;
   `file_path`; supported auth credential, endpoint, identifier, key, path, and
   enabled OAuth 2 additional-parameter string fields; and string values nested
-  recursively inside assertion expectations. Capture expressions are not
-  substituted
+  recursively inside assertion expectations. Capture expressions and
+  descriptions are not substituted
 - Disabled headers, query params, form entries, and OAuth 2 additional parameters
   are preserved without substitution until enabled
 - Every evaluated `$var` reference must resolve in the active environment or the current automation RunScope
