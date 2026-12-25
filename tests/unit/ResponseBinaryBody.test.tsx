@@ -514,7 +514,7 @@ describe("binary response views", () => {
             }}
             onClose={() => {}}
             onCopyBody={copy}
-            onExportBody={exported}
+            onExport={exported}
           />
         </KeymapProvider>,
         { width: 80, height: 25 },
@@ -527,6 +527,7 @@ describe("binary response views", () => {
     })
     expect(setup.captureCharFrame()).toContain("Binary body was not retained")
     expect(copy).not.toHaveBeenCalled()
-    expect(exported).not.toHaveBeenCalled()
+    // The export holds the entry's metadata.
+    expect(exported).toHaveBeenCalledTimes(1)
   })
 })

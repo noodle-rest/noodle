@@ -9,7 +9,7 @@ import { withDefaultHttpsScheme } from "../requests/url"
 
 export const REDACTED = "[REDACTED]"
 
-const MIN_COOKIE_SUBSTRING_LENGTH = 4
+export const MIN_COOKIE_SUBSTRING_LENGTH = 4
 const MIN_PRIMITIVE_SECRET_LENGTH = 4
 
 export type RedactionSecret = string | { kind: "json-primitive"; value: string }
@@ -102,6 +102,16 @@ export function isSensitiveHeader(name: string): boolean {
     normalized.includes("password") ||
     normalized.includes("credential") ||
     normalized.includes("signature")
+  )
+}
+
+/** Form fields also use short names for credentials that headers do not. */
+export function isSensitiveFormField(name: string): boolean {
+  return (
+    isSensitiveHeader(name) ||
+    /(^|[-_.[])(pass|passwd|pwd|passphrase|passcode|otp|pin|code[-_]?verifier|(client)?assertion|private[-_]?key|access[-_]?key)\]?$/i.test(
+      name,
+    )
   )
 }
 

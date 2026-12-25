@@ -837,6 +837,49 @@ describe("ResponsePane status text truncation and layout tests", () => {
     },
   )
 
+  it("switches tabs with the arrow keys before the first send", async () => {
+    const { keymap, draft, eb } = createTestProps()
+    const tabs: string[] = []
+    keymap.keymap.setData("app.overlay", "none")
+    const { renderOnce, mockInput } = await testRender(
+      <KeymapProvider
+        keymap={
+          keymap.keymap as unknown as Parameters<
+            typeof KeymapProvider
+          >[0]["keymap"]
+        }
+      >
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <RequestResponseView
+            draft={
+              draft as unknown as Parameters<
+                typeof RequestResponseView
+              >[0]["draft"]
+            }
+            eb={
+              eb as unknown as Parameters<typeof RequestResponseView>[0]["eb"]
+            }
+            error={null}
+            focus="response"
+            layout="stacked"
+            expanded={null}
+            activeEnv={null}
+            responseState={{ status: "idle" }}
+            timelineEntries={[]}
+            onResponseTabChange={(tab) => tabs.push(tab)}
+            setSelectOpen={() => {}}
+            urlbarSubFocus="text"
+            urlbarInteractive={true}
+          />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 100, height: 24 },
+    )
+    await act(async () => renderOnce())
+    await act(async () => mockInput.pressKey("ARROW_RIGHT"))
+    expect(tabs.at(-1)).toBe("headers")
+  })
+
   it("hides response badges when no request is selected", async () => {
     const { keymap, draft, eb } = createTestProps()
     const responseIdle: SendState = { status: "idle" }

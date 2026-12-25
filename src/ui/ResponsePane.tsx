@@ -33,6 +33,7 @@ import {
   formatBody,
   formatCompression,
   formatSize,
+  EXECUTION_STATUS_SYMBOLS,
   formatTransferSize,
   statusColor,
 } from "./format"
@@ -44,6 +45,7 @@ import { CodeEditorRenderable } from "./editor/CodeEditor"
 import {
   RESERVED_FOLD_SIGN,
   syncCodeEditorGutter,
+  toggleFoldAt,
 } from "./editor/codeEditorGutter"
 import { Tips } from "./Tips"
 import { Frame } from "./Frame"
@@ -81,7 +83,7 @@ import {
   type LargeValue,
 } from "./largeValue"
 import { STREAM_EVENT_LIMIT, STREAM_RETAIN_LIMIT } from "../executionBounds"
-import { scriptExecutionSucceeded } from "../preRequestScript"
+import { executionStatus, type ExecutionStatus } from "../executionResults"
 import {
   parsedResponseContentType,
   responseByteSize,
@@ -96,7 +98,6 @@ const sameScope = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((value, index) => value === b[index])
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 const AUTO_RENDER_LIMIT = 5 * 1024 * 1024
-const RESULTS_SYMBOLS = { success: "✓", error: "✗", warning: "–" } as const
 const TAB_DEFS: TabDef[] = [
   { id: "body", label: "Body" },
   { id: "headers", label: "Headers" },
@@ -107,41 +108,10 @@ const TAB_DEFS: TabDef[] = [
   { id: "console", label: "Console" },
 ]
 
-function responseResultsStatus(
-  state: SendState,
-): keyof typeof RESULTS_SYMBOLS | null {
-  if (state.status !== "done" && state.status !== "error") return null
-  const tests = state.execution?.tests
-  const scripts = state.execution?.scripts
-  const assertions = state.execution?.assertions
-  const captures = state.execution?.captures
-  if (!scripts && !assertions && !captures && !tests) return null
-  if (
-    (tests?.evaluated &&
-      (tests.error ||
-        tests.errors?.length ||
-        tests.results.some((result) => !result.passed))) ||
-    (scripts?.evaluated &&
-      scripts.results.some(
-        (result) => !result.cancelled && !scriptExecutionSucceeded(result),
-      )) ||
-    (assertions?.evaluated &&
-      assertions.results.some((result) => !result.passed)) ||
-    (captures?.evaluated && captures.results.some((result) => !result.success))
-  ) {
-    return "error"
-  }
-  if (
-    tests?.cancelled ||
-    scripts?.results.some((result) => result.cancelled) ||
-    tests?.evaluated === false ||
-    scripts?.evaluated === false ||
-    assertions?.evaluated === false ||
-    captures?.evaluated === false
-  ) {
-    return "warning"
-  }
-  return "success"
+function responseResultsStatus(state: SendState): ExecutionStatus | null {
+  return state.status === "done" || state.status === "error"
+    ? executionStatus(state.execution)
+    : null
 }
 
 export function hasResponseResults(state: SendState): boolean {
@@ -174,12 +144,11 @@ export function ResponsePane({
   timelineTargetRef,
   initialTab,
   onTabChange,
+  timelineEmptyText,
   onOpenTimelineEntry,
   responseKey,
   responseQueryRef,
   responseBodyForCopyRef,
-  layout,
-  expanded,
   jumpMode = false,
   onQueryStateChange,
   overlayActive = false,
@@ -197,12 +166,11 @@ export function ResponsePane({
   timelineTargetRef?: RefObject<string | null>
   initialTab?: ResponseTabKind
   onTabChange?: (tab: ResponseTabKind) => void
+  timelineEmptyText?: string
   onOpenTimelineEntry?: (entry: TimelineEntry) => void
   responseKey?: string | null
   responseQueryRef?: RefObject<ResponseQueryController | null>
   responseBodyForCopyRef?: RefObject<string | null>
-  layout?: "stacked" | "side-by-side"
-  expanded?: "request" | "response" | null
   jumpMode?: boolean
   onQueryStateChange?: (state: ResponseQueryState) => void
   overlayActive?: boolean
@@ -222,8 +190,6 @@ export function ResponsePane({
   const keymap = useKeymap()
   const focusedRef = useRef(focused)
   focusedRef.current = focused
-  const isActiveRef = useRef(state.status !== "idle")
-  isActiveRef.current = state.status !== "idle"
 
   const [activeTab, setActiveTab] = useState<ResponseTabKind>(
     initialTab ?? "body",
@@ -241,7 +207,7 @@ export function ResponsePane({
         indicator:
           tab.id === "results" && resultsStatus
             ? {
-                symbol: RESULTS_SYMBOLS[resultsStatus],
+                symbol: EXECUTION_STATUS_SYMBOLS[resultsStatus],
               }
             : undefined,
         jumpHint: jumpMode
@@ -411,7 +377,6 @@ export function ResponsePane({
 
   useKeyboard((key) => {
     if (!focusedRef.current) return
-    if (!isActiveRef.current) return
     if (keymap.getData("app.overlay") !== "none") return
     if (bodyView === "visual" ? visualSearchFocused : queryEditing) return
     if (!key.shift && key.name === "left") {
@@ -1192,8 +1157,7 @@ export function ResponsePane({
               focused={focused}
               onOpenEntry={onOpenTimelineEntry}
               onPaneFocus={onPaneFocus}
-              layout={layout}
-              expanded={expanded}
+              emptyText={timelineEmptyText}
             />
           ) : activeTab === "console" ? (
             <ScriptConsole
@@ -1381,16 +1345,7 @@ export function ResponsePane({
                           setQueryEditing(false)
                           return
                         }
-                        const displayLine =
-                          editor.lineInfo.lineSources[
-                            event.y - editor.y + editor.scrollY
-                          ]
-                        if (
-                          displayLine === undefined ||
-                          !editor.getFoldSigns().has(displayLine)
-                        )
-                          return
-                        editor.toggleFold(displayLine)
+                        if (!toggleFoldAt(editor, event.y)) return
                         event.preventDefault()
                         event.stopPropagation()
                       }}

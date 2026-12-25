@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from "bun:test"
-import { act } from "react"
+import { act, useState } from "react"
 import { RGBA, ScrollBoxRenderable } from "@opentui/core"
 import { MouseButtons } from "@opentui/core/testing"
 import { createTestRender } from "../testRender"
@@ -61,7 +61,7 @@ async function renderTimeline(
     await act(async () => {
       await render.renderOnce()
     })
-    await render.waitForFrame((frame) => frame.includes("..."))
+    await render.waitForFrame((frame) => frame.includes("…"))
   }
   await act(async () => {
     await render.renderOnce()
@@ -154,8 +154,8 @@ describe("TimelineTab", () => {
     expect(wide).toContain("東京都千代田区")
     expect(wide).toContain("1.1KB→4.2KB")
     // Metrics never touch the URL, and a cut URL is marked.
-    expect(await row(90)).toMatch(/(東京都千代田区|\.\.\.) +TTFB/)
-    expect(await row(50)).toMatch(/\.\.\. *130ms/)
+    expect(await row(90)).toMatch(/(東京都千代田区|…) +TTFB/)
+    expect(await row(50)).toMatch(/… *130ms/)
   })
 
   it("shows assertion status in timeline rows", async () => {
@@ -251,6 +251,112 @@ describe("TimelineTab", () => {
     await renderOnce()
     expect(opened?.request.id).toBe("3")
     cleanup()
+  })
+
+  it("jumps by page and to both ends", async () => {
+    const entries = Array.from({ length: 40 }, (_, i) => makeEntry(String(i)))
+    let opened: string | undefined
+    const h = await renderTimeline(entries, true, (entry) => {
+      opened = entry.request.id
+    })
+    const openAfter = async (key: string) => {
+      await act(async () => h.mockInput.pressKey(key))
+      await act(async () => h.mockInput.pressKey("RETURN"))
+      await act(async () => h.renderOnce())
+      return opened
+    }
+    expect(await openAfter("END")).toBe("39")
+    expect(h.captureCharFrame()).toContain("example.com/39/")
+    expect(await openAfter("\x1b[5~")).toBe("20")
+    expect(await openAfter("HOME")).toBe("0")
+    expect(await openAfter("\x1b[6~")).toBe("19")
+    h.cleanup()
+  })
+
+  it("selects a new entry when the history limit keeps the count", async () => {
+    const { keymap, cleanup } = setupKeymap()
+    let update = (_entries: TimelineEntry[]) => {}
+    let opened: string | undefined
+    const first = [makeEntry("2"), makeEntry("1")]
+    function Harness() {
+      const [entries, setEntries] = useState(first)
+      update = setEntries
+      return (
+        <KeymapProvider keymap={keymap}>
+          <ThemeProvider activeIndex={0} previewIndex={null}>
+            <TimelineTab
+              entries={entries}
+              focused
+              onOpenEntry={(entry) => {
+                opened = entry.request.id
+              }}
+            />
+          </ThemeProvider>
+        </KeymapProvider>
+      )
+    }
+    keymap.setData("app.overlay", "none")
+    const h = await act(async () =>
+      testRender(<Harness />, { width: 80, height: 10 }),
+    )
+    await act(async () => h.mockInput.pressKey("ARROW_DOWN"))
+    await act(async () => update([makeEntry("3"), makeEntry("2")]))
+    await act(async () => h.mockInput.pressKey("RETURN"))
+    expect(opened).toBe("3")
+    cleanup()
+    act(() => h.renderer.destroy())
+  })
+
+  it("follows its own width and marks failed tests and methods", async () => {
+    const response = {
+      status: 200,
+      statusText: "OK",
+      headers: {},
+      timeMs: 130,
+      size: 17,
+    }
+    const entry: TimelineEntry = {
+      ...makeEntry("1"),
+      envName: "staging",
+      ok: false,
+      request: { ...makeEntry("1").request, method: "OPTIONS" },
+      response,
+      tests: {
+        evaluated: true,
+        logs: [],
+        results: [{ name: "a", passed: false, message: "", durationMs: 1 }],
+      },
+    }
+    const { keymap, cleanup } = setupKeymap()
+    let resize = (_width: number) => {}
+    function Harness() {
+      const [width, setWidth] = useState(120)
+      resize = setWidth
+      return (
+        <KeymapProvider keymap={keymap}>
+          <ThemeProvider activeIndex={0} previewIndex={null}>
+            <box style={{ width, height: 10 }}>
+              <TimelineTab entries={[entry]} focused={false} />
+            </box>
+          </ThemeProvider>
+        </KeymapProvider>
+      )
+    }
+    const h = await act(async () =>
+      testRender(<Harness />, { width: 120, height: 10 }),
+    )
+    const row = async () => {
+      await act(async () => h.renderOnce())
+      await act(async () => h.renderOnce())
+      return h.captureCharFrame().split("\n")[0]!.trimEnd()
+    }
+    expect(await row()).toMatch(/OPTIONS 200 ✗ https.*… staging · 17B · 130ms/)
+    await act(async () => resize(45))
+    const narrow = await row()
+    expect(narrow.length).toBeLessThanOrEqual(45)
+    expect(narrow).toMatch(/OPTIONS 200 ✗ https.*… 130ms/)
+    cleanup()
+    act(() => h.renderer.destroy())
   })
 
   it("ignores navigation when unfocused", async () => {

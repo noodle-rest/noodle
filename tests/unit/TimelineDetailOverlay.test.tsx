@@ -79,7 +79,238 @@ async function renderOverlay(
   }
 }
 
+const okResponse = {
+  status: 200,
+  statusText: "OK",
+  headers: {},
+  timeMs: 1,
+  size: 5,
+}
+
 describe("TimelineDetailOverlay", () => {
+  it("scrolls a long URL and the headers after the fifth with the keyboard", async () => {
+    const url = `https://example.com/?${"filter=value&".repeat(40)}last=1`
+    const headers = Object.fromEntries(
+      Array.from({ length: 9 }, (_, i) => [
+        `x-header-${i}`,
+        { value: "v", enabled: true },
+      ]),
+    )
+    const h = await renderOverlay(
+      makeEntry({
+        envName: "staging",
+        request: { ...makeEntry().request, url, headers, body: '{"a":1}' },
+      }),
+      () => {},
+    )
+    const press = async (key: string) => {
+      await act(async () => h.host.press(key))
+      await act(async () => h.renderOnce())
+      return h.captureCharFrame()
+    }
+    await act(async () => h.renderOnce())
+    await act(async () => h.renderOnce())
+    const first = h.captureCharFrame()
+    // The long URL leaves room for everything below it.
+    for (const text of ["staging · ", '"a": 1', "copy body", "tab url"])
+      expect(first).toContain(text)
+    expect(first).not.toContain("last=1")
+    await press("tab")
+    expect(await press("end")).toContain("last=1")
+    await press("tab")
+    const scrolled = await press("end")
+    expect(scrolled).toContain("x-header-8")
+    expect(scrolled).not.toContain("x-header-0")
+    h.cleanup()
+  })
+
+  it("shows the start of a scrolled URL again when the terminal grows", async () => {
+    const url = `https://example.com/?${"filter=value&".repeat(16)}`
+    const h = await renderOverlay(
+      makeEntry({ request: { ...makeEntry().request, url } }),
+      () => {},
+    )
+    await act(async () => h.resize(80, 24))
+    await act(async () => h.renderOnce())
+    await act(async () => h.host.press("tab"))
+    await act(async () => h.host.press("end"))
+    await act(async () => h.renderOnce())
+    expect(h.captureCharFrame()).not.toContain("GET https://")
+    await act(async () => h.resize(80, 40))
+    await act(async () => h.renderOnce())
+    await act(async () => h.renderOnce())
+    expect(h.captureCharFrame()).toContain("GET https://")
+    h.cleanup()
+  })
+
+  it("marks a failed check that history does not save", async () => {
+    const h = await renderOverlay(
+      makeEntry({
+        ok: false,
+        response: okResponse,
+        assertions: {
+          evaluated: true,
+          results: [
+            {
+              expression: "status",
+              operator: "equals",
+              expected: 200,
+              actual: 200,
+              passed: true,
+              message: "Assertion passed",
+            },
+          ],
+        },
+      }),
+      () => {},
+      true,
+      { initialTab: "response" },
+    )
+    await act(async () => h.renderOnce())
+    const frame = h.captureCharFrame()
+    expect(frame).toContain("Results ✗")
+    expect(frame).toContain("A check failed that history does not save")
+    h.cleanup()
+  })
+
+  it("keeps the root open when it folds XML with a prolog", async () => {
+    const h = await renderOverlay(
+      makeEntry({
+        response: {
+          ...okResponse,
+          headers: { "content-type": "application/xml" },
+          body: '<?xml version="1.0"?>\n<root>\n  <item>\n    <id>1</id>\n  </item>\n</root>',
+        },
+      }),
+      () => {},
+      true,
+      { initialTab: "response" },
+    )
+    await act(async () => h.waitForFrame((frame) => frame.includes("▼")))
+    await act(async () => h.host.press("f"))
+    await act(async () => h.renderOnce())
+    const frame = h.captureCharFrame()
+    expect(frame).toContain("</root>")
+    expect(frame).toMatch(/▶ +\d+ +<item>/)
+    expect(frame).not.toContain("<id>")
+    h.cleanup()
+  })
+
+  it("keeps a saved body when its active tab is clicked again", async () => {
+    let loads = 0
+    const h = await renderOverlay(
+      makeEntry({
+        response: {
+          ...okResponse,
+          bodyRef: { file: "a-response.gz", encoding: "gzip", size: 20_000 },
+        },
+      }),
+      () => {},
+      true,
+      {
+        initialTab: "response",
+        onLoadBody: async () => {
+          loads++
+          return "saved sidecar body"
+        },
+      },
+    )
+    await act(async () => h.renderOnce())
+    const rows = h.captureCharFrame().split("\n")
+    const y = rows.findIndex((row) => row.includes("Response"))
+    await act(async () =>
+      h.mockMouse.click(rows[y]!.indexOf("Response"), y, MouseButtons.LEFT),
+    )
+    await act(async () => h.renderOnce())
+    expect(h.captureCharFrame()).toContain("saved sidecar body")
+    expect(loads).toBe(1)
+    h.cleanup()
+  })
+
+  it("ignores shortcuts with modifiers and actions without content", async () => {
+    const calls: string[] = []
+    const h = await renderOverlay(
+      makeEntry(),
+      () => calls.push("close"),
+      true,
+      {
+        onCopyHeaders: () => calls.push("headers"),
+        onCopyBody: () => calls.push("body"),
+        onExport: () => calls.push("export"),
+        onStop: () => calls.push("stop"),
+      },
+    )
+    await act(async () => h.renderOnce())
+    expect(h.captureCharFrame()).toContain("(no body)")
+    await act(async () => {
+      h.host.press("e", { ctrl: true })
+      h.host.press("s", { ctrl: true })
+      h.host.press("h")
+      h.host.press("b")
+    })
+    expect(calls).toEqual([])
+    await act(async () => h.host.press("e"))
+    expect(calls).toEqual(["export"])
+    h.cleanup()
+  })
+
+  it("folds JSON and hides large values while copying the original", async () => {
+    const copied: string[] = []
+    const body = JSON.stringify({ image: "x".repeat(70_000), list: [1, 2] })
+    const h = await renderOverlay(
+      makeEntry({ response: { ...okResponse, body } }),
+      () => {},
+      true,
+      { initialTab: "response", onCopyBody: (text) => copied.push(text) },
+    )
+    const press = async (key: string) => {
+      await act(async () => h.host.press(key))
+      await act(async () => h.renderOnce())
+      return h.captureCharFrame()
+    }
+    // The editor finds the folds after its first frame.
+    await act(async () => h.waitForFrame((frame) => frame.includes("▼")))
+    const first = h.captureCharFrame()
+    expect(first).toContain("1 large value shown as placeholder")
+    expect(first).toContain("<string · 68.4KB>")
+    expect(first).toContain("    1,")
+    const folded = await press("f")
+    expect(folded).toContain('"list": [')
+    expect(folded).not.toContain("    1,")
+    expect(await press("return")).toContain("Enter hides large values.")
+    await press("b")
+    expect(copied).toEqual([body])
+    h.cleanup()
+  })
+
+  it("shows form fields and says when an older entry has none", async () => {
+    const view = async (request: Partial<TimelineEntry["request"]>) => {
+      const h = await renderOverlay(
+        makeEntry({ request: { ...makeEntry().request, ...request } }),
+        () => {},
+      )
+      await act(async () => h.renderOnce())
+      const frame = h.captureCharFrame()
+      h.cleanup()
+      return frame
+    }
+    const form = await view({
+      bodyType: "multipart",
+      formData: [
+        { name: "title", value: "Report", enabled: true, type: "text" },
+        { name: "doc", value: "@/a.pdf", enabled: true, type: "file" },
+      ],
+    })
+    expect(form).toContain("title: Report")
+    expect(form).toContain("doc: [file] @/a.pdf")
+    expect(await view({ bodyType: "binary", filePath: "./a.bin" })).toContain(
+      "[file] ./a.bin",
+    )
+    expect(await view({ bodyType: "urlencoded" })).toContain(
+      "Not saved in this history entry",
+    )
+  })
+
   it("shows a bounded retained body preview and labels truncated data", async () => {
     const h = await renderOverlay(
       makeEntry({
@@ -760,7 +991,7 @@ describe("TimelineDetailOverlay", () => {
 
   it("loads a sidecar body before copying or exporting it", async () => {
     const copied: string[] = []
-    const exported: string[] = []
+    let exports = 0
     const { renderOnce, host, cleanup } = await renderOverlay(
       makeEntry({
         response: {
@@ -781,9 +1012,7 @@ describe("TimelineDetailOverlay", () => {
       {
         onLoadBody: async () => "saved sidecar body",
         onCopyBody: (body) => copied.push(body),
-        onExportBody: async (_entry, _kind, body) => {
-          if (body !== undefined) exported.push(body)
-        },
+        onExport: () => exports++,
       },
     )
     await renderOnce()
@@ -795,13 +1024,12 @@ describe("TimelineDetailOverlay", () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     expect(copied).toEqual(["saved sidecar body"])
-    expect(exported).toEqual(["saved sidecar body"])
+    expect(exports).toBe(1)
     cleanup()
   })
 
   it("exports bodyless timeline entry when export shortcut is pressed", async () => {
     let exported = false
-    let exportedBody: string | undefined = "not-called"
     const { renderOnce, host, cleanup } = await renderOverlay(
       makeEntry({
         response: {
@@ -815,9 +1043,8 @@ describe("TimelineDetailOverlay", () => {
       () => {},
       true,
       {
-        onExportBody: async (_entry, _kind, body) => {
+        onExport: () => {
           exported = true
-          exportedBody = body
         },
       },
     )
@@ -829,39 +1056,6 @@ describe("TimelineDetailOverlay", () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     expect(exported).toBe(true)
-    expect(exportedBody).toBeUndefined()
-    cleanup()
-  })
-
-  it("displays error message when timeline export fails", async () => {
-    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
-      makeEntry({
-        response: {
-          status: 200,
-          statusText: "OK",
-          headers: {},
-          body: "hello",
-          timeMs: 1,
-          size: 5,
-        },
-      }),
-      () => {},
-      true,
-      {
-        onExportBody: async () => {
-          throw new Error("Disk write failure")
-        },
-      },
-    )
-    await renderOnce()
-    await act(async () => host.press("right"))
-    await renderOnce()
-    await act(async () => {
-      host.press("e")
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    })
-    await renderOnce()
-    expect(captureCharFrame()).toContain("Failed to export timeline entry")
     cleanup()
   })
 
@@ -957,7 +1151,7 @@ describe("TimelineDetailOverlay", () => {
     const responseFrame = captureCharFrame()
     expect(responseFrame).toContain("201 Created")
     expect(responseFrame).toContain("Authorization token was refreshed")
-    expect(responseFrame).toMatch(/Request\s+Response\s+Results\s+Network/)
+    expect(responseFrame).toMatch(/Request\s+Response\s+Results ✓\s+Network/)
     const responseLines = responseFrame.split("\n")
     const statusLine = responseLines.findIndex((line) =>
       line.includes("201 Created"),
@@ -974,14 +1168,14 @@ describe("TimelineDetailOverlay", () => {
     expect(results).toContain(
       "Available to later requests in this collection run.",
     )
-    expect(results).toContain("Edit Assert")
-    expect(results).toContain("Edit Capture")
+    expect(results).toContain("edit assert")
+    expect(results).toContain("edit capture")
     const resultsActionLine = results
       .split("\n")
-      .find((line) => line.includes("Edit Assert"))!
-    expect(resultsActionLine.indexOf("Edit Assert")).toBeGreaterThan(30)
+      .find((line) => line.includes("edit assert"))!
+    expect(resultsActionLine.indexOf("edit assert")).toBeGreaterThan(30)
     expect(
-      results.split("\n").findIndex((line) => line.includes("Edit Assert")),
+      results.split("\n").findIndex((line) => line.includes("edit assert")),
     ).toBeGreaterThan(20)
     await act(async () => host.press("a"))
     await act(async () => host.press("c"))
@@ -1132,7 +1326,7 @@ describe("TimelineDetailOverlay", () => {
     )
     const headersLineIndex = lines.findIndex((l) => l.trim() === "Headers")
     expect(methodLineIndex).toBeGreaterThanOrEqual(0)
-    expect(lines[methodLineIndex + 1]).toContain("status=incomplete")
+    expect(lines[methodLineIndex + 1]).toContain("page=1&limit=50")
     expect(frame).toContain("leads/Get Leads")
     expect(headersLineIndex).toBeGreaterThan(methodLineIndex)
     cleanup()

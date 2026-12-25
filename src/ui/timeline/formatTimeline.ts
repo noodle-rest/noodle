@@ -1,12 +1,7 @@
-import { stringWidth } from "bun"
 import type { TimelineEntry, Method } from "../../schema"
 import { REDACTED } from "../../secrets/redact"
-import { formatTransferSize, truncateToWidth } from "../format"
-
-export function truncateUrl(url: string, max = 60): string {
-  if (stringWidth(url) <= max) return url
-  return truncateToWidth(url, max - 3, false) + "..."
-}
+import { executionStatus, type ExecutionStatus } from "../../executionResults"
+import { formatTransferSize } from "../format"
 
 /** Entries from before IDs were saved are found by their time. */
 export function entryKey(entry: TimelineEntry): string {
@@ -24,24 +19,28 @@ export function entryStatus(entry: TimelineEntry): number | null {
   return null
 }
 
-export function entryAssertionStatus(
+/** Failed captures are not saved; only `ok` tells that a check failed. */
+export function entryResultsStatus(
   entry: TimelineEntry,
-): "passed" | "failed" | "not-evaluated" | null {
-  if (!entry.assertions) return null
-  if (!entry.assertions.evaluated) return "not-evaluated"
-  return entry.assertions.results.every((result) => result.passed)
-    ? "passed"
-    : "failed"
+): ExecutionStatus | null {
+  const status = executionStatus(entry)
+  return entry.ok === false && entry.response && entry.response.status < 400
+    ? "error"
+    : status
 }
 
 // Extra row text, from the most to the least detailed.
 export function entryMetrics(entry: TimelineEntry): string[] {
-  if (!entry.response || entryIsError(entry)) return []
+  const env = entry.envName ? [`${entry.envName} · `] : []
+  if (!entry.response || entryIsError(entry)) return env
   const { size, timings, transfer } = entry.response
   const sizes = `${formatTransferSize(size, transfer)} · `
-  if (!timings) return [sizes]
-  const ttfb = `TTFB ${Math.round(timings.ttfbMs)}ms · `
-  return [ttfb + sizes, ttfb]
+  const ttfb = timings ? `TTFB ${Math.round(timings.ttfbMs)}ms · ` : ""
+  return [
+    ...env.map((name) => name + ttfb + sizes),
+    ttfb + sizes,
+    ...(ttfb ? [ttfb] : []),
+  ]
 }
 
 export function entrySize(entry: TimelineEntry): number | null {
@@ -145,4 +144,31 @@ export function buildDetailRequestHeaders(
     .map(([key, value]) => ({ key, value }))
     .sort((a, b) => a.key.localeCompare(b.key))
   return [...merged, ...added]
+}
+
+/** The body as text; forms show one field per line, files only their path. */
+export function requestBodyText(
+  request: TimelineEntry["request"],
+): string | undefined {
+  // A hand-edited timeline file can hold anything here; that is not shown.
+  if (Array.isArray(request.formData))
+    return request.formData
+      .map(
+        ({ name, value, type }) =>
+          `${name}: ${type === "file" ? "[file] " : ""}${value}`,
+      )
+      .join("\n")
+  if (typeof request.filePath === "string") return `[file] ${request.filePath}`
+  return typeof request.body === "string" ? request.body : undefined
+}
+
+/** Older entries do not say what a form or binary body held. */
+export function requestBodyNotSaved({
+  bodyType,
+  formData,
+  filePath,
+}: TimelineEntry["request"]): boolean {
+  return bodyType === "multipart" || bodyType === "urlencoded"
+    ? formData === undefined
+    : bodyType === "binary" && filePath === undefined
 }

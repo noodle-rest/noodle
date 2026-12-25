@@ -1,11 +1,12 @@
 import { describe, expect, it, beforeEach, afterEach } from "bun:test"
 import { homedir, tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import * as yaml from "js-yaml"
 import {
   getDownloadsDir,
   exportTimelineEntry,
+  saveTimelineEntry,
 } from "../../src/filestore/timeline"
 import type { TimelineEntry } from "../../src/schema"
 
@@ -50,13 +51,9 @@ describe("exportTimelineEntry", () => {
         size: 17,
       },
     }
-    const path = await exportTimelineEntry(
-      "",
-      entry,
-      "response",
-      '{"exported":true}',
-    )
-    expect(path).toBe(join(tempDir, "req-test-123.yml"))
+    entry.response!.body = '{"exported":true}'
+    const path = await exportTimelineEntry("", entry)
+    expect(basename(path)).toMatch(/^req-test-123-\d{4}-\d\d-\d\d-\d{6}\.yml$/)
 
     const content = await readFile(path, "utf8")
     const parsed = yaml.load(content) as TimelineEntry
@@ -64,5 +61,41 @@ describe("exportTimelineEntry", () => {
     expect(parsed.request.method).toBe("GET")
     expect(parsed.response?.status).toBe(200)
     expect(parsed.response?.body).toBe('{"exported":true}')
+  })
+
+  it("holds both saved bodies and never replaces an earlier export", async () => {
+    const dir = await mkdtemp(join(tempDir, "collection-"))
+    const large = (name: string) => `${name}${"x".repeat(20_000)}`
+    const entry = await saveTimelineEntry(dir, "users/list", {
+      timestamp: 1000,
+      request: {
+        id: "users/list",
+        name: "List",
+        method: "POST",
+        url: "https://example.com",
+        headers: {},
+        params: [],
+        body: large("request"),
+      },
+      response: {
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        body: large("response"),
+        timeMs: 1,
+        size: 20_008,
+      },
+    })
+    expect(entry.request.bodyRef).toBeDefined()
+    const first = await exportTimelineEntry(dir, entry)
+    const second = await exportTimelineEntry(dir, entry)
+    expect(second).not.toBe(first)
+    for (const path of [first, second]) {
+      const content = await readFile(path, "utf8")
+      expect(content).not.toContain("bodyRef")
+      const parsed = yaml.load(content) as TimelineEntry
+      expect(parsed.request.body).toBe(large("request"))
+      expect(parsed.response?.body).toBe(large("response"))
+    }
   })
 })

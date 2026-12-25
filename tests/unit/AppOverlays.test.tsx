@@ -90,7 +90,7 @@ function baseProps() {
     onLoadTimelineBody: async () => "",
     onCopyTimelineHeaders: noop,
     onCopyTimelineBody: noop,
-    onExportTimelineBody: async () => {},
+    onExportTimelineEntry: () => {},
     onEditRunnerRequestTab: noop,
   } as unknown as Omit<Parameters<typeof AppOverlays>[0], "overlays">
 }

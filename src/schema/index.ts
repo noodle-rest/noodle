@@ -425,6 +425,9 @@ export interface TimelineEntry {
     pathParams?: ParamEntry[]
     body?: string
     bodyType?: BodyType
+    // Enabled form fields and the file of a binary body, without file contents.
+    formData?: FormEntry[]
+    filePath?: string
     bodyRef?: TimelineBodyRef
     bodyTruncated?: boolean
     auth?: Auth

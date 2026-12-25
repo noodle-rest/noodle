@@ -17,6 +17,9 @@ All notable changes to Noodle are documented in this file.
 - Preview an import before any file is written. `noodle import <source> --dry-run` prints the detected format, counts, planned files, and warnings, and exits nonzero on conflicts. **Import Collection** in the TUI shows the same preview; go back to change the fields, or import.
 - Get a warning for each part of a Postman, Insomnia, OpenAPI, or Swagger source that Noodle finds and cannot import, such as Digest auth, GraphQL bodies, gRPC requests, saved examples, callbacks, and cookie API keys. Each warning links to the migration guide section that explains how to redo it.
 - Show the number of created requests, folders, environments, warnings, and skipped items after an import. The JSON result adds `format`, `counts`, and a `docsUrl` for each warning.
+- See form fields and the file of a binary body in the Timeline details. They are saved with each new send, without file contents and with secrets hidden; older entries say that the body was not saved.
+- See the environment and the exact time of a send in its Timeline details, and the environment in the list when there is room.
+- Move through the Timeline list with PageUp/PageDown and Home/End. In the details, fold the body with `f`, expand large values with Enter, and use Tab to choose whether the scroll keys move the URL, the headers, or the body.
 
 ### 🐞 Fixes
 
@@ -31,6 +34,14 @@ All notable changes to Noodle are documented in this file.
 - Keep the field you are editing in a request or folder when `F5` opens the Runner, instead of discarding it.
 - Skip Postman requests with a method Noodle cannot send, such as `PURGE`, with a warning instead of importing them as `GET`.
 - Import Postman collections with several files in one form field or with `null` header and query values, and OpenAPI 3.0 and Swagger documents with an object as a parameter example, instead of failing.
+- Export a Timeline entry with both its request and response bodies, also large ones, to a new file with the request name and time. Earlier exports are no longer overwritten, the message shows where the file is, and a failed export no longer hides the body.
+- Mark sends with failed scripts, scripted tests, or captures as failed in the Timeline list, and show the result on the **Results** tab of the details.
+- Keep long URLs and errors inside the Timeline details, so they no longer push out or hide the rest.
+- Keep a large saved body in the Timeline details when you click its tab again, and stop it from staying on "Loading body…".
+- Ignore Ctrl and Alt shortcuts in the Timeline details, where `Ctrl+E` exported the entry and `Ctrl+B` copied the body.
+- Fit Timeline rows to the pane when you resize it, show methods such as `OPTIONS` in full, and select the newest entry after each send, also at the history limit.
+- Say when a request's history cannot be read or is turned off, instead of "No timeline entries yet".
+- Switch response tabs with the arrow keys before the first send.
 
 ### 📚 Documentation
 

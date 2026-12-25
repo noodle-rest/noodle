@@ -40,6 +40,7 @@ interface RequestResponseViewProps {
   timelineTargetRef?: RefObject<string | null>
   initialResponseTab?: ResponseTabKind
   onResponseTabChange: (tab: ResponseTabKind) => void
+  timelineEmptyText?: string
   onOpenTimelineEntry?: (entry: TimelineEntry) => void
   setSelectOpen: (open: boolean) => void
   urlbarSubFocus: UrlBarSubFocus
@@ -90,6 +91,7 @@ export function RequestResponseView({
   timelineTargetRef,
   initialResponseTab,
   onResponseTabChange,
+  timelineEmptyText,
   onOpenTimelineEntry,
   setSelectOpen,
   urlbarSubFocus,
@@ -186,12 +188,11 @@ export function RequestResponseView({
       timelineTargetRef={timelineTargetRef}
       initialTab={initialResponseTab}
       onTabChange={onResponseTabChange}
+      timelineEmptyText={timelineEmptyText}
       onOpenTimelineEntry={onOpenTimelineEntry}
       responseKey={responseKey}
       responseQueryRef={responseQueryRef}
       responseBodyForCopyRef={responseBodyForCopyRef}
-      layout={layout}
-      expanded={expanded}
       jumpMode={jumpMode && draft.draft !== null}
       onQueryStateChange={onQueryStateChange}
       onBodyEditorAvailableChange={onResponseBodyEditorAvailableChange}

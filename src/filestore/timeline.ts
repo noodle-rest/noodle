@@ -19,7 +19,9 @@ import { basename, dirname, join, relative } from "node:path"
 import * as yaml from "../yaml"
 import type { ParamEntry, TimelineBodyRef, TimelineEntry } from "../schema"
 import { acquireFileLock } from "../fileLock"
+import { localTime } from "../format"
 import { replaceFile } from "../replaceFile"
+import { prepareResponseOutput } from "../responseFile"
 import { validateId } from "../requestId"
 
 export const DEFAULT_TIMELINE_MAX_ENTRIES = 50
@@ -350,37 +352,41 @@ export async function loadTimelineBody(
   }
 }
 
+/** Writes an entry with both bodies to a new file in the Downloads folder. */
 export async function exportTimelineEntry(
   colDir: string,
   entry: TimelineEntry,
-  kind?: "request" | "response",
-  loadedBody?: string,
 ): Promise<string> {
-  const dir = await getDownloadsDir()
-  await mkdir(dir, { recursive: true })
-
-  const exportData: TimelineEntry = JSON.parse(JSON.stringify(entry))
-  if (loadedBody !== undefined && kind) {
-    if (kind === "request") {
-      exportData.request.body = loadedBody
-    } else if (kind === "response" && exportData.response) {
-      exportData.response.body = loadedBody
-    }
+  // The exported file stands alone, so saved bodies move into it.
+  const withBody = async <
+    T extends { body?: string; bodyRef?: TimelineBodyRef },
+  >(
+    part: T,
+  ): Promise<T> => {
+    const { bodyRef, ...rest } = part
+    return bodyRef
+      ? {
+          ...(rest as T),
+          body: await loadTimelineBody(colDir, entry.request.id, bodyRef),
+        }
+      : part
   }
-
-  const file = `${entry.id ?? entry.timestamp}.yml`
-  const path = join(dir, file)
-  await writeFile(path, yaml.dump(exportData), "utf8")
-  return path
-}
-
-export async function exportTimelineBody(
-  colDir: string,
-  entry: TimelineEntry,
-  kind: "request" | "response",
-  body: string,
-): Promise<string> {
-  return exportTimelineEntry(colDir, entry, kind, body)
+  const exported: TimelineEntry = {
+    ...entry,
+    request: await withBody(entry.request),
+    response: entry.response && (await withBody(entry.response)),
+  }
+  const name = entry.request.id.split(/[\\/]/).at(-1) || "request"
+  const time = localTime(entry.timestamp).replace(" ", "-").replaceAll(":", "")
+  const output = await prepareResponseOutput(
+    join(await getDownloadsDir(), `${name}-${time}.yml`),
+    { unique: true },
+  )
+  try {
+    return await output.save(new TextEncoder().encode(yaml.dump(exported)))
+  } finally {
+    await output.close()
+  }
 }
 
 /** Follows the renames that happened after a send started. */
