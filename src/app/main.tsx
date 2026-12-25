@@ -6,7 +6,7 @@ import { KeymapProvider } from "@opentui/keymap/react"
 import { RendererProvider } from "../ui/RendererContext"
 import { App } from "../ui/App"
 import { env } from "../env"
-import { loadSettings } from "../filestore"
+import { flushTimelines, loadSettings } from "../filestore"
 import { loadLastRequest } from "../ui/tabs/uiState"
 import { createNoodleKeymap } from "../hooks/useKeymap"
 import { parseOverrides } from "../ui/keybind"
@@ -197,7 +197,10 @@ export async function bootstrap(options: BootstrapOptions): Promise<void> {
   const shutdown = () => {
     if (shuttingDown) return
     shuttingDown = true
-    void flushCookieJarsForShutdown().finally(() => renderer.destroy())
+    void Promise.allSettled([
+      flushCookieJarsForShutdown(),
+      flushTimelines(),
+    ]).then(() => renderer.destroy())
   }
   const signals = (
     [

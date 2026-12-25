@@ -125,6 +125,7 @@ import {
 } from "./commandActions"
 import type { Response as HttpResponse } from "../schema"
 import { useCollectionFileActions } from "./useCollectionFileActions"
+import { renameTimelineEnvironment } from "../filestore"
 import { useTimeline } from "./timeline/useTimeline"
 import { buildTimelineEntry } from "../timelineEntry"
 import { flattenRequests, getRequestIds, findFolderByPath } from "./tree"
@@ -760,6 +761,8 @@ export function AppInner({
     timelineMaxEntries,
     eb.activeTab === "assertions" || eb.activeTab === "captures",
   )
+  const reloadTimelineRef = useRef(timeline.reload)
+  reloadTimelineRef.current = timeline.reload
   const [historyVersion, setHistoryVersion] = useState(0)
   const handleResponseComplete = useCallback(
     (
@@ -944,6 +947,19 @@ export function AppInner({
       } else {
         envStateRef.current.select(name)
       }
+    },
+    onEnvRenamed: (from, to) => {
+      renameTimelineEnvironment(collectionDir, from, to)
+        .catch(() =>
+          showToast(
+            `Renamed ${from} to ${to}, but some saved history still has the old name`,
+            "warning",
+          ),
+        )
+        .finally(() => {
+          setHistoryVersion((version) => version + 1)
+          void reloadTimelineRef.current()
+        })
     },
     onEnvDataChanged: () => {
       envStateRef.current.reloadActiveEnv().catch(() => {})

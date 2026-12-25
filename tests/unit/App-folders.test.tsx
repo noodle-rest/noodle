@@ -26,6 +26,7 @@ import * as viewModule from "../../src/ui/MainView"
 import { RendererProvider } from "../../src/ui/RendererContext"
 import { ThemeProvider } from "../../src/ui/theme"
 import * as toast from "../../src/ui/Toast"
+import * as environmentEditorModule from "../../src/hooks/useEnvironmentEditor"
 import * as actionsModule from "../../src/ui/useCollectionFileActions"
 import { createTestRender, waitForHookState } from "../testRender"
 
@@ -114,6 +115,9 @@ describe("folder tabs and request history in the TUI", () => {
   let h: Awaited<ReturnType<typeof testRender>>
   let view!: ComponentProps<typeof viewModule.MainView>
   let actions!: ReturnType<typeof actionsModule.useCollectionFileActions>
+  let environments!: ReturnType<
+    typeof environmentEditorModule.useEnvironmentEditor
+  >
   let notify: ReturnType<typeof spyOn<typeof toast, "showToast">>
   let spies: { mockRestore: () => void }[] = []
 
@@ -141,10 +145,17 @@ describe("folder tabs and request history in the TUI", () => {
         timeout: 0,
       })
     const mainView = viewModule.MainView
+    const useEditor = environmentEditorModule.useEnvironmentEditor
     const useActions = actionsModule.useCollectionFileActions
     notify = spyOn(toast, "showToast").mockImplementation(() => {})
     spies = [
       notify,
+      spyOn(environmentEditorModule, "useEnvironmentEditor").mockImplementation(
+        (props) => {
+          environments = useEditor(props)
+          return environments
+        },
+      ),
       spyOn(viewModule, "MainView").mockImplementation((props) => {
         view = props
         return mainView(props)
@@ -548,6 +559,36 @@ describe("folder tabs and request history in the TUI", () => {
     await h.renderOnce()
     expect(view.activityControls.environment).toBe("prod")
   })
+
+  it.each([false, true])(
+    "keeps the activity of a renamed environment (unreadable file: %p)",
+    async (unreadable) => {
+      const environmentsDir = join(dir, ".environments")
+      await mkdir(environmentsDir)
+      await writeFile(join(environmentsDir, "dev.env"), "A=1\n")
+      await saveSend("users", Date.now(), { envName: "dev" })
+      if (unreadable) {
+        await saveSend("orders/get", Date.now(), { envName: "dev" })
+        await writeFile(join(dir, ".timeline/orders/get.yml"), "[")
+      }
+      await start("collection", { envNames: ["dev"] })
+      await waitForHookState(h, () => view.timelineEntries.length === 1)
+      const version = view.historyVersion
+      await act(() => environments.openEditor("dev"))
+      await act(async () => environments.setName("development"))
+      await act(() => environments.save())
+      await waitForHookState(
+        h,
+        () => view.timelineEntries[0]?.envName === "development",
+      )
+      expect(environments.error).toBeNull()
+      expect(view.historyVersion).toBeGreaterThan(version!)
+      const warning =
+        "Renamed dev to development, but some saved history still has the old name"
+      if (unreadable) expect(notify).toHaveBeenCalledWith(warning, "warning")
+      else expect(notify).not.toHaveBeenCalledWith(warning, "warning")
+    },
+  )
 
   it("keeps history with a request renamed during a send", async () => {
     const large = "x".repeat(20_000)

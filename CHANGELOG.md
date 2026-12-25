@@ -18,6 +18,7 @@ All notable changes to Noodle are documented in this file.
 ### 🐞 Fixes
 
 - Keep a request's history when you rename or move it in the TUI, including large bodies and a send that is still running. If the history cannot be moved, the rename still succeeds and Noodle shows a warning.
+- Keep the saved sends of an environment when you rename it in Noodle, including a send that is still running, so its **Activity** stays complete. If some history cannot be updated, the rename still succeeds and Noodle shows a warning.
 - Count requests in subfolders in a folder's **Activity** tab, and show their path, such as `payments/Refund`. The tab no longer stays on "Loading...", updates after each send, and marks a history file it cannot read instead of hiding all stats.
 - Switch the environment with `Ctrl+U` while the folder pane is focused.
 - Move through the **Activity** tab with Up/Down, PageUp/PageDown, and Home/End.
