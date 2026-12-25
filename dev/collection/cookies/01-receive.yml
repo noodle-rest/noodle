@@ -1,4 +1,5 @@
 name: 01 receive
+description: 'Receives four cookies: HTTP-only, limited to `/cookies`, already expired, and secure. The post script adds `post_cookie`.'
 method: GET
 url: $base_url/cookies/set
 timeout: 5000

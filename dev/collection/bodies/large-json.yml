@@ -1,4 +1,5 @@
 name: Large JSON body
+description: Sends a longer JSON body, for trying the body editor, folding, and formatting.
 method: POST
 url: $base_url/echo
 timeout: 0

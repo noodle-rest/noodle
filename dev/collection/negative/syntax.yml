@@ -1,4 +1,5 @@
 name: syntax
+description: The pre script has a syntax error, so nothing is sent. It is the only problem that `noodle collection audit` should report here.
 method: GET
 url: $base_url/echo
 timeout: 5000

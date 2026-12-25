@@ -1,4 +1,5 @@
 name: api key invalid
+description: Sends a wrong API key. Expects 401.
 method: GET
 url: $base_url/auth/api-key
 timeout: 5000

@@ -1,4 +1,5 @@
 name: mutual
+description: Calls an endpoint that requires the client certificate set for `localhost:4401`.
 method: GET
 url: $https_url/mtls
 timeout: 5000

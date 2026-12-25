@@ -1,4 +1,5 @@
 name: delete
+description: The server expires `session`. The test checks that scripts can no longer read it.
 method: GET
 url: $base_url/cookies/delete
 timeout: 5000

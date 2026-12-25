@@ -1,4 +1,5 @@
 name: oauth1 invalid
+description: Signs with the wrong consumer secret. Expects 401.
 method: GET
 url: $base_url/auth/oauth1
 timeout: 5000

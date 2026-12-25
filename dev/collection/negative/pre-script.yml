@@ -1,4 +1,5 @@
 name: pre script
+description: The pre script sets a variable and then throws. Nothing is sent and the variable is discarded.
 method: GET
 url: $base_url/echo
 timeout: 5000

@@ -1,4 +1,5 @@
 name: xml
+description: Returns a small XML document, for highlighting and the Visual view.
 method: GET
 url: $base_url/response/xml
 timeout: 5000

@@ -1,4 +1,5 @@
 name: large
+description: Returns 20,000 items, about 1 MB, for trying scrolling, folding, and the filter.
 method: GET
 url: $base_url/response/large
 timeout: 5000

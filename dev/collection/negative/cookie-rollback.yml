@@ -1,4 +1,5 @@
 name: cookie rollback
+description: The post script sets a cookie and then throws. The cookie must not be saved.
 method: GET
 url: $base_url/cookies/echo
 timeout: 5000

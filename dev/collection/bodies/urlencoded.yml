@@ -1,4 +1,5 @@
 name: urlencoded
+description: Sends a URL-encoded form with a variable as its value.
 method: POST
 url: $base_url/echo
 timeout: 5000

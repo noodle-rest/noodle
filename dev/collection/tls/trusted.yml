@@ -1,4 +1,5 @@
 name: trusted
+description: Calls the HTTPS server and verifies its certificate with the bundled CA.
 method: GET
 url: $https_url/echo
 timeout: 5000

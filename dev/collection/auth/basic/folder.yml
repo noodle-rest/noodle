@@ -1,5 +1,6 @@
 meta:
   name: Basic and inherited auth
+description: This folder defines Basic auth. Its requests inherit it, replace it with their own, or turn it off.
 tags:
   - smoke
 auth:

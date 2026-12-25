@@ -1,4 +1,5 @@
 name: relative
+description: Follows a 302 whose `Location` is a relative path.
 method: GET
 url: $base_url/redirect/relative
 timeout: 5000

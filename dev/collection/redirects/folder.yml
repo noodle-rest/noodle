@@ -1,4 +1,5 @@
 meta:
   name: Redirect behavior
+description: Relative and cross-origin redirects, a 307 that keeps the method and body, and redirects turned off. The redirect limit is covered in `negative/redirect-loop`.
 tags:
   - smoke

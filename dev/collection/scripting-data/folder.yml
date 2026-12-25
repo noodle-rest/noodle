@@ -3,6 +3,10 @@
 meta:
   name: Inheritance, schemas and datasets
   seq: 4
+description: |-
+  Scripts and tests inherited from folders, combined with a CSV or JSON dataset.
+
+  Select only this folder in the Runner and set the data file to `./scripting-data/users.csv` or `./scripting-data/users.json`. Without a data file, the tests that read the row fail.
 tags:
   - scripting-data
   - dataset

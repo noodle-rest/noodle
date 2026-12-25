@@ -1,4 +1,5 @@
 name: status 500
+description: Returns status 500. Also used to check fail-fast.
 method: GET
 url: $base_url/status/500
 timeout: 5000

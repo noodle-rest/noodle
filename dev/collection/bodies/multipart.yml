@@ -1,4 +1,5 @@
 name: multipart
+description: Sends a text field and a file in one multipart form.
 method: POST
 url: $base_url/echo
 timeout: 5000

@@ -1,4 +1,5 @@
 name: image
+description: Returns a PNG, for the image preview, Save As, and Open. The server suggests the name `noodle.png`.
 method: GET
 url: $base_url/image/png
 timeout: 5000

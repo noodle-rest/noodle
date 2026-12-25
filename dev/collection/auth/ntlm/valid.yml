@@ -1,4 +1,5 @@
 name: valid
+description: Completes the NTLMv2 handshake with a domain and a workstation.
 method: GET
 url: $base_url/auth/ntlm
 timeout: 5000

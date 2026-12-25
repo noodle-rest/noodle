@@ -1,4 +1,8 @@
 name: persistent capture
+description: |-
+  Captures the username and saves it to the environment as `saved_user`.
+
+  This edits `development.env`, which Git tracks. Remove the variable before committing.
 method: GET
 url: $base_url/users/1
 timeout: 5000

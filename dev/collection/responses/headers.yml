@@ -1,4 +1,5 @@
 name: headers
+description: Returns two `X-Repeat` values, which arrive joined in one header, and two separate `Set-Cookie` headers.
 method: GET
 url: $base_url/response/headers
 timeout: 5000

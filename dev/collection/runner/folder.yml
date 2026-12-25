@@ -1,5 +1,6 @@
 meta:
   name: Runner selection and inherited tags
+description: Two requests for trying Runner targets, tags, delay, and fail-fast. They carry different tags, and the nested folder adds one more.
 tags:
   - smoke
   - runner

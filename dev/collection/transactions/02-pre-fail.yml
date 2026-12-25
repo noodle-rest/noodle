@@ -1,4 +1,5 @@
 name: 02-pre-fail
+description: Fails on purpose. The pre script changes `transactionValue` and then throws, so the change must be discarded.
 method: GET
 url: $base_url/echo
 timeout: 5000

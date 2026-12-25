@@ -1,7 +1,20 @@
 schema_version: 2
 collection_id: e1c7c272-e035-4c1a-b82a-2bdebdc73a96
 name: Noodle local development
-description: Local fixtures for every request and execution capability.
+description: |-
+  Local requests for every request and execution feature in Noodle. Nothing here calls the internet.
+
+  Run `bun run dev` from the repository root to start the services and open this collection, then send `http/get` to check that it works.
+
+  In the Runner, choose requests by tag:
+
+  - `smoke`: must all pass.
+  - `negative`: must all fail.
+  - `dataset`: needs a data file.
+  - `interactive`: needs you, so send these one by one.
+  - `transaction`: run the whole folder; two steps fail on purpose.
+
+  The credentials and keys are public fixtures. Do not use them anywhere else. See `dev/README.md` for the services and their ports.
 environment: development
 proxy:
   mode: 'off'

@@ -1,4 +1,5 @@
 name: chunked
+description: Sends 8 lines of text, one every 250 ms, without a `Content-Length`.
 method: GET
 url: $base_url/stream/chunked?count=8&interval=250
 timeout: 10000

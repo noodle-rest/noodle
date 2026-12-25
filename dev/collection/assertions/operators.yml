@@ -1,4 +1,5 @@
 name: operators
+description: Uses all 18 assertion operators, including the ones without a value, such as `exists` and `isNull`.
 method: GET
 url: $base_url/response/json
 timeout: 5000

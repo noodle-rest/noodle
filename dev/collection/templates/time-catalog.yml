@@ -1,4 +1,5 @@
 name: time-catalog
+description: Expands every `$time` helper and checks the ones with a fixed result.
 method: POST
 url: $base_url/echo
 timeout: 5000

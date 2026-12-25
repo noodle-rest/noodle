@@ -1,4 +1,5 @@
 meta:
   name: Response formats and downloads
+description: 'Response formats for the Body, Headers, and Cookies tabs: JSON, XML, text, an image, a download, an empty body, and broken JSON.'
 tags:
   - smoke

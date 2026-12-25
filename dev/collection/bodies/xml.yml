@@ -1,4 +1,5 @@
 name: xml
+description: Sends an XML body with a variable in it.
 method: POST
 url: $base_url/echo
 timeout: 5000

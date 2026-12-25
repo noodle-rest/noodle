@@ -1,4 +1,5 @@
 name: Signed binary payload
+description: Signs a binary file body. The server checks the payload hash too.
 method: POST
 url: $base_url/auth/aws
 timeout: 5000

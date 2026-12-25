@@ -1,4 +1,5 @@
 name: External Pre, Post and Shared Tests
+description: Uses external files for the pre script, the post script, and the tests. The pre script adds an `X-Request-Id` header.
 method: GET
 url: $base_url/posts/1
 timeout: 0

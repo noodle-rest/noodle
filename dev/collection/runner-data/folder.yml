@@ -1,4 +1,8 @@
 meta:
   name: Iteration variable and cookie isolation
+description: |-
+  Checks that each dataset row gets its own variables and cookies, and that requests in the same row share them.
+
+  Run the whole folder with a data file, such as `scripting-data/users.csv`.
 tags:
   - dataset

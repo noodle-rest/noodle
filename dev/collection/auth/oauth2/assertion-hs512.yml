@@ -1,4 +1,5 @@
 name: assertion hs512
+description: Client credentials grant. Authenticates the client with a JWT signed with HS512 and the client secret.
 method: GET
 url: $base_url/oauth/profile
 timeout: 5000

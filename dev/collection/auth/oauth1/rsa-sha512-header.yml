@@ -1,4 +1,5 @@
 name: rsa sha512 header
+description: Signs with RSA-SHA512 and the private key in `fixtures/rsa.pem`. Sends the OAuth parameters in the `Authorization` header.
 method: GET
 url: $base_url/auth/oauth1
 timeout: 5000

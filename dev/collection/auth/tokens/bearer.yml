@@ -1,4 +1,5 @@
 name: bearer
+description: Sends a fixed bearer token.
 method: GET
 url: $base_url/auth/bearer
 timeout: 5000

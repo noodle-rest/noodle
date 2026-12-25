@@ -1,4 +1,8 @@
 meta:
   name: OAuth 2.0 automated grants
+description: |-
+  OAuth 2.0 grants that need no browser, with different client authentication, token sources, and token placements.
+
+  Tokens are cached for an hour, but the server forgets them when it restarts or receives POST `/reset`. If a request then returns 401, run **Clear current OAuth 2 token** from the command palette and send again.
 tags:
   - smoke

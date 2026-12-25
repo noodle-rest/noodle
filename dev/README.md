@@ -32,6 +32,10 @@ When opening the collection directly with Noodle alongside `dev:server`, set
 those variables to the fixture values in [auth.ts](auth.ts) through the
 environment editor or `noodle secret set` first.
 
+Every folder and request has a `description` that says what it checks and what to
+expect. Read it in a folder's General tab or a request's Settings tab, and add one
+to each new fixture.
+
 In F5, select suites by folder or tags. `smoke` runs positive automated cases,
 `negative` contains intentional failures, `interactive` contains browser auth,
 cancellation, and persistence, and `dataset` requires an iteration file. Select

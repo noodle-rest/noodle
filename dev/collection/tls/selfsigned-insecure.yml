@@ -1,4 +1,5 @@
 name: Self-signed certificate with verification disabled
+description: Calls the self-signed server, which works only because verification is off. `negative/selfsigned-untrusted` is the same call with verification on.
 method: GET
 url: $selfsigned_url/echo
 timeout: 5000

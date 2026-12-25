@@ -1,4 +1,5 @@
 name: Get user with nested scripts and tests
+description: Fetches the same user with one more folder of scripts, and checks their order and the row number.
 method: GET
 url: $base_url/users/$user_id
 timeout: 0

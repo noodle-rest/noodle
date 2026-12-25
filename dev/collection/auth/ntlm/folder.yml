@@ -1,4 +1,5 @@
 meta:
   name: NTLMv2
+description: NTLMv2 against a server that accepts the final message only on the connection that received the challenge.
 tags:
   - smoke

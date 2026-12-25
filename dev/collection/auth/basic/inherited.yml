@@ -1,4 +1,5 @@
 name: inherited
+description: Has no credentials of its own and uses the ones from the folder.
 method: GET
 url: $base_url/auth/basic
 timeout: 5000

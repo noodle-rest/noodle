@@ -1,4 +1,8 @@
 meta:
   name: Cookie processing and post operations
+description: |-
+  Cookies received, sent, limited by path, suppressed, and deleted. Post scripts also change the jar.
+
+  Open **Cookies** from the command palette to see the result. Requests that need a cookie set it first, so each one works alone.
 tags:
   - smoke

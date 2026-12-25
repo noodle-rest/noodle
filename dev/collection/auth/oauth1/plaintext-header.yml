@@ -1,4 +1,5 @@
 name: plaintext header
+description: Uses PLAINTEXT, which sends the secrets themselves as the signature. Sends the OAuth parameters in the `Authorization` header.
 method: GET
 url: $base_url/auth/oauth1
 timeout: 5000

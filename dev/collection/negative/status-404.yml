@@ -1,4 +1,5 @@
 name: status 404
+description: Returns status 404.
 method: GET
 url: $base_url/status/404
 timeout: 5000

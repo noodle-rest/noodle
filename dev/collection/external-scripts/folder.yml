@@ -3,6 +3,10 @@
 meta:
   name: External JavaScript
   seq: 5
+description: |-
+  Pre scripts, post scripts, and tests kept in `.js` files and shared by the folder and its requests.
+
+  The folder scripts and the tests here check the order: folder pre, request pre, folder post, request post. Paths start at the collection root.
 tags:
   - external-scripts
   - smoke

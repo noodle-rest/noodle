@@ -1,4 +1,5 @@
 meta:
   name: Bearer and API keys
+description: 'Static credentials: a bearer token, and an API key in a header or in the query.'
 tags:
   - smoke

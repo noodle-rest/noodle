@@ -1,4 +1,5 @@
 meta:
   name: All declarative assertion operators
+description: Every declarative assertion operator and every scripted `expect` matcher, checked against one fixed JSON response.
 tags:
   - smoke

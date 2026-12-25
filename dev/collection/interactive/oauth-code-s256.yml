@@ -1,4 +1,8 @@
 name: oauth code s256
+description: |-
+  Authorization code grant with an S256 PKCE challenge, the usual choice.
+
+  Opens the browser and returns to `http://127.0.0.1:8765/oauth/callback`. The local provider approves the sign-in by itself.
 method: GET
 url: $base_url/oauth/profile
 timeout: 5000

@@ -1,4 +1,5 @@
 name: redirect reuse
+description: Follows a 307 and checks that the generated id stays the same after the redirect.
 method: POST
 url: $base_url/redirect/preserve
 timeout: 5000

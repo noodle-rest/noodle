@@ -1,4 +1,5 @@
 name: Cookie path scope
+description: Sets the cookies, then calls `/echo`. Checks that `session` is sent and that the path-limited and expired cookies are not.
 method: GET
 url: $base_url/echo
 timeout: 5000

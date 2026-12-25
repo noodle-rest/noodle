@@ -1,4 +1,8 @@
 meta:
   name: Request bodies and uploads
+description: |-
+  Every body type, sent to `/echo`, which returns what it received.
+
+  Start Noodle from the repository root: `fixture_dir` is relative to it, and the file uploads need it.
 tags:
   - smoke

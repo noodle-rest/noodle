@@ -1,4 +1,5 @@
 name: hmac sha256 header
+description: Signs with HMAC-SHA256 and sends the OAuth parameters in the `Authorization` header.
 method: GET
 url: $base_url/auth/oauth1
 timeout: 5000

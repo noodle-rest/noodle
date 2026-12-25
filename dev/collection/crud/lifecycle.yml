@@ -1,4 +1,5 @@
 name: lifecycle
+description: The pre script creates a post, replaces it, updates it, reads it, and deletes it, checking each step. It leaves no data behind.
 method: GET
 url: $base_url/echo
 timeout: 5000

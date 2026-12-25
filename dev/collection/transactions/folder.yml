@@ -1,4 +1,8 @@
 meta:
   name: Variable and cookie rollback
+description: |-
+  A failed script must discard its own changes and keep the earlier ones.
+
+  Run the whole folder in order: steps 2 and 3 fail on purpose, and step 4 checks the result.
 tags:
   - transaction

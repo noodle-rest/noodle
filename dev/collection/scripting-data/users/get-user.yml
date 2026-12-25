@@ -1,4 +1,5 @@
 name: Get user from dataset
+description: Fetches the row's user, compares it with the expected values, and checks the order of the inherited scripts.
 method: GET
 url: $base_url/users/$user_id
 timeout: 0

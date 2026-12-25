@@ -1,4 +1,5 @@
 name: 03-post-fail
+description: Fails on purpose. The post script changes `transactionValue`, sets a cookie, and then throws, so both must be discarded.
 method: GET
 url: $base_url/echo
 timeout: 5000

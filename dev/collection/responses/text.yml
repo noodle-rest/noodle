@@ -1,4 +1,5 @@
 name: text
+description: Returns plain text with accents, Japanese, and an emoji, to check character widths.
 method: GET
 url: $base_url/response/text
 timeout: 5000

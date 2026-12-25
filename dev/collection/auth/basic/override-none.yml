@@ -1,4 +1,5 @@
 name: override none
+description: 'Turns auth off with `type: none`. Checks that no `Authorization` header is sent.'
 method: GET
 url: $base_url/echo
 timeout: 5000

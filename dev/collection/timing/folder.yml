@@ -1,4 +1,5 @@
 meta:
   name: Response timing
+description: A slow response, for the time assertion and the Network tab. Timeouts are covered in `negative/timeout`.
 tags:
   - smoke

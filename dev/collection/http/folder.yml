@@ -1,4 +1,5 @@
 meta:
   name: HTTP methods and parameters
+description: Each HTTP method, plus path, query, and header parameters. `/echo` returns the request it received.
 tags:
   - smoke

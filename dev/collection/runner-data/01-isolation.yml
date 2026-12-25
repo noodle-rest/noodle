@@ -1,4 +1,5 @@
 name: 01-isolation
+description: Fetches the row's user. Fails if a variable or cookie from another row is still there, then sets both for the next request.
 method: GET
 url: $base_url/users/$user_id
 timeout: 5000

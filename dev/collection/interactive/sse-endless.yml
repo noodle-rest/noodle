@@ -1,4 +1,5 @@
 name: sse-endless
+description: Sends an event every 200 ms and never ends. Use it to try live rendering and cancel it when you are done.
 method: GET
 url: $base_url/stream/sse?count=0&interval=200
 timeout: 0

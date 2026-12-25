@@ -1,4 +1,5 @@
 name: patch
+description: Sends a PATCH request without a body.
 method: PATCH
 url: $base_url/echo
 timeout: 5000

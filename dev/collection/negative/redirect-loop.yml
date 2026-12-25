@@ -1,4 +1,5 @@
 name: redirect loop
+description: Redirects to itself. Fails when it passes the limit of 2 redirects.
 method: GET
 url: $base_url/redirect/loop
 timeout: 5000

@@ -1,4 +1,5 @@
 meta:
   name: Random and time body templates
+description: '`$random` and `$time` templates in JSON, XML, and form bodies. They are resolved once, before the pre script runs.'
 tags:
   - smoke

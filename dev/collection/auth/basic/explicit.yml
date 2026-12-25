@@ -1,4 +1,5 @@
 name: explicit
+description: Sets its own Basic credentials instead of inheriting the folder's.
 method: GET
 url: $base_url/auth/basic
 timeout: 5000

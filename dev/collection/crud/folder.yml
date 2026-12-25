@@ -1,4 +1,5 @@
 meta:
   name: Stateful local CRUD
+description: Create, replace, update, read, and delete a post. The data lives in memory; send POST `/reset` or restart the services to restore it.
 tags:
   - smoke

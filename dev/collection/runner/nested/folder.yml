@@ -1,4 +1,5 @@
 meta:
   name: Nested runner selection
+description: Adds the tag `nested` to the ones inherited from the parent folder. Select `nested` in the Runner to run only this folder.
 tags:
   - nested

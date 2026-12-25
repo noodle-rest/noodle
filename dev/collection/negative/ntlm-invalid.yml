@@ -1,4 +1,5 @@
 name: ntlm invalid
+description: Completes the NTLMv2 handshake with a wrong password. Expects 401.
 method: GET
 url: $base_url/auth/ntlm
 timeout: 5000

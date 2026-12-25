@@ -1,4 +1,5 @@
 name: invalid json reader
+description: The post script calls `noodle.response.json()` on broken JSON, so the script fails.
 method: GET
 url: $base_url/response/invalid-json
 timeout: 5000

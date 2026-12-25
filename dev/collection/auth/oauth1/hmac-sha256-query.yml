@@ -1,4 +1,5 @@
 name: hmac sha256 query
+description: Signs with HMAC-SHA256 and sends the OAuth parameters in the query.
 method: GET
 url: $base_url/auth/oauth1
 timeout: 5000

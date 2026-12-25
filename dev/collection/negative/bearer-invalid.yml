@@ -1,4 +1,5 @@
 name: bearer invalid
+description: Sends a wrong bearer token. Expects 401.
 method: GET
 url: $base_url/auth/bearer
 timeout: 5000

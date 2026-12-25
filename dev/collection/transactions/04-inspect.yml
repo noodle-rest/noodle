@@ -1,4 +1,5 @@
 name: 04-inspect
+description: Checks that `transactionValue` is still `baseline` and that the cookie was not saved. It fails when sent alone.
 method: GET
 url: $base_url/cookies/echo
 timeout: 5000

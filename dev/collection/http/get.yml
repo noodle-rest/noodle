@@ -1,4 +1,5 @@
 name: get
+description: The simplest request in the collection. Send it first to check that the services are running. `scripts/saved-child` also runs it.
 method: GET
 url: $base_url/echo
 timeout: 5000

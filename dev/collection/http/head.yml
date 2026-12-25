@@ -1,4 +1,5 @@
 name: head
+description: Sends a HEAD request, which returns headers and no body.
 method: HEAD
 url: $base_url/echo
 timeout: 5000

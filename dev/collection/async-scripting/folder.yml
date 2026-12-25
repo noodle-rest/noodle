@@ -1,5 +1,9 @@
 meta:
   name: Async Request Chaining
   seq: 3
+description: |-
+  Scripts that send other requests: `noodle.runRequest` for a saved request and `noodle.sendRequest` for a direct one.
+
+  **Chain Saved and Direct Requests** runs **Fetch and Capture Post** itself, so each request also works alone.
 tags:
   - smoke

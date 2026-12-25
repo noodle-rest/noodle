@@ -1,4 +1,8 @@
 meta:
   name: Browser auth, cancellation and persistence
+description: |-
+  Requests that need you: browser sign-in, manual cancellation, and values saved to the environment.
+
+  Send them one by one from the request view, because the Runner never saves values to the environment.
 tags:
   - interactive

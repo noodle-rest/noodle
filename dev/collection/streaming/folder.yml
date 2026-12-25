@@ -1,4 +1,8 @@
 meta:
   name: Streaming and SSE
+description: |-
+  Responses that arrive in pieces. In the URL, `count` sets the number of chunks (`0` never ends) and `interval` sets the milliseconds between them.
+
+  The endless stream is in `interactive/sse-endless`.
 tags:
   - smoke

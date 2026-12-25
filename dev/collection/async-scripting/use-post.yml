@@ -1,4 +1,8 @@
 name: Chain Saved and Direct Requests
+description: |-
+  The pre script runs **Fetch and Capture Post**, reads the value it captured, and fetches that user directly.
+
+  The post script requests a post that does not exist and handles the 404.
 method: GET
 url: $base_url/posts/1
 timeout: 0

@@ -1,4 +1,5 @@
 name: missing variable
+description: Uses a variable that does not exist in the URL. Fails before anything is sent.
 method: GET
 url: $base_url/echo/$missing_development_variable
 timeout: 5000

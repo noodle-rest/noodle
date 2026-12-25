@@ -1,4 +1,5 @@
 name: json
+description: Returns one value of each JSON type. The assertion requests use the same response.
 method: GET
 url: $base_url/response/json
 timeout: 5000

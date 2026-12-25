@@ -1,4 +1,5 @@
 name: post
+description: Sends a POST request without a body. See `bodies/` for requests with one.
 method: POST
 url: $base_url/echo
 timeout: 5000

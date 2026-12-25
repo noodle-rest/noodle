@@ -1,4 +1,5 @@
 name: assertion rs256
+description: Client credentials grant. Authenticates the client with a JWT signed with RS256 and the RSA key in `fixtures/rsa.pem`.
 method: GET
 url: $base_url/oauth/profile
 timeout: 5000

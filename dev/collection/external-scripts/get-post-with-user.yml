@@ -1,4 +1,5 @@
 name: HTTP Call from an External Script
+description: Its external pre script fetches a user and puts the username in the `X-User-Name` header. It shares the post script and the tests with the other request.
 method: GET
 url: $base_url/posts/2
 timeout: 0

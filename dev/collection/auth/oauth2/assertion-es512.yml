@@ -1,4 +1,5 @@
 name: assertion es512
+description: Client credentials grant. Authenticates the client with a JWT signed with ES512 and the EC key in `fixtures/ec512.pem`.
 method: GET
 url: $base_url/oauth/profile
 timeout: 5000

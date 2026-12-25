@@ -1,4 +1,5 @@
 name: invalid json
+description: Returns cut-off JSON with a JSON content type. The request passes; only the body is broken.
 method: GET
 url: $base_url/response/invalid-json
 timeout: 5000

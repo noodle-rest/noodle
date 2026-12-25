@@ -1,4 +1,5 @@
 name: form
+description: Expands templates in the values of a URL-encoded form.
 method: POST
 url: $base_url/echo
 timeout: 5000

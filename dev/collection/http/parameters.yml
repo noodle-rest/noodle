@@ -1,4 +1,5 @@
 name: parameters
+description: Sends a path parameter, a query parameter, and a header, and checks the first two in the response.
 method: GET
 url: $base_url/echo/:segment
 timeout: 5000

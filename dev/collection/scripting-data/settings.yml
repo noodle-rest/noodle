@@ -1,5 +1,9 @@
 environment: development
 name: Inherited scripts and iteration data
+description: |-
+  The `scripting-data` folder opened as its own collection, with the scripts that `folder.yml` adds in the main one.
+
+  Start the services with `bun run dev:server` and run it with `./users.csv` or `./users.json`.
 cookies:
   enabled: false
 scripts:

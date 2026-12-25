@@ -1,4 +1,5 @@
 name: suppressed
+description: Turns off **Send Cookies** and checks that no cookie reaches the server, even if the jar has some.
 method: GET
 url: $base_url/cookies/echo
 timeout: 5000

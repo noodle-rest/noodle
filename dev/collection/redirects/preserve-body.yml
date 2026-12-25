@@ -1,4 +1,5 @@
 name: preserve body
+description: Follows a 307, which must keep the POST method and the JSON body.
 method: POST
 url: $base_url/redirect/preserve
 timeout: 5000

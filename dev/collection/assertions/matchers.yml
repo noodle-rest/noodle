@@ -1,4 +1,5 @@
 name: All scripted matchers
+description: Uses all the `expect` matchers in a synchronous test, plus `.not` and an asynchronous test.
 method: GET
 url: $base_url/response/json
 timeout: 5000

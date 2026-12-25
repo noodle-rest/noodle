@@ -1,4 +1,5 @@
 name: cross origin
+description: Redirects from port 4400 to port 4402, which is another origin.
 method: GET
 url: $base_url/redirect/cross-origin
 timeout: 5000

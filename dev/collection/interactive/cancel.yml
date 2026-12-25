@@ -1,4 +1,5 @@
 name: cancel
+description: Waits 10 seconds on the server. Cancel it within 5 seconds; after that the request times out.
 method: GET
 url: $base_url/delay/10000
 timeout: 5000

@@ -1,4 +1,5 @@
 name: disabled
+description: Turns off **Follow Redirects** and checks that the 302 itself is returned.
 method: GET
 url: $base_url/redirect/relative
 timeout: 5000

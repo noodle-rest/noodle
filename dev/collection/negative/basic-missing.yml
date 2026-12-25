@@ -1,4 +1,5 @@
 name: basic without credentials
+description: Sends no credentials. Expects 401.
 method: GET
 url: $base_url/auth/basic
 timeout: 5000

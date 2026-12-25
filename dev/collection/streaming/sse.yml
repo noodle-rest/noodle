@@ -1,4 +1,5 @@
 name: sse
+description: Sends 6 Server-Sent Events, one every 300 ms. Even events are named `tick`, and every third one has two data lines.
 method: GET
 url: $base_url/stream/sse?count=6&interval=300
 timeout: 10000

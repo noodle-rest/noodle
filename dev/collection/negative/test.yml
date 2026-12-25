@@ -1,4 +1,5 @@
 name: test
+description: Has one scripted test that always fails.
 method: GET
 url: $base_url/response/json
 timeout: 5000

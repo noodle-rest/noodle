@@ -1,4 +1,5 @@
 name: direct child
+description: The post script fetches a user with `noodle.sendRequest` and saves the username.
 method: GET
 url: $base_url/echo
 timeout: 5000

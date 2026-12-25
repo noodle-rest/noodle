@@ -1,4 +1,5 @@
 name: pre post
+description: The pre script adds a header. A capture reads it from the response, and the test checks that the capture was ready before the post script.
 method: GET
 url: $base_url/echo
 timeout: 5000

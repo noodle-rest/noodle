@@ -1,4 +1,5 @@
 name: temporary
+description: Signs with temporary credentials, which add a session token.
 method: GET
 url: $base_url/auth/aws
 timeout: 5000

@@ -1,4 +1,5 @@
 meta:
   name: AWS SigV4
+description: AWS Signature Version 4 for region `us-east-1` and service `execute-api`. The server recalculates the signature and rejects a clock difference of more than 5 minutes.
 tags:
   - smoke

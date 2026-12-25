@@ -1,3 +1,7 @@
 meta:
   name: Authentication
+description: |-
+  One folder per authentication scheme. The server checks each credential or signature and answers 401 when it is wrong.
+
+  The credentials are secret variables. `bun run dev` supplies them; otherwise set them to the public values in `dev/auth.ts`. Rejected credentials are covered in `negative/`, and browser grants in `interactive/`.
 tags: []

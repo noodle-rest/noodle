@@ -1,4 +1,5 @@
 name: hmac sha256 body
+description: Signs with HMAC-SHA256 and sends the OAuth parameters in a URL-encoded body.
 method: POST
 url: $base_url/auth/oauth1
 timeout: 5000

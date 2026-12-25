@@ -1,4 +1,5 @@
 name: body hash
+description: Signs a JSON body with `oauth_body_hash`, which covers bodies that are not URL-encoded.
 method: POST
 url: $base_url/auth/oauth1
 timeout: 5000

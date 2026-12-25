@@ -1,4 +1,5 @@
 name: insecure
+description: Calls the HTTPS server with verification turned off for this request only.
 method: GET
 url: $https_url/echo
 timeout: 5000

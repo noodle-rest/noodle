@@ -1,4 +1,5 @@
 name: saved child
+description: The pre script runs the saved request `http/get` and stops if it fails.
 method: GET
 url: $base_url/echo
 timeout: 5000

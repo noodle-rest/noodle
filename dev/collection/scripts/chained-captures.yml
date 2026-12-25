@@ -1,4 +1,5 @@
 name: chained captures
+description: Runs **pre post** from the pre script and sends the value it captured in the `X-Captured` header.
 method: GET
 url: $base_url/echo
 timeout: 5000

@@ -1,4 +1,8 @@
 meta:
   name: HTTPS and mutual TLS
+description: |-
+  HTTPS with the bundled CA, a client certificate, and verification turned off.
+
+  The CA and the client certificate are set in the collection's `settings.yml`. The rejected certificate is in `negative/selfsigned-untrusted`.
 tags:
   - smoke

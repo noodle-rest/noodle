@@ -1,4 +1,8 @@
 meta:
   name: OAuth 1.0a signatures
+description: |-
+  OAuth 1.0a with every signature method (HMAC, RSA, and PLAINTEXT) in the header, the query, and a URL-encoded body. The server verifies each signature.
+
+  RSA requests sign with `fixtures/rsa.pem`.
 tags:
   - smoke

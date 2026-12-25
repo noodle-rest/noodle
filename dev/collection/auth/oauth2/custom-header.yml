@@ -1,4 +1,5 @@
 name: custom header
+description: Sends the access token in `X-Token`, without the `Bearer` prefix.
 method: GET
 url: $base_url/oauth/profile
 timeout: 5000

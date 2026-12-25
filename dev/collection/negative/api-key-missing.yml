@@ -1,4 +1,5 @@
 name: api-key without credentials
+description: Sends no API key. Expects 401.
 method: GET
 url: $base_url/auth/api-key
 timeout: 5000

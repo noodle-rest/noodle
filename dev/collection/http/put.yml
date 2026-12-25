@@ -1,4 +1,5 @@
 name: put
+description: Sends a PUT request without a body.
 method: PUT
 url: $base_url/echo
 timeout: 5000

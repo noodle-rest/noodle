@@ -1,4 +1,5 @@
 name: binary
+description: Uploads `upload.txt` as the raw body.
 method: POST
 url: $base_url/echo
 timeout: 5000

@@ -1,4 +1,5 @@
 name: Fetch and Capture Post
+description: Fetches a post, captures its author as `async_user_id`, and saves its id from an asynchronous post script.
 method: GET
 url: $base_url/posts/1
 timeout: 0

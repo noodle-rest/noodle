@@ -1,4 +1,5 @@
 name: Reject untrusted self-signed certificate
+description: Calls the self-signed server with verification on. Expects a certificate error. `tls/selfsigned-insecure` is the same call with verification off.
 method: GET
 url: $selfsigned_url/echo
 timeout: 5000

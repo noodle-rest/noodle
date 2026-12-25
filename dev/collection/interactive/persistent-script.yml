@@ -1,4 +1,8 @@
 name: persistent script
+description: |-
+  Saves `saved_script` to the environment from the pre script, and `saved_secret` to the credential vault from the post script.
+
+  This edits `development.env`, which Git tracks. Send **persistent-unset** to undo it.
 method: GET
 url: $base_url/echo
 timeout: 5000

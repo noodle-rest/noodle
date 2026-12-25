@@ -1,4 +1,5 @@
 name: standard
+description: Signs a GET request with an access key and a secret key.
 method: GET
 url: $base_url/auth/aws
 timeout: 5000

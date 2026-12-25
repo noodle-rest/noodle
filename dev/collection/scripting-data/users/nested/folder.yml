@@ -1,6 +1,7 @@
 meta:
   name: Nested inheritance
   seq: 2
+description: Adds one more level of scripts, to check that inner folders run after outer ones in both phases.
 scripts:
   pre: |-
     noodle.run.set("exampleSteps", [...noodle.run.get("exampleSteps"), "nested-pre"])

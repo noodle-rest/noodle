@@ -1,6 +1,7 @@
 meta:
   name: Users
   seq: 1
+description: Adds pre and post scripts and a JSON Schema test to every user request below it.
 tags:
   - dataset
 scripts:

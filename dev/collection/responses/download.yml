@@ -1,4 +1,5 @@
 name: download
+description: Downloads a text file as `application/octet-stream`. The server suggests the name `upload.txt`.
 method: GET
 url: $base_url/download
 timeout: 5000

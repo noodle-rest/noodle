@@ -1,4 +1,5 @@
 name: post script
+description: The post script sets a variable and then throws. The response is kept and the variable is discarded.
 method: GET
 url: $base_url/echo
 timeout: 5000

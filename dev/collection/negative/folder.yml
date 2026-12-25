@@ -1,4 +1,8 @@
 meta:
   name: Intentional failures
+description: |-
+  Requests that fail on purpose, to check how each failure is reported. A red result here is correct.
+
+  `dev/failures.json` lists the failure category expected for each one, and `bun run dev:check` verifies it.
 tags:
   - negative

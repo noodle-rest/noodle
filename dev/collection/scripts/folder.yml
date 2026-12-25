@@ -1,4 +1,5 @@
 meta:
   name: Inline scripts, captures and chaining
+description: 'Inline scripts: request changes, captures, crypto helpers, and calls to other requests.'
 tags:
   - smoke
