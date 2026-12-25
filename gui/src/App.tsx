@@ -59,6 +59,9 @@ type Pane = "sidebar" | "url" | "request" | "response"
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
 
+/** A fifth of the window, within reason. */
+const defaultSidebar = () => Math.min(280, Math.max(200, innerWidth / 5))
+
 const isDirty = ({ request, draft }: Open) =>
   request !== draft && JSON.stringify(request) !== JSON.stringify(draft)
 
@@ -79,6 +82,7 @@ export function App({ initial }: { initial: Settings }) {
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   const [picker, setPicker] = useState<Picker | null>(null)
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  const [sidebar, setSidebar] = useState(defaultSidebar)
   const [pane, setPane] = useState<Pane>("sidebar")
   const [inEditor, setInEditor] = useState(false)
   const [requestTab, setRequestTab] = useState<RequestTab>("Headers")
@@ -661,6 +665,7 @@ export function App({ initial }: { initial: Settings }) {
   return (
     <div
       className={isMac ? "app mac" : "app"}
+      style={{ "--sidebar": `${sidebar}px` } as React.CSSProperties}
       data-active={activePane}
       onPointerDown={activate}
       onFocus={activate}
@@ -721,6 +726,17 @@ export function App({ initial }: { initial: Settings }) {
           {renderTree(collection?.tree ?? [])}
         </nav>
       </aside>
+      <Divider
+        label="Resize the sidebar"
+        vertical
+        value={sidebar}
+        min={180}
+        max={480}
+        step={20}
+        onChange={setSidebar}
+        onReset={() => setSidebar(defaultSidebar())}
+        valueAt={({ clientX }) => clientX - 4}
+      />
 
       <main aria-label={current?.request.name}>
         {current ? (
@@ -974,6 +990,54 @@ export function App({ initial }: { initial: Settings }) {
   )
 }
 
+function Divider({
+  label,
+  vertical,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  onReset,
+  valueAt,
+}: {
+  label: string
+  vertical: boolean
+  value: number
+  min: number
+  max: number
+  step: number
+  onChange: (value: number) => void
+  onReset: () => void
+  valueAt: (event: React.PointerEvent) => number
+}) {
+  const move = (next: number) => onChange(Math.min(max, Math.max(min, next)))
+  return (
+    <div
+      className={vertical ? "divider vertical" : "divider"}
+      role="separator"
+      aria-label={label}
+      aria-orientation={vertical ? "vertical" : "horizontal"}
+      aria-valuenow={Math.round(value)}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      tabIndex={0}
+      onDoubleClick={onReset}
+      onKeyDown={({ key }) => {
+        if (key === "ArrowUp" || key === "ArrowLeft") move(value - step)
+        if (key === "ArrowDown" || key === "ArrowRight") move(value + step)
+      }}
+      onPointerDown={(event) =>
+        event.currentTarget.setPointerCapture(event.pointerId)
+      }
+      onPointerMove={(event) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId))
+          move(valueAt(event))
+      }}
+    />
+  )
+}
+
 function Split({
   layout,
   children: [first, second],
@@ -983,7 +1047,6 @@ function Split({
 }) {
   const [share, setShare] = useState(50)
   const box = useRef<HTMLDivElement>(null)
-  const move = (next: number) => setShare(Math.min(80, Math.max(20, next)))
   return (
     <div
       className={`split ${layout}`}
@@ -991,29 +1054,20 @@ function Split({
       style={{ "--share": `${share}%` } as React.CSSProperties}
     >
       {first}
-      <div
-        className="divider"
-        role="separator"
-        aria-label="Resize request and response"
-        aria-orientation={layout === "stacked" ? "horizontal" : "vertical"}
-        aria-valuenow={Math.round(share)}
-        tabIndex={0}
-        onDoubleClick={() => setShare(50)}
-        onKeyDown={({ key }) => {
-          if (key === "ArrowUp" || key === "ArrowLeft") move(share - 5)
-          if (key === "ArrowDown" || key === "ArrowRight") move(share + 5)
-        }}
-        onPointerDown={(event) =>
-          event.currentTarget.setPointerCapture(event.pointerId)
-        }
-        onPointerMove={(event) => {
-          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+      <Divider
+        label="Resize request and response"
+        vertical={layout === "side-by-side"}
+        value={share}
+        min={20}
+        max={80}
+        step={5}
+        onChange={setShare}
+        onReset={() => setShare(50)}
+        valueAt={({ clientX, clientY }) => {
           const area = box.current!.getBoundingClientRect()
-          move(
-            layout === "stacked"
-              ? ((event.clientY - area.top) / area.height) * 100
-              : ((event.clientX - area.left) / area.width) * 100,
-          )
+          return layout === "stacked"
+            ? ((clientY - area.top) / area.height) * 100
+            : ((clientX - area.left) / area.width) * 100
         }}
       />
       {second}

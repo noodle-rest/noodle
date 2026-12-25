@@ -21,6 +21,7 @@ html {
   /* The muted color of several themes is too dark for small text. */
   --muted: color-mix(in srgb, var(--textMuted) 65%, var(--text));
   --active: color-mix(in srgb, var(--primary) 65%, var(--background));
+  --gap: 8px;
   --mono:
     "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
@@ -108,7 +109,8 @@ kbd {
 
 .app {
   display: grid;
-  grid-template: 46px 1fr 38px / clamp(200px, 20vw, 280px) 1fr;
+  /* A small window keeps room for the request. */
+  grid-template: 46px 1fr 38px / min(var(--sidebar), 40vw) var(--gap) 1fr;
   height: 100%;
 }
 
@@ -152,12 +154,10 @@ kbd {
 
 /* Sidebar */
 aside {
-  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--backgroundPanel);
-  border-right: 1px solid var(--line);
+  margin: var(--gap) 0 var(--gap) var(--gap);
 }
 nav {
   flex: 1;
@@ -229,7 +229,9 @@ main {
   position: relative;
   display: flex;
   flex-direction: column;
+  gap: var(--gap);
   min-height: 0;
+  padding: var(--gap) var(--gap) var(--gap) 0;
 }
 .menu {
   position: fixed;
@@ -261,15 +263,7 @@ main {
   flex: none;
   align-items: center;
   height: 40px;
-  margin: 10px 12px;
   padding: 0 4px;
-  background: var(--hover);
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-}
-.url:hover,
-.url:focus-within {
-  border-color: color-mix(in srgb, var(--text) 28%, transparent);
 }
 .url select {
   field-sizing: content;
@@ -426,24 +420,17 @@ input[type="checkbox"] {
   outline-offset: 2px;
 }
 
-/* The active pane. Its frame covers the lines around it. */
-[data-active="sidebar"] > aside::after,
-[data-active="request"] [data-pane="request"]::after,
-[data-active="response"] [data-pane="response"]::after {
-  content: "";
-  position: absolute;
-  z-index: 2;
-  inset: -1px 0 -1px -1px;
-  border: 1px solid var(--active);
-  pointer-events: none;
+/* Panes */
+[data-pane] {
+  overflow: hidden;
+  background: var(--backgroundPanel);
+  border: 1px solid var(--line);
+  border-radius: 9px;
 }
-[data-active="sidebar"] > aside::after {
-  inset: -1px -1px -1px 0;
-}
-.side-by-side [data-pane="request"]::after {
-  right: -1px;
-}
-[data-active="url"] .url {
+[data-active="sidebar"] [data-pane="sidebar"],
+[data-active="url"] [data-pane="url"],
+[data-active="request"] [data-pane="request"],
+[data-active="response"] [data-pane="response"] {
   border-color: var(--active);
 }
 
@@ -472,9 +459,10 @@ input[type="checkbox"] {
   margin-left: auto;
 }
 .hints {
+  grid-column: 2 / -1;
   display: flex;
   gap: 2px;
-  padding: 0 10px;
+  padding: 0 8px;
   overflow: hidden;
 }
 .hints button {
@@ -499,38 +487,41 @@ input[type="checkbox"] {
   flex: 1;
   display: grid;
   min-height: 0;
-  border-top: 1px solid var(--line);
 }
 .split.stacked {
-  grid-template-rows: var(--share) 1px 1fr;
+  grid-template-rows: var(--share) var(--gap) 1fr;
 }
 .split.side-by-side {
-  grid-template-columns: var(--share) 1px 1fr;
+  grid-template-columns: var(--share) var(--gap) 1fr;
 }
 .divider {
-  position: relative;
-  z-index: 1;
-  background: var(--line);
+  display: grid;
+  place-items: center;
+  cursor: row-resize;
   touch-action: none;
 }
-/* The line is thin; the area that takes the pointer is not. */
-.divider::before {
-  content: "";
-  position: absolute;
-  inset: -4px 0;
-  cursor: row-resize;
-}
-.side-by-side .divider::before {
-  inset: 0 -4px;
+.divider.vertical {
   cursor: col-resize;
 }
-.divider:hover,
-.divider:active,
 .divider:focus-visible {
+  outline: none;
+}
+.divider::before {
+  content: "";
+  width: 40px;
+  height: 2px;
+  border-radius: 1px;
+}
+.divider.vertical::before {
+  width: 2px;
+  height: 40px;
+}
+.divider:hover::before,
+.divider:active::before,
+.divider:focus-visible::before {
   background: var(--primary);
 }
 .pane {
-  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1115,7 +1106,7 @@ dialog footer button {
 }
 .editor .cm-gutters {
   padding-left: 10px;
-  background: var(--background);
+  background: var(--backgroundPanel);
   color: var(--muted);
   border: 0;
 }
