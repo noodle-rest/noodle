@@ -248,6 +248,7 @@ export function requestEquals(a: Request, b: Request): boolean {
   if (a.timeout !== b.timeout) return false
   if (a.followRedirects !== b.followRedirects) return false
   if (a.maxRedirects !== b.maxRedirects) return false
+  if ((a.sendCookies ?? true) !== (b.sendCookies ?? true)) return false
   if (a.tls?.verify !== b.tls?.verify) return false
   if (!isDeepStrictEqual(a.tags, b.tags)) return false
   if (!isDeepStrictEqual(a.scripts, b.scripts)) return false

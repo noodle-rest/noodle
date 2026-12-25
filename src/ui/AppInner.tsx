@@ -994,9 +994,10 @@ export function AppInner({
   const handleOpenRunner = useCallback(
     (scope: string | null, configure = false) => {
       if (!runnerRef.current.isRunning()) {
-        if (eb.commitEdit() === false) return false
-        folderEb.commitEdit()
-        envEditor.commitEdit()
+        // The keymap keeps an old copy of this callback, so read the refs.
+        if (ebRef.current.commitEdit() === false) return false
+        folderEbRef.current.commitEdit()
+        envEditorRef.current.commitEdit()
       }
       if (
         runnerRef.current.isRunning() ||
