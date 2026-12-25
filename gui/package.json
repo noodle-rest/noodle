@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:web": "vite --config vite.web.config.ts",
     "build": "vite build",
     "typecheck": "bun ../node_modules/typescript/bin/tsc --noEmit",
     "tauri": "tauri"
