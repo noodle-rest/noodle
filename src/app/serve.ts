@@ -20,10 +20,11 @@ import {
 } from "../filestore"
 import { lang } from "../lang"
 import { takeSystemProxyFromEnv } from "../proxy"
-import { validateId } from "../requestId"
+import { validateId, validateRequestBasename } from "../requestId"
 import { executeRequestLifecycle } from "../requestLifecycle"
 import { responseByteSize, responseContentType } from "../responseBody"
 import { RunScope } from "../runScope"
+import { loadAppProxyCredentials } from "../secrets"
 import type {
   NetworkEvent,
   Request,
@@ -88,6 +89,7 @@ class ServeError extends Error {
 
 const requestPath = (root: string, id: string) => {
   validateId(id)
+  validateRequestBasename(id)
   return join(root, `${id}.yml`)
 }
 
@@ -97,6 +99,16 @@ async function readRequest(root: string, id: string): Promise<OpenRequest> {
     request: lang.parseRequest(id, text),
     version: createHash("sha256").update(text).digest("hex"),
   }
+}
+
+async function assertUnchanged(root: string, id: string, version?: string) {
+  if (version === undefined) return
+  const current = await readRequest(root, id).catch(() => null)
+  if (current?.version !== version)
+    throw new ServeError(
+      "The request changed on disk. Save or discard your changes first.",
+      "conflict",
+    )
 }
 
 async function assertNotHook(root: string, id: string) {
@@ -145,7 +157,8 @@ export function createServer(emit: (event: ServeEvent) => void) {
     const controller = new AbortController()
     sends.set(id, controller)
     const sentAt = Date.now()
-    let jar: Awaited<ReturnType<typeof cookieJarFor>>["jar"]
+    const warnings: string[] = []
+    let cookieAccess: Awaited<ReturnType<typeof cookieJarFor>> | undefined
     try {
       const root = await requireCollectionRoot(params.dir)
       validateId(request.id)
@@ -159,12 +172,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
         systemProxy,
       )
       const tlsPolicy = await tlsPolicyFor(root, settings, false)
-      const cookieAccess = await cookieJarFor(
-        root,
-        settings,
-        getNoodleConfigDir(),
-      )
-      jar = cookieAccess.jar
+      cookieAccess = await cookieJarFor(root, settings, getNoodleConfigDir())
       const runScope = new RunScope()
       let reportedAt = 0
       const lifecycle = await executeRequestLifecycle({
@@ -189,7 +197,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
           signal: controller.signal,
           proxyPolicy,
           tlsPolicy,
-          cookies: jar,
+          cookies: cookieAccess.jar,
           collectionDir: root,
           oauthMode: "interactive",
           maxStreamBytes: STREAM_RETAIN_LIMIT,
@@ -203,30 +211,43 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const response =
         lifecycle.status === "error" ? undefined : lifecycle.response
       const { execution } = lifecycle
-      const warnings = [...(jar?.warnings ?? cookieAccess.warnings)]
-      // shortcut: history is locked only inside this process; use acquireFileLock
-      // before two apps are expected to send the same request at the same moment.
-      await saveTimelineEntry(
-        root,
-        request.id,
-        buildTimelineEntry(
-          lifecycle.request,
-          lifecycle.status === "done"
-            ? { status: "done", response: lifecycle.response, execution }
-            : {
-                status: lifecycle.status,
-                error: lifecycle.error,
-                response,
-                execution,
-              },
-          environment?.name,
-          environment,
-          [...lifecycle.secretValues, ...runScope.secretValues()],
-          lifecycle.prepared !== undefined,
-        ),
-        settings.timelineMaxEntries ?? DEFAULT_TIMELINE_MAX_ENTRIES,
-        sentAt,
-      ).catch(() => warnings.push("Failed to save request history"))
+      const historyLimit =
+        settings.timelineMaxEntries ?? DEFAULT_TIMELINE_MAX_ENTRIES
+      const save = async () => {
+        if (historyLimit === 0) return
+        // The proxy in use is covered by the lifecycle; the global one may differ.
+        const appProxy = await loadAppProxyCredentials(
+          loadConfig(getNoodleConfigDir()).proxy,
+        )
+        // shortcut: history is locked only inside this process, so two apps that send
+        // the same request at the same moment can lose its history; use acquireFileLock.
+        await saveTimelineEntry(
+          root,
+          request.id,
+          buildTimelineEntry(
+            lifecycle.request,
+            lifecycle.status === "done"
+              ? { status: "done", response: lifecycle.response, execution }
+              : {
+                  status: lifecycle.status,
+                  error: lifecycle.error,
+                  response,
+                  execution,
+                },
+            environment?.name,
+            environment,
+            [
+              ...Object.values(appProxy).filter(Boolean),
+              ...lifecycle.secretValues,
+              ...runScope.secretValues(),
+            ],
+            lifecycle.prepared !== undefined,
+          ),
+          historyLimit,
+          sentAt,
+        )
+      }
+      await save().catch(() => warnings.push("Failed to save request history"))
       return {
         status: lifecycle.status,
         ...(lifecycle.status !== "done" && {
@@ -248,7 +269,11 @@ export function createServer(emit: (event: ServeEvent) => void) {
         warnings,
       }
     } finally {
-      await closeCookieJar(jar)
+      // Closing writes the jar, so its warnings are complete only afterwards.
+      await closeCookieJar(cookieAccess?.jar)
+      warnings.push(
+        ...(cookieAccess?.jar?.warnings ?? cookieAccess?.warnings ?? []),
+      )
       sends.delete(id)
     }
   }
@@ -300,14 +325,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
       validateId(request.id)
       // Reject a draft that Noodle could not read back.
       lang.parseRequest(request.id, lang.serializeRequest(request))
-      if (version !== undefined) {
-        const current = await readRequest(root, request.id).catch(() => null)
-        if (current?.version !== version)
-          throw new ServeError(
-            "The request changed on disk after it was opened",
-            "conflict",
-          )
-      }
+      await assertUnchanged(root, request.id, version)
       await saveRequest(root, request)
       return readRequest(root, request.id)
     },
@@ -355,9 +373,16 @@ export function createServer(emit: (event: ServeEvent) => void) {
       return { path }
     },
 
-    async rename(params: { dir: string; id: string; name: string }) {
+    // The version belongs to an open draft, which would hide a change on disk.
+    async rename(params: {
+      dir: string
+      id: string
+      name: string
+      version?: string
+    }) {
       const root = await requireCollectionRoot(params.dir)
       const { id } = params
+      await assertUnchanged(root, id, params.version)
       const { request } = await readRequest(root, id)
       const slash = id.lastIndexOf("/")
       const newId = childPath(slash < 0 ? "" : id.slice(0, slash), params.name)
@@ -377,7 +402,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
 
     async remove({ dir, id }: { dir: string; id: string }) {
       const root = await requireCollectionRoot(dir)
-      validateId(id)
+      requestPath(root, id)
       await assertNotHook(root, id)
       await deleteRequest(root, id)
     },

@@ -265,6 +265,37 @@ describe("noodle serve", () => {
     expect(existsSync(requestFile("users/all-users"))).toBe(false)
   })
 
+  it("refuses to rename a draft over a change on disk", async () => {
+    const { version } = await call("get", { dir, id: "ping" })
+    await writeFile(requestFile("ping"), "name: Other\nmethod: GET\nurl: /x\n")
+    const rename = { dir, id: "ping", name: "Pong" }
+    await expect(call("rename", { ...rename, version })).rejects.toMatchObject({
+      code: "conflict",
+    })
+    expect(existsSync(requestFile("ping"))).toBe(true)
+    expect(await call("rename", rename)).toEqual({ id: "pong" })
+  })
+
+  it("never deletes collection or folder settings", async () => {
+    await writeFile(join(dir, "users", "folder.yml"), "name: Users\n")
+    for (const id of ["settings", "users/folder"])
+      await expect(call("remove", { dir, id })).rejects.toThrow("reserved")
+    expect(existsSync(requestFile("settings"))).toBe(true)
+    expect(existsSync(requestFile("users/folder"))).toBe(true)
+  })
+
+  it("saves no history when the limit is zero", async () => {
+    const settings = await readFile(requestFile("settings"), "utf8")
+    await writeFile(
+      requestFile("settings"),
+      `${settings}timeline_max_entries: 0\n`,
+    )
+    const { request } = await call("get", { dir, id: "ping" })
+    const result = await call("send", { dir, request, environment: "local" })
+    expect(result.status).toBe("done")
+    expect(existsSync(join(dir, ".timeline"))).toBe(false)
+  })
+
   it("keeps hook requests and existing folders", async () => {
     await expect(call("remove", { dir, id: "users/get" })).rejects.toThrow(
       "setup hook",

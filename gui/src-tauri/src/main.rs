@@ -72,6 +72,8 @@ fn quit(app: AppHandle) {
 }
 
 /// Returns whether the interface must first ask about unsaved changes.
+// shortcut: Quit from the Dock and logging out end the app without asking, because
+// Tauri has no event for them; keep drafts on disk when that matters.
 fn must_ask(app: &AppHandle) -> bool {
     let session = app.state::<Shared>();
     let session = session.lock().unwrap();

@@ -243,7 +243,12 @@ export function App({
   async function rename(name: string) {
     const { id, warning } = {
       warning: undefined,
-      ...(await call("rename", { dir, id: selectedId!, name })),
+      ...(await call("rename", {
+        dir,
+        id: selectedId!,
+        name,
+        ...(isDirty(current!) && { version: current!.version }),
+      })),
     }
     const file = await call("get", { dir, id })
     setOpened(({ [key]: open, ...rest }) => ({
@@ -623,7 +628,10 @@ export function App({
           confirm="Discard"
           danger
           onClose={close}
-          onConfirm={() => update(key, ({ request }) => ({ draft: request }))}
+          onConfirm={async () => {
+            update(key, ({ request }) => ({ draft: request }))
+            await read(selectedId!)
+          }}
         >
           <p>{current.request.name} goes back to its saved version.</p>
         </Dialog>

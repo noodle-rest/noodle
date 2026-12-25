@@ -191,6 +191,7 @@ footer button,
   white-space: nowrap;
 }
 aside .actions button {
+  padding: 0 4px;
   flex: 1;
 }
 button:disabled,
