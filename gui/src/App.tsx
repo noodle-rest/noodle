@@ -15,6 +15,7 @@ import {
   type Settings,
   type TreeItem,
 } from "./noodle"
+import { Menu } from "./Menu"
 import { Palette, shortMethod, type PaletteItem } from "./Palette"
 import { isMac, shortcut } from "./platform"
 import {
@@ -74,6 +75,7 @@ export function App({ initial }: { initial: Settings }) {
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>()
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   const [picker, setPicker] = useState<Picker | null>(null)
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [requestTab, setRequestTab] = useState<RequestTab>("Headers")
   const [responseTab, setResponseTab] = useState<ResponseTab>("Body")
 
@@ -322,7 +324,7 @@ export function App({ initial }: { initial: Settings }) {
 
   const keyDown = (event: KeyboardEvent) => {
     if ((!event.metaKey && !event.ctrlKey) || event.altKey) return
-    if (dialog || picker) return
+    if (dialog || picker || menuAt) return
     const target = event.target as Element
     // On a Mac, Control with a letter moves the cursor in text fields.
     if (
@@ -389,6 +391,12 @@ export function App({ initial }: { initial: Settings }) {
                 aria-current={item.id === selectedId}
                 title={item.id}
                 onClick={() => select(item.id)}
+                onContextMenu={(event) => {
+                  event.preventDefault()
+                  // The actions work on the open request.
+                  if (item.id !== selectedId) select(item.id)
+                  setMenuAt({ x: event.clientX, y: event.clientY })
+                }}
               >
                 <span className={`method ${method}`}>
                   {shortMethod(method)}
@@ -462,10 +470,10 @@ export function App({ initial }: { initial: Settings }) {
   const busy = !!current?.sending
   const requestActions: { label: string; dialog: DialogKind; off?: boolean }[] =
     [
-      { label: "Rename", dialog: "rename", off: busy },
-      { label: "Duplicate", dialog: "duplicate" },
+      { label: "Rename", dialog: "rename", off: !current || busy },
+      { label: "Duplicate", dialog: "duplicate", off: !current },
       { label: "Discard changes", dialog: "discard", off: !dirty },
-      { label: "Delete", dialog: "delete", off: busy },
+      { label: "Delete", dialog: "delete", off: !current || busy },
     ]
 
   const pickers: Record<
@@ -614,6 +622,23 @@ export function App({ initial }: { initial: Settings }) {
           <Icon name="down" size={14} />
         </button>
         <span className="space" data-tauri-drag-region />
+        {current && (
+          <>
+            {dirty && (
+              <button onClick={() => void save()}>
+                Save <kbd>{shortcut("S")}</kbd>
+              </button>
+            )}
+            <button
+              className="icon-button"
+              aria-label={layoutLabel}
+              title={`${layoutLabel}  ${shortcut("L")}`}
+              onClick={switchLayout}
+            >
+              <Icon name={layout === "stacked" ? "columns" : "rows"} />
+            </button>
+          </>
+        )}
         <button
           className="icon-button"
           aria-label="Commands"
@@ -680,51 +705,9 @@ export function App({ initial }: { initial: Settings }) {
         </div>
       </aside>
 
-      <main>
+      <main aria-label={current?.request.name}>
         {current ? (
           <>
-            <header>
-              {parentPath(selectedId!) && (
-                <span className="parent">
-                  {parentPath(selectedId!)} <span className="slash">/</span>
-                </span>
-              )}
-              <h1>{current.request.name}</h1>
-              {dirty && (
-                <button onClick={() => void save()}>
-                  Save <kbd>{shortcut("S")}</kbd>
-                </button>
-              )}
-              <button
-                className="icon-button"
-                aria-label={layoutLabel}
-                title={`${layoutLabel}  ${shortcut("L")}`}
-                onClick={switchLayout}
-              >
-                <Icon name={layout === "stacked" ? "columns" : "rows"} />
-              </button>
-              <button
-                className="icon-button"
-                aria-label="Request actions"
-                title="Request actions"
-                popoverTarget="request-menu"
-              >
-                <Icon name="more" />
-              </button>
-              <div id="request-menu" className="menu" popover="auto">
-                {requestActions.map(({ label, dialog, off }) => (
-                  <button
-                    key={label}
-                    disabled={off}
-                    popoverTarget="request-menu"
-                    popoverTargetAction="hide"
-                    onClick={() => setDialog(dialog)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </header>
             <UrlField key={key} request={current.draft} edit={edit}>
               {busy ? (
                 <button className="send" onClick={cancel}>
@@ -798,6 +781,18 @@ export function App({ initial }: { initial: Settings }) {
         />
       )}
 
+      {menuAt && (
+        <Menu
+          {...menuAt}
+          label="Request actions"
+          items={requestActions.map(({ label, dialog, off }) => ({
+            label,
+            off,
+            run: () => setDialog(dialog),
+          }))}
+          onClose={() => setMenuAt(null)}
+        />
+      )}
       {dialog === "new-request" && (
         <Dialog
           title="New request"
