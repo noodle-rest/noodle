@@ -241,7 +241,7 @@ function csvCell(value: string | number | null): string {
 function withoutUrls(text: string): string {
   return text
     .replace(/(\binvalid url) .*/i, "$1")
-    .replace(/[a-z][a-z\d+.-]*:\/\/\S+/gi, "<url>")
+    .replace(/[a-z][a-z\d+.-]{0,30}:\/\/\S+/gi, "<url>")
 }
 
 /** What the Activity tab shows, with one row per request. */

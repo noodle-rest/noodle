@@ -336,6 +336,10 @@ describe("activityCsv", () => {
     expect(reason("Cannot reach https://user:pw@host/x?token=a now")).toBe(
       "Cannot reach <url> now",
     )
+    // A long text without a URL must not freeze the export.
+    const start = performance.now()
+    expect(reason("a".repeat(200_000))).toHaveLength(200_000)
+    expect(performance.now() - start).toBeLessThan(1_000)
   })
 
   it("quotes separators and keeps text from running as a formula", () => {
