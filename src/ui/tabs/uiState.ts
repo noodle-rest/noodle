@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import * as yaml from "../../yaml"
-import type { FieldKind } from "../editMode"
+import { FOLDER_FIELD_ORDER, type FieldKind } from "../editMode"
 
 export type ResponseTabKind =
   | "body"
@@ -47,6 +47,23 @@ function requestTab(value: unknown): FieldKind {
     : DEFAULTS.requestTab
 }
 
+// Top-level keys that are not request IDs.
+const RESERVED_KEYS = new Set([
+  "lastRequest",
+  "expanded_folders",
+  "folder_tabs",
+])
+
+export const DEFAULT_FOLDER_TAB: FieldKind = "meta"
+
+function parseFolderTabs(value: unknown): Map<string, FieldKind> {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return new Map()
+  return new Map(
+    Object.entries(value).filter(([, tab]) => FOLDER_FIELD_ORDER.includes(tab)),
+  )
+}
+
 export function isDefaultPrefs(prefs: TabPrefs): boolean {
   return (
     prefs.requestTab === DEFAULTS.requestTab &&
@@ -76,6 +93,8 @@ async function saveStateAtomically(
     tabPrefs?: Map<string, TabPrefs>
     validRequestIds?: Set<string>
     expandedFolders?: string[]
+    folderTabs?: Map<string, FieldKind>
+    validFolderPaths?: Set<string>
   },
 ): Promise<void> {
   return withWriteLock(async () => {
@@ -107,8 +126,24 @@ async function saveStateAtomically(
       }
     }
 
+    if (opts.folderTabs || opts.validFolderPaths) {
+      const tabs = [
+        ...new Map([
+          ...parseFolderTabs(obj.folder_tabs),
+          ...(opts.folderTabs ?? []),
+        ]),
+      ].filter(
+        ([path, tab]) =>
+          tab !== DEFAULT_FOLDER_TAB &&
+          (opts.validFolderPaths?.has(path) ?? true),
+      )
+      if (tabs.length > 0) obj.folder_tabs = Object.fromEntries(tabs)
+      else delete obj.folder_tabs
+    }
+
     if (opts.tabPrefs) {
       for (const [key, val] of opts.tabPrefs) {
+        if (RESERVED_KEYS.has(key)) continue
         if (isDefaultPrefs(val)) {
           delete obj[key]
         } else {
@@ -119,7 +154,7 @@ async function saveStateAtomically(
 
     if (opts.validRequestIds) {
       for (const key of Object.keys(obj)) {
-        if (key === "lastRequest" || key === "expanded_folders") continue
+        if (RESERVED_KEYS.has(key)) continue
         if (!opts.validRequestIds.has(key)) {
           delete obj[key]
         }
@@ -143,7 +178,7 @@ export async function loadUIState(
     const obj = data as Record<string, unknown>
     const map = new Map<string, TabPrefs>()
     for (const [key, val] of Object.entries(obj)) {
-      if (key === "lastRequest" || key === "expanded_folders") continue
+      if (RESERVED_KEYS.has(key)) continue
       if (val && typeof val === "object" && !Array.isArray(val)) {
         const v = val as Record<string, unknown>
         const response =
@@ -177,6 +212,25 @@ export async function saveUIState(
   return saveStateAtomically(colDir, { tabPrefs: map, validRequestIds })
 }
 
+export async function loadFolderTabs(
+  colDir: string,
+): Promise<Map<string, FieldKind>> {
+  try {
+    const data = yaml.load(await readFile(statePath(colDir), "utf8"))
+    return parseFolderTabs((data as Record<string, unknown>)?.folder_tabs)
+  } catch {
+    return new Map()
+  }
+}
+
+export async function saveFolderTabs(
+  colDir: string,
+  folderTabs: Map<string, FieldKind>,
+  validFolderPaths?: Set<string>,
+): Promise<void> {
+  return saveStateAtomically(colDir, { folderTabs, validFolderPaths })
+}
+
 export async function loadLastRequest(
   colDir: string,
 ): Promise<string | undefined> {
@@ -197,10 +251,12 @@ export async function saveLastRequest(
   colDir: string,
   requestId: string,
   validRequestIds?: Set<string>,
+  validFolderPaths?: Set<string>,
 ): Promise<void> {
   return saveStateAtomically(colDir, {
     lastRequestId: requestId,
     validRequestIds,
+    validFolderPaths,
   })
 }
 

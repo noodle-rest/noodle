@@ -459,7 +459,20 @@ export function AppInner({
     collectionErrorCount > 0 ? ("invalid" as const) : mode
 
   const requestIds = useMemo(() => getRequestIds(items), [items])
-  const { getTab, setTab } = useUIState(collectionDir, requestIds, isReadOnly)
+  const folderPaths = useMemo(() => {
+    if (!collection) return []
+    return getFolderPaths(collection.items).map((f) => ({
+      id: f.path,
+      label: f.path === "" ? "(root)" : f.name,
+    }))
+  }, [collection])
+  const folderIds = useMemo(() => folderPaths.map((f) => f.id), [folderPaths])
+  const { getTab, setTab, getFolderTab, setFolderTab } = useUIState(
+    collectionDir,
+    requestIds,
+    isReadOnly,
+    folderIds,
+  )
 
   const initialExpandedFolders = useInitialExpandedFolders(
     collectionDir,
@@ -503,14 +516,6 @@ export function AppInner({
   const newRequestFolderRef = useRef(requestParentFolder)
   newRequestFolderRef.current = requestParentFolder
 
-  const folderPaths = useMemo(() => {
-    if (!collection) return []
-    return getFolderPaths(collection.items).map((f) => ({
-      id: f.path,
-      label: f.path === "" ? "(root)" : f.name,
-    }))
-  }, [collection])
-
   const editRequestInitialFolder = useMemo(() => {
     const req = selectedRequest
     if (!req || !req.id.includes("/")) return ""
@@ -525,6 +530,10 @@ export function AppInner({
   // ── Folder draft + edit-browse ────────────────────────────────────
   const folderDraft = useFolderDraft(focusedFolder)
   const folderEb = useFolderEditBrowse(folderDraft.folderDraft, folderDraft, {
+    initialTab: focusedFolder ? getFolderTab(focusedFolder.path) : undefined,
+    onTabChange: (tab) => {
+      if (focusedFolder) setFolderTab(focusedFolder.path, tab)
+    },
     optionalTabMenuEnabled: isCollection,
   })
   const folderEbRef = useRef(folderEb)
@@ -543,6 +552,7 @@ export function AppInner({
     selectedId,
     focusedFolderPath,
     requestIds,
+    folderPaths: folderIds,
     expandedFolders,
   })
 
