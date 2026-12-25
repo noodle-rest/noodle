@@ -15,3 +15,15 @@ export function applyTheme(name: string | null) {
     if (key !== "name") root.setProperty(`--${key}`, value)
   root.setProperty("--onPrimary", contrastOnPrimary(theme))
 }
+
+export const themeChoices = THEMES.map((theme) => ({
+  name: theme.name,
+  detail: theme.name === "system" ? "Noodle colors in this app" : undefined,
+  swatches: [
+    theme.background,
+    theme.primary,
+    theme.success,
+    theme.warning,
+    theme.error,
+  ],
+}))

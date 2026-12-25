@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { Method, Request } from "../../src/schema"
 import { Dialog } from "./Dialog"
+import { Icon } from "./Icon"
 import {
   call,
   NoodleError,
@@ -11,8 +12,11 @@ import {
   type Collection,
   type OpenRequest,
   type SendResult,
+  type Settings,
   type TreeItem,
 } from "./noodle"
+import { Palette, shortMethod, type PaletteItem } from "./Palette"
+import { isMac, shortcut } from "./platform"
 import {
   METHODS,
   RequestPane,
@@ -21,6 +25,7 @@ import {
   type RequestTab,
 } from "./RequestPane"
 import { ResponsePane, type ResponseTab, type Sending } from "./ResponsePane"
+import { applyTheme, themeChoices } from "./theme"
 import {
   allRequests,
   ancestors,
@@ -46,27 +51,22 @@ type DialogKind =
   | "conflict"
   | "quit"
 
+type Picker = "commands" | "collections" | "environments" | "themes"
+
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
 
 const isDirty = ({ request, draft }: Open) =>
   request !== draft && JSON.stringify(request) !== JSON.stringify(draft)
 
-const baseName = (path: string) => path.split(/[\\/]/).pop() || path
-
 const EMPTY_REQUEST = { url: "", params: [] } as unknown as Request
 
-export function App({
-  collections,
-  layout,
-}: {
-  collections: string[]
-  layout: "stacked" | "side-by-side"
-}) {
-  const [dir, setDir] = useState(collections[0] ?? "")
+export function App({ initial }: { initial: Settings }) {
+  const [settings, setSettings] = useState(initial)
+  const { theme, layout, collections } = settings
+  const [dir, setDir] = useState(collections[0]?.path ?? "")
   const [collection, setCollection] = useState<Collection | null>(null)
   const [loadError, setLoadError] = useState("")
-  const [environments, setEnvironments] = useState<Record<string, string>>({})
   const [query, setQuery] = useState("")
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -75,6 +75,7 @@ export function App({
   const [openError, setOpenError] = useState("")
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>()
   const [dialog, setDialog] = useState<DialogKind | null>(null)
+  const [picker, setPicker] = useState<Picker | null>(null)
   const [requestTab, setRequestTab] = useState<RequestTab>("Headers")
   const [responseTab, setResponseTab] = useState<ResponseTab>("Body")
   const search = useRef<HTMLInputElement>(null)
@@ -82,7 +83,7 @@ export function App({
   const keyOf = (id: string) => `${dir}\n${id}`
   const key = selectedId === null ? "" : keyOf(selectedId)
   const current: Open | undefined = opened[key]
-  const environment = environments[dir] ?? ""
+  const environment = collection?.environment
 
   const update = (target: string, change: (open: Open) => Partial<Open>) =>
     setOpened((all) =>
@@ -96,11 +97,54 @@ export function App({
   const latest = useRef({ dir, selectedId, opened })
   latest.current = { dir, selectedId, opened }
 
+  // ── Settings shared with the TUI ────────────────────────────────────
+  // Writes run in order, and a read that a write overtook is out of date.
+  const writes = useRef({ count: 0, last: Promise.resolve() })
+  const store = (write: () => Promise<unknown>, undo: () => void) => {
+    writes.current.count++
+    writes.current.last = writes.current.last.then(write).then(
+      () => {},
+      (error) => {
+        undo()
+        setNotice({ text: message(error), error: true })
+      },
+    )
+  }
+  const configure = (change: Partial<Pick<Settings, "theme" | "layout">>) => {
+    setSettings((all) => ({ ...all, ...change }))
+    store(
+      () => call("configure", change),
+      () => setSettings((all) => ({ ...all, theme, layout })),
+    )
+  }
+  const switchLayout = () =>
+    configure({ layout: layout === "stacked" ? "side-by-side" : "stacked" })
+  const switchEnvironment = (name?: string) => {
+    const show = (next?: string) =>
+      latest.current.dir === dir &&
+      setCollection((open) => open && { ...open, environment: next })
+    show(name)
+    store(
+      () => call("setEnvironment", { dir, environment: name }),
+      () => show(environment),
+    )
+  }
+  // The theme picker previews themes; closing it brings the saved one back.
+  useEffect(() => {
+    if (picker !== "themes") applyTheme(theme)
+  }, [theme, picker])
+
   // ── Collection ──────────────────────────────────────────────────────
   const reload = async () => {
+    await writes.current.last
+    const { count } = writes.current
     const loaded = await call("open", { dir })
     if (latest.current.dir === dir) {
-      setCollection(loaded)
+      setCollection((open) =>
+        open && count !== writes.current.count
+          ? { ...loaded, environment: open.environment }
+          : loaded,
+      )
       setLoadError("")
     }
     return loaded
@@ -115,10 +159,6 @@ export function App({
     reload().then(
       (loaded) => {
         if (latest.current.dir !== dir) return
-        setEnvironments((all) => ({
-          [dir]: loaded.environment ?? "",
-          ...all,
-        }))
         setExpanded(new Set(loaded.expandedFolders))
         const last = loaded.lastRequest
         if (last && allRequests(loaded.tree).some(({ id }) => id === last))
@@ -153,8 +193,12 @@ export function App({
 
   // The terminal app, an editor, or git may have changed the files meanwhile.
   const refresh = async () => {
-    if (!dir) return
     try {
+      await writes.current.last
+      const { count } = writes.current
+      const shared = await call("settings", undefined)
+      if (count === writes.current.count) setSettings(shared)
+      if (!dir) return setDir(shared.collections[0]?.path ?? "")
       const { tree } = await reload()
       if (selectedId && allRequests(tree).some(({ id }) => id === selectedId))
         await read(selectedId)
@@ -281,13 +325,30 @@ export function App({
   useEffect(() => onQuitRequest(() => setDialog("quit")), [])
 
   const keyDown = (event: KeyboardEvent) => {
-    if ((!event.metaKey && !event.ctrlKey) || event.altKey || dialog) return
+    if ((!event.metaKey && !event.ctrlKey) || event.altKey) return
+    if (dialog || picker) return
+    const target = event.target as Element
+    // On a Mac, Control with a letter moves the cursor in text fields.
+    if (
+      isMac &&
+      !event.metaKey &&
+      event.key.length === 1 &&
+      event.key !== "s" &&
+      target.closest?.("input, textarea, .cm-editor")
+    )
+      return
     const run = {
+      k: () => setPicker("commands"),
+      p: () => setPicker("commands"),
+      o: () => setPicker("collections"),
+      e: () => collection && setPicker("environments"),
+      t: () => setPicker("themes"),
+      l: switchLayout,
       Enter: send,
       s: () => save(),
-      n: () => dir && setDialog("new-request"),
+      n: () => collection && setDialog("new-request"),
       // Inside an editor, its own search handles the key.
-      f: (event.target as Element).closest?.(".editor")
+      f: target.closest?.(".editor")
         ? undefined
         : () => search.current?.select(),
     }[event.key]
@@ -311,9 +372,16 @@ export function App({
     void call("remember", { dir, expandedFolders: [...next] }).catch(() => {})
   }
 
+  // Errors stay until they are read.
+  useEffect(() => {
+    if (!notice || notice.error) return
+    const timer = setTimeout(() => setNotice(undefined), 4000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
   // ── View ────────────────────────────────────────────────────────────
-  const renderTree = (items: TreeItem[]) => (
-    <ul>
+  const renderTree = (items: TreeItem[], depth = 0) => (
+    <ul style={{ "--depth": depth } as React.CSSProperties}>
       {items.map((item) => {
         if (item.type === "request") {
           const open = opened[keyOf(item.id)]
@@ -326,10 +394,17 @@ export function App({
                 title={item.id}
                 onClick={() => select(item.id)}
               >
-                <span className={`method ${method}`}>{method}</span>
+                <span className={`method ${method}`}>
+                  {shortMethod(method)}
+                </span>
                 <span className="name">{item.name}</span>
                 {open && isDirty(open) && (
-                  <span className="dot" title="Unsaved changes" />
+                  <span
+                    className="dot"
+                    role="img"
+                    aria-label="Unsaved changes"
+                    title="Unsaved changes"
+                  />
                 )}
               </button>
             </li>
@@ -343,10 +418,10 @@ export function App({
               aria-expanded={open}
               onClick={() => toggle(item.path)}
             >
-              <span className="chevron" aria-hidden />
+              <Icon name="down" size={14} />
               <span className="name">{item.name}</span>
             </button>
-            {open && renderTree(item.children)}
+            {open && renderTree(item.children, depth + 1)}
           </li>
         )
       })}
@@ -376,41 +451,221 @@ export function App({
   )
   const close = () => setDialog(null)
 
+  const layoutLabel =
+    layout === "stacked" ? "Put the panes side by side" : "Stack the panes"
+  const collectionName =
+    collections.find(({ path }) => path === dir)?.name ??
+    (dir || "No collection")
+  const environmentColor = (name?: string) => {
+    if (!name) return "var(--muted)"
+    const color =
+      collection?.environments.find((item) => item.name === name)?.color ?? ""
+    // The color comes from a file, so only a theme color name may enter the style.
+    return /^\w+$/.test(color) ? `var(--${color}, var(--info))` : "var(--info)"
+  }
+  const dirty = !!current && isDirty(current)
+  const busy = !!current?.sending
+  const requestActions: { label: string; dialog: DialogKind; off?: boolean }[] =
+    [
+      { label: "Rename", dialog: "rename", off: busy },
+      { label: "Duplicate", dialog: "duplicate" },
+      { label: "Discard changes", dialog: "discard", off: !dirty },
+      { label: "Delete", dialog: "delete", off: busy },
+    ]
+
+  const pickers: Record<
+    Picker,
+    () => {
+      placeholder: string
+      hint?: string
+      items: PaletteItem[]
+      onHighlight?: (item: PaletteItem) => void
+    }
+  > = {
+    commands: () => ({
+      placeholder: "Search requests and commands",
+      items: [
+        ...(current
+          ? [
+              busy
+                ? { group: "Request", label: "Cancel request", run: cancel }
+                : {
+                    group: "Request",
+                    label: "Send request",
+                    shortcut: shortcut("↵"),
+                    run: () => void send(),
+                  },
+              ...(dirty
+                ? [
+                    {
+                      label: "Save request",
+                      shortcut: shortcut("S"),
+                      run: () => void save(),
+                    },
+                  ]
+                : []),
+              ...requestActions
+                .filter(({ off }) => !off)
+                .map(({ label, dialog }) => ({
+                  label: `${label}…`,
+                  run: () => setDialog(dialog),
+                })),
+            ]
+          : []),
+        ...(collection
+          ? [
+              {
+                group: "Create",
+                label: "New request…",
+                shortcut: shortcut("N"),
+                run: () => setDialog("new-request"),
+              },
+              { label: "New folder…", run: () => setDialog("new-folder") },
+              {
+                group: "Switch",
+                label: "Switch environment…",
+                shortcut: shortcut("E"),
+                run: () => setPicker("environments"),
+              },
+            ]
+          : []),
+        {
+          ...(!collection && { group: "Switch" }),
+          label: "Switch collection…",
+          shortcut: shortcut("O"),
+          run: () => setPicker("collections"),
+        },
+        {
+          label: "Change theme…",
+          shortcut: shortcut("T"),
+          run: () => setPicker("themes"),
+        },
+        {
+          label: layoutLabel,
+          shortcut: shortcut("L"),
+          run: switchLayout,
+        },
+        ...allRequests(collection?.tree ?? []).map((request, index) => ({
+          ...(index === 0 && { group: "Go to request" }),
+          label: request.name,
+          detail: request.url,
+          method: request.method,
+          run: () => select(request.id),
+        })),
+      ],
+    }),
+    collections: () => ({
+      placeholder: "Switch collection",
+      items: collections.map(({ path, name }) => ({
+        label: name,
+        detail: path,
+        active: path === dir,
+        run: () => setDir(path),
+      })),
+    }),
+    environments: () => ({
+      placeholder: "Switch environment",
+      hint: "Also changes the terminal app",
+      items: [
+        ...(collection?.environments ?? []).map(({ name }) => ({
+          label: name,
+          dot: environmentColor(name),
+          active: name === environment,
+          run: () => switchEnvironment(name),
+        })),
+        {
+          label: "No environment",
+          dot: environmentColor(),
+          active: !environment,
+          run: () => switchEnvironment(undefined),
+        },
+      ],
+    }),
+    themes: () => ({
+      placeholder: "Change theme",
+      hint: "Also changes the terminal app",
+      items: themeChoices.map(({ name, detail, swatches }) => ({
+        label: name,
+        detail,
+        swatches,
+        active: name === theme,
+        run: () => configure({ theme: name }),
+      })),
+      onHighlight: ({ label }) => applyTheme(label),
+    }),
+  }
+
   return (
-    <div className="app">
-      <aside>
-        <select
-          aria-label="Collection"
-          value={dir}
-          title={dir}
-          onChange={(event) => setDir(event.target.value)}
+    <div className={isMac ? "app mac" : "app"}>
+      <header className="titlebar" data-tauri-drag-region>
+        <strong>Noodle</strong>
+        <span className="version">v{settings.version}</span>
+        <span className="slash">/</span>
+        <button
+          aria-haspopup="dialog"
+          title={`Switch collection  ${shortcut("O")}`}
+          onClick={() => setPicker("collections")}
         >
-          {collections.map((path) => (
-            <option key={path} value={path}>
-              {baseName(path)}
-            </option>
-          ))}
-        </select>
-        <input
-          ref={search}
-          type="search"
-          aria-label="Search requests"
-          placeholder="Search requests"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <div className="actions">
+          <span className="name">{collectionName}</span>
+          <Icon name="down" size={14} />
+        </button>
+        <span className="space" data-tauri-drag-region />
+        <button
+          className="icon-button"
+          aria-label="Commands"
+          title={`Commands  ${shortcut("K")}`}
+          onClick={() => setPicker("commands")}
+        >
+          <Icon name="search" />
+        </button>
+        <button
+          aria-haspopup="dialog"
+          aria-label={`Environment: ${environment ?? "none"}`}
+          title={`Switch environment  ${shortcut("E")}`}
+          disabled={!collection}
+          onClick={() => setPicker("environments")}
+        >
+          <span
+            className="dot"
+            style={{ background: environmentColor(environment) }}
+          />
+          <span className="name">{environment ?? "No environment"}</span>
+          <Icon name="down" size={14} />
+        </button>
+      </header>
+
+      <aside>
+        <div className="filter">
+          <label>
+            <Icon name="filter" size={14} />
+            <input
+              ref={search}
+              aria-label="Filter requests"
+              placeholder="Filter"
+              title={shortcut("F")}
+              spellCheck={false}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => event.key === "Escape" && setQuery("")}
+            />
+          </label>
           <button
-            disabled={!collection}
-            onClick={() => setDialog("new-request")}
-          >
-            New request
-          </button>
-          <button
+            className="icon-button"
+            aria-label="New folder"
+            title="New folder"
             disabled={!collection}
             onClick={() => setDialog("new-folder")}
           >
-            New folder
+            <Icon name="folder" />
+          </button>
+          <button
+            className="icon-button"
+            aria-label="New request"
+            title={`New request  ${shortcut("N")}`}
+            disabled={!collection}
+            onClick={() => setDialog("new-request")}
+          >
+            <Icon name="plus" />
           </button>
         </div>
         <nav aria-label="Requests">
@@ -422,7 +677,7 @@ export function App({
           {!dir && (
             <p className="hint">
               No collections yet. Run <code>noodle collection create</code>,
-              then reopen this window.
+              then come back to this window.
             </p>
           )}
           {dir && !collection && !loadError && (
@@ -441,66 +696,62 @@ export function App({
         {current ? (
           <>
             <header>
-              <div className="title">
-                <h1>{current.request.name}</h1>
-                <div className="actions">
+              {parentPath(selectedId!) && (
+                <span className="parent">
+                  {parentPath(selectedId!)} <span className="slash">/</span>
+                </span>
+              )}
+              <h1>{current.request.name}</h1>
+              {dirty && (
+                <button onClick={() => void save()}>
+                  Save <kbd>{shortcut("S")}</kbd>
+                </button>
+              )}
+              <button
+                className="icon-button"
+                aria-label={layoutLabel}
+                title={`${layoutLabel}  ${shortcut("L")}`}
+                onClick={switchLayout}
+              >
+                <Icon name={layout === "stacked" ? "columns" : "rows"} />
+              </button>
+              <button
+                className="icon-button"
+                aria-label="Request actions"
+                title="Request actions"
+                popoverTarget="request-menu"
+              >
+                <Icon name="more" />
+              </button>
+              <div id="request-menu" className="menu" popover="auto">
+                {requestActions.map(({ label, dialog, off }) => (
                   <button
-                    disabled={!!current.sending}
-                    onClick={() => setDialog("rename")}
+                    key={label}
+                    disabled={off}
+                    popoverTarget="request-menu"
+                    popoverTargetAction="hide"
+                    onClick={() => setDialog(dialog)}
                   >
-                    Rename
+                    {label}
                   </button>
-                  <button onClick={() => setDialog("duplicate")}>
-                    Duplicate
-                  </button>
-                  <button
-                    disabled={!!current.sending}
-                    onClick={() => setDialog("delete")}
-                  >
-                    Delete
-                  </button>
-                  <button
-                    disabled={!isDirty(current)}
-                    onClick={() => setDialog("discard")}
-                  >
-                    Discard changes
-                  </button>
-                  <button
-                    disabled={!isDirty(current)}
-                    onClick={() => void save()}
-                  >
-                    Save
-                  </button>
-                </div>
-              </div>
-              <div className="bar">
-                <UrlField key={key} request={current.draft} edit={edit} />
-                <select
-                  aria-label="Environment"
-                  value={environment}
-                  onChange={(event) =>
-                    setEnvironments((all) => ({
-                      ...all,
-                      [dir]: event.target.value,
-                    }))
-                  }
-                >
-                  <option value="">No environment</option>
-                  {collection?.environments.map(({ name }) => (
-                    <option key={name}>{name}</option>
-                  ))}
-                </select>
-                {current.sending ? (
-                  <button className="danger" onClick={cancel}>
-                    Cancel
-                  </button>
-                ) : (
-                  <button className="primary" onClick={() => void send()}>
-                    Send
-                  </button>
-                )}
+                ))}
               </div>
             </header>
+            <UrlField key={key} request={current.draft} edit={edit}>
+              {busy ? (
+                <button className="send" onClick={cancel}>
+                  Cancel
+                </button>
+              ) : (
+                <button
+                  className="send primary"
+                  title={`Send  ${shortcut("↵")}`}
+                  onClick={() => void send()}
+                >
+                  Send
+                </button>
+              )}
+            </UrlField>
             <Split layout={layout}>
               <RequestPane
                 key={`request ${key}`}
@@ -520,6 +771,8 @@ export function App({
                 sending={current.sending}
                 tab={responseTab}
                 onTab={setResponseTab}
+                onSend={() => void send()}
+                onEnvironment={() => setPicker("environments")}
               />
             </Split>
           </>
@@ -533,14 +786,29 @@ export function App({
           </p>
         )}
         {notice && (
-          <p
+          <div
             className={notice.error ? "notice error" : "notice"}
             role={notice.error ? "alert" : "status"}
           >
             {notice.text}
-          </p>
+            <button
+              className="icon-button"
+              aria-label="Dismiss"
+              onClick={() => setNotice(undefined)}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
         )}
       </main>
+
+      {picker && (
+        <Palette
+          key={picker}
+          {...pickers[picker]()}
+          onClose={() => setPicker(null)}
+        />
+      )}
 
       {dialog === "new-request" && (
         <Dialog
@@ -684,7 +952,7 @@ function Split({
   layout: "stacked" | "side-by-side"
   children: [React.ReactNode, React.ReactNode]
 }) {
-  const [share, setShare] = useState(45)
+  const [share, setShare] = useState(50)
   const box = useRef<HTMLDivElement>(null)
   const move = (next: number) => setShare(Math.min(80, Math.max(20, next)))
   return (
@@ -701,7 +969,7 @@ function Split({
         aria-orientation={layout === "stacked" ? "horizontal" : "vertical"}
         aria-valuenow={Math.round(share)}
         tabIndex={0}
-        onDoubleClick={() => setShare(45)}
+        onDoubleClick={() => setShare(50)}
         onKeyDown={({ key }) => {
           if (key === "ArrowUp" || key === "ArrowLeft") move(share - 5)
           if (key === "ArrowDown" || key === "ArrowRight") move(share + 5)

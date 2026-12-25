@@ -1,3 +1,5 @@
+import type { ReactNode } from "react"
+
 export function Tabs<T extends string>({
   tabs,
   value,
@@ -7,7 +9,7 @@ export function Tabs<T extends string>({
   tabs: readonly T[]
   value: T
   onChange: (tab: T) => void
-  badges?: Partial<Record<T, number>>
+  badges?: Partial<Record<T, ReactNode>>
 }) {
   return (
     <div className="tabs">
@@ -18,7 +20,7 @@ export function Tabs<T extends string>({
           onClick={() => onChange(tab)}
         >
           {tab}
-          {badges[tab] !== undefined && <sup>{badges[tab]}</sup>}
+          {badges[tab] !== undefined && <small>{badges[tab]}</small>}
         </button>
       ))}
     </div>

@@ -1,4 +1,5 @@
 import { useRef, useState } from "react"
+import { Icon } from "./Icon"
 import { duplicateNames, type Row } from "./rows"
 
 const BLANK: Row = { name: "", value: "", enabled: true }
@@ -93,12 +94,12 @@ export function RowsEditor({
             />
             {!fixedNames && (
               <button
-                className="quiet"
+                className="icon-button"
                 aria-label={`Remove ${row.name || nouns}`}
                 disabled={isNew}
                 onClick={() => edit(rows.filter((_, i) => i !== index))}
               >
-                ×
+                <Icon name="close" size={14} />
               </button>
             )}
           </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { formatJson } from "../../src/lang/formatJson"
 import type { TimelineBodyRef, TimelineEntry } from "../../src/schema"
 import {
@@ -18,17 +18,20 @@ import {
   formatRequestUrl,
   relativeTime,
 } from "../../src/ui/timeline/formatTimeline"
-import { CodeEditor } from "./CodeEditor"
+import { CodeEditor, searchEditor } from "./CodeEditor"
+import { Icon } from "./Icon"
 import { call, type SendResult } from "./noodle"
+import { shortMethod } from "./Palette"
+import { shortcut } from "./platform"
 import { Tabs } from "./Tabs"
 
 export const RESPONSE_TABS = [
   "Body",
   "Headers",
-  "Results",
   "Network",
   "Timeline",
   "Cookies",
+  "Results",
 ] as const
 export type ResponseTab = (typeof RESPONSE_TABS)[number]
 
@@ -104,6 +107,8 @@ export function ResponsePane({
   sending,
   tab,
   onTab,
+  onSend,
+  onEnvironment,
 }: {
   dir: string
   id: string
@@ -112,47 +117,89 @@ export function ResponsePane({
   sending?: Sending
   tab: ResponseTab
   onTab: (tab: ResponseTab) => void
+  onSend: () => void
+  onEnvironment: () => void
 }) {
   const response = result?.response
+  const section = useRef<HTMLElement>(null)
   const [copied, setCopied] = useState(false)
   useEffect(() => setCopied(false), [result])
-  const nothingYet = sending
-    ? sending.status === undefined
-      ? "Sending…"
-      : `Receiving… ${sending.status} · ${formatSize(sending.bytes ?? 0)}`
-    : "Press Send to see the response."
+  const error = failure ?? result?.error
+  const cancelled = result?.status === "cancelled"
+  const results = resultItems(result?.execution)
+  const failed = results.filter(({ passed }) => !passed).length
+  const showsText =
+    tab === "Body" && !!response?.body && response.bodyKind !== "binary"
+  const nothingYet = sending ? (
+    <Waiting />
+  ) : (
+    <div className="empty">
+      <Icon name="send" size={22} />
+      Send the request to see its response
+      <kbd>{shortcut("↵")}</kbd>
+    </div>
+  )
 
   return (
-    <section className="pane" aria-label="Response">
-      <div className="response-bar">
-        <Tabs tabs={RESPONSE_TABS} value={tab} onChange={onTab} />
-        <div className="meta" role="status">
-          {sending ? (
-            nothingYet
+    <section className="pane" aria-label="Response" ref={section}>
+      <Tabs
+        tabs={RESPONSE_TABS}
+        value={tab}
+        onChange={onTab}
+        badges={{
+          Results: failed ? (
+            <span className="s4">{failed} failed</span>
+          ) : (
+            results.length || undefined
+          ),
+        }}
+      />
+      <div className="meta">
+        <div role="status">
+          {sending?.status !== undefined ? (
+            <>
+              <Status code={sending.status} />
+              <span>Receiving {formatSize(sending.bytes ?? 0)}</span>
+            </>
           ) : response ? (
             <>
-              <strong className={statusClass(response.status)}>
-                {response.status} {response.statusText}
-              </strong>
+              <Status code={response.status} text={response.statusText} />
               <span>{Math.round(response.timeMs)} ms</span>
               <span>
                 {formatTransferSize(response.size, response.transfer)}
               </span>
+              {cancelled && <span>Cancelled</span>}
             </>
           ) : null}
         </div>
+        {showsText && (
+          <>
+            <button
+              className="icon-button"
+              aria-label="Search in the body"
+              title={`Search in the body  ${shortcut("F")}`}
+              onClick={() => searchEditor(section.current!)}
+            >
+              <Icon name="search" />
+            </button>
+            <button
+              className={copied ? "icon-button s2" : "icon-button"}
+              aria-label={copied ? "Copied" : "Copy the body"}
+              title={copied ? "Copied" : "Copy the body"}
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(response.body)
+                  .then(() => setCopied(true))
+              }
+            >
+              <Icon name={copied ? "check" : "copy"} />
+            </button>
+          </>
+        )}
       </div>
-      {failure && (
-        <p className="error" role="alert">
-          {failure}
-        </p>
-      )}
-      {result?.error && (
-        <p
-          className={result.status === "cancelled" ? "hint" : "error"}
-          role="alert"
-        >
-          {result.error}
+      {error && (response || !NEEDS_RESPONSE.includes(tab)) && (
+        <p className={cancelled ? "hint" : "error"} role="alert">
+          {error}
         </p>
       )}
       {result?.warnings.map((warning) => (
@@ -160,14 +207,35 @@ export function ResponsePane({
           {warning}
         </p>
       ))}
+      {showsText && response.bodyTruncated && (
+        <p className="warning">
+          Only the first {formatSize(response.size)} are shown.
+        </p>
+      )}
       {tab === "Timeline" ? (
         <Timeline dir={dir} id={id} version={result} />
       ) : tab === "Results" ? (
-        <Results execution={result?.execution} />
+        <Results items={results} />
       ) : tab === "Network" ? (
         <Network result={result} empty={nothingYet} />
       ) : !response ? (
-        !result && !failure && <p className="empty">{nothingYet}</p>
+        error ? (
+          <div className="empty" role="alert">
+            {!cancelled && <Icon name="alert" size={24} />}
+            <strong>{cancelled ? "Request cancelled" : "No response"}</strong>
+            {!cancelled && <span className="reason">{error}</span>}
+            <div className="actions">
+              <button onClick={onSend}>
+                {cancelled ? "Send again" : "Try again"}
+              </button>
+              {!cancelled && (
+                <button onClick={onEnvironment}>Switch environment</button>
+              )}
+            </div>
+          </div>
+        ) : (
+          nothingYet
+        )
       ) : tab === "Headers" ? (
         <div className="scroll">
           <HeaderTable title="Received" headers={pairs(response.headers)} />
@@ -183,30 +251,34 @@ export function ResponsePane({
           This version cannot show or save it.
         </p>
       ) : response.body ? (
-        <>
-          <div className="toolbar">
-            <button
-              className="quiet"
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(response.body)
-                  .then(() => setCopied(true))
-              }
-            >
-              {copied ? "Copied" : "Copy"}
-            </button>
-            {response.bodyTruncated && (
-              <span className="warning">
-                Only the first {formatSize(response.size)} are shown.
-              </span>
-            )}
-          </div>
-          <Body text={response.body} headers={response.headers} />
-        </>
+        <Body text={response.body} headers={response.headers} />
       ) : (
         <p className="empty">The response has no body.</p>
       )}
     </section>
+  )
+}
+
+// Without a response, these tabs explain why instead of showing their content.
+const NEEDS_RESPONSE: ResponseTab[] = ["Body", "Headers", "Cookies"]
+
+function Status({ code, text = "" }: { code: number; text?: string }) {
+  return (
+    <strong className={statusClass(code)}>
+      <span className="dot" />
+      <span>
+        {code} {text}
+      </span>
+    </strong>
+  )
+}
+
+function Waiting() {
+  return (
+    <div className="empty">
+      <span className="spinner" />
+      Waiting for the response
+    </div>
   )
 }
 
@@ -249,8 +321,8 @@ function Cookies({
   )
 }
 
-function Results({ execution }: { execution?: SendResult["execution"] }) {
-  const items = [
+function resultItems(execution?: SendResult["execution"]) {
+  return [
     ...(execution?.scripts?.results ?? []).map((script) => ({
       passed: script.success,
       name: `${script.phase === "pre" ? "Pre" : "Post"} script (${script.scope})`,
@@ -277,6 +349,9 @@ function Results({ execution }: { execution?: SendResult["execution"] }) {
       detail: error.message,
     })),
   ]
+}
+
+function Results({ items }: { items: ReturnType<typeof resultItems> }) {
   if (!items.length)
     return (
       <p className="empty">
@@ -298,8 +373,8 @@ function Results({ execution }: { execution?: SendResult["execution"] }) {
   )
 }
 
-function Network({ result, empty }: { result?: SendResult; empty: string }) {
-  if (!result?.network?.length) return <p className="empty">{empty}</p>
+function Network({ result, empty }: { result?: SendResult; empty: ReactNode }) {
+  if (!result?.network?.length) return empty
   const { response, network } = result
   const phases = response
     ? timingWaterfall(response, TRACK).filter(({ ms }) => ms !== undefined)
@@ -311,15 +386,16 @@ function Network({ result, empty }: { result?: SendResult; empty: string }) {
           {phases.map(({ label, ms, offset, width }) => (
             <div key={label}>
               <span>{label}</span>
-              <span>{formatPhase(ms)}</span>
               <div>
                 <i
+                  className={label === "Wait" ? "wait" : ""}
                   style={{
                     marginLeft: `${(offset / TRACK) * 100}%`,
                     width: `${(width / TRACK) * 100}%`,
                   }}
                 />
               </div>
+              <span className="mono">{formatPhase(ms)}</span>
             </div>
           ))}
         </div>
@@ -333,7 +409,7 @@ function Network({ result, empty }: { result?: SendResult; empty: string }) {
           }))}
         />
       )}
-      <table>
+      <table className="events">
         <caption>Events</caption>
         <tbody>
           {network.map((event, index) => (
@@ -393,7 +469,7 @@ function Timeline({
               onClick={() => setOpen(open === key ? null : key)}
             >
               <span className={`method ${entry.request.method}`}>
-                {entry.request.method}
+                {shortMethod(entry.request.method)}
               </span>
               <strong
                 className={entryIsError(entry) ? "s4" : statusClass(status)}

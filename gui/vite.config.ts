@@ -7,5 +7,7 @@ const stub = fileURLToPath(new URL("./src/hostStub.ts", import.meta.url))
 export default defineConfig({
   plugins: [react()],
   resolve: { alias: { "@opentui/core": stub, bun: stub, "node:net": stub } },
+  // The content security policy blocks fonts that Vite would inline.
+  build: { assetsInlineLimit: 0 },
   server: { port: 1420, strictPort: true, fs: { allow: [".."] } },
 })

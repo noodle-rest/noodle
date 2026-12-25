@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { formatJson } from "../../src/lang/formatJson"
 import type { BodyType, FormEntry, Method, Request } from "../../src/schema"
 import {
@@ -11,6 +11,7 @@ import { CodeEditor } from "./CodeEditor"
 import { headersToRows, rowsToHeaders } from "./rows"
 import { RowsEditor } from "./RowsEditor"
 import { Tabs } from "./Tabs"
+import { urlParts } from "./urlParts"
 
 export const REQUEST_TABS = [
   "Headers",
@@ -54,7 +55,16 @@ export function urlPatch(request: Request, url: string): Partial<Request> {
   }
 }
 
-export function UrlField({ request, edit }: { request: Request; edit: Edit }) {
+export function UrlField({
+  request,
+  edit,
+  children,
+}: {
+  request: Request
+  edit: Edit
+  /** The Send button. */
+  children: ReactNode
+}) {
   // The stored URL is normalized, so typing works on its own copy.
   const [typed, setTyped] = useState<string | null>(null)
   const url = buildDisplayUrl(request.url, request.params) ?? ""
@@ -70,19 +80,29 @@ export function UrlField({ request, edit }: { request: Request; edit: Edit }) {
           <option key={method}>{method}</option>
         ))}
       </select>
-      <input
-        className="mono"
-        aria-label="URL"
-        placeholder="https://api.example.com/users"
-        spellCheck={false}
-        value={typed ?? url}
-        onFocus={() => setTyped(url)}
-        onBlur={() => setTyped(null)}
-        onChange={(event) => {
-          setTyped(event.target.value)
-          edit(urlPatch(request, event.target.value))
-        }}
-      />
+      <div className="url-text mono">
+        <input
+          aria-label="URL"
+          placeholder="https://api.example.com/users"
+          spellCheck={false}
+          value={typed ?? url}
+          onFocus={() => setTyped(url)}
+          onBlur={() => setTyped(null)}
+          onChange={(event) => {
+            setTyped(event.target.value)
+            edit(urlPatch(request, event.target.value))
+          }}
+        />
+        {/* Covers the input while it is not being edited. */}
+        <span aria-hidden>
+          {urlParts(url).map(({ text, kind }, index) => (
+            <span key={index} className={`part-${kind}`}>
+              {text}
+            </span>
+          ))}
+        </span>
+      </div>
+      {children}
     </div>
   )
 }
@@ -177,6 +197,7 @@ function BodyTab({ request, edit }: { request: Request; edit: Edit }) {
     <>
       <div className="toolbar">
         <select
+          className="plain"
           aria-label="Body type"
           value={type}
           onChange={(event) =>
@@ -189,9 +210,14 @@ function BodyTab({ request, edit }: { request: Request; edit: Edit }) {
             </option>
           ))}
         </select>
+        {formatError && (
+          <span className="error" role="alert">
+            The body is not valid JSON, so it was not formatted.
+          </span>
+        )}
         {type === "json" && (
           <button
-            className="quiet"
+            className="plain end"
             onClick={() => {
               const formatted = formatJson(body)
               // formatJson returns text that it cannot parse unchanged.
@@ -205,11 +231,6 @@ function BodyTab({ request, edit }: { request: Request; edit: Edit }) {
           >
             Format
           </button>
-        )}
-        {formatError && (
-          <span className="error" role="alert">
-            The body is not valid JSON, so it was not formatted.
-          </span>
         )}
       </div>
       {type === "json" || type === "xml" ? (
@@ -288,7 +309,7 @@ function SettingsTab({
         <small>Separate tags with commas.</small>
       </label>
       <label>
-        <span>Timeout (ms)</span>
+        <span>Timeout in milliseconds</span>
         <input
           type="number"
           min={0}
@@ -348,7 +369,7 @@ function SettingsTab({
           }
         />
       </label>
-      <label>
+      <label className="tall">
         <span>Description</span>
         <textarea
           rows={5}
