@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util"
 import {
   createProxyCredentialQueue,
   type ProxyCredentialQueue,
@@ -82,7 +83,7 @@ import type { TlsPolicy } from "../tls"
 import { useRequestDraft } from "../hooks/useRequestDraft"
 import { useEditBrowse } from "../hooks/useEditBrowse"
 import { useCollectionRunner } from "../hooks/useCollectionRunner"
-import { folderEqual, useFolderDraft } from "../hooks/useFolderDraft"
+import { useFolderDraft } from "../hooks/useFolderDraft"
 import { useFolderEditBrowse } from "../hooks/useFolderEditBrowse"
 import { useEnvironments } from "../hooks/useEnvironments"
 import { useEnvironmentEditor } from "../hooks/useEnvironmentEditor"
@@ -597,11 +598,12 @@ export function AppInner({
   const prepareFolder = useCallback(
     async (folder: Folder) => {
       const target = formattingTarget.current
-      // A reload replaces the folder object without changing its fields.
-      const unchanged = () => {
-        const current = folderDraftRef.current.folderDraft
-        return current?.path === folder.path && folderEqual(current, folder)
-      }
+      // A reload replaces the folder object, and requests may come and go.
+      const unchanged = () =>
+        isDeepStrictEqual(
+          { ...folderDraftRef.current.folderDraft, children: [] },
+          { ...folder, children: [] },
+        )
       const result = await formatCodeFields(folder, scriptDiagnostics)
       if (!unchanged())
         throw new Error("Folder changed while formatting; save again")
