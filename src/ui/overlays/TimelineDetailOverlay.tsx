@@ -369,7 +369,10 @@ export function TimelineDetailOverlay({
     let active = true
     onLoadBodyRef.current(savedRef).then(
       (body) => active && setSaved({ ref: savedRef, body }),
-      () => active && setSaved({ ref: savedRef }),
+      // A failed second read keeps the body of the first one.
+      () =>
+        active &&
+        setSaved((last) => (last?.ref === savedRef ? last : { ref: savedRef })),
     )
     return () => {
       active = false

@@ -1064,6 +1064,28 @@ describe("buildTimelineEntry", () => {
       true,
     )
     expect(JSON.stringify(literal)).not.toContain("pa$word")
+    // A send that fails before it is prepared resolves the values here.
+    const failed = buildTimelineEntry(
+      {
+        ...base,
+        bodyType: "urlencoded",
+        formData: [
+          field("pwd", "$P"),
+          field("repeat", "$P"),
+          field("pin", "$SHORT"),
+          field("city", "Canada"),
+        ],
+      },
+      { status: "error", error: new Error("Missing variable") },
+      "prod",
+      { name: "prod", vars: { P: "pa$word", SHORT: "   a" } },
+    )
+    expect(failed.request.formData?.map(({ value }) => value)).toEqual([
+      "[REDACTED]",
+      "[REDACTED]",
+      "[REDACTED]",
+      "Canada",
+    ])
     const binary = buildTimelineEntry(
       { ...base, bodyType: "binary", filePath: "./$CITY.bin", formData: [] },
       result,

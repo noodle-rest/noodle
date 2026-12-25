@@ -90,13 +90,13 @@ export function buildTimelineEntry(
   const hiddenFieldValues = (formFields ?? [])
     .filter((field) => field.type === "text" && hidesField(field))
     .map((field) => resolvePublicVars(field.value))
-    .filter((value) => value.length >= MIN_COOKIE_SUBSTRING_LENGTH)
+    .filter((value) => value.trim().length >= MIN_COOKIE_SUBSTRING_LENGTH)
   secretValues.push(
-    ...[
-      ...requestSensitiveValues(req).map(resolvePublicVars),
-      ...hiddenFieldValues,
+    ...requestSensitiveValues(req)
+      .map(resolvePublicVars)
       // A prepared value holds no references, only literal dollar signs.
-    ].filter((value) => prepared || variableReferences(value).length === 0),
+      .filter((value) => prepared || variableReferences(value).length === 0),
+    ...hiddenFieldValues,
     ...(response ? responseSensitiveValues(response) : []),
   )
   const redact = (value: string) => redactKnownSecrets(value, secretValues)
