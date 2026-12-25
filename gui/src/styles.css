@@ -132,7 +132,6 @@ kbd {
   gap: 2px;
   padding: 0 10px 0 16px;
   background: var(--backgroundPanel);
-  border-bottom: 1px solid var(--line);
 }
 /* Room for the window buttons, which macOS draws over the page. */
 .mac .titlebar {
@@ -156,12 +155,6 @@ kbd {
   color: var(--muted);
   font-size: 13px;
 }
-.request-name {
-  /* A long name is cut before anything else gets smaller. */
-  flex-shrink: 99999;
-  padding: 0 8px;
-  font-weight: 500;
-}
 .slash {
   color: var(--muted);
   opacity: 0.6;
@@ -175,7 +168,9 @@ aside {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  margin: var(--gap) 0 var(--gap) var(--gap);
+  margin: 2px 0 2px var(--gap);
+  /* Here and not in the list, so that it stays while scrolling. */
+  padding: 6px 0;
 }
 nav {
   flex: 1;
@@ -259,7 +254,7 @@ main {
   flex-direction: column;
   gap: var(--gap);
   min-height: 0;
-  padding: var(--gap) var(--gap) var(--gap) 0;
+  padding: 2px var(--gap) 2px 0;
 }
 .menu {
   position: fixed;
@@ -809,7 +804,6 @@ textarea.field {
   grid-template-columns: subgrid;
   align-items: center;
   background: var(--backgroundPanel);
-  border-top: 1px solid var(--line);
 }
 .create {
   display: flex;
@@ -817,7 +811,6 @@ textarea.field {
   align-self: stretch;
   gap: 2px;
   padding: 0 8px;
-  border-right: 1px solid var(--line);
 }
 /* In a narrow sidebar, New folder gets shorter first. */
 .create :is(button:last-child, .label, .name) {

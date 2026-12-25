@@ -743,18 +743,6 @@ export function App({ initial }: { initial: Settings }) {
           <span className="name">{collectionName}</span>
           <ChevronDown size={14} />
         </button>
-        {current && (
-          <>
-            <span className="slash">/</span>
-            <span
-              className="name request-name"
-              title={current.request.name}
-              data-tauri-drag-region
-            >
-              {current.request.name}
-            </span>
-          </>
-        )}
         <span className="space" data-tauri-drag-region />
         {dirty && (
           <button onClick={() => void save()}>
