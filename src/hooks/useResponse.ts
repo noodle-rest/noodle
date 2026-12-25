@@ -83,6 +83,7 @@ export function useResponse(
     dispatchEnvironment?: Environment,
     runSecretValues?: RedactionSecret[],
     prepared?: boolean,
+    sentAt?: number,
   ) => void,
   collection?: Collection,
   requestPath?: string,
@@ -187,6 +188,7 @@ async function runSend(
         dispatchEnvironment?: Environment,
         runSecretValues?: RedactionSecret[],
         prepared?: boolean,
+        sentAt?: number,
       ) => void)
     | undefined
   >,
@@ -198,6 +200,7 @@ async function runSend(
   collectionDir?: string,
   onEnvironmentPersisted?: () => Promise<void>,
 ): Promise<void> {
+  const sentAt = Date.now()
   const runScope = new RunScope()
   const publishResult = (result: CachedResult) => {
     if (latestSignalsRef.current.get(req.id) !== signal) return
@@ -368,6 +371,7 @@ async function runSend(
         env,
         lifecycle.secretValues,
         lifecycle.prepared !== undefined,
+        sentAt,
       )
       return
     }
@@ -396,6 +400,7 @@ async function runSend(
         env,
         lifecycle.secretValues,
         lifecycle.prepared !== undefined,
+        sentAt,
       )
       return
     }
@@ -414,6 +419,7 @@ async function runSend(
       env,
       lifecycle.secretValues,
       true,
+      sentAt,
     )
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") {
@@ -427,7 +433,7 @@ async function runSend(
       error: err,
     }
     publishResult(result)
-    onCompleteRef.current?.(req, result, env, undefined, false)
+    onCompleteRef.current?.(req, result, env, undefined, false, sentAt)
   } finally {
     clearTimeout(streamTimer)
     if (visibleSignalRef.current === signal) visibleSignalRef.current = null

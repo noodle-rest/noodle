@@ -705,13 +705,13 @@ describe("moveTimeline", () => {
         expect(bodies).toHaveLength(1)
         // A send that finishes now must not overwrite the kept file.
         if (failure === "unreadable") {
-          await save("old", "late")
+          await saveTimelineEntry(dir, "old", sent("old", "late"), 50, 0)
           expect(await readFile(path, "utf8")).toBe(before)
           expect(await loadTimeline(dir, "new")).toHaveLength(1)
         }
         expect(
           (await readdir(join(dir, ".timeline"))).filter((name) =>
-            name.endsWith(".tmp"),
+            /^new\.yml\.bodies$|\.tmp$/.test(name),
           ),
         ).toEqual([])
       } finally {
@@ -756,27 +756,35 @@ describe("moveTimeline", () => {
     },
   )
 
-  it("saves a send that finishes after renames under the current ID", async () => {
-    await save("a", "first", 1)
-    await moveTimeline(dir, "a", "b")
-    await moveTimeline(dir, "b", "c")
-    const persisted = await save("a", LARGE, 2)
-    expect(persisted.request.id).toBe("c")
-    const entries = await loadTimeline(dir, "c")
-    expect(entries.map((entry) => entry.timestamp)).toEqual([2, 1])
-    expect(
-      await loadTimelineBody(dir, "c", entries[0]!.response!.bodyRef!),
-    ).toBe(LARGE)
-    expect(await exists(".timeline/a.yml")).toBe(false)
+  it("saves a late send with the request that started it, also after an ID is reused", async () => {
+    const saveSentAt = (id: string, timestamp: number, sentAt: number) =>
+      saveTimelineEntry(dir, id, sent(id, LARGE, timestamp), 50, sentAt)
+    const timestamps = async (id: string) =>
+      (await loadTimeline(dir, id)).map((entry) => entry.timestamp)
+    const clock = spyOn(Date, "now")
+    try {
+      await save("a", "first", 1)
+      clock.mockReturnValue(100)
+      await moveTimeline(dir, "a", "b")
+      // Another request uses "a" and is renamed as well.
+      clock.mockReturnValue(200)
+      await moveTimeline(dir, "a", "c")
+      clock.mockReturnValue(300)
+      await moveTimeline(dir, "b", "d")
 
-    // A new request at the old ID keeps its own history.
-    await writeFile(join(dir, "a.yml"), "name: A\n")
-    await save("a", "own", 3)
-    expect(await loadTimeline(dir, "a")).toHaveLength(1)
-    await rm(join(dir, "a.yml"))
-    await moveTimeline(dir, "c", "a")
-    await save("b", "late", 4)
-    expect((await loadTimeline(dir, "a"))[0]!.timestamp).toBe(4)
+      const persisted = await saveSentAt("a", 2, 50)
+      expect(persisted.request.id).toBe("d")
+      const ref = (await loadTimeline(dir, "d"))[0]!.response!.bodyRef!
+      expect(await loadTimelineBody(dir, "d", ref)).toBe(LARGE)
+      await saveSentAt("a", 3, 150)
+      await saveSentAt("a", 4, 250)
+      await save("a", "no start time", 5)
+      expect(await timestamps("d")).toEqual([2, 1])
+      expect(await timestamps("c")).toEqual([3])
+      expect(await timestamps("a")).toEqual([5, 4])
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it.each(["../outside", "/tmp/x", ".hidden/x", "a//b", ""])(

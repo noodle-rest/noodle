@@ -10,7 +10,8 @@ import {
 export interface UseTimelineResult {
   entries: TimelineEntry[]
   loading: boolean
-  appendEntry: (entry: TimelineEntry) => Promise<void>
+  /** `sentAt` finds the current ID of a request renamed during the send. */
+  appendEntry: (entry: TimelineEntry, sentAt?: number) => Promise<void>
   reload: () => Promise<void>
 }
 
@@ -107,11 +108,17 @@ export function useTimeline(
   }, [collectionDir, entries, hydrateLatestResponseBody, requestId])
 
   const appendEntry = useCallback(
-    async (entry: TimelineEntry) => {
+    async (entry: TimelineEntry, sentAt?: number) => {
       if (!collectionDir) return
       if (maxEntries === 0) return
       const save = saveChainRef.current.then(() =>
-        saveTimelineEntry(collectionDir, entry.request.id, entry, maxEntries),
+        saveTimelineEntry(
+          collectionDir,
+          entry.request.id,
+          entry,
+          maxEntries,
+          sentAt,
+        ),
       )
       saveChainRef.current = save.then(() => {}).catch(() => {})
       const persisted = await save

@@ -756,6 +756,7 @@ export function AppInner({
       dispatchEnvironment?: Environment,
       runSecretValues: RedactionSecret[] = [],
       prepared = false,
+      sentAt?: number,
     ) => {
       timeline
         .appendEntry(
@@ -772,6 +773,7 @@ export function AppInner({
             ].filter((value) => typeof value !== "string" || Boolean(value)),
             prepared,
           ),
+          sentAt,
         )
         .then(() => setHistoryVersion((version) => version + 1))
         .catch(() => showToast("Failed to save request history", "error"))
