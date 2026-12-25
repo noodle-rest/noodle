@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto"
 import { access, readFile } from "node:fs/promises"
-import { join } from "node:path"
-import { loadConfig } from "../config"
+import { basename, join } from "node:path"
+import pkg from "../../package.json" with { type: "json" }
+import {
+  CONFIG_FILE_NAME,
+  loadConfig,
+  saveConfig,
+  type NoodleConfig,
+} from "../config"
 import { slugify } from "../converters/shared"
 import { listEnvironmentsWithColors } from "../env/listWithColors"
 import { STREAM_RETAIN_LIMIT } from "../executionBounds"
@@ -16,6 +22,7 @@ import {
   moveTimeline,
   saveFolder,
   saveRequest,
+  saveSettings,
   saveTimelineEntry,
 } from "../filestore"
 import { lang } from "../lang"
@@ -40,6 +47,7 @@ import {
   saveLastRequest,
 } from "../ui/tabs/uiState"
 import { getNoodleConfigDir } from "../userPath"
+import * as yaml from "../yaml"
 import {
   closeCookieJar,
   collectionTree,
@@ -281,7 +289,45 @@ export function createServer(emit: (event: ServeEvent) => void) {
   const methods = {
     async settings() {
       const { theme, layout, collections } = loadConfig(getNoodleConfigDir())
-      return { theme, layout, collections }
+      return {
+        version: pkg.version,
+        theme,
+        layout,
+        collections: await Promise.all(
+          collections.map(async (path) => ({
+            path,
+            name:
+              (await loadSettings(path).catch(() => null))?.name ??
+              basename(path),
+          })),
+        ),
+      }
+    },
+
+    // shortcut: a running TUI keeps its own copy of the config, and its next change
+    // replaces this one; watch the file when themes are shared live.
+    async configure(change: Partial<Pick<NoodleConfig, "theme" | "layout">>) {
+      const dir = getNoodleConfigDir()
+      const file = join(dir, CONFIG_FILE_NAME)
+      // loadConfig reads a broken file as empty, and saving that would lose it.
+      if (await exists(file)) {
+        const saved = yaml.load(await readFile(file, "utf8"))
+        if (!saved || typeof saved !== "object")
+          throw new Error(`${CONFIG_FILE_NAME} could not be read`)
+      }
+      const { theme, layout } = change
+      saveConfig(dir, {
+        ...loadConfig(dir),
+        ...(theme && { theme }),
+        ...(layout && { layout }),
+      })
+    },
+
+    async setEnvironment(params: { dir: string; environment?: string }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { environment } = params
+      await environmentFor(root, environment)
+      await saveSettings(root, { ...(await loadSettings(root)), environment })
     },
 
     async open({ dir }: { dir: string }) {

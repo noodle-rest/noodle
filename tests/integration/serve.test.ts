@@ -129,6 +129,40 @@ describe("noodle serve", () => {
     })
   })
 
+  it("shares the theme, layout, and environment with the TUI", async () => {
+    const config = join(home, ".config", "noodle", "config.yml")
+    await mkdir(join(home, ".config", "noodle"), { recursive: true })
+    await writeFile(
+      config,
+      `confirm_undo_all: false\ncollections:\n  - ${JSON.stringify(dir)}\n`,
+    )
+    await call("configure", { theme: "nord" })
+    await call("configure", { layout: "side-by-side" })
+    expect(await call("settings")).toMatchObject({
+      theme: "nord",
+      layout: "side-by-side",
+      collections: [{ path: dir, name: "collection" }],
+    })
+    expect(await readFile(config, "utf8")).toContain("confirm_undo_all: false")
+
+    for (const broken of ["collections: [", ""]) {
+      await writeFile(config, broken)
+      await expect(call("configure", { theme: "dracula" })).rejects.toThrow()
+      expect(await readFile(config, "utf8")).toBe(broken)
+    }
+
+    await call("setEnvironment", { dir })
+    expect((await call("open", { dir })).environment).toBeUndefined()
+    await call("setEnvironment", { dir, environment: "local" })
+    expect((await call("open", { dir })).environment).toBe("local")
+    await expect(
+      call("setEnvironment", { dir, environment: "missing" }),
+    ).rejects.toThrow()
+    const settings = await readFile(requestFile("settings"), "utf8")
+    expect(settings).toContain("environment: local")
+    expect(settings).toContain("setup: users/get")
+  })
+
   it("saves a draft and refuses to overwrite a change on disk", async () => {
     const { request, version } = await call("get", { dir, id: "ping" })
     const saved = await call("save", {

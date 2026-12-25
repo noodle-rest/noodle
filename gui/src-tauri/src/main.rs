@@ -154,7 +154,7 @@ mod tests {
         BufReader::new(child.stdout.take().unwrap())
             .read_line(&mut line)
             .unwrap();
-        assert!(line.starts_with(r#"{"id":1,"result":{"theme":"#), "{line}");
+        assert!(line.starts_with(r#"{"id":1,"result":{"version":"#), "{line}");
         drop(stdin);
         assert!(child.wait().unwrap().success());
     }
