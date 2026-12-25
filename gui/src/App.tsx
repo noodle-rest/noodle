@@ -710,7 +710,6 @@ export function App({ initial }: { initial: Settings }) {
             style={{ background: environmentColor(environment) }}
           />
           <span className="name">{environment ?? "No environment"}</span>
-          <ChevronDown size={14} />
         </button>
       </header>
 

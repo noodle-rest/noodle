@@ -198,6 +198,7 @@ ul {
   font-size: 12px;
   letter-spacing: 1px;
   font-weight: 400;
+  opacity: 0.85;
 }
 .row .dot {
   width: 6px;
@@ -207,6 +208,18 @@ ul {
 .row.folder {
   gap: 6px;
   padding-left: calc(4px + var(--depth) * 16px);
+}
+/* A line under the arrow of a folder, along everything inside it. */
+nav ul ul {
+  position: relative;
+}
+nav ul ul::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(var(--depth) * 16px - 5px);
+  width: 1px;
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
+  pointer-events: none;
 }
 .folder .lucide-chevron-down {
   transform: rotate(-90deg);
@@ -320,27 +333,29 @@ main {
 .url-text:not(:focus-within) input:not(:placeholder-shown) {
   color: transparent;
 }
-.part-variable {
+.part-variable,
+.part-path {
   padding: 3px 4px;
   border-radius: 4px;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 14%, transparent);
-}
-/* Variables and Send share one tint. */
-.part-variable,
-.app .send.primary {
-  background: color-mix(in srgb, var(--primary) 14%, transparent);
-  color: var(--primary);
-  font-weight: 400;
-}
-.app .send.primary:hover:enabled {
-  background: color-mix(in srgb, var(--primary) 24%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
 }
 /* At the start, the text stays where the input has it. */
 .part-variable:first-child {
   margin-left: -4px;
 }
-.part-path {
+/* Variables, path parameters, and Send share one look: a tint of their text. */
+.part-variable,
+.part-path,
+.app .send.primary {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: var(--primary);
+  font-weight: 400;
+}
+.url-text .part-path {
   color: var(--info);
+}
+.app .send.primary:hover:enabled {
+  background: color-mix(in srgb, currentColor 24%, transparent);
 }
 .part-query {
   color: var(--muted);
