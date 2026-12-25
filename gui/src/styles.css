@@ -160,6 +160,9 @@ kbd {
   color: var(--muted);
   opacity: 0.6;
 }
+.titlebar .lucide-panel-left {
+  stroke-width: 1.25;
+}
 .titlebar .lucide-chevron-down {
   color: var(--muted);
 }
