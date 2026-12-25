@@ -75,3 +75,42 @@ export function variableReferenceName(value: string): string | undefined {
 export function isVariableReference(value: string): boolean {
   return variableReferenceName(value) !== undefined
 }
+
+/** The variable at the cursor; `prefix` is the part of its name before it. */
+export interface TypedVariable {
+  start: number
+  end: number
+  prefix: string
+}
+
+// Completion for the TUI and the desktop app, which cannot load Node modules.
+export function variableTokenAt(
+  value: string,
+  cursor: number,
+): TypedVariable | null {
+  let start = cursor
+  while (start > 0 && /\w/.test(value[start - 1]!)) start--
+  if (start === 0 || value[start - 1] !== "$") return null
+
+  const dollar = start - 1
+  let dollarRunStart = dollar
+  while (dollarRunStart > 0 && value[dollarRunStart - 1] === "$") {
+    dollarRunStart--
+  }
+  if ((dollar - dollarRunStart + 1) % 2 === 0) return null
+  start = dollar
+  let end = cursor
+  while (end < value.length && /\w/.test(value[end]!)) end++
+
+  return { start, end, prefix: value.slice(start + 1, cursor) }
+}
+
+export function getVariableSuggestions(
+  names: Iterable<string>,
+  prefix: string,
+): string[] {
+  const normalizedPrefix = prefix.toLowerCase()
+  return [...new Set(names)]
+    .filter((name) => name.toLowerCase().includes(normalizedPrefix))
+    .sort((a, b) => a.localeCompare(b))
+}

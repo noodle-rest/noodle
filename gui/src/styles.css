@@ -297,6 +297,45 @@ main {
 .menu svg {
   color: var(--primary);
 }
+/* The list of completions looks like a menu. */
+.completions.cm-tooltip-below {
+  margin-top: 10px;
+}
+.completions.cm-tooltip-above {
+  margin-top: -10px;
+}
+:root .cm-tooltip.completions.cm-tooltip-autocomplete {
+  background: var(--pop);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+}
+:root .cm-tooltip.completions.cm-tooltip-autocomplete > ul {
+  min-width: 170px;
+  max-width: min(420px, 100vw - 16px);
+  /* Ten rows, like the TUI. */
+  max-height: 290px;
+  padding: 5px;
+  font-size: 13px;
+  font-family: var(--mono);
+}
+:root .cm-tooltip.completions.cm-tooltip-autocomplete > ul > li {
+  padding: 0 8px;
+  border-radius: 5px;
+  line-height: 28px;
+}
+:root
+  .cm-tooltip.completions.cm-tooltip-autocomplete
+  > ul
+  > li:is(:hover, [aria-selected]) {
+  background: var(--hover);
+  color: var(--text);
+}
+:root .completions .cm-completionMatchedText {
+  color: var(--primary);
+  text-decoration: none;
+}
 :is(.menu, .pick) .method {
   font-weight: 400;
 }
@@ -318,41 +357,45 @@ main {
   padding: 0 4px;
   border-radius: 5px;
 }
-.url-text {
-  position: relative;
+.var-input {
   flex: 1;
-  align-self: stretch;
+  min-width: 0;
   margin: 0 5px 0 13px;
-  font-size: 14px;
 }
-.url-text input,
-.url-text > span {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0 6px;
+.var-input .cm-editor {
+  outline: none;
+}
+.var-input .cm-scroller {
+  overflow-x: auto;
   font-size: 14px;
   font-family: inherit;
   line-height: 40px;
-  letter-spacing: 0;
+  scrollbar-width: none;
 }
-.url-text input {
-  background: none;
-  border: 0;
-  outline: none;
+.var-input .cm-content {
+  padding: 0;
 }
-.url-text > span {
+.var-input .cm-line {
+  padding: 0 6px;
+}
+.var-input .cm-editor:not(.cm-focused) .cm-content {
+  max-width: 100%;
+  /* The editor keeps the width of a long line it has shown. */
+  min-width: 0 !important;
+}
+.var-input .cm-editor:not(.cm-focused) .cm-line {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: pre;
-  pointer-events: none;
 }
-.url-text:focus-within > span {
-  display: none;
+.var-input .cm-placeholder {
+  color: var(--muted);
 }
-.url-text:not(:focus-within) input:not(:placeholder-shown) {
-  color: transparent;
+.var-input .cm-cursor {
+  border-color: var(--text);
+}
+.var-input .cm-content ::selection,
+.var-input .cm-editor .cm-selectionBackground {
+  background: color-mix(in srgb, var(--primary) 30%, transparent) !important;
 }
 .part-variable,
 .part-path {
@@ -372,8 +415,11 @@ main {
   color: var(--primary);
   font-weight: 400;
 }
-.url-text .part-path {
+.var-input .part-path {
   color: var(--info);
+}
+.var-input .missing {
+  color: var(--error);
 }
 .app .send.primary:hover:enabled {
   background: color-mix(in srgb, currentColor 24%, transparent);

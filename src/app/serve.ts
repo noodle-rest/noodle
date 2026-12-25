@@ -9,6 +9,7 @@ import {
   type NoodleConfig,
 } from "../config"
 import { slugify } from "../converters/shared"
+import { env } from "../env"
 import { listEnvironmentsWithColors } from "../env/listWithColors"
 import { STREAM_RETAIN_LIMIT } from "../executionBounds"
 import {
@@ -99,6 +100,20 @@ const requestPath = (root: string, id: string) => {
   validateId(id)
   validateRequestBasename(id)
   return join(root, `${id}.yml`)
+}
+
+/** Names only, without the vault; undefined for a file that cannot be read. */
+async function variableNames(root: string, name: string) {
+  const dir = join(root, ".environments")
+  const loaded = await env
+    .loadEnvironment(dir, name, { resolveSecrets: false })
+    .catch(() => undefined)
+  if (!loaded) return undefined
+  const secrets = Object.entries(loaded.secretVars ?? {})
+  return [
+    ...Object.keys(loaded.vars),
+    ...secrets.flatMap(([key, status]) => (status === "disabled" ? [] : key)),
+  ]
 }
 
 async function readRequest(root: string, id: string): Promise<OpenRequest> {
@@ -337,8 +352,13 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const settings = await loadSettings(root)
       return {
         tree: collectionTree(collection.items),
-        environments: await listEnvironmentsWithColors(
-          join(root, ".environments"),
+        environments: await Promise.all(
+          (await listEnvironmentsWithColors(join(root, ".environments"))).map(
+            async (item) => ({
+              ...item,
+              variables: await variableNames(root, item.name),
+            }),
+          ),
         ),
         environment: settings.environment,
         tlsVerify: settings.tls?.verify ?? true,

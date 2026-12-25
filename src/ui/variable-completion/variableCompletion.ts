@@ -1,6 +1,11 @@
 import type { Environment } from "../../schema"
 import type { Highlight } from "@opentui/core"
-import { variableReferences } from "../../variableReference"
+import {
+  getVariableSuggestions,
+  variableReferences,
+  variableTokenAt,
+  type TypedVariable,
+} from "../../variableReference"
 import { scanBodyTemplate, previewBodyValue } from "../../bodyTemplate"
 import { RANDOM_GENERATORS } from "../../scriptRandom"
 import { TIME_METHODS } from "../../scriptTime"
@@ -62,11 +67,8 @@ export function variableCompletionItem(name: string, body?: BodyCompletion) {
   }
 }
 
-export interface VariableToken {
-  start: number
-  end: number
-  prefix: string
-}
+export { getVariableSuggestions }
+export type VariableToken = TypedVariable
 
 export interface VariableHighlight {
   start: number
@@ -96,31 +98,7 @@ export function getVariableToken(
       }
     }
   }
-  let start = cursor
-  while (start > 0 && /\w/.test(value[start - 1]!)) start--
-  if (start === 0 || value[start - 1] !== "$") return null
-
-  const dollar = start - 1
-  let dollarRunStart = dollar
-  while (dollarRunStart > 0 && value[dollarRunStart - 1] === "$") {
-    dollarRunStart--
-  }
-  if ((dollar - dollarRunStart + 1) % 2 === 0) return null
-  start = dollar
-  let end = cursor
-  while (end < value.length && /\w/.test(value[end]!)) end++
-
-  return { start, end, prefix: value.slice(start + 1, cursor) }
-}
-
-export function getVariableSuggestions(
-  names: Iterable<string>,
-  prefix: string,
-): string[] {
-  const normalizedPrefix = prefix.toLowerCase()
-  return [...new Set(names)]
-    .filter((name) => name.toLowerCase().includes(normalizedPrefix))
-    .sort((a, b) => a.localeCompare(b))
+  return variableTokenAt(value, cursor)
 }
 
 export function replaceVariableToken(

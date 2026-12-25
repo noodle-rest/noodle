@@ -129,6 +129,25 @@ describe("noodle serve", () => {
     })
   })
 
+  it("lists the names of variables and no values", async () => {
+    const environments = join(dir, ".environments")
+    await writeFile(
+      join(environments, "staging.env"),
+      "url=hidden\n#old=1\n# @secret token\ntoken=\n# @secret unused\n#unused=\n",
+    )
+    await writeFile(join(environments, "broken.env"), "no value\n")
+    const opened = await call("open", { dir })
+    expect(
+      opened.environments.toSorted((a: { name: string }, b: { name: string }) =>
+        a.name.localeCompare(b.name),
+      ),
+    ).toEqual([
+      { name: "broken", variables: undefined },
+      { name: "local", variables: ["base_url"] },
+      { name: "staging", variables: ["url", "token"] },
+    ])
+  })
+
   it("shares the theme, layout, and environment with the TUI", async () => {
     const config = join(home, ".config", "noodle", "config.yml")
     await mkdir(join(home, ".config", "noodle"), { recursive: true })

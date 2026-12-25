@@ -19,7 +19,7 @@ import {
 import { headersToRows, rowsToHeaders } from "./rows"
 import { RowsEditor } from "./RowsEditor"
 import { Tabs } from "./Tabs"
-import { urlParts } from "./urlParts"
+import { VarInput } from "./VarInput"
 
 export const REQUEST_TABS = [
   "Headers",
@@ -60,16 +60,16 @@ export function urlPatch(request: Request, url: string): Partial<Request> {
 export function UrlField({
   request,
   edit,
+  variables,
   children,
 }: {
   request: Request
   edit: Edit
+  /** Names in the active environment, when they are known. */
+  variables?: string[]
   /** The Send button. */
   children: ReactNode
 }) {
-  // The stored URL is normalized, so typing works on its own copy.
-  const [typed, setTyped] = useState<string | null>(null)
-  const url = buildDisplayUrl(request.url, request.params) ?? ""
   return (
     <div className="url" data-pane="url">
       <Select
@@ -79,28 +79,13 @@ export function UrlField({
         value={request.method}
         onChange={(method) => edit({ method })}
       />
-      <div className="url-text mono">
-        <input
-          aria-label="URL"
-          placeholder="https://api.example.com/users"
-          spellCheck={false}
-          value={typed ?? url}
-          onFocus={() => setTyped(url)}
-          onBlur={() => setTyped(null)}
-          onChange={(event) => {
-            setTyped(event.target.value)
-            edit(urlPatch(request, event.target.value))
-          }}
-        />
-        {/* Covers the input while it is not being edited. */}
-        <span aria-hidden>
-          {urlParts(url).map(({ text, kind }, index) => (
-            <span key={index} className={`part-${kind}`}>
-              {text}
-            </span>
-          ))}
-        </span>
-      </div>
+      <VarInput
+        label="URL"
+        placeholder="https://api.example.com/users"
+        value={buildDisplayUrl(request.url, request.params) ?? ""}
+        variables={variables}
+        onChange={(url) => edit(urlPatch(request, url))}
+      />
       {children}
     </div>
   )

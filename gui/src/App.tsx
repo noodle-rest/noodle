@@ -45,6 +45,8 @@ interface Open extends OpenRequest {
   sending?: Sending
 }
 
+const NO_VARIABLES: string[] = []
+
 type DialogKind =
   | "new-request"
   | "new-folder"
@@ -102,6 +104,10 @@ export function App({ initial }: { initial: Settings }) {
   const key = selectedId === null ? "" : keyOf(selectedId)
   const current: Open | undefined = opened[key]
   const environment = collection?.environment
+  const variables = environment
+    ? collection.environments.find(({ name }) => name === environment)
+        ?.variables
+    : NO_VARIABLES
 
   const update = (target: string, change: (open: Open) => Partial<Open>) =>
     setOpened((all) =>
@@ -277,6 +283,8 @@ export function App({ initial }: { initial: Settings }) {
       (error) => ({ failure: message(error) }),
     )
     update(key, () => ({ sending: undefined, ...outcome }))
+    // The request may have saved variables to the environment.
+    await reload().catch(() => {})
   }
 
   const cancel = () =>
@@ -802,7 +810,12 @@ export function App({ initial }: { initial: Settings }) {
       <main aria-label={current?.request.name}>
         {current ? (
           <>
-            <UrlField key={key} request={current.draft} edit={edit}>
+            <UrlField
+              key={key}
+              request={current.draft}
+              edit={edit}
+              variables={variables}
+            >
               {busy ? (
                 <button className="send" onClick={cancel}>
                   Cancel
