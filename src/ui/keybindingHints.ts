@@ -553,6 +553,15 @@ function getFooterHints(ctx: KeybindingHintsContext): HintSegment[] {
         return [
           { key: "↑/↓", word: "select" },
           { key: "Enter", word: "open", command: "folder.activity-open" },
+          ...(kb.activity_export
+            ? [
+                {
+                  key: displayKey(kb.activity_export),
+                  word: "export CSV",
+                  command: "folder.export-activity",
+                },
+              ]
+            : []),
         ]
       }
       if (!col) return []

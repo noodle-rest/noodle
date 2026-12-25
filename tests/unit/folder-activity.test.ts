@@ -1,6 +1,7 @@
 import { describe, it, expect } from "bun:test"
 import { buildTimelineEntry } from "../../src/timelineEntry"
 import {
+  activityCsv,
   activitySend,
   computeFolderActivity,
   failureReason,
@@ -277,6 +278,69 @@ describe("computeFolderActivity", () => {
     })
     // Older entries have no ID.
     expect(activitySend(entry()).key).toBe("1000")
+  })
+})
+
+describe("activityCsv", () => {
+  const csv = (
+    histories: Parameters<typeof computeFolderActivity>[0],
+    environment: string | null,
+    maxEntries = 50,
+  ) =>
+    activityCsv(
+      computeFolderActivity(histories, environment, maxEntries).requests,
+      environment,
+    )
+  const header =
+    "\uFEFFenvironment,request,method,state,saved_sends,succeeded,median_ms,slowest_ms,last_sent,last_failure"
+
+  it("writes one row per request with its own counts and newest failure", () => {
+    const dev = { envName: "dev" }
+    expect(
+      csv(
+        [
+          history([
+            { ...dev, timestamp: 4_000, cancelled: true },
+            { ...dev, timestamp: 3_000, response: response(500, 9, "Newest") },
+            { ...dev, timestamp: 2_000, response: response(200, 101) },
+            { ...dev, timestamp: 1_500, response: response(200, 200) },
+            { ...dev, timestamp: 1_000, response: response(500, 9, "Older") },
+          ]),
+          history([], "Unsent"),
+          history([{ envName: "prod" }], "Elsewhere"),
+          history(null, "Broken"),
+        ],
+        "dev",
+      ).split("\r\n"),
+    ).toEqual([
+      header,
+      "dev,List,GET,sent,4,2,151,200,1970-01-01T00:00:04.000Z,500 Newest",
+      "dev,Unsent,GET,never sent,0,0,,,,",
+      "dev,Elsewhere,GET,never sent,0,0,,,,",
+      "dev,Broken,GET,unreadable,,,,,,",
+      "",
+    ])
+    expect(csv([history([{ envName: "prod" }])], null, 1)).toContain(
+      "No environment,List,GET,no saved sends,0,0,,,,",
+    )
+  })
+
+  it("quotes separators and keeps text from running as a formula", () => {
+    const rows = csv(
+      [
+        history([{ error: { message: '=HYPERLINK("http://x"),1' } }], "a,b"),
+        history([], "@SUM"),
+        history([], "=1"),
+        history([], "+1"),
+        history([], "-1"),
+        history([], "東京"),
+      ],
+      null,
+    )
+    expect(rows).toContain('"a,b"')
+    expect(rows).toContain(`,"'=HYPERLINK(""http://x""),1"\r\n`)
+    for (const name of ["'@SUM", "'=1", "'+1", "'-1", "東京"])
+      expect(rows).toContain(`,${name},GET`)
   })
 })
 

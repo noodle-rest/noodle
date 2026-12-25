@@ -3,6 +3,7 @@ import {
   cloneRequest,
   cycleEnvironment,
   deleteFolder,
+  exportFolderActivity,
   saveFolder,
 } from "../commandActions"
 import { isEditingDescription } from "../editMode"
@@ -145,6 +146,13 @@ export function createFolderLayers(
           folder.activityControlsRef.current.selectionRef.current?.open(),
       },
       {
+        name: "folder.export-activity",
+        enabled: isActivity,
+        run: () => {
+          exportFolderActivity(actions)
+        },
+      },
+      {
         name: "folder-browse.escape",
         run: () => {
           folder.folderEbRef.current.exitBrowse()
@@ -172,6 +180,7 @@ export function createFolderLayers(
       { key: "right", cmd: "folder-browse.right" },
       { key: "return", cmd: "folder-browse.enter" },
       { key: "return", cmd: "folder.activity-open" },
+      { key: keybinds.activity_export, cmd: "folder.export-activity" },
       { key: "escape", cmd: "folder-browse.escape" },
       { key: "space", cmd: "folder-browse.toggle" },
       { key: keybinds.browse_delete, cmd: "folder-browse.revert-field" },

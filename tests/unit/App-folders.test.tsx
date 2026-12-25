@@ -4,7 +4,7 @@ import type { BoxRenderable } from "@opentui/core"
 import { useRenderer } from "@opentui/react"
 import { KeymapProvider } from "@opentui/keymap/react"
 import { existsSync, readFileSync } from "node:fs"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -521,6 +521,99 @@ describe("folder tabs and request history in the TUI", () => {
       if (mode === "browse") expect(state()).toBe("")
     },
   )
+
+  describe("exporting the activity", () => {
+    const previous = process.env.NOODLE_DOWNLOADS_DIR
+    let downloads: string
+    beforeEach(() => {
+      downloads = join(dir, "downloads")
+      process.env.NOODLE_DOWNLOADS_DIR = downloads
+    })
+    afterEach(() => {
+      if (previous === undefined) delete process.env.NOODLE_DOWNLOADS_DIR
+      else process.env.NOODLE_DOWNLOADS_DIR = previous
+    })
+    const openPalette = async () => {
+      await act(async () => h.mockInput.pressKey("p", { ctrl: true }))
+      await act(async () => h.mockInput.typeText("export folder"))
+      await h.renderOnce()
+    }
+    const exportActivity = async () => {
+      notify.mockClear()
+      await openPalette()
+      await act(async () => h.mockInput.pressEnter())
+      await waitForHookState(h, () => notify.mock.calls.length > 0)
+      return notify.mock.calls[0]!
+    }
+
+    it.each(["collection", "browse"] as const)(
+      "saves the selected folder without overwriting a file (%s)",
+      async (mode) => {
+        await mkdir(join(dir, ".environments"))
+        await writeFile(join(dir, ".environments/dev.env"), "A=1\n")
+        await saveSend("users/get", 1_000, { envName: "dev" })
+        await saveSend("orders/get", 1_000, { envName: "dev" })
+        await start(mode, { envNames: ["dev"] })
+        await selectFolder("users")
+        const [message, variant] = await exportActivity()
+        expect(variant).toBe("success")
+        expect(message).toContain("users-dev-activity.csv")
+        await exportActivity()
+        const rows = (name: string) =>
+          readFileSync(join(downloads, name), "utf8").split("\r\n").slice(1)
+        expect(rows("users-dev-activity.csv")).toEqual([
+          expect.stringMatching(
+            /^dev,Request users\/get,GET,sent,1,1,\d+,\d+,/,
+          ),
+          "",
+        ])
+        expect(rows("users-dev-activity(1).csv")).toEqual(
+          rows("users-dev-activity.csv"),
+        )
+      },
+    )
+
+    it.each(["collection", "browse"] as const)(
+      "exports with x only while the Activity tab is focused (%s)",
+      async (mode) => {
+        await saveSend("users/get", 1_000)
+        await start(mode)
+        await selectFolder("users")
+        const footer = () => h.captureCharFrame().includes("export CSV")
+        const pressX = () => act(async () => h.mockInput.pressKey("x"))
+        await openTab("activity")
+        await act(async () => view.onPaneFocus?.("sidebar"))
+        await waitForHookState(h, () => view.focus === "sidebar" && !footer())
+        await pressX()
+        await focusFolder()
+        await openTab("headers")
+        await waitForHookState(h, () => !footer())
+        await pressX()
+        await openTab("activity")
+        await waitForHookState(h, footer)
+        expect(existsSync(downloads)).toBe(false)
+        await pressX()
+        await waitForHookState(h, () => notify.mock.calls.length > 0)
+        expect(notify.mock.calls).toEqual([
+          [expect.stringContaining("users-activity.csv"), "success"],
+        ])
+        expect(await readdir(downloads)).toEqual(["users-activity.csv"])
+      },
+    )
+
+    it("reports a failure, and is absent without a selected folder", async () => {
+      await writeFile(downloads, "not a folder")
+      await start()
+      await openPalette()
+      expect(h.captureCharFrame()).not.toContain("Export Folder Activity")
+      await act(async () => h.mockInput.pressEscape())
+      await selectFolder("users")
+      expect(await exportActivity()).toEqual([
+        "Failed to export activity as users-activity.csv",
+        "error",
+      ])
+    })
+  })
 
   it("follows each change of the active environment", async () => {
     await mkdir(join(dir, ".environments"))

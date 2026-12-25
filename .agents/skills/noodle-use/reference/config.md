@@ -76,6 +76,7 @@ Each entry shows: ID, default key, description, whether it's `fixed` (cannot be 
 | `theme_picker` | `Ctrl+T` | Open theme picker | no |
 | `browse_delete` | `Ctrl+D` | Revert current field (browse mode) | no |
 | `browse_revert_all` | `Ctrl+R` | Revert all fields (browse mode) | no |
+| `activity_export` | `x` | Export folder activity as CSV (folder Activity tab focused) | no |
 | `global_undo_all` | `Ctrl+Z` | Undo all unsaved changes | no |
 | `jump_mode` | `g` | Enter jump mode | no |
 | `focus_next` | `Tab` | Next pane in focus cycle | yes |

@@ -37,6 +37,10 @@ export interface RequestActivity extends ChildRequest {
   typicalMs: number | null
   slowestMs: number | null
   lastSent: number | null
+  /** Sends that were not cancelled. */
+  completed: number
+  succeeded: number
+  lastFailure: string | null
 }
 
 export interface ActivityFailure extends Omit<ChildRequest, "id"> {
@@ -149,19 +153,14 @@ export function computeFolderActivity(
         .slice(0, maxEntries)
         .filter((send) => (send.envName ?? null) === environment)
       const finished = selected.filter((send) => !send.cancelled)
+      const failed = finished.flatMap(({ key, timestamp, failure }) =>
+        failure === undefined
+          ? []
+          : [{ key, requestId: id, name, method, timestamp, reason: failure }],
+      )
+      failures.push(...failed)
       completed += finished.length
-      for (const { key, timestamp, failure } of finished) {
-        if (failure === undefined) succeeded++
-        else
-          failures.push({
-            key,
-            requestId: id,
-            name,
-            method,
-            timestamp,
-            reason: failure,
-          })
-      }
+      succeeded += finished.length - failed.length
       const times = finished
         .flatMap(({ timeMs }) => (timeMs === undefined ? [] : [timeMs]))
         .sort((a, b) => a - b)
@@ -181,6 +180,9 @@ export function computeFolderActivity(
         typicalMs: median(times),
         slowestMs: times.at(-1) ?? null,
         lastSent: selected[0]?.timestamp ?? null,
+        completed: finished.length,
+        succeeded: finished.length - failed.length,
+        lastFailure: failed[0]?.reason ?? null,
       }
     },
   )
@@ -212,6 +214,68 @@ function folderRequests(folder: Folder): ChildRequest[] {
   })
 }
 
+async function loadHistories(
+  collectionDir: string,
+  requests: ChildRequest[],
+): Promise<RequestHistory[]> {
+  return Promise.all(
+    requests.map(async (request) => {
+      try {
+        const entries = await loadTimeline(collectionDir, request.id)
+        return { ...request, sends: entries.map(activitySend) }
+      } catch {
+        return { ...request, sends: null }
+      }
+    }),
+  )
+}
+
+function csvCell(value: string | number | null): string {
+  if (typeof value !== "string") return String(value ?? "")
+  // A spreadsheet would run text from a server or a file name as a formula.
+  const text = /^[=+\-@]/.test(value) ? `'${value}` : value
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+}
+
+/** What the Activity tab shows, with one row per request. */
+export function activityCsv(
+  requests: RequestActivity[],
+  environment: string | null,
+): string {
+  const round = (value: number | null) => value && Math.round(value)
+  const rows = requests.map((request) => {
+    const counted = request.state !== "unreadable"
+    return [
+      environment ?? "No environment",
+      request.name,
+      request.method,
+      request.state.replaceAll("-", " "),
+      counted ? request.completed : null,
+      counted ? request.succeeded : null,
+      round(request.typicalMs),
+      round(request.slowestMs),
+      request.lastSent && new Date(request.lastSent).toISOString(),
+      request.lastFailure,
+    ]
+  })
+  const header =
+    "environment,request,method,state,saved_sends,succeeded,median_ms,slowest_ms,last_sent,last_failure"
+  // Excel needs the byte order mark to read UTF-8.
+  return `\uFEFF${[header, ...rows.map((row) => row.map(csvCell).join(","))].join("\r\n")}\r\n`
+}
+
+/** Reads the history again, since the tab may not be open. */
+export async function loadActivityCsv(
+  collectionDir: string,
+  folder: Folder,
+  environment: string | null,
+  maxEntries: number,
+): Promise<string> {
+  const histories = await loadHistories(collectionDir, folderRequests(folder))
+  const { requests } = computeFolderActivity(histories, environment, maxEntries)
+  return activityCsv(requests, environment)
+}
+
 /** Returns null until the history of this folder has loaded. */
 export function useFolderActivity(
   collectionDir: string,
@@ -235,16 +299,7 @@ export function useFolderActivity(
     if (!active || empty) return
     let current = true
     const requests = JSON.parse(requestsKey) as ChildRequest[]
-    void Promise.all(
-      requests.map(async (request): Promise<RequestHistory> => {
-        try {
-          const entries = await loadTimeline(collectionDir, request.id)
-          return { ...request, sends: entries.map(activitySend) }
-        } catch {
-          return { ...request, sends: null }
-        }
-      }),
-    ).then((histories) => {
+    void loadHistories(collectionDir, requests).then((histories) => {
       if (current) setLoaded({ scope, histories })
     })
     return () => {

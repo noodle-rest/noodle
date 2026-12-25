@@ -25,6 +25,7 @@ import type { UseCollectionRunnerResult } from "../../hooks/useCollectionRunner"
 import type { ScrollBoxRenderable } from "@opentui/core"
 
 export interface AppKeymapRuntime {
+  timelineMaxEntries?: number
   keymap: KeymapProviderProps["keymap"]
   renderer: CliRenderer
   keybinds: Keybinds

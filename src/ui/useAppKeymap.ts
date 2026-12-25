@@ -21,6 +21,7 @@ function createActionsConfig(
   const { runtime, global, request, folder, environment } = args
   return {
     collectionDir: runtime.collectionDir,
+    timelineMaxEntries: runtime.timelineMaxEntries,
     confirmUndoAll: runtime.confirmUndoAll,
     renderer,
     trySendRef: request.trySendRef,

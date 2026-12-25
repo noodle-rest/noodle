@@ -333,6 +333,13 @@ export const Definitions = {
   cookie_clear: keybind("ctrl+alt+w", "Clear cookie jar", false, "Cookies", [
     "cookie-jar",
   ]),
+  activity_export: keybind(
+    "x",
+    "Export folder activity (CSV)",
+    false,
+    "Request",
+    ["folder-browse"],
+  ),
   cookie_new: keybind("ctrl+n", "Add cookie", false, "Cookies", ["cookie-jar"]),
   cookie_copy: keybind("ctrl+alt+b", "Copy cookie", false, "Cookies", [
     "cookie-jar",
@@ -404,6 +411,7 @@ export const CommandMap = {
   cookie_delete: "cookie.delete",
   cookie_delete_domain: "cookie.delete-cookie",
   cookie_clear: "cookie.clear",
+  activity_export: "folder.export-activity",
   cookie_new: "cookie.new",
   cookie_copy: "cookie.copy",
 } satisfies BindingCommandMap

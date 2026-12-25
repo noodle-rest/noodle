@@ -1695,6 +1695,7 @@ export function AppInner({
     runtime: {
       keybinds,
       collectionDir,
+      timelineMaxEntries,
       confirmUndoAll,
     },
     global: {
@@ -2178,6 +2179,7 @@ export function AppInner({
           focus === "response" && responseTab === "body",
         keybinds,
         collectionDir,
+        timelineMaxEntries,
         appConfigDir,
         externalEditor,
         scriptActions,
@@ -2252,6 +2254,7 @@ export function AppInner({
     [
       keybinds,
       collectionDir,
+      timelineMaxEntries,
       appConfigDir,
       externalEditor,
       scriptActions,

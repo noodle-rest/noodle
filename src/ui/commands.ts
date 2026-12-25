@@ -37,6 +37,7 @@ import {
   cloneRequest,
   deleteRequest,
   deleteFolder,
+  exportFolderActivity,
   canGenerateClientCode,
   fetchOAuth2Token,
   copyOAuth2Token,
@@ -78,6 +79,7 @@ export interface CommandBuilderContext {
   responseFileShortcutsAvailable?: boolean
   keybinds: Keybinds
   collectionDir: string
+  timelineMaxEntries?: number
   appConfigDir: string
   scriptActions?: ScriptActions
   formattingTarget?: RefObject<FormattingTarget | null>
@@ -179,6 +181,7 @@ export interface CommandBuilderContext {
 function toConfig(ctx: CommandBuilderContext): CommandActionsConfig {
   return {
     collectionDir: ctx.collectionDir,
+    timelineMaxEntries: ctx.timelineMaxEntries,
     confirmUndoAll: ctx.confirmUndoAll,
     renderer: ctx.renderer,
     trySendRef: ctx.trySendRef,
@@ -568,6 +571,17 @@ export function buildCommandPaletteCommands(
     },
   }
 
+  const activityExportCommands: CommandItem[] = c.focusedFolderPathRef.current
+    ? [
+        {
+          id: "folder.export-activity",
+          label: "Export Folder Activity (CSV)",
+          section: "Folder",
+          run: () => exportFolderActivity(c),
+        },
+      ]
+    : []
+
   const mainOnlyCommands: CommandItem[] = [
     {
       id: "pane.expand",
@@ -803,7 +817,9 @@ export function buildCommandPaletteCommands(
         keybinding: displayKey(keybinds.runner_open),
         run: () => ctx.openRunner(null),
       },
-      ...(view === "main" ? requestCommands : []),
+      ...(view === "main"
+        ? [...requestCommands, ...activityExportCommands]
+        : []),
       ...mainEnvCommands,
       ...workspaceCommands,
       ...mainOnlyCommands,
@@ -870,6 +886,7 @@ export function buildCommandPaletteCommands(
               : command.label,
           section: "Folder",
         })),
+      ...activityExportCommands,
     ]
   }
 
@@ -901,6 +918,7 @@ export function buildCommandPaletteCommands(
 
   return [
     ...(mode === "collection" ? visibleRequestCommands : []),
+    ...activityExportCommands,
     ...(ctx.responseFileActions &&
     ctx.responseStateRef.current?.status === "done" &&
     ctx.responseStateRef.current.response.bodyKind === "binary" &&

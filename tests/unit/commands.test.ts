@@ -629,6 +629,7 @@ describe("buildCommandPaletteCommands", () => {
   it("shows only folder commands for a folder context menu", () => {
     const ctx = minimalContext()
     ctx.paletteTarget = "folder"
+    ctx.focusedFolderPathRef.current = "api"
 
     const commands = buildCommandPaletteCommands(ctx)
     expect(commands.map((command) => command.id)).toEqual([
@@ -639,6 +640,7 @@ describe("buildCommandPaletteCommands", () => {
       "folder.new",
       "folder.delete",
       "workspace.edit-yaml",
+      "folder.export-activity",
     ])
     expect(commands.every((command) => command.section === "Folder")).toBe(true)
   })
