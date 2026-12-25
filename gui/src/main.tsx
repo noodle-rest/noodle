@@ -1,3 +1,4 @@
+import { LucideProvider } from "lucide-react"
 import { createRoot } from "react-dom/client"
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
@@ -10,7 +11,11 @@ const root = createRoot(document.getElementById("root")!)
 try {
   const settings = await call("settings", undefined)
   applyTheme(settings.theme)
-  root.render(<App initial={settings} />)
+  root.render(
+    <LucideProvider size={16}>
+      <App initial={settings} />
+    </LucideProvider>,
+  )
 } catch (error) {
   applyTheme(null)
   root.render(

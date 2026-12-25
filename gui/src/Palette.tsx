@@ -1,5 +1,5 @@
+import { Check, Search } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import { Icon } from "./Icon"
 import { filterItems } from "./filterItems"
 
 export interface PaletteItem {
@@ -81,7 +81,7 @@ export function Palette({
       onClick={(event) => event.target === dialog.current && onClose()}
     >
       <div className="palette-field">
-        <Icon name="search" />
+        <Search />
         <input
           role="combobox"
           aria-expanded
@@ -159,7 +159,7 @@ export function Palette({
                   className="palette-mark"
                   {...(item.active && { role: "img", "aria-label": "Current" })}
                 >
-                  {item.active && <Icon name="check" />}
+                  {item.active && <Check />}
                 </span>
               )}
             </div>

@@ -1,5 +1,5 @@
+import { X } from "lucide-react"
 import { useRef, useState } from "react"
-import { Icon } from "./Icon"
 import { duplicateNames, type Row } from "./rows"
 
 const BLANK: Row = { name: "", value: "", enabled: true }
@@ -99,7 +99,7 @@ export function RowsEditor({
                 disabled={isNew}
                 onClick={() => edit(rows.filter((_, i) => i !== index))}
               >
-                <Icon name="close" size={14} />
+                <X size={14} />
               </button>
             )}
           </div>

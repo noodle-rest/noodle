@@ -1,7 +1,15 @@
+import {
+  ChevronDown,
+  Columns2,
+  FolderPlus,
+  Plus,
+  Rows2,
+  Terminal,
+  X,
+} from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type { Method, Request } from "../../src/schema"
 import { Dialog } from "./Dialog"
-import { Icon } from "./Icon"
 import {
   call,
   NoodleError,
@@ -422,7 +430,7 @@ export function App({ initial }: { initial: Settings }) {
               aria-expanded={open}
               onClick={() => toggle(item.path)}
             >
-              <Icon name="down" size={14} />
+              <ChevronDown size={14} />
               <span className="name">{item.name}</span>
             </button>
             {open && renderTree(item.children, depth + 1)}
@@ -619,7 +627,7 @@ export function App({ initial }: { initial: Settings }) {
           onClick={() => setPicker("collections")}
         >
           <span className="name">{collectionName}</span>
-          <Icon name="down" size={14} />
+          <ChevronDown size={14} />
         </button>
         <span className="space" data-tauri-drag-region />
         {current && (
@@ -635,7 +643,7 @@ export function App({ initial }: { initial: Settings }) {
               title={`${layoutLabel}  ${shortcut("L")}`}
               onClick={switchLayout}
             >
-              <Icon name={layout === "stacked" ? "columns" : "rows"} />
+              {layout === "stacked" ? <Columns2 /> : <Rows2 />}
             </button>
           </>
         )}
@@ -645,7 +653,7 @@ export function App({ initial }: { initial: Settings }) {
           title={`Commands  ${shortcut("K")}`}
           onClick={() => setPicker("commands")}
         >
-          <Icon name="commands" />
+          <Terminal />
         </button>
         <button
           aria-haspopup="dialog"
@@ -659,7 +667,7 @@ export function App({ initial }: { initial: Settings }) {
             style={{ background: environmentColor(environment) }}
           />
           <span className="name">{environment ?? "No environment"}</span>
-          <Icon name="down" size={14} />
+          <ChevronDown size={14} />
         </button>
       </header>
 
@@ -690,7 +698,7 @@ export function App({ initial }: { initial: Settings }) {
             disabled={!collection}
             onClick={() => setDialog("new-request")}
           >
-            <Icon name="plus" />
+            <Plus />
             New request
           </button>
           <button
@@ -700,7 +708,7 @@ export function App({ initial }: { initial: Settings }) {
             disabled={!collection}
             onClick={() => setDialog("new-folder")}
           >
-            <Icon name="folder" />
+            <FolderPlus />
           </button>
         </div>
       </aside>
@@ -767,7 +775,7 @@ export function App({ initial }: { initial: Settings }) {
               aria-label="Dismiss"
               onClick={() => setNotice(undefined)}
             >
-              <Icon name="close" size={14} />
+              <X size={14} />
             </button>
           </div>
         )}

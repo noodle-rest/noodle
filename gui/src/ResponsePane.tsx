@@ -1,3 +1,4 @@
+import { Check, Copy, Search, Send, TriangleAlert } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { formatJson } from "../../src/lang/formatJson"
 import type { TimelineBodyRef, TimelineEntry } from "../../src/schema"
@@ -19,7 +20,6 @@ import {
   formatRequestUrl,
 } from "../../src/ui/timeline/formatTimeline"
 import { CodeEditor, searchEditor } from "./CodeEditor"
-import { Icon } from "./Icon"
 import { call, type SendResult } from "./noodle"
 import { shortMethod } from "./Palette"
 import { shortcut } from "./platform"
@@ -134,7 +134,7 @@ export function ResponsePane({
     <Waiting />
   ) : (
     <div className="empty">
-      <Icon name="send" size={22} />
+      <Send size={22} />
       Send the request to see its response
       <kbd>{shortcut("↵")}</kbd>
     </div>
@@ -180,7 +180,7 @@ export function ResponsePane({
               title={`Search in the body  ${shortcut("F")}`}
               onClick={() => searchEditor(section.current!)}
             >
-              <Icon name="search" />
+              <Search />
             </button>
             <button
               className={copied ? "icon-button s2" : "icon-button"}
@@ -192,7 +192,7 @@ export function ResponsePane({
                   .then(() => setCopied(true))
               }
             >
-              <Icon name={copied ? "check" : "copy"} />
+              {copied ? <Check /> : <Copy />}
             </button>
           </>
         )}
@@ -221,7 +221,7 @@ export function ResponsePane({
       ) : !response ? (
         error ? (
           <div className="empty" role="alert">
-            {!cancelled && <Icon name="alert" size={24} />}
+            {!cancelled && <TriangleAlert size={24} />}
             <strong>{cancelled ? "Request cancelled" : "No response"}</strong>
             {!cancelled && <span className="reason">{error}</span>}
             <div className="actions">
