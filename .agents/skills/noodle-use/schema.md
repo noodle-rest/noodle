@@ -688,7 +688,7 @@ test results, logs, errors, origins, and persistence outcomes; diagnostic text i
 limited to 10,000 bytes with `[TRUNCATED]` markers. Console adds no history store.
 Script source,
 capture results, and RunScope values are excluded. Successful manual request
-snapshots reflect prepared request mutations. Automation does not create history.
+snapshots reflect prepared request mutations. Automation saves only Activity records.
 
 ### Response captures
 
@@ -1209,7 +1209,7 @@ tls:
 - `hooks`: optional `setup` and `teardown` saved request IDs; see [collection setup and teardown](#collection-setup-and-teardown)
 - `name`: optional display name; falls back to the collection directory name
 - `description`: optional multiline collection notes
-- `timeline_max_entries`: optional non-negative integer; defaults to 50, and `0` disables history
+- `timeline_max_entries`: optional non-negative integer; defaults to 50, and `0` disables history. Manual sends and runs are counted separately
 - `environment`: default active environment name; must match an env file in `.environments/`
 - `cookies`: optional collection cookie policy with `enabled` (boolean). The jar is enabled by default. `false` prevents both sending and capturing jar cookies for the collection.
 - `proxy`: optional collection proxy policy. Use `inherit` to follow global settings, `off` for direct connections, or `custom` with a credential-free `http` or `https` URL and optional bypass list. Settings persists `auth: true` when proxy authentication is enabled; credentials live in the OS vault. URLs containing credentials or variables are invalid.
@@ -1276,7 +1276,9 @@ Each entry has:
 | `scripts` | object | Optional bounded, redacted pre/post diagnostics, logs, persistence outcomes, inherited origins, and child-call summaries: `{ evaluated, results }`; source code and RunScope values are excluded |
 | `tests` | object | Optional bounded, redacted test results, logs, and block errors: `{ evaluated, results, logs, error?, errors? }`; source paths are retained without source code |
 
-The request snapshot can likewise contain either `body` or `bodyRef`. A `bodyRef` has `{ file, encoding: "gzip", size }`; its file is relative to the request's `.yml.bodies/` directory. Declared environment, proxy, and TLS secrets; substituted and literal credentials; cookie credentials; known captured secrets; and assertion result metadata are recursively redacted from request and response history. Sensitive response headers such as `Set-Cookie` are field-masked, and redaction at save time also covers compressed request and response sidecars. Marking or updating a secret does not rewrite existing history. Unknown server data can remain visible, so timeline files are sensitive. Capture declarations, capture results, and RunScope values are never stored in timeline entries, and non-interactive run commands do not create timeline history. Agents should read timeline data but should not create, rename, or edit sidecars directly.
+The request snapshot can likewise contain either `body` or `bodyRef`. A `bodyRef` has `{ file, encoding: "gzip", size }`; its file is relative to the request's `.yml.bodies/` directory. Declared environment, proxy, and TLS secrets; substituted and literal credentials; cookie credentials; known captured secrets; and assertion result metadata are recursively redacted from request and response history. Sensitive response headers such as `Set-Cookie` are field-masked, and redaction at save time also covers compressed request and response sidecars. Marking or updating a secret does not rewrite existing history. Unknown server data can remain visible, so timeline files are sensitive. Capture declarations, capture results, and RunScope values are never stored in timeline entries, and Runner and CLI runs create no timeline entries, only the records below. Agents should read timeline data but should not create, rename, or edit sidecars directly.
+
+Runner and CLI runs save one record per request and run in `.timeline/.runs/<request-id>.yml`, with their own `timeline_max_entries`: `id`, `timestamp`, `source` (`runner` or `cli`), `envName`, `sent`, `failed`, `typicalMs`, `slowestMs`, and `reason` (the first failure, redacted). They hold no URLs, headers, or bodies. Read them with [`noodle collection activity`](workflows/automation.md#check-activity-before-sending-again), which combines them with manual sends, instead of parsing the files.
 
 **Useful queries agents can answer from timeline data:**
 - Average response time for a request: sum all `response.timeMs` / count

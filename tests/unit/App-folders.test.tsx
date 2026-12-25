@@ -9,6 +9,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   filestore,
+  loadRuns,
   loadTimeline,
   loadTimelineBody,
   saveFolder,
@@ -27,6 +28,7 @@ import { RendererProvider } from "../../src/ui/RendererContext"
 import { ThemeProvider } from "../../src/ui/theme"
 import * as toast from "../../src/ui/Toast"
 import * as environmentEditorModule from "../../src/hooks/useEnvironmentEditor"
+import * as runnerModule from "../../src/hooks/useCollectionRunner"
 import * as actionsModule from "../../src/ui/useCollectionFileActions"
 import { createTestRender, waitForHookState } from "../testRender"
 
@@ -444,9 +446,52 @@ describe("folder tabs and request history in the TUI", () => {
     await act(async () => pending.resolve(response("late")))
     await h.renderOnce()
     await waitForHookState(h, () =>
-      h.captureCharFrame().includes("of 1 saved send"),
+      h.captureCharFrame().includes("of 1 result"),
     )
     expect(h.captureCharFrame()).toContain("Request users/get")
+  })
+
+  it("refreshes Activity with the saved records when a Runner run ends", async () => {
+    const ci = process.env.CI
+    delete process.env.CI
+    let runner!: ReturnType<typeof runnerModule.useCollectionRunner>
+    const useRunner = runnerModule.useCollectionRunner
+    const release = Promise.withResolvers<void>()
+    spies.push(
+      spyOn(executor, "send").mockImplementation(async () => {
+        await release.promise
+        return response("ok")
+      }),
+      spyOn(runnerModule, "useCollectionRunner").mockImplementation(
+        (options) => (runner = useRunner(options)),
+      ),
+    )
+    await writeFile(join(dir, "settings.yml"), "cookies:\n  enabled: false\n")
+    try {
+      await start()
+      // Opening the Runner selects the requests, and leaving it keeps them.
+      await act(async () => h.mockInput.pressKey("F5"))
+      await waitForHookState(h, () => runner.canRun)
+      await act(async () => h.mockInput.pressEscape())
+      await selectFolder("users")
+      await openTab("activity")
+      await waitForHookState(h, () =>
+        h.captureCharFrame().includes("No activity yet."),
+      )
+      await act(async () => void runner.run())
+      await waitForHookState(h, () => runner.phase === "running")
+      release.resolve()
+      await waitForHookState(h, () =>
+        h.captureCharFrame().includes("of 1 result"),
+      )
+      expect(await loadRuns(dir, "users/get")).toMatchObject([
+        { source: "runner", sent: 1, failed: 0 },
+      ])
+      // The Timeline tab still holds manual sends only.
+      expect(await loadTimeline(dir, "users/get")).toEqual([])
+    } finally {
+      if (ci !== undefined) process.env.CI = ci
+    }
   })
 
   const stored = (status: number) => ({

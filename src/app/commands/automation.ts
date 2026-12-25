@@ -9,6 +9,7 @@ import {
 import {
   createRunProgressReporter,
   escapeTerminalControls,
+  formatCollectionActivity,
   formatCollectionAudit,
   formatCollectionCreate,
   formatCollectionFormat,
@@ -29,6 +30,7 @@ import {
   formatWorkspaceList,
 } from "../humanOutput"
 import {
+  collectionActivity,
   collectionAudit,
   collectionCreate,
   collectionFormat,
@@ -57,6 +59,11 @@ const jsonArg = {
   type: "boolean" as const,
   default: false,
   description: "Write one JSON result envelope to stdout",
+}
+const targetsArg = {
+  type: "positional" as const,
+  required: false as const,
+  description: "Request IDs or folder paths ending in /",
 }
 const collectionArg = {
   type: "string" as const,
@@ -379,6 +386,30 @@ const collection = defineCommand({
           formatCollectionInspect,
         ),
     }),
+    activity: defineCommand({
+      meta: {
+        name: "activity",
+        description: "Show saved results, times, and recent failures",
+      },
+      args: {
+        path: { type: "positional", required: true },
+        "targets...": targetsArg,
+        env: { type: "string", alias: "e" },
+        json: jsonArg,
+      },
+      run: ({ args }) =>
+        emitCommand(
+          args.json,
+          async () => ({
+            data: await collectionActivity(
+              args.path,
+              args._.slice(1),
+              args.env,
+            ),
+          }),
+          formatCollectionActivity,
+        ),
+    }),
     format: defineCommand({
       meta: {
         name: "format",
@@ -416,11 +447,7 @@ const collection = defineCommand({
       },
       args: {
         path: { type: "positional", required: true },
-        "targets...": {
-          type: "positional",
-          required: false,
-          description: "Request IDs or folder paths ending in /",
-        },
+        "targets...": targetsArg,
         env: { type: "string", alias: "e" },
         tag: {
           type: "string",

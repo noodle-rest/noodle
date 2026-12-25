@@ -1,6 +1,7 @@
 import { MouseButton, ScrollBoxRenderable } from "@opentui/core"
 import { useEffect, useRef, useState } from "react"
 import type { CollectionItem, Method } from "../schema"
+import { shortMethod } from "../format"
 import { truncateToWidth } from "./format"
 import { methodColor } from "./formatRequest"
 import { useTheme } from "./theme"
@@ -11,10 +12,6 @@ import type { Keybinds } from "./keybind"
 import type { VisibleNode } from "./tree"
 
 import { extractFileErrors } from "../filestore/load"
-
-function shortMethod(m: string): string {
-  return m === "DELETE" ? "DEL" : m
-}
 
 import { Frame } from "./Frame"
 import { Badge } from "./Badge"

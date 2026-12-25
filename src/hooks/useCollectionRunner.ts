@@ -821,6 +821,7 @@ export function useCollectionRunner({
         true,
         {
           signal: controller.signal,
+          source: "runner",
           maxStreamBytes: STREAM_RETAIN_LIMIT,
           onEvent: (event) => {
             if (!current()) return

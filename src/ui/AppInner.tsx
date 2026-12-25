@@ -1052,6 +1052,11 @@ export function AppInner({
     session: runnerSession,
   })
   const runnerBusy = runner.phase === "running"
+  useEffect(() => {
+    if (!runnerBusy) return
+    // The run has saved its history when it ends.
+    return () => setHistoryVersion((version) => version + 1)
+  }, [runnerBusy])
   const runnerRef = useRef(runner)
   useLayoutEffect(() => {
     runnerRef.current = runner

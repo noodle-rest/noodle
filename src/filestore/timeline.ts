@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { homedir } from "node:os"
 import { randomUUID } from "node:crypto"
 import { gzip, gunzip } from "node:zlib"
@@ -17,6 +18,7 @@ import {
 import { basename, dirname, join, relative } from "node:path"
 import * as yaml from "../yaml"
 import type { ParamEntry, TimelineBodyRef, TimelineEntry } from "../schema"
+import { acquireFileLock } from "../fileLock"
 import { replaceFile } from "../replaceFile"
 import { validateId } from "../requestId"
 
@@ -86,6 +88,15 @@ function timelineDir(colDir: string): string {
 
 function timelinePath(colDir: string, reqId: string): string {
   return join(timelineDir(colDir), `${reqId}.yml`)
+}
+
+/** Request IDs have no hidden segments, so this is never a request's history. */
+function runsDir(colDir: string): string {
+  return join(timelineDir(colDir), ".runs")
+}
+
+function runsPath(colDir: string, reqId: string): string {
+  return join(runsDir(colDir), `${reqId}.yml`)
 }
 
 function bodyDir(colDir: string, reqId: string): string {
@@ -274,12 +285,18 @@ async function persistBodies(
 /** Replaces a history file whole, with the permissions of `source`. */
 async function replaceTimeline(
   path: string,
-  entries: TimelineEntry[],
+  entries: TimelineEntry[] | ActivityRun[],
   source = path,
 ): Promise<void> {
   const temporary = `${path}.${randomUUID()}.tmp`
   try {
-    const { mode } = await stat(source)
+    const mode = await stat(source).then(
+      (file) => file.mode,
+      (e: NodeJS.ErrnoException) => {
+        if (e.code === "ENOENT") return 0o600
+        throw e
+      },
+    )
     await writeFile(temporary, yaml.dump(entries), {
       encoding: "utf8",
       mode: 0o600,
@@ -423,10 +440,155 @@ export async function saveTimelineEntry(
   })
 }
 
-/**
- * Moves a renamed request's history, replacing any history left at the new ID.
- * The old files are removed last, so an interrupted move loses nothing.
- */
+/** What one request did in one Runner or CLI run, all data rows together. */
+export interface ActivityRun {
+  id: string
+  timestamp: number
+  source: "runner" | "cli"
+  envName?: string
+  sent: number
+  failed: number
+  typicalMs?: number
+  slowestMs?: number
+  /** The first failure, redacted. */
+  reason?: string
+}
+
+/** CLI commands save runs too, so other processes have to wait as well. */
+function withRunsLock(
+  colDir: string,
+  operation: () => Promise<void>,
+  onlyExisting = false,
+): Promise<void> {
+  return withTimelineLock(colDir, async () => {
+    // Checked here, after the saves that wait before this operation.
+    if (onlyExisting && !existsSync(runsDir(colDir))) return
+    const lock = await acquireFileLock(runsDir(colDir), {
+      // Short, because manual history and a quit wait for it too.
+      lockTimeoutMs: 2000,
+      minBackoffMs: 10,
+      maxBackoffMs: 50,
+      recoverDeadOwner: true,
+    })
+    try {
+      await operation()
+    } finally {
+      await lock.release()
+    }
+  })
+}
+
+/** Waits for all operations, so that one failure does not stop the others. */
+async function settleAll(operations: Promise<unknown>[]): Promise<void> {
+  const results = await Promise.allSettled(operations)
+  const failed = results.find((result) => result.status === "rejected")
+  if (failed) throw failed.reason
+}
+
+async function readRuns(path: string): Promise<ActivityRun[]> {
+  let raw: string
+  try {
+    raw = await readFile(path, "utf8")
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return []
+    throw e
+  }
+  const data = yaml.load(raw)
+  if (!Array.isArray(data) || data.some((run) => !(run instanceof Object)))
+    throw new Error("run history is not a list of runs")
+  return data as ActivityRun[]
+}
+
+export function loadRuns(
+  colDir: string,
+  reqId: string,
+): Promise<ActivityRun[]> {
+  return readRuns(runsPath(colDir, reqId))
+}
+
+/** `startedAt` finds the current names of what was renamed during the run. */
+export function saveRuns(
+  colDir: string,
+  runs: [reqId: string, run: ActivityRun][],
+  maxEntries: number,
+  startedAt: number,
+): Promise<void> {
+  return withRunsLock(colDir, () =>
+    settleAll(
+      runs.map(async ([reqId, run]) => {
+        const path = runsPath(
+          colDir,
+          currentName(renames, colDir, reqId, startedAt),
+        )
+        const envName =
+          run.envName &&
+          currentName(environmentRenames, colDir, run.envName, startedAt)
+        const saved = await readRuns(path).catch(() => [])
+        await mkdir(dirname(path), { recursive: true })
+        await replaceTimeline(
+          path,
+          // A long run can save after a newer one.
+          [{ ...run, ...(envName && { envName }) }, ...saved]
+            .sort((a, b) => b.timestamp - a.timestamp)
+            .slice(0, maxEntries),
+        )
+      }),
+    ),
+  )
+}
+
+async function moveRuns(
+  colDir: string,
+  fromId: string,
+  toId: string,
+): Promise<void> {
+  const from = runsPath(colDir, fromId)
+  const to = runsPath(colDir, toId)
+  try {
+    await withRunsLock(
+      colDir,
+      async () => {
+        const kept = keptHistory.has(to)
+        // Removed first, so a failed move never shows another request's runs.
+        if (!kept) await rm(to, { force: true })
+        if (existsSync(from)) {
+          if (kept)
+            throw new Error("the new ID holds runs kept by a failed move")
+          await mkdir(dirname(to), { recursive: true })
+          await replaceFile(from, to)
+        }
+        keptHistory.delete(to)
+      },
+      true,
+    )
+  } catch (e) {
+    keptHistory.add(from)
+    throw e
+  }
+}
+
+/** Rewrites the run files for which `change` does not return null. */
+async function updateRuns(
+  colDir: string,
+  read: typeof readRuns,
+  change: (runs: ActivityRun[]) => ActivityRun[] | null,
+): Promise<void> {
+  await withRunsLock(
+    colDir,
+    async () => {
+      const paths = await collectTimelineFiles(runsDir(colDir))
+      await settleAll(
+        paths.map(async (path) => {
+          const changed = change(await read(path))
+          if (changed) await replaceTimeline(path, changed)
+        }),
+      )
+    },
+    true,
+  )
+}
+
+/** Moves the history and the runs of a renamed request. */
 export async function moveTimeline(
   colDir: string,
   fromId: string,
@@ -434,6 +596,21 @@ export async function moveTimeline(
 ): Promise<void> {
   validateId(fromId)
   validateId(toId)
+  await settleAll([
+    moveEntries(colDir, fromId, toId),
+    moveRuns(colDir, fromId, toId),
+  ])
+}
+
+/**
+ * Moves a renamed request's history, replacing any history left at the new ID.
+ * The old files are removed last, so an interrupted move loses nothing.
+ */
+async function moveEntries(
+  colDir: string,
+  fromId: string,
+  toId: string,
+): Promise<void> {
   return withTimelineLock(colDir, async () => {
     const from = timelinePath(colDir, fromId)
     const to = timelinePath(colDir, toId)
@@ -495,6 +672,8 @@ async function collectTimelineFiles(dir: string): Promise<string[]> {
   }
   const nested = await Promise.all(
     entries.map((entry) => {
+      // Runs have their own format.
+      if (entry.name.startsWith(".")) return Promise.resolve([])
       const path = join(dir, entry.name)
       // A body directory can also be a folder that holds history.
       if (entry.isDirectory()) return collectTimelineFiles(path)
@@ -506,10 +685,7 @@ async function collectTimelineFiles(dir: string): Promise<string[]> {
   return nested.flat()
 }
 
-/**
- * Gives saved sends the new name of their environment. Each file is replaced
- * whole, and one that cannot be updated does not stop the others.
- */
+/** Gives saved sends and runs the new name of their environment. */
 export async function renameTimelineEnvironment(
   colDir: string,
   from: string,
@@ -517,6 +693,27 @@ export async function renameTimelineEnvironment(
 ): Promise<void> {
   // Before the wait for the lock, so a later environment can reuse the old name.
   environmentRenames.push({ colDir, from, to, at: Date.now() })
+  await settleAll([
+    renameEntriesEnvironment(colDir, from, to),
+    updateRuns(colDir, readRuns, (runs) =>
+      runs.some((run) => run.envName === from)
+        ? runs.map((run) =>
+            run.envName === from ? { ...run, envName: to } : run,
+          )
+        : null,
+    ),
+  ])
+}
+
+/**
+ * Each file is replaced whole, and one that cannot be updated does not stop
+ * the others.
+ */
+async function renameEntriesEnvironment(
+  colDir: string,
+  from: string,
+  to: string,
+): Promise<void> {
   return withTimelineLock(colDir, async () => {
     const failures: unknown[] = []
     for (const path of await collectTimelineFiles(timelineDir(colDir))) {
@@ -550,12 +747,36 @@ export async function pruneTimeline(
       "filestore.pruneTimeline: max entries must be a non-negative integer",
     )
   }
+  await settleAll([
+    pruneRuns(colDir, maxEntries),
+    pruneEntries(colDir, maxEntries),
+  ])
+}
+
+async function pruneRuns(colDir: string, maxEntries: number): Promise<void> {
+  if (maxEntries === 0)
+    return withRunsLock(
+      colDir,
+      () => rm(runsDir(colDir), { recursive: true, force: true }),
+      true,
+    )
+  await updateRuns(
+    colDir,
+    (path) => readRuns(path).catch(() => []),
+    (runs) => (runs.length > maxEntries ? runs.slice(0, maxEntries) : null),
+  )
+}
+
+async function pruneEntries(colDir: string, maxEntries: number): Promise<void> {
   return withTimelineLock(colDir, async () => {
     const dir = timelineDir(colDir)
     try {
       if (maxEntries === 0) {
-        await rm(dir, { recursive: true, force: true })
         await mkdir(dir, { recursive: true })
+        for (const name of await readdir(dir))
+          // pruneRuns() removes the runs, and another process may hold their lock.
+          if (!name.startsWith(".runs"))
+            await rm(join(dir, name), { recursive: true, force: true })
         return
       }
       for (const filePath of await collectTimelineFiles(dir)) {

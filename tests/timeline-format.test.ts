@@ -5,19 +5,18 @@ import { join } from "node:path"
 import { loadTimeline, saveTimelineEntry } from "../src/filestore"
 import {
   truncateUrl,
-  relativeTime,
   entryMethod,
   entryStatus,
   entryAssertionStatus,
   entryTiming,
   entrySize,
   entryIsError,
-  shortMethod,
   formatRequestUrl,
   formatRequestDisplayName,
   maskedAuthHeader,
   buildDetailRequestHeaders,
 } from "../src/ui/timeline/formatTimeline"
+import { relativeTime, shortMethod } from "../src/format"
 import { buildTimelineEntry } from "../src/timelineEntry"
 import type { Auth, Request, TimelineEntry } from "../src/schema"
 import { defaultOAuth1Auth, defaultOAuth2Auth } from "../src/auth/defaults"

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "bun:test"
-import { existsSync } from "node:fs"
 import {
   mkdtemp,
   mkdir,
@@ -43,12 +42,16 @@ async function yieldUntil(done: () => boolean, turns = 1000) {
   }
 }
 
+// GitHub Actions sets CI, which turns the Activity records of runs off.
+const ci = process.env.CI
 let dir: string
 beforeEach(async () => {
+  delete process.env.CI
   dir = await mkdtemp(join(tmpdir(), "noodle-automation-"))
   setCookieJarStorageForTests({ keyLockFile: join(dir, "cookie-jar-key") })
 })
 afterEach(async () => {
+  if (ci !== undefined) process.env.CI = ci
   jest.useRealTimers()
   setSecretBackendForTests(undefined)
   setCookieJarStorageForTests()
@@ -1854,13 +1857,14 @@ capture:
       expect(await readFile(join(dir, "settings.yml"), "utf8")).toBe(
         settingsBefore,
       )
-      expect(existsSync(join(dir, ".timeline"))).toBe(false)
+      // Only the record for Activity, not a response in the history.
+      expect(await readdir(join(dir, ".timeline"))).toEqual([".runs"])
     } finally {
       executor.send = send
     }
   })
 
-  it("reports transient redacted collection details without persisting them", async () => {
+  it("reports transient redacted collection details and saves only an Activity record", async () => {
     const environmentSecretKey = "NOODLE_RUNNER_DETAIL_SECRET"
     const environmentSecret = "runner-environment-secret"
     const proxyUsername = "runner-proxy-user"
@@ -1979,7 +1983,13 @@ capture:
       expect(result.results[0]).not.toHaveProperty("entry")
       expect(result.results[0]).not.toHaveProperty("detail")
       expect(JSON.stringify(result)).not.toMatch(/"entry"|"detail"/)
-      expect(existsSync(join(dir, ".timeline"))).toBe(false)
+      expect(await readdir(join(dir, ".timeline"))).toEqual([".runs"])
+      for (const id of ["01-source", "02-failure"])
+        expect(
+          await readFile(join(dir, `.timeline/.runs/${id}.yml`), "utf8"),
+        ).not.toMatch(
+          /example\.com|runner-environment-secret|runner-proxy-user|runner-proxy-password|runner-tls-passphrase/,
+        )
     } finally {
       executor.send = send
       if (originalValue === undefined) delete process.env[environmentSecretKey]

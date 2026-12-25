@@ -7,6 +7,7 @@ import { RendererProvider } from "../ui/RendererContext"
 import { App } from "../ui/App"
 import { env } from "../env"
 import { flushTimelines, loadSettings } from "../filestore"
+import { flushRuns } from "../folderActivity"
 import { loadLastRequest } from "../ui/tabs/uiState"
 import { createNoodleKeymap } from "../hooks/useKeymap"
 import { parseOverrides } from "../ui/keybind"
@@ -199,6 +200,7 @@ export async function bootstrap(options: BootstrapOptions): Promise<void> {
     shuttingDown = true
     void Promise.allSettled([
       flushCookieJarsForShutdown(),
+      flushRuns(),
       flushTimelines(),
     ]).then(() => renderer.destroy())
   }

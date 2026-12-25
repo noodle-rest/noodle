@@ -17,6 +17,8 @@ import { ensureCollectionBootstrapped } from "./bootstrap"
 import {
   loadTimeline,
   loadTimelineBody,
+  loadRuns,
+  saveRuns,
   exportTimelineBody,
   exportTimelineEntry,
   getDownloadsDir,
@@ -42,6 +44,8 @@ export {
   ensureCollectionBootstrapped,
   loadTimeline,
   loadTimelineBody,
+  loadRuns,
+  saveRuns,
   exportTimelineBody,
   exportTimelineEntry,
   getDownloadsDir,
@@ -54,6 +58,7 @@ export {
   clearTimelineForRequest,
   clearAllTimeline,
 }
+export type { ActivityRun } from "./timeline"
 export type { CollectionSettings }
 
 export interface Filestore {
