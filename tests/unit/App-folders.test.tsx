@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
 import { act, useState, type ComponentProps } from "react"
+import type { BoxRenderable } from "@opentui/core"
 import { useRenderer } from "@opentui/react"
 import { KeymapProvider } from "@opentui/keymap/react"
 import { existsSync, readFileSync } from "node:fs"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -11,11 +12,12 @@ import {
   loadTimeline,
   loadTimelineBody,
   saveFolder,
+  saveTimelineEntry,
 } from "../../src/filestore"
 import * as filestoreModule from "../../src/filestore"
 import { createNoodleKeymap } from "../../src/hooks/useKeymap"
 import { executor } from "../../src/requests"
-import type { Response } from "../../src/schema"
+import type { Response, TimelineEntry } from "../../src/schema"
 import { AppInner } from "../../src/ui/AppInner"
 import { bindingDefaults } from "../../src/ui/keybind"
 import * as uiState from "../../src/ui/tabs/uiState"
@@ -24,22 +26,30 @@ import * as viewModule from "../../src/ui/MainView"
 import { RendererProvider } from "../../src/ui/RendererContext"
 import { ThemeProvider } from "../../src/ui/theme"
 import * as toast from "../../src/ui/Toast"
+import * as environmentEditorModule from "../../src/hooks/useEnvironmentEditor"
 import * as actionsModule from "../../src/ui/useCollectionFileActions"
 import { createTestRender, waitForHookState } from "../testRender"
 
 const testRender = createTestRender()
 const noop = () => {}
 const yes = () => true
+// Stable, as in the app: new ones would refresh every binding.
+const keybinds = bindingDefaults()
+let setHistoryLimit!: (limit: number) => void
 
 function Harness({
   dir,
   mode = "collection",
+  envNames = [],
 }: {
   dir: string
+  envNames?: string[]
   mode?: "collection" | "browse"
 }) {
   const renderer = useRenderer()
   const [keymap] = useState(() => createNoodleKeymap(renderer))
+  const [historyLimit, setLimit] = useState(50)
+  setHistoryLimit = setLimit
   return (
     <KeymapProvider keymap={keymap}>
       <ThemeProvider activeIndex={0} previewIndex={null}>
@@ -48,13 +58,13 @@ function Harness({
             appConfigDir={dir}
             collectionDir={dir}
             environmentsDir={join(dir, ".environments")}
-            envNames={[]}
+            envNames={envNames}
             envColors={{}}
             activeIndex={0}
             previewIndex={null}
             setPreviewIndex={noop}
             onThemeChange={noop}
-            keybinds={bindingDefaults()}
+            keybinds={keybinds}
             onKeybindChange={yes}
             settingsScope="global"
             globalSettingsCategory="appearance"
@@ -74,7 +84,7 @@ function Harness({
             collectionProxyCredentials={{}}
             tlsPassphrases={{}}
             cookiesEnabled={false}
-            timelineMaxEntries={50}
+            timelineMaxEntries={historyLimit}
             formatOnSave
             noProxy
             systemProxy={{ bypass: [] }}
@@ -110,6 +120,9 @@ describe("folder tabs and request history in the TUI", () => {
   let h: Awaited<ReturnType<typeof testRender>>
   let view!: ComponentProps<typeof viewModule.MainView>
   let actions!: ReturnType<typeof actionsModule.useCollectionFileActions>
+  let environments!: ReturnType<
+    typeof environmentEditorModule.useEnvironmentEditor
+  >
   let notify: ReturnType<typeof spyOn<typeof toast, "showToast">>
   let spies: { mockRestore: () => void }[] = []
 
@@ -137,10 +150,17 @@ describe("folder tabs and request history in the TUI", () => {
         timeout: 0,
       })
     const mainView = viewModule.MainView
+    const useEditor = environmentEditorModule.useEnvironmentEditor
     const useActions = actionsModule.useCollectionFileActions
     notify = spyOn(toast, "showToast").mockImplementation(() => {})
     spies = [
       notify,
+      spyOn(environmentEditorModule, "useEnvironmentEditor").mockImplementation(
+        (props) => {
+          environments = useEditor(props)
+          return environments
+        },
+      ),
       spyOn(viewModule, "MainView").mockImplementation((props) => {
         view = props
         return mainView(props)
@@ -159,9 +179,12 @@ describe("folder tabs and request history in the TUI", () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function start(mode?: "collection" | "browse") {
+  async function start(
+    mode?: "collection" | "browse",
+    options: Partial<ComponentProps<typeof Harness>> = {},
+  ) {
     h = await act(async () =>
-      testRender(<Harness dir={dir} mode={mode} />, {
+      testRender(<Harness dir={dir} mode={mode} {...options} />, {
         width: 120,
         height: 40,
         kittyKeyboard: true,
@@ -177,6 +200,10 @@ describe("folder tabs and request history in the TUI", () => {
   const selectFolder = async (path: string) => {
     await act(async () => view.onFolderSelect?.(path))
     await waitForHookState(h, () => view.folderDraft.folderDraft?.path === path)
+  }
+  const focusFolder = async () => {
+    await act(async () => view.onPaneFocus?.("folder"))
+    await waitForHookState(h, () => view.focus === "folder")
   }
   const openTab = async (
     tab: Parameters<typeof view.folderEb.enterBrowseAt>[0],
@@ -416,9 +443,265 @@ describe("folder tabs and request history in the TUI", () => {
     )
     await act(async () => pending.resolve(response("late")))
     await h.renderOnce()
-    await waitForHookState(h, () => h.captureCharFrame().includes("1c \u00B7"))
+    await waitForHookState(h, () =>
+      h.captureCharFrame().includes("of 1 saved send"),
+    )
     expect(h.captureCharFrame()).toContain("Request users/get")
   })
+
+  const stored = (status: number) => ({
+    status,
+    statusText: "",
+    headers: {},
+    body: "ok",
+    timeMs: 5,
+    size: 2,
+  })
+  const saveSend = (
+    id: string,
+    timestamp: number,
+    entry: Partial<TimelineEntry> = {},
+  ) =>
+    saveTimelineEntry(dir, id, {
+      timestamp,
+      request: {
+        id,
+        name: id,
+        method: "GET",
+        url: "https://example.com",
+        headers: {},
+        params: [],
+      },
+      response: stored(200),
+      ...entry,
+    })
+
+  it.each(["collection", "browse"] as const)(
+    "opens a failure at its Timeline entry and a request at its URL (%s)",
+    async (mode) => {
+      const now = Date.now()
+      const failed = await saveSend("users/get", now - 180_000, {
+        response: stored(418),
+      })
+      await saveSend("users/get", now - 60_000)
+      const row = (id: string) =>
+        h.renderer.root.findDescendantById(id) as BoxRenderable | undefined
+      const highlighted = (id: string) =>
+        waitForHookState(h, () => (row(id)?.backgroundColor.a ?? 0) > 0)
+      const failure = `activity-failure-users/get-${failed.id}`
+
+      await start(mode)
+      await selectFolder("users")
+      if (mode === "collection")
+        await act(async () => view.folderDraft.setDescription("draft"))
+      await openTab("activity")
+      await focusFolder()
+      await highlighted("activity-request-users/get")
+      await act(async () => h.mockInput.pressArrow("down"))
+      await highlighted(failure)
+      await act(async () => h.mockInput.pressEnter())
+      await waitForHookState(h, () => view.draft.draft?.id === "users/get")
+      expect(view.focus).toBe("response")
+      // The failure is the older of the two entries.
+      await highlighted("tl-1")
+
+      const jump = async (letter: string) => {
+        await act(async () => h.mockInput.pressKey("g"))
+        await act(async () => h.mockInput.pressKey(letter))
+      }
+      await jump("e")
+      await waitForHookState(h, () => row("tl-1") === undefined)
+      await jump("l")
+      await waitForHookState(h, () => row("tl-1") !== undefined)
+
+      await selectFolder("users")
+      expect(view.folderEb.activeTab).toBe("activity")
+      if (mode === "collection")
+        expect(view.folderDraft.folderDraft?.description).toBe("draft")
+      await focusFolder()
+      await highlighted("activity-request-users/get")
+      await act(async () => h.mockInput.pressEnter())
+      await waitForHookState(h, () => view.draft.draft?.id === "users/get")
+      expect(view.focus).toBe("urlbar")
+      if (mode === "browse") expect(state()).toBe("")
+    },
+  )
+
+  describe("exporting the activity", () => {
+    const previous = process.env.NOODLE_DOWNLOADS_DIR
+    let downloads: string
+    beforeEach(() => {
+      downloads = join(dir, "downloads")
+      process.env.NOODLE_DOWNLOADS_DIR = downloads
+    })
+    afterEach(() => {
+      if (previous === undefined) delete process.env.NOODLE_DOWNLOADS_DIR
+      else process.env.NOODLE_DOWNLOADS_DIR = previous
+    })
+    const openPalette = async () => {
+      await act(async () => h.mockInput.pressKey("p", { ctrl: true }))
+      await act(async () => h.mockInput.typeText("export folder"))
+      await h.renderOnce()
+    }
+    const exportActivity = async () => {
+      notify.mockClear()
+      await openPalette()
+      await act(async () => h.mockInput.pressEnter())
+      await waitForHookState(h, () => notify.mock.calls.length > 0)
+      return notify.mock.calls[0]!
+    }
+
+    it.each(["collection", "browse"] as const)(
+      "saves the selected folder without overwriting a file (%s)",
+      async (mode) => {
+        await mkdir(join(dir, ".environments"))
+        await writeFile(join(dir, ".environments/dev.env"), "A=1\n")
+        await saveSend("users/get", 1_000, { envName: "dev" })
+        await saveSend("orders/get", 1_000, { envName: "dev" })
+        await start(mode, { envNames: ["dev"] })
+        await selectFolder("users")
+        const [message, variant] = await exportActivity()
+        expect(variant).toBe("success")
+        expect(message).toContain("users-dev-activity.csv")
+        await exportActivity()
+        const rows = (name: string) =>
+          readFileSync(join(downloads, name), "utf8").split("\r\n").slice(1)
+        expect(rows("users-dev-activity.csv")).toEqual([
+          expect.stringMatching(
+            /^dev,Request users\/get,GET,sent,1,1,\d+,\d+,/,
+          ),
+          "",
+        ])
+        expect(rows("users-dev-activity(1).csv")).toEqual(
+          rows("users-dev-activity.csv"),
+        )
+      },
+    )
+
+    it.each(["collection", "browse"] as const)(
+      "exports with x only while the Activity tab is focused (%s)",
+      async (mode) => {
+        await saveSend("users/get", 1_000)
+        await start(mode)
+        await selectFolder("users")
+        const footer = () => h.captureCharFrame().includes("export CSV")
+        const pressX = () => act(async () => h.mockInput.pressKey("x"))
+        await openTab("activity")
+        await act(async () => view.onPaneFocus?.("sidebar"))
+        await waitForHookState(h, () => view.focus === "sidebar" && !footer())
+        await pressX()
+        await focusFolder()
+        await openTab("headers")
+        await waitForHookState(h, () => !footer())
+        await pressX()
+        await openTab("activity")
+        await waitForHookState(h, footer)
+        expect(existsSync(downloads)).toBe(false)
+        await pressX()
+        await waitForHookState(h, () => notify.mock.calls.length > 0)
+        expect(notify.mock.calls).toEqual([
+          [expect.stringContaining("users-activity.csv"), "success"],
+        ])
+        expect(await readdir(downloads)).toEqual(["users-activity.csv"])
+      },
+    )
+
+    it("uses a changed history limit", async () => {
+      for (const timestamp of [1_000, 2_000, 3_000])
+        await saveSend("users/get", timestamp)
+      await start()
+      await selectFolder("users")
+      await act(async () => setHistoryLimit(2))
+      await openTab("activity")
+      await focusFolder()
+      await act(async () => h.mockInput.pressKey("x"))
+      await waitForHookState(h, () => notify.mock.calls.length > 0)
+      expect(
+        readFileSync(join(downloads, "users-activity.csv"), "utf8"),
+      ).toContain("GET,sent,2,2,")
+    })
+
+    it("reports a failure, and is absent without a selected folder", async () => {
+      await writeFile(downloads, "not a folder")
+      await start()
+      await openPalette()
+      expect(h.captureCharFrame()).not.toContain("Export Folder Activity")
+      await act(async () => h.mockInput.pressEscape())
+      await selectFolder("users")
+      expect(await exportActivity()).toEqual([
+        "Failed to export activity as users-activity.csv",
+        "error",
+      ])
+    })
+  })
+
+  it("follows each change of the active environment", async () => {
+    await mkdir(join(dir, ".environments"))
+    for (const name of ["dev", "prod"])
+      await writeFile(join(dir, ".environments", `${name}.env`), "A=1\n")
+    await saveSend("users/get", Date.now(), { envName: "dev" })
+    const environment = (name: string) =>
+      waitForHookState(h, () => view.activityControls.environment === name)
+    await start("collection", { envNames: ["dev", "prod"] })
+    await selectFolder("users")
+    await openTab("activity")
+    // The history load must not end after the test.
+    await waitForHookState(
+      h,
+      () =>
+        h.renderer.root.findDescendantById("activity-request-users/get") !==
+        undefined,
+    )
+    await environment("dev")
+    const cycle = () =>
+      act(async () => h.mockInput.pressKey("u", { ctrl: true }))
+    await act(async () => view.onPaneFocus?.("sidebar"))
+    await cycle()
+    await environment("prod")
+    for (const tab of ["activity", "meta"] as const) {
+      await openTab(tab)
+      await focusFolder()
+      await cycle()
+      await environment(tab === "activity" ? "dev" : "prod")
+    }
+
+    // While a field is edited, the key belongs to the field.
+    await act(async () => h.mockInput.pressEnter())
+    await waitForHookState(h, () => view.folderEb.editState.mode === "editing")
+    await cycle()
+    await h.renderOnce()
+    expect(view.activityControls.environment).toBe("prod")
+  })
+
+  it.each([false, true])(
+    "keeps the activity of a renamed environment (unreadable file: %p)",
+    async (unreadable) => {
+      const environmentsDir = join(dir, ".environments")
+      await mkdir(environmentsDir)
+      await writeFile(join(environmentsDir, "dev.env"), "A=1\n")
+      await saveSend("users", Date.now(), { envName: "dev" })
+      if (unreadable) {
+        await saveSend("orders/get", Date.now(), { envName: "dev" })
+        await writeFile(join(dir, ".timeline/orders/get.yml"), "[")
+      }
+      await start("collection", { envNames: ["dev"] })
+      await waitForHookState(h, () => view.timelineEntries.length === 1)
+      const version = view.historyVersion
+      await act(() => environments.openEditor("dev"))
+      await act(async () => environments.setName("development"))
+      await act(() => environments.save())
+      await waitForHookState(
+        h,
+        () => view.timelineEntries[0]?.envName === "development",
+      )
+      expect(environments.error).toBeNull()
+      expect(view.historyVersion).toBeGreaterThan(version!)
+      const warning =
+        "Renamed dev to development, but some saved history still has the old name"
+      if (unreadable) expect(notify).toHaveBeenCalledWith(warning, "warning")
+      else expect(notify).not.toHaveBeenCalledWith(warning, "warning")
+    },
+  )
 
   it("keeps history with a request renamed during a send", async () => {
     const large = "x".repeat(20_000)

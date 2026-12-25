@@ -1,5 +1,11 @@
 import type { UseBindingsLayer } from "@opentui/keymap/react"
-import { cloneRequest, deleteFolder, saveFolder } from "../commandActions"
+import {
+  cloneRequest,
+  cycleEnvironment,
+  deleteFolder,
+  exportFolderActivity,
+  saveFolder,
+} from "../commandActions"
 import { isEditingDescription } from "../editMode"
 import type { AppKeymapContext } from "./types"
 
@@ -13,6 +19,8 @@ export function createFolderLayers(
     keymap.getData("app.focus") === "folder" &&
     keymap.getData("app.overlay") === "none" &&
     keymap.getData("app.view") === "main"
+
+  const isActivity = () => folder.folderEbRef.current.activeTab === "activity"
 
   const base: UseBindingsLayer = {
     enabled: () =>
@@ -79,6 +87,14 @@ export function createFolderLayers(
         },
       },
       {
+        name: "env.cycle",
+        // Text fields use the key to delete to the start of the line.
+        enabled: () => canEdit() && keymap.getData("app.mode") !== "edit",
+        run: () => {
+          cycleEnvironment(actions)
+        },
+      },
+      {
         name: "folder.delete",
         enabled: canEdit,
         run: () => {
@@ -92,6 +108,7 @@ export function createFolderLayers(
     bindings: [
       { key: keybinds.request_save, cmd: "folder.save" },
       { key: keybinds.request_delete, cmd: "folder.delete" },
+      { key: keybinds.env_cycle, cmd: "env.cycle" },
     ],
   }
 
@@ -119,8 +136,21 @@ export function createFolderLayers(
       },
       {
         name: "folder-browse.enter",
-        enabled: canEdit,
+        enabled: () => canEdit() && !isActivity(),
         run: () => folder.folderEbRef.current.enterEdit(),
+      },
+      {
+        name: "folder.activity-open",
+        enabled: isActivity,
+        run: () =>
+          folder.activityControlsRef.current.selectionRef.current?.open(),
+      },
+      {
+        name: "folder.export-activity",
+        enabled: isActivity,
+        run: () => {
+          exportFolderActivity(actions)
+        },
       },
       {
         name: "folder-browse.escape",
@@ -149,6 +179,8 @@ export function createFolderLayers(
       { key: "left", cmd: "folder-browse.left" },
       { key: "right", cmd: "folder-browse.right" },
       { key: "return", cmd: "folder-browse.enter" },
+      { key: "return", cmd: "folder.activity-open" },
+      { key: keybinds.activity_export, cmd: "folder.export-activity" },
       { key: "escape", cmd: "folder-browse.escape" },
       { key: "space", cmd: "folder-browse.toggle" },
       { key: keybinds.browse_delete, cmd: "folder-browse.revert-field" },

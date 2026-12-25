@@ -80,6 +80,8 @@ export interface UseEnvironmentEditorProps {
   activeEnvName: string | undefined
   onEnvsChanged: (names?: string[]) => void | Promise<void>
   onActiveEnvChanged: (name: string) => void
+  /** Runs before `onActiveEnvChanged`. */
+  onEnvRenamed?: (from: string, to: string) => void
   onEnvDataChanged?: () => void
 }
 
@@ -248,6 +250,7 @@ export function useEnvironmentEditor({
   activeEnvName,
   onEnvsChanged,
   onActiveEnvChanged,
+  onEnvRenamed,
   onEnvDataChanged,
 }: UseEnvironmentEditorProps): UseEnvironmentEditorResult {
   const [open, setOpen] = useState(false)
@@ -280,6 +283,8 @@ export function useEnvironmentEditor({
   onEnvDataChangedRef.current = onEnvDataChanged
   const onActiveEnvChangedRef = useRef(onActiveEnvChanged)
   onActiveEnvChangedRef.current = onActiveEnvChanged
+  const onEnvRenamedRef = useRef(onEnvRenamed)
+  onEnvRenamedRef.current = onEnvRenamed
   const localNamesRef = useRef(localNames)
   localNamesRef.current = localNames
   const externalNamesRef = useRef(envNames)
@@ -972,6 +977,7 @@ export function useEnvironmentEditor({
           : [...localNamesRef.current, curDraft.name]
       publishEnvNames(nextNames)
 
+      if (oldName) onEnvRenamedRef.current?.(oldName, curDraft.name)
       if (oldName && activeEnvName === oldName) {
         onActiveEnvChangedRef.current?.(curDraft.name)
       } else if (activeEnvName === curDraft.name) {

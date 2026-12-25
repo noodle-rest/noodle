@@ -3,12 +3,14 @@ import { randomUUID } from "node:crypto"
 import { gzip, gunzip } from "node:zlib"
 import { promisify } from "node:util"
 import {
+  chmod,
   copyFile,
   mkdir,
   readFile,
   readdir,
   rm,
   rmdir,
+  stat,
   unlink,
   writeFile,
 } from "node:fs/promises"
@@ -27,8 +29,10 @@ import {
 const gzipAsync = promisify(gzip)
 const gunzipAsync = promisify(gunzip)
 const timelineLocks = new Map<string, Promise<void>>()
+type Rename = { colDir: string; from: string; to: string; at: number }
 // Renames in this session, oldest first, for sends that were still running.
-const renames: { colDir: string; from: string; to: string; at: number }[] = []
+const renames: Rename[] = []
+const environmentRenames: Rename[] = []
 
 function withTimelineLock<T>(
   colDir: string,
@@ -44,6 +48,11 @@ function withTimelineLock<T>(
   return current.finally(() => {
     if (timelineLocks.get(colDir) === tail) timelineLocks.delete(colDir)
   })
+}
+
+/** Waits for history that is still being written, so a quit does not cut it off. */
+export async function flushTimelines(): Promise<void> {
+  await Promise.all(timelineLocks.values())
 }
 
 export async function getDownloadsDir(): Promise<string> {
@@ -262,6 +271,27 @@ async function persistBodies(
   return { entry, refs }
 }
 
+/** Replaces a history file whole, with the permissions of `source`. */
+async function replaceTimeline(
+  path: string,
+  entries: TimelineEntry[],
+  source = path,
+): Promise<void> {
+  const temporary = `${path}.${randomUUID()}.tmp`
+  try {
+    const { mode } = await stat(source)
+    await writeFile(temporary, yaml.dump(entries), {
+      encoding: "utf8",
+      mode: 0o600,
+    })
+    await chmod(temporary, mode & 0o777)
+    await replaceFile(temporary, path)
+  } catch (e) {
+    await rm(temporary, { force: true }).catch(() => {})
+    throw e
+  }
+}
+
 // Old paths of failed moves. Their history belongs to a request that still exists.
 // shortcut: lost on exit, persist it if renaming back after a restart matters
 const keptHistory = new Set<string>()
@@ -337,16 +367,17 @@ export async function exportTimelineBody(
 }
 
 /** Follows the renames that happened after a send started. */
-function currentRequestId(
+function currentName(
+  history: Rename[],
   colDir: string,
-  reqId: string,
+  sentName: string,
   sentAt: number,
 ): string {
-  let id = reqId
-  for (const rename of renames)
-    if (rename.colDir === colDir && rename.from === id && rename.at >= sentAt)
-      id = rename.to
-  return id
+  let name = sentName
+  for (const rename of history)
+    if (rename.colDir === colDir && rename.from === name && rename.at >= sentAt)
+      name = rename.to
+  return name
 }
 
 export async function saveTimelineEntry(
@@ -357,11 +388,15 @@ export async function saveTimelineEntry(
   sentAt = Infinity,
 ): Promise<TimelineEntry> {
   return withTimelineLock(colDir, async () => {
-    const reqId = currentRequestId(colDir, sentId, sentAt)
-    const entry =
-      reqId === sentId
-        ? sent
-        : { ...sent, request: { ...sent.request, id: reqId } }
+    const reqId = currentName(renames, colDir, sentId, sentAt)
+    const entry = { ...sent, request: { ...sent.request, id: reqId } }
+    if (sent.envName !== undefined)
+      entry.envName = currentName(
+        environmentRenames,
+        colDir,
+        sent.envName,
+        sentAt,
+      )
     const filePath = timelinePath(colDir, reqId)
     await mkdir(dirname(filePath), { recursive: true })
     const { entry: persisted, refs } = await persistBodies(colDir, reqId, entry)
@@ -404,7 +439,6 @@ export async function moveTimeline(
     const to = timelinePath(colDir, toId)
     const fromBodies = bodyDir(colDir, fromId)
     const toBodies = bodyDir(colDir, toId)
-    const temporary = `${to}.${randomUUID()}.tmp`
     const kept = keptHistory.has(to)
     try {
       if (!kept) {
@@ -424,19 +458,15 @@ export async function moveTimeline(
         if (bodies.length > 0) await mkdir(toBodies, { recursive: true })
         for (const file of bodies)
           await copyFile(join(fromBodies, file), join(toBodies, file))
-        await writeFile(
-          temporary,
-          yaml.dump(
-            entries.map((entry) => ({
-              ...entry,
-              request: { ...entry.request, id: toId },
-            })),
-          ),
-          "utf8",
+        await replaceTimeline(
+          to,
+          entries.map((entry) => ({
+            ...entry,
+            request: { ...entry.request, id: toId },
+          })),
+          from,
         )
-        await replaceFile(temporary, to)
       } catch (e) {
-        await rm(temporary, { force: true }).catch(() => {})
         await removeBodies(toBodies).catch(() => {})
         throw e
       }
@@ -466,15 +496,49 @@ async function collectTimelineFiles(dir: string): Promise<string[]> {
   const nested = await Promise.all(
     entries.map((entry) => {
       const path = join(dir, entry.name)
-      if (entry.isDirectory() && !entry.name.endsWith(".yml.bodies")) {
-        return collectTimelineFiles(path)
-      }
+      // A body directory can also be a folder that holds history.
+      if (entry.isDirectory()) return collectTimelineFiles(path)
       return Promise.resolve(
         entry.isFile() && entry.name.endsWith(".yml") ? [path] : [],
       )
     }),
   )
   return nested.flat()
+}
+
+/**
+ * Gives saved sends the new name of their environment. Each file is replaced
+ * whole, and one that cannot be updated does not stop the others.
+ */
+export async function renameTimelineEnvironment(
+  colDir: string,
+  from: string,
+  to: string,
+): Promise<void> {
+  // Before the wait for the lock, so a later environment can reuse the old name.
+  environmentRenames.push({ colDir, from, to, at: Date.now() })
+  return withTimelineLock(colDir, async () => {
+    const failures: unknown[] = []
+    for (const path of await collectTimelineFiles(timelineDir(colDir))) {
+      try {
+        const entries = parseTimeline(await readFile(path, "utf8"))
+        if (!entries.some((entry) => entry.envName === from)) continue
+        await replaceTimeline(
+          path,
+          entries.map((entry) =>
+            entry.envName === from ? { ...entry, envName: to } : entry,
+          ),
+        )
+      } catch (e) {
+        failures.push(e)
+      }
+    }
+    if (failures.length > 0)
+      throw new Error(
+        `filestore.renameTimelineEnvironment: ${failures.length} history file(s) could not be updated`,
+        { cause: failures[0] },
+      )
+  })
 }
 
 export async function pruneTimeline(

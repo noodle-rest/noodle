@@ -6,7 +6,7 @@ import { MouseButtons } from "@opentui/core/testing"
 import { ThemeProvider } from "../../src/ui/theme"
 import { THEMES } from "../../src/ui/theme-data"
 import { FolderPane } from "../../src/ui/FolderPane"
-import { setupKeymap } from "./_helpers"
+import { activityControls, setupKeymap } from "./_helpers"
 
 const testRender = createTestRender()
 
@@ -19,6 +19,7 @@ describe("FolderPane blank click commit", () => {
         <KeymapProvider keymap={keymap}>
           <ThemeProvider activeIndex={0} previewIndex={null}>
             <FolderPane
+              activityControls={activityControls()}
               collectionDir="/tmp/collection"
               folder={{
                 id: "api",

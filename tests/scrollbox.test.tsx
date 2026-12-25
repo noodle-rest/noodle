@@ -26,7 +26,7 @@ import {
   CodeEditorRenderable,
   CodeEditorScrollBarRenderable,
 } from "../src/ui/editor/CodeEditor"
-import { keyEvent } from "./unit/_helpers"
+import { activityControls, keyEvent } from "./unit/_helpers"
 import { defaultOAuth2Auth } from "../src/auth/defaults"
 import { getAuthRows } from "../src/ui/authRows"
 
@@ -1891,6 +1891,7 @@ describe("FolderPane scrollbox", () => {
       setFolderRow = setRow
       return (
         <FolderPane
+          activityControls={activityControls()}
           collectionDir="/tmp/collection"
           folder={folder}
           focused

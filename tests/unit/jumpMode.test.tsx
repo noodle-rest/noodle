@@ -2,7 +2,7 @@ import { expect, it } from "bun:test"
 import { act, useRef, useState } from "react"
 import { KeymapProvider } from "@opentui/keymap/react"
 import { createTestRender } from "../testRender"
-import { setupKeymap } from "./_helpers"
+import { activityControls, setupKeymap } from "./_helpers"
 import { useRequestDraft } from "../../src/hooks/useRequestDraft"
 import { useEditBrowse } from "../../src/hooks/useEditBrowse"
 import { useFolderDraft } from "../../src/hooks/useFolderDraft"
@@ -114,7 +114,7 @@ async function mount(view: "request" | "folder" | "response") {
       envHeaderRef: useRef(null),
       headerFieldRef: useRef("name"),
       pendingHeaderFieldRef: useRef(null),
-      setTab: (_id, _pane, next) => setTab(next as ResponseTabKind),
+      showResponseTab: (_id, next) => setTab(next),
       selectedIdRef: useRef(item.id),
       targetsRef,
       triggerKey: "g",
@@ -146,6 +146,7 @@ async function mount(view: "request" | "folder" | "response") {
     if (view === "folder")
       return (
         <FolderPane
+          activityControls={activityControls()}
           {...props}
           collectionDir="/tmp/collection"
           folder={folderDraft.folderDraft}

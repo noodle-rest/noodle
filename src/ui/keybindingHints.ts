@@ -548,12 +548,27 @@ function getFooterHints(ctx: KeybindingHintsContext): HintSegment[] {
       ]
     }
     if (ctx.paneMode === "browse") {
+      // Read-only collections can open requests too.
+      if (ctx.tab === "activity") {
+        return [
+          { key: "↑/↓", word: "select" },
+          { key: "Enter", word: "open", command: "folder.activity-open" },
+          ...(kb.activity_export
+            ? [
+                {
+                  key: displayKey(kb.activity_export),
+                  word: "export CSV",
+                  command: "folder.export-activity",
+                },
+              ]
+            : []),
+        ]
+      }
       if (!col) return []
       const toggleSegments =
         ctx.tab === "headers"
           ? [{ key: "Space", word: "toggle", command: "folder-browse.toggle" }]
           : []
-      if (ctx.tab === "activity") return []
       const revert = {
         key: displayKey(kb.browse_delete),
         word: "revert",

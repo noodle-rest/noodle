@@ -162,6 +162,14 @@ export function getHelpSections(keybinds: Keybinds): HelpSection[] {
           key: displayKey(keybinds.folder_new),
           description: "New folder",
         },
+        ...(keybinds.activity_export
+          ? [
+              {
+                key: displayKey(keybinds.activity_export),
+                description: "Export activity as CSV (folder Activity tab)",
+              },
+            ]
+          : []),
         {
           key: displayKey(keybinds.response_copy_body),
           description: "Copy response body (base64 for binary up to 1 MB)",

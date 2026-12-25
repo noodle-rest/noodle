@@ -7,6 +7,7 @@ import {
 } from "@opentui/keymap/addons"
 import type { KeymapProviderProps } from "@opentui/keymap/react"
 import type { CodeEditorRenderable } from "../../src/ui/editor/CodeEditor"
+import type { FolderActivityControls } from "../../src/ui/FolderActivityTab"
 
 const keymapCleanups = new Set<() => void>()
 
@@ -40,6 +41,14 @@ export function getHighlightCount(editor: CodeEditorRenderable): number {
     count += editor.getLineHighlights(line).length
   }
   return count
+}
+
+export function activityControls(): FolderActivityControls {
+  return {
+    environment: null,
+    open: () => {},
+    selectionRef: { current: null },
+  }
 }
 
 export function setupKeymap() {

@@ -10,6 +10,7 @@ describe("getHelpSections", () => {
       ...defaults,
       script_open_external: "f6",
       script_execution_order: "f7",
+      activity_export: "f8",
     }).flatMap((section) => section.keys)
     expect(keys).toContainEqual({
       key: "f6",
@@ -18,6 +19,10 @@ describe("getHelpSections", () => {
     expect(keys).toContainEqual({
       key: "f7",
       description: "Show Script Execution Order",
+    })
+    expect(keys).toContainEqual({
+      key: "f8",
+      description: "Export activity as CSV (folder Activity tab)",
     })
     const unbound = getHelpSections({
       ...defaults,

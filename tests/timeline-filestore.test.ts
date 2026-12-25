@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, spyOn } from "bun:test"
 import {
   access,
+  chmod,
   mkdir,
   mkdtemp,
   readdir,
   rm,
   readFile,
+  stat,
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -15,6 +17,8 @@ import {
   loadTimelineBody,
   saveTimelineEntry,
   moveTimeline,
+  renameTimelineEnvironment,
+  flushTimelines,
   pruneTimeline,
   clearTimelineForRequest,
   clearAllTimeline,
@@ -818,6 +822,142 @@ describe("moveTimeline", () => {
       await expect(moveTimeline(dir, "old", id)).rejects.toThrow()
       await expect(moveTimeline(dir, id, "new")).rejects.toThrow()
       expect(await loadTimeline(dir, "old")).toHaveLength(1)
+    },
+  )
+})
+
+describe("renameTimelineEnvironment", () => {
+  const save = (id: string, envName?: string, sentAt?: number, body = "{}") =>
+    saveTimelineEntry(
+      dir,
+      id,
+      makeEntry({
+        envName,
+        request: { ...makeEntry().request, id },
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          body,
+          timeMs: 1,
+          size: body.length,
+        },
+      }),
+      50,
+      sentAt,
+    )
+  const names = async (id: string) =>
+    (await loadTimeline(dir, id)).map((entry) => entry.envName)
+
+  it("changes only the name, in every request and for that environment only", async () => {
+    const large = "x".repeat(20_000)
+    await save("users/get", "dev", undefined, large)
+    await save("users/get", "prod")
+    await save("users/get")
+    await save("list", "dev")
+    await save("other", "prod")
+    const before = await loadTimeline(dir, "users/get")
+    const other = await readFile(join(dir, ".timeline/other.yml"), "utf8")
+    await renameTimelineEnvironment(dir, "dev", "development")
+
+    const after = await loadTimeline(dir, "users/get")
+    expect(after).toEqual([
+      before[0]!,
+      before[1]!,
+      { ...before[2]!, envName: "development" },
+    ])
+    const ref = after[2]!.response!.bodyRef!
+    expect(await loadTimelineBody(dir, "users/get", ref)).toBe(large)
+    expect(await names("list")).toEqual(["development"])
+    expect(await readFile(join(dir, ".timeline/other.yml"), "utf8")).toBe(other)
+  })
+
+  it.skipIf(process.platform === "win32")(
+    "keeps the permissions of a private history file, also for a request rename",
+    async () => {
+      const mode = async (id: string) =>
+        (await stat(join(dir, `.timeline/${id}.yml`))).mode & 0o777
+      await save("list", "dev")
+      await chmod(join(dir, ".timeline/list.yml"), 0o600)
+      await renameTimelineEnvironment(dir, "dev", "development")
+      expect(await mode("list")).toBe(0o600)
+      await moveTimeline(dir, "list", "moved")
+      expect(await mode("moved")).toBe(0o600)
+    },
+  )
+
+  it("includes a folder named like a body directory", async () => {
+    await save("get", "dev", undefined, "x".repeat(20_000))
+    await save("get.yml.bodies/a", "dev")
+    await renameTimelineEnvironment(dir, "dev", "development")
+    expect(await names("get.yml.bodies/a")).toEqual(["development"])
+  })
+
+  it("waits for running history updates before a quit", async () => {
+    await save("a", "dev")
+    await save("b", "dev")
+    void renameTimelineEnvironment(dir, "dev", "development")
+    await flushTimelines()
+    expect([await names("a"), await names("b")]).toEqual([
+      ["development"],
+      ["development"],
+    ])
+  })
+
+  it("does nothing without history", async () => {
+    await renameTimelineEnvironment(dir, "dev", "development")
+    expect(await loadTimeline(dir, "list")).toEqual([])
+  })
+
+  it("follows a send that was running, also after the old name is reused", async () => {
+    const clock = spyOn(Date, "now")
+    try {
+      clock.mockReturnValue(100)
+      await renameTimelineEnvironment(dir, "dev", "development")
+      clock.mockReturnValue(200)
+      await renameTimelineEnvironment(dir, "development", "local")
+      await save("list", "dev", 50)
+      await save("list", "dev", 150)
+      await save("list", "prod", 50)
+      expect(await names("list")).toEqual(["prod", "dev", "local"])
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it.each(["unreadable", "publish"] as const)(
+    "leaves a file it cannot update as it was, and updates the others: %s",
+    async (failure) => {
+      await save("a", "dev")
+      await save("bad", "dev")
+      await save("c", "dev")
+      const path = join(dir, ".timeline/bad.yml")
+      if (failure === "unreadable") await writeFile(path, "entries: [")
+      const before = await readFile(path, "utf8")
+      const original = replace.replaceFile
+      const spy = spyOn(replace, "replaceFile").mockImplementation(
+        (from, to, ...rest) =>
+          failure === "publish" && to === path
+            ? Promise.reject(new Error("disk full"))
+            : original(from, to, ...rest),
+      )
+      try {
+        await expect(
+          renameTimelineEnvironment(dir, "dev", "development"),
+        ).rejects.toThrow("1 history file(s) could not be updated")
+      } finally {
+        spy.mockRestore()
+      }
+      expect(await readFile(path, "utf8")).toBe(before)
+      expect([await names("a"), await names("c")]).toEqual([
+        ["development"],
+        ["development"],
+      ])
+      expect((await readdir(join(dir, ".timeline"))).sort()).toEqual([
+        "a.yml",
+        "bad.yml",
+        "c.yml",
+      ])
     },
   )
 })

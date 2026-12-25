@@ -10,7 +10,10 @@ import { toggleExpand } from "./focus"
 import type { AppView } from "./appState"
 import { copyToClipboard } from "./clipboard"
 import { showToast } from "./Toast"
-import { findRequestById } from "./tree"
+import { findFolderByPath, findRequestById, flattenRequests } from "./tree"
+import { loadActivityCsv } from "./useFolderActivity"
+import { DEFAULT_TIMELINE_MAX_ENTRIES, getDownloadsDir } from "../filestore"
+import { collapseUserPath } from "../userPath"
 import type { UseRequestDraftResult } from "../hooks/useRequestDraft"
 import type { UseFolderDraftResult } from "../hooks/useFolderDraft"
 import type { UseEnvironmentsResult } from "../hooks/useEnvironments"
@@ -37,6 +40,7 @@ import {
   suggestedResponseFilename,
 } from "../responseBody"
 import type { Response } from "../schema"
+import type { ActivityTarget } from "./FolderActivityTab"
 import { formatSize } from "./format"
 import { largeValueBytes, type LargeValue } from "./largeValue"
 import type { CodeEditorRenderable } from "./editor/CodeEditor"
@@ -55,6 +59,8 @@ export function runnerAllowsCommand(name: string): boolean {
       "request.find",
       "request.edit-enter",
       "folder.edit-enter",
+      "folder.activity-open",
+      "folder.export-activity",
       "request.expand-toggle",
       "pane.expand",
       "request.generate-client-code",
@@ -267,6 +273,7 @@ export function openSavedResponseFile(path: string | undefined): boolean {
 
 export interface CommandActionsConfig {
   collectionDir: string
+  timelineMaxEntries?: number
   confirmUndoAll: boolean
   renderer: CliRenderer
   trySendRef: RefObject<(() => void) | undefined>
@@ -603,6 +610,58 @@ export function openRunnerRequestTab(
   setView("main")
   setFocus("request")
   enterBrowseAt(tab)
+  return true
+}
+
+/** Opens a request of a folder's Activity tab, or a failure in its Timeline. */
+export function openActivityTarget(
+  { requestId, entryKey }: ActivityTarget,
+  revealRequest: (requestId: string) => void,
+  showTimelineEntry: (requestId: string, entryKey: string) => void,
+  focusPane: (focus: Focus) => void,
+): boolean {
+  revealRequest(requestId)
+  if (entryKey !== undefined) showTimelineEntry(requestId, entryKey)
+  focusPane(entryKey === undefined ? "urlbar" : "response")
+  return true
+}
+
+/** Saves the selected folder's activity, in the active environment, as CSV. */
+export function exportFolderActivity(c: CommandActionsConfig): boolean {
+  const path = c.focusedFolderPathRef.current
+  const folder =
+    path && findFolderByPath(c.collectionRef.current?.items ?? [], path)
+  if (!folder) return false
+  if (flattenRequests(folder.children).length === 0) {
+    showToast("No requests in this folder", "warning")
+    return false
+  }
+  const { error, activeName } = c.envStateRef.current
+  const environment = error ? null : activeName
+  const name = [folder.path.split("/").at(-1), environment, "activity.csv"]
+    .filter(Boolean)
+    .join("-")
+  void (async () => {
+    const csv = await loadActivityCsv(
+      c.collectionDir,
+      folder,
+      environment,
+      c.timelineMaxEntries ?? DEFAULT_TIMELINE_MAX_ENTRIES,
+    )
+    const output = await prepareResponseOutput(
+      join(await getDownloadsDir(), name),
+      { unique: true },
+    )
+    try {
+      return await output.save(new TextEncoder().encode(csv))
+    } finally {
+      await output.close()
+    }
+  })().then(
+    (saved) =>
+      showToast(`Activity exported to ${collapseUserPath(saved)}`, "success"),
+    () => showToast(`Failed to export activity as ${name}`, "error"),
+  )
   return true
 }
 

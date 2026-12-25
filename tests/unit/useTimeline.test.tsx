@@ -89,6 +89,43 @@ describe("useTimeline", () => {
     }
   })
 
+  it("lets a quit wait for every queued save", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "noodle-timeline-flush-"))
+    const entry = (timestamp: number) => ({
+      timestamp,
+      request: {
+        id: "request",
+        name: "Request",
+        method: "GET" as const,
+        url: "https://example.com",
+        headers: {},
+        params: [],
+      },
+    })
+    let timeline!: UseTimelineResult
+    function Harness() {
+      timeline = useTimeline(dir, "request")
+      return null
+    }
+    let render: Awaited<ReturnType<typeof testRender>> | undefined
+    try {
+      render = await act(async () =>
+        testRender(<Harness />, { width: 10, height: 3 }),
+      )
+      await waitForHookState(render, () => !timeline.loading)
+      await act(async () => {
+        const saves = [1, 2, 3].map((time) => timeline.appendEntry(entry(time)))
+        await filestore.flushTimelines()
+        const saved = await loadTimeline(dir, "request")
+        expect(saved.map(({ timestamp }) => timestamp)).toEqual([3, 2, 1])
+        await Promise.all(saves)
+      })
+    } finally {
+      if (render) await act(async () => render!.renderer.destroy())
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it("keeps a saved entry when an older history load finishes later", async () => {
     const dir = await mkdtemp(join(tmpdir(), "noodle-timeline-load-race-"))
     const entry = {

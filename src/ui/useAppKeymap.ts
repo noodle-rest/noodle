@@ -21,6 +21,7 @@ function createActionsConfig(
   const { runtime, global, request, folder, environment } = args
   return {
     collectionDir: runtime.collectionDir,
+    timelineMaxEntries: runtime.timelineMaxEntries,
     confirmUndoAll: runtime.confirmUndoAll,
     renderer,
     trySendRef: request.trySendRef,
@@ -66,6 +67,7 @@ export function useAppKeymap(args: UseAppKeymapArgs): void {
   const bindingDeps = [
     args.runtime.keybinds,
     args.runtime.collectionDir,
+    args.runtime.timelineMaxEntries,
     args.runtime.confirmUndoAll,
   ]
 

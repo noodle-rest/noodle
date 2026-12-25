@@ -12,6 +12,7 @@ import type { UseCookieJarViewResult } from "../../hooks/useCookieJarView"
 import type { JarCookie } from "../../cookies"
 import type { CookieDeletePending } from "../useOverlayState"
 import type { Collection } from "../../schema"
+import type { FolderActivityControls } from "../FolderActivityTab"
 import type { AppView, YamlEditorState } from "../appState"
 import type { CommandActionsConfig } from "../commandActions"
 import type { Focus, UrlBarSubFocus } from "../focus"
@@ -24,6 +25,7 @@ import type { UseCollectionRunnerResult } from "../../hooks/useCollectionRunner"
 import type { ScrollBoxRenderable } from "@opentui/core"
 
 export interface AppKeymapRuntime {
+  timelineMaxEntries?: number
   keymap: KeymapProviderProps["keymap"]
   renderer: CliRenderer
   keybinds: Keybinds
@@ -109,6 +111,7 @@ export interface AppKeymapFolder {
   folderEbRef: RefObject<UseFolderEditBrowseResult>
   folderDraftRef: RefObject<UseFolderDraftResult>
   folderSaveRef: RefObject<() => void>
+  activityControlsRef: RefObject<FolderActivityControls>
   folderViewRef: RefObject<boolean>
   focusedFolderPathRef: RefObject<string | null>
   focusedFolderNameRef: RefObject<string | null>

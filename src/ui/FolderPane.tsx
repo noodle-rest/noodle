@@ -9,7 +9,10 @@ import type { Folder, Environment, Auth } from "../schema"
 import type { EditState, FieldKind, FolderFieldKind } from "./editMode"
 import { Tabs } from "./Tabs"
 import { FolderMetaTab } from "./FolderMetaTab"
-import { FolderActivityTab } from "./FolderActivityTab"
+import {
+  FolderActivityTab,
+  type FolderActivityControls,
+} from "./FolderActivityTab"
 import { useFolderActivity } from "./useFolderActivity"
 import { KeyValueSection } from "./KeyValueSection"
 import { AuthEditor } from "./AuthEditor"
@@ -24,7 +27,6 @@ import {
 } from "./useJumpMode"
 import { Select } from "./Select"
 import { JumpBadge } from "./JumpBadge"
-import { scrollByKey } from "./overlays/scrollByKey"
 
 interface FolderPaneProps {
   collectionDir: string
@@ -68,6 +70,7 @@ interface FolderPaneProps {
   timelineMaxEntries?: number
   /** Changes whenever a history entry has been saved. */
   historyVersion?: number
+  activityControls: FolderActivityControls
 }
 
 export function FolderPane({
@@ -102,6 +105,7 @@ export function FolderPane({
   interactive = true,
   timelineMaxEntries = DEFAULT_TIMELINE_MAX_ENTRIES,
   historyVersion,
+  activityControls,
 }: FolderPaneProps) {
   const browseActive = editState.mode === "browsing"
   const inEdit = editState.mode === "editing"
@@ -120,9 +124,10 @@ export function FolderPane({
   }, [activeTab, folder?.path])
 
   const keymap = useKeymap()
-  const scrollActivity = focused && activeTab === "activity" && !tabMenuActive
+  const selectActivity = focused && activeTab === "activity" && !tabMenuActive
+  const { selectionRef } = activityControls
   useEffect(() => {
-    if (!scrollActivity) return
+    if (!selectActivity) return
     return keymap.intercept(
       "key",
       ({ event }) => {
@@ -132,7 +137,7 @@ export function FolderPane({
           event.option ||
           keymap.getData("app.overlay") !== "none" ||
           keymap.getData("app.jump") === "active" ||
-          !scrollByKey(scrollRef.current, event.name)
+          !selectionRef.current?.move(event.name)
         )
           return
         event.preventDefault()
@@ -140,7 +145,7 @@ export function FolderPane({
       },
       { priority: 115 },
     )
-  }, [keymap, scrollActivity])
+  }, [keymap, selectActivity, selectionRef])
 
   useEffect(() => {
     if (editState.mode === "inactive") return
@@ -160,7 +165,7 @@ export function FolderPane({
     }
   }, [editState.cursor, editState.mode])
 
-  const activityStats = useFolderActivity(
+  const activityHistories = useFolderActivity(
     collectionDir,
     folder,
     activeTab === "activity",
@@ -327,8 +332,12 @@ export function FolderPane({
               >
                 {activeTab === "activity" && (
                   <FolderActivityTab
-                    stats={activityStats}
+                    key={folder.path}
+                    histories={activityHistories}
                     maxEntries={timelineMaxEntries}
+                    controls={activityControls}
+                    scrollRef={scrollRef}
+                    focused={selectActivity}
                     theme={theme}
                   />
                 )}

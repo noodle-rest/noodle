@@ -125,6 +125,7 @@ import {
 } from "./commandActions"
 import type { Response as HttpResponse } from "../schema"
 import { useCollectionFileActions } from "./useCollectionFileActions"
+import { renameTimelineEnvironment } from "../filestore"
 import { useTimeline } from "./timeline/useTimeline"
 import { buildTimelineEntry } from "../timelineEntry"
 import { flattenRequests, getRequestIds, findFolderByPath } from "./tree"
@@ -151,8 +152,10 @@ import { useCollectionSwitcher } from "./useCollectionSwitcher"
 import { useReloadGuard } from "./useReloadGuard"
 import { useKeymapSync } from "./useKeymapSync"
 import { useEditModeSync } from "./useEditModeSync"
+import type { FolderActivityControls } from "./FolderActivityTab"
 import {
   closeCollectionExport,
+  openActivityTarget,
   openCollectionRunner,
   openEnvironmentEditor,
   openEnvironmentPicker,
@@ -685,13 +688,20 @@ export function AppInner({
     [selectedRequest?.id, setTab],
   )
 
+  // The override also works in read-only modes, which save no tab.
+  const showResponseTab = useCallback(
+    (requestId: string, tab: ResponseTabKind) => {
+      setUserResponseTabOverride(tab)
+      setOverrideRequestId(requestId)
+      setTab(requestId, "response", tab)
+    },
+    [setTab],
+  )
   const onResponseTabChange = useCallback(
     (tab: ResponseTabKind) => {
-      setUserResponseTabOverride(tab)
-      setOverrideRequestId(selectedRequest?.id ?? null)
-      if (selectedRequest?.id) setTab(selectedRequest.id, "response", tab)
+      if (selectedRequest?.id) showResponseTab(selectedRequest.id, tab)
     },
-    [selectedRequest?.id, setTab],
+    [selectedRequest?.id, showResponseTab],
   )
 
   const openTagEditorRef = useRef<(index: number, value: string) => void>(
@@ -745,11 +755,14 @@ export function AppInner({
     onEnvChange,
   )
   const timeline = useTimeline(
-    isCollection ? collectionDir : undefined,
+    // Browse mode cannot send, but it can show saved history.
+    isCollection || isBrowse ? collectionDir : undefined,
     selectedRequest?.id,
     timelineMaxEntries,
     eb.activeTab === "assertions" || eb.activeTab === "captures",
   )
+  const reloadTimelineRef = useRef(timeline.reload)
+  reloadTimelineRef.current = timeline.reload
   const [historyVersion, setHistoryVersion] = useState(0)
   const handleResponseComplete = useCallback(
     (
@@ -935,6 +948,19 @@ export function AppInner({
         envStateRef.current.select(name)
       }
     },
+    onEnvRenamed: (from, to) => {
+      renameTimelineEnvironment(collectionDir, from, to)
+        .catch(() =>
+          showToast(
+            `Renamed ${from} to ${to}, but some saved history still has the old name`,
+            "warning",
+          ),
+        )
+        .finally(() => {
+          setHistoryVersion((version) => version + 1)
+          void reloadTimelineRef.current()
+        })
+    },
     onEnvDataChanged: () => {
       envStateRef.current.reloadActiveEnv().catch(() => {})
     },
@@ -981,6 +1007,28 @@ export function AppInner({
     },
     [eb.commitEdit, focus, folderEb.commitEdit],
   )
+
+  const timelineTargetRef = useRef<string | null>(null)
+  const activitySelectionRef =
+    useRef<FolderActivityControls["selectionRef"]["current"]>(null)
+  const activityControls: FolderActivityControls = {
+    // An environment that failed to load is not used for sends either.
+    environment: envState.error ? null : envState.activeName,
+    open: (target) =>
+      openActivityTarget(
+        target,
+        revealRequest,
+        (requestId, entryKey) => {
+          timelineTargetRef.current = entryKey
+          showResponseTab(requestId, "timeline")
+          setExpanded(null)
+        },
+        focusPane,
+      ),
+    selectionRef: activitySelectionRef,
+  }
+  const activityControlsRef = useRef(activityControls)
+  activityControlsRef.current = activityControls
 
   const hasUnsavedChanges =
     draft.dirtyRequestIds.size > 0 ||
@@ -1647,6 +1695,7 @@ export function AppInner({
     runtime: {
       keybinds,
       collectionDir,
+      timelineMaxEntries,
       confirmUndoAll,
     },
     global: {
@@ -1702,6 +1751,7 @@ export function AppInner({
       folderEbRef,
       folderDraftRef,
       folderSaveRef,
+      activityControlsRef,
       folderViewRef,
       focusedFolderPathRef,
       focusedFolderNameRef,
@@ -1742,7 +1792,7 @@ export function AppInner({
     envHeaderRef,
     headerFieldRef,
     pendingHeaderFieldRef,
-    setTab,
+    showResponseTab,
     selectedIdRef,
     targetsRef: jumpTargetsRef,
     triggerKey: keybinds.jump_mode,
@@ -2129,6 +2179,7 @@ export function AppInner({
           focus === "response" && responseTab === "body",
         keybinds,
         collectionDir,
+        timelineMaxEntries,
         appConfigDir,
         externalEditor,
         scriptActions,
@@ -2203,6 +2254,7 @@ export function AppInner({
     [
       keybinds,
       collectionDir,
+      timelineMaxEntries,
       appConfigDir,
       externalEditor,
       scriptActions,
@@ -2316,8 +2368,10 @@ export function AppInner({
             onResponseBodyViewChange={setResponseBodyView}
             timelineMaxEntries={timelineMaxEntries}
             historyVersion={historyVersion}
+            activityControls={activityControls}
+            timelineTargetRef={timelineTargetRef}
             timelineEntries={timeline.entries}
-            initialResponseTab={initialResponseTab}
+            initialResponseTab={responseTab}
             onResponseTabChange={onResponseTabChange}
             onOpenTimelineEntry={(entry) =>
               overlays.setTimelineDetailEntry(entry)

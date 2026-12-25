@@ -351,6 +351,23 @@ describe("getKeybindingHints footer", () => {
       seg("^r", "revert all", "folder-browse.revert-all"),
     ])
 
+    // Also in read-only collections.
+    for (const collectionMode of ["collection", "browse"] as const)
+      expect(
+        getKeybindingHints(
+          ctx({
+            focus: "folder",
+            paneMode: "browse",
+            tab: "activity",
+            collectionMode,
+          }),
+        ).footer,
+      ).toEqual([
+        seg("\u2191/\u2193", "select"),
+        seg("Enter", "open", "folder.activity-open"),
+        seg("x", "export CSV", "folder.export-activity"),
+      ])
+
     expect(
       getKeybindingHints(
         ctx({

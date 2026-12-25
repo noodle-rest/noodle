@@ -37,6 +37,7 @@ interface RequestResponseViewProps {
   responseBodyView?: "source" | "visual"
   onResponseBodyViewChange?: (view: "source" | "visual") => void
   timelineEntries: TimelineEntry[]
+  timelineTargetRef?: RefObject<string | null>
   initialResponseTab?: ResponseTabKind
   onResponseTabChange: (tab: ResponseTabKind) => void
   onOpenTimelineEntry?: (entry: TimelineEntry) => void
@@ -86,6 +87,7 @@ export function RequestResponseView({
   responseBodyView,
   onResponseBodyViewChange,
   timelineEntries,
+  timelineTargetRef,
   initialResponseTab,
   onResponseTabChange,
   onOpenTimelineEntry,
@@ -181,6 +183,7 @@ export function RequestResponseView({
       focused={responseVisible && focus === "response"}
       overlayActive={overlayActive}
       timelineEntries={timelineEntries}
+      timelineTargetRef={timelineTargetRef}
       initialTab={initialResponseTab}
       onTabChange={onResponseTabChange}
       onOpenTimelineEntry={onOpenTimelineEntry}

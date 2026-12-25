@@ -27,7 +27,6 @@ export function useTimeline(
   const loadGenerationRef = useRef(0)
   const mountedRef = useRef(true)
   const appendedDuringLoadRef = useRef<TimelineEntry[] | null>(null)
-  const saveChainRef = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
     mountedRef.current = true
@@ -111,17 +110,14 @@ export function useTimeline(
     async (entry: TimelineEntry, sentAt?: number) => {
       if (!collectionDir) return
       if (maxEntries === 0) return
-      const save = saveChainRef.current.then(() =>
-        saveTimelineEntry(
-          collectionDir,
-          entry.request.id,
-          entry,
-          maxEntries,
-          sentAt,
-        ),
+      // The store queues saves itself, so a quit can wait for all of them.
+      const persisted = await saveTimelineEntry(
+        collectionDir,
+        entry.request.id,
+        entry,
+        maxEntries,
+        sentAt,
       )
-      saveChainRef.current = save.then(() => {}).catch(() => {})
-      const persisted = await save
       // The save uses the new ID when the request was renamed during the send.
       const key = `${collectionDir}||${persisted.request.id}||${maxEntries}`
       if (!mountedRef.current || lastKeyRef.current !== key) return

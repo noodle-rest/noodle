@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 import { useKeyboard, useTerminalDimensions } from "@opentui/react"
 import { useKeymap } from "@opentui/keymap/react"
 import type { TimelineEntry as TimelineEntryType } from "../../schema"
 import { useTheme } from "../theme"
 import { TimelineEntry } from "./TimelineEntry"
+import { entryKey } from "./formatTimeline"
 
 export function TimelineTab({
   entries,
+  targetRef,
   focused,
   onOpenEntry,
   onPaneFocus,
@@ -14,6 +16,8 @@ export function TimelineTab({
   expanded,
 }: {
   entries: TimelineEntryType[]
+  /** Key of the entry to select once it has loaded. */
+  targetRef?: RefObject<string | null>
   focused: boolean
   onOpenEntry?: (entry: TimelineEntryType) => void
   onPaneFocus?: () => void
@@ -54,7 +58,13 @@ export function TimelineTab({
   }, [termWidth, layout, expanded, entries.length])
 
   useEffect(() => {
-    setSelectedIdx(0)
+    const target = targetRef?.current
+      ? entries.findIndex((entry) => entryKey(entry) === targetRef.current)
+      : -1
+    setSelectedIdx(Math.max(0, target))
+    if (target < 0) return
+    targetRef!.current = null
+    scrollRef.current?.scrollChildIntoView(`tl-${target}`)
   }, [entries.length])
 
   useKeyboard((key) => {
