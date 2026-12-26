@@ -168,7 +168,7 @@ export function RowsEditor({
         const eyeLabel = `${isOpen ? "Hide" : "Reveal"} ${row.name}`
         return (
           <div
-            className={fixed ? "kv process" : "kv"}
+            className={isNew ? "kv new" : fixed ? "kv process" : "kv"}
             tabIndex={-1}
             key={index}
             // Whether the row is part of what gets saved.
@@ -192,7 +192,7 @@ export function RowsEditor({
             )}
             {hasPlainNames ? (
               <input
-                className="field mono"
+                className="field mono key"
                 aria-label="Name"
                 aria-invalid={duplicates.has(row.name) || isMissing(row)}
                 placeholder={nameHint}
@@ -201,7 +201,7 @@ export function RowsEditor({
                 onChange={({ target }) => change(index, { name: target.value })}
               />
             ) : (
-              <div className="field">
+              <div className="field key">
                 <VarInput
                   label="Name"
                   placeholder={nameHint}

@@ -1,13 +1,36 @@
-/* Like the rows of the settings, which use the same inputs. */
+/* A table like the one of the response headers; an input shows its outline only in use. */
 .kv {
   display: flex;
   align-items: center;
-  gap: 12px;
-  height: 44px;
+  gap: 4px;
+  height: 34px;
+  border-bottom: 1px solid var(--line);
 }
 .kv .field:not(.pick) {
   flex: 1;
   min-width: 0;
+  height: 28px;
+}
+.kv .field:not(.pick, :hover, :focus-within),
+.kv input.key:read-only:not(:focus),
+.kv.process .field:not(:focus-within) {
+  border-color: transparent;
+}
+.kv .field > .var-input .cm-scroller {
+  line-height: 26px;
+}
+/* The names are shorter than the values. */
+.kv .field.key {
+  flex: 0 1 36%;
+}
+/* Without a checkbox, the text starts where the line does. */
+.kv > .key:first-child {
+  margin-left: -8px;
+  padding-left: 7px;
+}
+.kv.new ::placeholder,
+.kv.new .cm-placeholder {
+  opacity: 0.7;
 }
 .kv .pick {
   width: 66px;
@@ -19,7 +42,7 @@
 .kv > :is(:disabled, :has(:disabled)) {
   visibility: hidden;
 }
-.kv [aria-invalid="true"] {
+.kv .field[aria-invalid="true"] {
   color: var(--error);
 }
 .kv .icon-button {
@@ -33,14 +56,10 @@
 .secrets .flip {
   flex: none;
   justify-content: center;
-  width: 32px; /* As high as the inputs. */
-  height: 32px;
+  width: 28px; /* As high as the inputs. */
+  height: 28px;
   padding: 0;
-  background: var(--hover);
   color: var(--muted);
-}
-.secrets .flip:hover {
-  background: var(--selected);
 }
 .secrets .flip:focus-visible {
   outline: 1px solid var(--primary);
@@ -49,8 +68,8 @@
   color: var(--warning);
 }
 .kv.process,
-.kv > input:read-only,
-.kv.process input {
+.kv.process .field,
+.kv input.key:read-only {
   color: var(--muted);
 }
 .kv .eye,
@@ -62,6 +81,10 @@
 .settings .rows {
   padding: 0;
   overflow: visible;
+}
+/* The next group starts with a line. */
+.settings .kv.new {
+  border: 0;
 }
 .rows .error {
   padding: 8px 0;
