@@ -500,7 +500,7 @@ export function App({ initial }: { initial: Settings }) {
   const editorItem = inEditor
     ? { label: "Close environments", run: closeEditor }
     : {
-        label: "Edit environments…",
+        label: "Edit environments",
         shortcut: keyFor("env_editor"),
         run: openEditor,
       }
@@ -936,7 +936,7 @@ export function App({ initial }: { initial: Settings }) {
                 : inEditor
                   ? {
                       group: "Environment",
-                      label: "New environment…",
+                      label: "New environment",
                       shortcut: keyFor("env_new"),
                       run: () => ask("new-environment"),
                     }
@@ -958,7 +958,7 @@ export function App({ initial }: { initial: Settings }) {
               ...openActions
                 .filter(({ off }) => !off)
                 .map(({ label, dialog, action }) => ({
-                  label: `${label}…`,
+                  label,
                   shortcut: action && keyFor(action),
                   run: () => ask(dialog),
                 })),
@@ -968,12 +968,12 @@ export function App({ initial }: { initial: Settings }) {
           ? [
               {
                 group: "Create",
-                label: "New request…",
+                label: "New request",
                 shortcut: keyFor("request_new"),
                 run: () => setDialog("new-request"),
               },
               {
-                label: "New folder…",
+                label: "New folder",
                 shortcut: keyFor("folder_new"),
                 run: () => setDialog("new-folder"),
               },
@@ -983,12 +983,12 @@ export function App({ initial }: { initial: Settings }) {
           ? [
               {
                 group: "Go to",
-                label: "Find request…",
+                label: "Find request",
                 shortcut: keyFor("request_find"),
                 run: () => setPicker("requests"),
               },
               {
-                label: "Switch environment…",
+                label: "Switch environment",
                 shortcut: keyFor("env_picker"),
                 run: () => setPicker("environments"),
               },
@@ -997,12 +997,12 @@ export function App({ initial }: { initial: Settings }) {
           : []),
         {
           ...(!collection && { group: "Go to" }),
-          label: "Switch collection…",
+          label: "Switch collection",
           shortcut: keyFor("collection_switcher"),
           run: () => setPicker("collections"),
         },
         {
-          label: "Change theme…",
+          label: "Change theme",
           shortcut: keyFor("theme_picker"),
           run: () => setPicker("themes"),
         },
@@ -1026,7 +1026,7 @@ export function App({ initial }: { initial: Settings }) {
             ]
           : []),
         {
-          label: "Keyboard shortcuts…",
+          label: "Keyboard shortcuts",
           shortcut: keyFor("help_toggle"),
           run: () => setDialog("shortcuts"),
         },
@@ -1036,8 +1036,8 @@ export function App({ initial }: { initial: Settings }) {
       placeholder: "Find request",
       items: allRequests(collection?.tree ?? []).map((request) => ({
         label: request.name,
-        detail: request.url,
-        keywords: request.id,
+        detail: parentPath(request.id) || "(root)",
+        keywords: `${request.id} ${request.url}`,
         method: request.method,
         active: request.id === selectedId,
         run: () => leave(() => select(request.id)),
@@ -1045,6 +1045,7 @@ export function App({ initial }: { initial: Settings }) {
     }),
     collections: () => ({
       placeholder: "Switch collection",
+      stacked: true,
       items: collections.map(({ path, name }) => ({
         label: name,
         detail: path,

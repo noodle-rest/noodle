@@ -28,12 +28,15 @@ export function Palette({
   placeholder,
   items,
   hint,
+  stacked,
   onHighlight,
   onClose,
 }: {
   placeholder: string
   items: PaletteItem[]
   hint?: string
+  /** Shows the details below the labels. */
+  stacked?: boolean
   onHighlight?: (item: PaletteItem) => void
   onClose: () => void
 }) {
@@ -120,51 +123,55 @@ export function Palette({
         aria-label={placeholder}
         ref={list}
       >
-        {shown.map((item, index) => (
-          <div key={index} role="presentation">
-            {item.group && !query.trim() && (
-              <div className="palette-group" role="presentation">
-                {item.group}
-              </div>
-            )}
-            <div
-              className="palette-row"
-              id={`palette-${index}`}
-              role="option"
-              aria-selected={index === at}
-              // Not mouseenter: rows that open or scroll under the pointer stay as they are.
-              onMouseMove={() => highlight(index)}
-              onClick={() => run(item)}
+        {shown.map((item, index) => {
+          const mark = marks && (
+            <span
+              className="palette-mark"
+              {...(item.active && { role: "img", "aria-label": "Current" })}
             >
-              {item.dot && (
-                <span className="dot" style={{ background: item.dot }} />
+              {item.active && <Check />}
+            </span>
+          )
+          return (
+            <div key={index} role="presentation">
+              {item.group && !query.trim() && (
+                <div className="palette-group" role="presentation">
+                  {item.group}
+                </div>
               )}
-              {item.method && (
-                <span className={`method ${item.method}`}>
-                  {shortMethod(item.method)}
-                </span>
-              )}
-              <span className="palette-label">{item.label}</span>
-              <span className="palette-detail">{item.detail}</span>
-              {item.swatches && (
-                <span className="swatches" aria-hidden>
-                  {item.swatches.map((color, i) => (
-                    <i key={i} style={{ background: color }} />
-                  ))}
-                </span>
-              )}
-              {item.shortcut && <kbd>{item.shortcut}</kbd>}
-              {marks && (
-                <span
-                  className="palette-mark"
-                  {...(item.active && { role: "img", "aria-label": "Current" })}
-                >
-                  {item.active && <Check />}
-                </span>
-              )}
+              <div
+                className={`palette-row ${stacked ? "stacked" : ""}`}
+                id={`palette-${index}`}
+                role="option"
+                aria-selected={index === at}
+                // Not mouseenter: rows that open or scroll under the pointer stay as they are.
+                onMouseMove={() => highlight(index)}
+                onClick={() => run(item)}
+              >
+                {item.swatches && mark}
+                {item.dot && (
+                  <span className="dot" style={{ background: item.dot }} />
+                )}
+                {item.method && (
+                  <span className={`method ${item.method}`}>
+                    {shortMethod(item.method)}
+                  </span>
+                )}
+                <span className="palette-label">{item.label}</span>
+                <span className="palette-detail">{item.detail}</span>
+                {item.swatches && (
+                  <span className="swatches" aria-hidden>
+                    {item.swatches.map((color, i) => (
+                      <i key={i} style={{ background: color }} />
+                    ))}
+                  </span>
+                )}
+                {item.shortcut && <kbd>{item.shortcut}</kbd>}
+                {!item.swatches && mark}
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
         {!shown.length && (
           <p className="hint">
             {query.trim()
