@@ -378,10 +378,10 @@ describe("useCollectionFileActions", () => {
           "utf8",
         )
         expect(yaml).toContain(
-          unavailable ? "const x={a:1}" : "const x = { a: 1 }",
+          unavailable ? "const x={a:1}" : "const x = { a: 1 };",
         )
         expect(yaml).toContain(
-          unavailable ? 'test("ok",()=>{})' : 'test("ok", () => { })',
+          unavailable ? 'test("ok",()=>{})' : 'test("ok", () => {});',
         )
         expect(yaml).toContain("./scripts/post.js")
       } finally {

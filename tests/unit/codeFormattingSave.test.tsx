@@ -91,7 +91,7 @@ describe("format on save", () => {
           : request.body,
       )
       expect(disk.scripts?.pre).toBe(
-        mode === "enabled" ? "const x = { a: 1 }" : request.scripts?.pre,
+        mode === "enabled" ? "const x = { a: 1 };" : request.scripts?.pre,
       )
       expect(disk.scripts?.post).toBe("./scripts/post.js")
       expect(disk.tests).toBe("test(")
@@ -274,7 +274,7 @@ it.each(["request", "folder"] as const)(
       })
       expect(save.saveState.kind).toBe("success")
       expect(editor.plainText).toBe(
-        kind === "request" ? '{\n  "value": 2\n}' : "const x = { a: 1 }",
+        kind === "request" ? '{\n  "value": 2\n}' : "const x = { a: 1 };",
       )
       expect(
         kind === "request" ? view.draft.isDirty : view.folderDraft.isDirty,
