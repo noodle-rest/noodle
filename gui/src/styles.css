@@ -473,11 +473,17 @@ main > .pane {
 .var-input .part-path {
   color: var(--info);
 }
-.editor .template {
-  color: var(--primary);
+/* $random and $time. */
+.part-variable.generated {
+  color: var(--accent);
+}
+/* Lower, so that badges on neighboring lines do not touch. */
+.editor .part-variable {
+  margin: 0;
+  padding-block: 0;
 }
 /* Not the color of the JSON value that a variable stands for. */
-.editor .template span {
+.editor .part-variable span {
   color: inherit;
 }
 :is(.var-input, .editor) .missing {

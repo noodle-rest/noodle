@@ -131,9 +131,7 @@ export function VarInput({
     view.current!.dispatch({
       effects: support.current.reconfigure([
         placeholderText(placeholder),
-        url
-          ? markUrl(variables)
-          : markVariables("part-variable", variables, body),
+        url ? markUrl(variables) : markVariables(variables, body),
         completeVariables(
           variables,
           body,

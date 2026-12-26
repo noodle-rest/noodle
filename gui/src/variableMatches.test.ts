@@ -27,6 +27,15 @@ it("suggests generated values only in bodies", () => {
   expect(names("$random.uuid", "text")).toBeUndefined()
 })
 
+it("tells generated values from variables", () => {
+  const generated = (body?: "json") =>
+    variableMarks("$user_id $time.iso", variables, body).map(
+      (mark) => mark.generated,
+    )
+  expect(generated("json")).toEqual([false, true])
+  expect(generated()).not.toContain(true)
+})
+
 it("marks unknown variables and invalid generated values", () => {
   const missing = (text: string, known?: string[]) =>
     variableMarks(text, known, "json").map((mark) => mark.missing)

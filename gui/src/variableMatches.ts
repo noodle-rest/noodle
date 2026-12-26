@@ -33,13 +33,15 @@ export function variableMarks(
 ) {
   const vars = Object.fromEntries((variables ?? []).map((name) => [name, ""]))
   return getVariableHighlights(text, { name: "", vars }, body).map(
-    ({ start, end, exists }) => ({
-      start,
-      end,
-      missing:
-        !exists &&
-        (variables !== undefined ||
-          (!!body && /^\$(random|time)\./.test(text.slice(start, end)))),
-    }),
+    ({ start, end, exists }) => {
+      const generated =
+        !!body && /^\$(random|time)\./.test(text.slice(start, end))
+      return {
+        start,
+        end,
+        generated,
+        missing: !exists && (variables !== undefined || generated),
+      }
+    },
   )
 }

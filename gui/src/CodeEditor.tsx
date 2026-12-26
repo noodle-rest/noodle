@@ -108,7 +108,7 @@ export function CodeEditor({
     const body = language === "json" ? "json" : "text"
     view.current!.dispatch({
       effects: support.current.reconfigure([
-        markVariables("template", variables, body),
+        markVariables(variables, body),
         completeVariables(variables, body),
       ]),
     })

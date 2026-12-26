@@ -150,17 +150,16 @@ export const variableMark = (className: string, missing?: boolean) =>
     ...(missing && { attributes: { title: "Not defined or not valid" } }),
   })
 
-/** Colors the variables of a text. */
-export const markVariables = (
-  className: string,
-  variables?: string[],
-  body?: BodyCompletion,
-) =>
+/** Shows the variables of a text as badges. */
+export const markVariables = (variables?: string[], body?: BodyCompletion) =>
   EditorView.decorations.compute(["doc"], (state) =>
     Decoration.set(
       variableMarks(state.doc.toString(), variables, body).map(
-        ({ start, end, missing }) =>
-          variableMark(className, missing).range(start, end),
+        ({ start, end, generated, missing }) =>
+          variableMark(
+            generated ? "part-variable generated" : "part-variable",
+            missing,
+          ).range(start, end),
       ),
     ),
   )
