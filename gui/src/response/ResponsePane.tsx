@@ -116,14 +116,14 @@ export function ResponsePane({
           {sending?.status !== undefined ? (
             <>
               <Status code={sending.status} />
-              <span>Receiving {formatSize(sending.bytes ?? 0)}</span>
+              <span>Receiving {spaced(formatSize(sending.bytes ?? 0))}</span>
             </>
           ) : response ? (
             <>
               <Status code={response.status} text={response.statusText} />
               <span>
-                {formatTransferSize(response.size, response.transfer)} in{" "}
-                {Math.round(response.timeMs)}ms
+                {spaced(formatTransferSize(response.size, response.transfer))}{" "}
+                <span>in</span> {Math.round(response.timeMs)} ms
               </span>
               {cancelled && <span className="warning">Cancelled</span>}
             </>
@@ -193,6 +193,10 @@ export function ResponsePane({
     </section>
   )
 }
+
+/** "31B" as "31 B": without the space, the B looks like an 8. */
+const spaced = (size: string) =>
+  size.replace(/(\d)([KM]?B)/g, "$1 $2").replace("→", " → ")
 
 // Without a response, these tabs explain why instead of showing their content.
 const NEEDS_RESPONSE: ResponseTab[] = ["Body", "Headers", "Cookies"]

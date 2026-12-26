@@ -154,7 +154,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .head .tabs {
   flex: 1;
 }
-/* The badges of the terminal app: the status last. What does not fit wraps out of sight, the status never. */
+/* The status last, as a tint of its text, like Send. What does not fit wraps out of sight, the status never. */
 .status:not(:empty) {
   display: flex;
   flex: none;
@@ -162,41 +162,28 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   max-width: 70%;
   height: 24px;
   margin: 0 10px 0 14px;
-  border-radius: 5px;
   overflow: hidden;
-  color: var(--muted);
   font-size: 13px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 24px;
   white-space: nowrap;
 }
-[data-active="response"] .status {
-  color: var(--text);
-}
 .status > :is(span, strong) {
   flex: none;
-  padding: 0 8px;
-  background: var(--selected);
+  padding: 0 10px;
 }
 .status > strong {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: var(--muted);
-  color: var(--background);
-  font-weight: 500;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 5px;
+  font-weight: inherit;
 }
-.status > .s2 {
-  background: var(--success);
-}
-.status > .s3 {
-  background: var(--info);
-}
-.status > .s4 {
-  background: var(--warning);
-}
-.status > .s5 {
-  background: var(--error);
+.status > span > span {
+  color: var(--muted);
+  font-weight: 400;
 }
 .toolbar {
   padding-left: 9px;
