@@ -42,7 +42,7 @@ export const isTyping = (target: Element) =>
 export function focusKind(target: Element): FocusKind {
   if (target.closest(".cm-panel")) return "search"
   if (target.matches(LINES)) return "description"
-  if (isTyping(target)) return "text"
+  if (isTyping(target)) return target.closest(".editor") ? "code" : "text"
   return target.closest(`${ROW}, ${ITEMS.response}`) ? "row" : "none"
 }
 
@@ -68,11 +68,12 @@ function setText(field: HTMLElement, text: string) {
   field.dispatchEvent(new Event("input", { bubbles: true }))
 }
 
-/** The type of a variable, the last stop of Tab in its row. */
-export const TYPE = ".secrets .flip:enabled"
+/** The type of a variable, the list of a check, or the button of a file: also a stop of Tab in its row. */
+export const TYPE =
+  ".secrets .flip:enabled, .choices .pick:enabled, .browse:enabled"
 
-const fieldsOf = (row: Element) =>
-  all(row, TEXT).filter((field) => !field.matches(":disabled, :read-only"))
+const isEditable = (field: Element) => !field.matches(":disabled, :read-only")
+const fieldsOf = (row: Element) => all(row, TEXT).filter(isEditable)
 
 function editText(field: HTMLElement) {
   field.focus()
@@ -167,11 +168,13 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing)
     return false
   const target = event.target as HTMLElement
-  // These have their own keys: a text search, a divider, and a list of completions.
+  // These have their own keys: a text search, a divider, a list of completions,
+  // and the help for a call, which Escape closes.
   if (
     target.closest(".cm-panel") ||
     (key.startsWith("Arrow") && target.closest('[role="separator"]')) ||
-    document.querySelector(".cm-tooltip-autocomplete")
+    document.querySelector(".cm-tooltip-autocomplete") ||
+    (key === "Escape" && document.querySelector(".cm-tooltip.call"))
   )
     return false
   const root = paneElement(active)
@@ -189,7 +192,9 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
     } else if (key !== "Tab") return false
     else if (target.matches(LINES)) finish(row, false)
     else if (!shiftKey || !typing) {
-      const fields = [...fieldsOf(row), ...all(row, TYPE)]
+      const fields = all(row, `${TEXT}, ${TYPE}`).filter(
+        (field) => field.matches(TYPE) || isEditable(field),
+      )
       const at = fields.indexOf(target) + (shiftKey ? -1 : 1)
       const next = fields.at(at % fields.length)!
       if (next.matches(TYPE)) next.focus()
@@ -253,10 +258,16 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   if (step) {
     const tabs = all(root, ".tabs button")
     if (!tabs.length) return false
-    const at = tabs.findIndex((tab) => tab.ariaPressed === "true") + step
-    tabs[(at + tabs.length) % tabs.length]!.click()
+    const from = target.matches(".tabs .add")
+      ? target
+      : tabs.find((tab) => tab.ariaPressed === "true")!
+    const at = tabs.indexOf(from) + step
+    const next = tabs[(at + tabs.length) % tabs.length]!
+    if (next.matches(".add")) next.focus()
+    else next.click()
     // Without a selected row, the request stays without one.
-    if (active === "request" && target === root) root.focus()
+    if (active === "request" && target === root && !next.matches(".add"))
+      root.focus()
     return true
   }
 
@@ -300,8 +311,8 @@ export function jumpTo(letter: string): boolean {
   const pane = target?.closest<HTMLElement>("[data-pane]")
   if (!target || !isShown(target) || !pane) return false
   const name = pane.dataset.pane as Pane
-  if (target.matches(".tabs button")) target.click()
-  if (target.matches(".pick")) {
+  if (target.matches(".tabs button:not(.add)")) target.click()
+  if (target.matches(".pick, .add")) {
     target.focus()
     return true
   }

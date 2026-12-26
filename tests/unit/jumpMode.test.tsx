@@ -14,10 +14,10 @@ import { ThemeProvider, THEMES } from "../../src/ui/theme"
 import { CodeEditorRenderable } from "../../src/ui/editor/CodeEditor"
 import {
   getAvailableTargets,
-  getVisibleRequestTabs,
   getVisibleFolderTabs,
   useJumpMode,
 } from "../../src/ui/useJumpMode"
+import { getVisibleRequestTabs } from "../../src/ui/requestTabContent"
 import type { Request, Folder } from "../../src/schema"
 import type { Focus } from "../../src/ui/focus"
 import type { ResponseTabKind } from "../../src/ui/tabs/uiState"

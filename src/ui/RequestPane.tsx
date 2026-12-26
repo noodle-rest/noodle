@@ -24,10 +24,10 @@ import { KeyValueSection } from "./KeyValueSection"
 import { AuthEditor } from "./AuthEditor"
 import {
   computeRequestTabLabels,
-  getVisibleRequestTabs,
   REQUEST_TAB_ADD_HINT,
   REQUEST_TAB_HINTS,
 } from "./useJumpMode"
+import { getVisibleRequestTabs } from "./requestTabContent"
 import { Frame } from "./Frame"
 import { Badge } from "./Badge"
 import { BodyTypeSelector, BodySection } from "./request-pane/RequestBodyTab"

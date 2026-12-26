@@ -1,7 +1,9 @@
 import { CodeXml } from "lucide-react"
+import { useMemo } from "react"
 import type { TabPrefs } from "../backend/noodle"
 import { EnvironmentEditor } from "../environments/EnvironmentEditor"
-import { REQUEST_TAB_KINDS, RequestPane } from "../requests/RequestPane"
+import { RequestPane } from "../requests/RequestPane"
+import { allRequests } from "../requests/tree"
 import { UrlField } from "../requests/UrlField"
 import { ResponsePane } from "../response/ResponsePane"
 import { Split } from "./Split"
@@ -29,11 +31,18 @@ export function Content({ app }: { app: AppState }) {
     setDialog,
     setPicker,
     full,
+    requestTabs,
     requestTab,
+    openRequestTab,
     responseTab,
     keyFor,
     busy,
   } = app
+  const tree = collection?.tree
+  const requestIds = useMemo(
+    () => allRequests(tree ?? []).map(({ id }) => id),
+    [tree],
+  )
   return (
     <>
       {" "}
@@ -74,10 +83,11 @@ export function Content({ app }: { app: AppState }) {
               dir={dir}
               environment={environment}
               variables={variables}
+              tabs={requestTabs}
               tab={requestTab}
-              onTab={(tab) =>
-                openTab(selectedId!, { requestTab: REQUEST_TAB_KINDS[tab] })
-              }
+              onTab={openRequestTab}
+              response={current.result?.response}
+              requestIds={requestIds}
               collectionTlsVerify={collection?.tlsVerify ?? true}
             />
             <ResponsePane

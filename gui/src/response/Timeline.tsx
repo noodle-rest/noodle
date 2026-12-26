@@ -18,36 +18,47 @@ import { entryResults, resultsBadge } from "./Results"
 import { EntryStatus } from "./Status"
 import { spaced } from "./units"
 
-export function Timeline({
-  dir,
-  id,
-  version,
-  environmentColor,
-}: {
-  dir: string
-  id: string
-  /** Changes after each send. */
-  version: unknown
-  environmentColor: (name?: string) => string
-}) {
-  const [entries, setEntries] = useState<TimelineEntry[] | null>(null)
-  const [error, setError] = useState("")
-  const [open, setOpen] = useState<string | null>(null)
-  const list = useRef<HTMLUListElement>(null)
+interface History {
+  /** The send after which it was read. */
+  sent?: unknown
+  entries?: TimelineEntry[]
+  error?: string
+}
+
+/** The saved sends of a request. Reads them again after each send and when the tab opens. */
+export function useHistory(
+  dir: string,
+  id: string,
+  sent: unknown,
+  shown: boolean,
+): History {
+  const [history, setHistory] = useState<History>({})
   useEffect(() => {
     let current = true
     call("timeline", { dir, id }).then(
-      (loaded) => {
-        if (!current) return
-        setEntries(loaded)
-        setError("")
-      },
-      (e: Error) => current && setError(e.message),
+      (entries) => current && setHistory({ sent, entries }),
+      (e: Error) => current && setHistory({ sent, error: e.message }),
     )
     return () => {
       current = false
     }
-  }, [dir, id, version])
+  }, [dir, id, sent, shown])
+  return history
+}
+
+export function Timeline({
+  dir,
+  id,
+  history: { entries, error },
+  environmentColor,
+}: {
+  dir: string
+  id: string
+  history: History
+  environmentColor: (name?: string) => string
+}) {
+  const [open, setOpen] = useState<string | null>(null)
+  const list = useRef<HTMLUListElement>(null)
 
   if (error)
     return (

@@ -3,22 +3,20 @@ description: Expands templates in the values of a URL-encoded form.
 method: POST
 url: $base_url/echo
 timeout: 5000
-auth:
-  type: none
+followRedirects: true
+maxRedirects: 5
 body_type: urlencoded
 form_data:
   - name: uuid
     value: $random.uuid
-    enabled: true
-    type: text
   - name: time
     value: $time.iso
-    enabled: true
-    type: text
-tests: >-
-  test("form templates expanded", () =>
-  expect(noodle.response.json().form.uuid).toMatch(/^[0-9a-f-]{36}$/))
 assert:
   - expression: status
     operator: equals
     value: 200
+tests: |2-
+  test("form templates expanded", () =>
+    expect(noodle.response.json().form.uuid).toMatch(/^[0-9a-f-]{36}$/));
+auth:
+  type: none

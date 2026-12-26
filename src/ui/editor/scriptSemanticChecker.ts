@@ -1,6 +1,5 @@
 import ts from "typescript-js"
 import libraries from "./scriptTypeLibraries.json"
-import type { CodeEdit } from "./codeFormatting"
 import { SCRIPT_WRAPPER_PREFIX } from "../../scriptAsync"
 import type { ScriptPhase } from "../../preRequestScript"
 import type {
@@ -8,6 +7,8 @@ import type {
   ScriptCompletionContext,
   ScriptCompletionDetails,
   ScriptCompletionItem,
+  ScriptInstructions,
+  ScriptSignatureHelp,
 } from "./scriptCompletion"
 
 export type ScriptDiagnostic = {
@@ -30,7 +31,6 @@ export function createScriptSemanticChecker(
   let source = ""
   let phase: ScriptPhase = "pre"
   let version = 0
-  let wrapped = true
   const files = new Map(
     Object.entries(libraries).map(([name, text]) => [
       `/${name}`,
@@ -81,28 +81,32 @@ export function createScriptSemanticChecker(
   }
   const service = ts.createLanguageService(host)
 
-  const update = (text: string, nextPhase: ScriptPhase, wrap = true) => {
+  const update = (text: string, nextPhase: ScriptPhase) => {
     if (Buffer.byteLength(text) > sourceLimit)
       throw new Error("source exceeds 256 KiB")
-    if (
-      files.has(scriptFile) &&
-      source === text &&
-      phase === nextPhase &&
-      wrapped === wrap
-    )
-      return
+    if (files.has(scriptFile) && source === text && phase === nextPhase) return
     source = text
     phase = nextPhase
-    wrapped = wrap
     version++
     files.set(
       scriptFile,
-      ts.ScriptSnapshot.fromString(
-        wrap ? `${wrapperPrefix}${source}\n})()` : source,
-      ),
+      ts.ScriptSnapshot.fromString(`${wrapperPrefix}${source}\n})()`),
     )
   }
   const display = ts.displayPartsToString
+  const instructions = (tags: ts.JSDocTagInfo[] = []): ScriptInstructions => {
+    const params = tags.flatMap(({ name, text = [] }) => {
+      const parameter = text.find((part) => part.kind === "parameterName")
+      if (name !== "param" || !parameter) return []
+      const rest = display(text.slice(text.indexOf(parameter) + 1))
+      return [{ name: parameter.text, text: rest.replace(/^[\s-]+/, "") }]
+    })
+    const example = tags.find(({ name }) => name === "example")?.text
+    return {
+      ...(params.length && { params }),
+      ...(example && { example: display(example) }),
+    }
+  }
   const position = (cursor: number) =>
     wrapperPrefix.length + Math.max(0, Math.min(source.length, cursor))
   const details = (
@@ -125,34 +129,42 @@ export function createScriptSemanticChecker(
       ? {
           description: display(entry.documentation),
           signature: display(entry.displayParts),
+          ...instructions(entry.tags),
         }
       : {}
   }
 
+  const describe = (
+    help: ts.SignatureHelpItems | undefined,
+  ): ScriptSignatureHelp | undefined => {
+    const signature = help?.items[help.selectedItemIndex]
+    return signature && help
+      ? {
+          start: help.applicableSpan.start - wrapperPrefix.length,
+          prefix: display(signature.prefixDisplayParts),
+          parameters: signature.parameters.map((parameter) =>
+            display(parameter.displayParts),
+          ),
+          separator: display(signature.separatorDisplayParts),
+          suffix: display(signature.suffixDisplayParts),
+          activeParameter: Math.min(
+            help.argumentIndex,
+            Math.max(0, signature.parameters.length - 1),
+          ),
+          ...instructions(signature.tags),
+        }
+      : undefined
+  }
+
   return {
     details,
-    format(text: string, phase: ScriptPhase): CodeEdit[] | null {
-      update(text, phase, false)
-      if (service.getSyntacticDiagnostics(scriptFile).length) return null
-      return service
-        .getFormattingEditsForDocument(scriptFile, {
-          indentSize: 2,
-          tabSize: 2,
-          convertTabsToSpaces: true,
-          newLineCharacter: "\n",
-          insertSpaceAfterCommaDelimiter: true,
-          insertSpaceAfterSemicolonInForStatements: true,
-          insertSpaceBeforeAndAfterBinaryOperators: true,
-          insertSpaceAfterKeywordsInControlFlowStatements: true,
-          insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces: true,
-          insertSpaceBeforeFunctionParenthesis: false,
-          semicolons: ts.SemicolonPreference.Ignore,
-        })
-        .map(({ span, newText }) => ({
-          offset: span.start,
-          length: span.length,
-          content: newText,
-        }))
+    signature(text: string, nextPhase: ScriptPhase, cursor: number) {
+      update(text, nextPhase)
+      const at = position(cursor)
+      return (
+        describe(service.getSignatureHelpItems(scriptFile, at, undefined)) ??
+        null
+      )
     },
     assist(
       text: string,
@@ -170,24 +182,10 @@ export function createScriptSemanticChecker(
         includeCompletionsWithSnippetText: false,
         includeCompletionsWithClassMemberSnippets: false,
         includeCompletionsWithObjectLiteralMethodSnippets: false,
+        includeSymbol: true,
       })
       const help = service.getSignatureHelpItems(scriptFile, pos, undefined)
-      const signature = help?.items[help.selectedItemIndex]
-      const signatureHelp =
-        signature && help
-          ? {
-              prefix: display(signature.prefixDisplayParts),
-              parameters: signature.parameters.map((parameter) =>
-                display(parameter.displayParts),
-              ),
-              separator: display(signature.separatorDisplayParts),
-              suffix: display(signature.suffixDisplayParts),
-              activeParameter: Math.min(
-                help.argumentIndex,
-                Math.max(0, signature.parameters.length - 1),
-              ),
-            }
-          : undefined
+      const signatureHelp = describe(help)
       const program = service.getProgram()!
       const parsed = program.getSourceFile(scriptFile)!
       const types = program.getTypeChecker()
@@ -231,6 +229,25 @@ export function createScriptSemanticChecker(
         JSON.stringify(name)
           .slice(1, -1)
           .replaceAll("'", quote === "'" ? "\\'" : "'")
+      const shape = (
+        symbol: ts.Symbol | undefined,
+      ): Pick<ScriptCompletionItem, "kind" | "parameters"> => {
+        const signature =
+          symbol &&
+          types.getTypeOfSymbolAtLocation(symbol, token).getCallSignatures()[0]
+        if (!signature) return { kind: "value" }
+        return {
+          kind: "function",
+          parameters: signature.parameters.map(({ name, valueDeclaration }) => {
+            if (!valueDeclaration || !ts.isParameter(valueDeclaration))
+              return name
+            if (valueDeclaration.dotDotDotToken) return `...${name}`
+            return types.isOptionalParameter(valueDeclaration)
+              ? `${name}?`
+              : name
+          }),
+        }
+      }
       const alreadyComplete =
         !explicit &&
         cursor === end &&
@@ -275,6 +292,9 @@ export function createScriptSemanticChecker(
               insert,
               start: itemStart,
               end: itemEnd,
+              ...(entry.kind === ts.ScriptElementKind.keyword
+                ? { kind: "keyword" as const }
+                : shape(entry.symbol)),
             },
           ]
         },
@@ -350,6 +370,8 @@ export function createScriptSemanticChecker(
               signature: types.typeToString(
                 types.getTypeOfSymbolAtLocation(member, token),
               ),
+              ...shape(member),
+              ...instructions(member.getJsDocTags(types)),
             })
           }
         }

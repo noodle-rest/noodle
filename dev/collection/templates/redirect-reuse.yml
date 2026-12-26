@@ -13,10 +13,11 @@ body: |-
 body_type: json
 scripts:
   pre: |2-
-    noodle.run.set("templateId", noodle.request.body.json().id)
+    noodle.run.set("templateId", noodle.request.body.json().id);
 assert:
   - expression: status
     operator: equals
     value: 200
 tests: |2-
-  test("redirect preserves prepared template", () => expect(noodle.response.json().json.id).toBe(noodle.run.get("templateId")))
+  test("redirect preserves prepared template", () =>
+    expect(noodle.response.json().json.id).toBe(noodle.run.get("templateId")));

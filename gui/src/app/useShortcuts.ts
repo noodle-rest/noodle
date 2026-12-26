@@ -20,6 +20,9 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     setJumping,
     keys,
     closeEditor,
+    current,
+    full,
+    openRequestTab,
   } = app
   const keyDown = (event: KeyboardEvent) => {
     // AltGr types letters, such as the Polish ń, and also reports Ctrl and Alt.
@@ -31,6 +34,10 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
       event.preventDefault()
       const letter = event.key.toLowerCase()
       if (letter === "s") flushSync(() => setSidebarHidden(false))
+      // These two also open while they are not in view, like in the terminal app.
+      const hidden = ({ v: "Assert", c: "Capture" } as const)[letter]
+      if (hidden && current && full !== "response")
+        flushSync(() => openRequestTab(hidden))
       if (
         letter === "escape" ||
         keys.jump_mode.includes(pressed!) ||

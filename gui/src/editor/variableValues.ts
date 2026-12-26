@@ -2,25 +2,24 @@ import { hoverTooltip } from "@codemirror/view"
 import { createContext } from "react"
 import type { ServeMethods } from "../../../src/app/serve"
 
-export type VariableValue = Awaited<ReturnType<ServeMethods["variableValue"]>>
+type VariableValues = Awaited<ReturnType<ServeMethods["variableValues"]>>
+export type VariableValue = VariableValues[string]
 
-/** Reads what a variable stands for in the active environment. */
-export type ReadVariable = (name: string) => Promise<VariableValue>
+/** Reads what variables stand for in the active environment. */
+export type ReadVariable = (names: string[]) => Promise<VariableValues>
 export const VariableValues = createContext<ReadVariable | undefined>(undefined)
 
 /** Only text, because a value can come from anywhere. */
 export function valueNode(found: VariableValue) {
   const dom = document.createElement("div")
   dom.className = "value"
-  const isValue = "value" in found && found.value !== ""
-  dom.classList.toggle("note", !isValue)
-  dom.textContent = isValue
-    ? found.value
-    : "secret" in found
-      ? "Secret"
-      : "Empty"
+  dom.classList.toggle("note", !("value" in found && found.value))
+  dom.textContent = valueText(found)
   return dom
 }
+
+export const valueText = (found: VariableValue) =>
+  "secret" in found ? "Secret" : found.value || "Empty"
 
 /** Shows the value of a part of the text while the pointer is on it. */
 export const hoverValue = (
@@ -28,7 +27,11 @@ export const hoverValue = (
     text: string,
     at: number,
   ) =>
-    | { start: number; end: number; read: () => Promise<VariableValue> }
+    | {
+        start: number
+        end: number
+        read: () => Promise<VariableValue | undefined>
+      }
     | undefined,
 ) =>
   hoverTooltip(async (view, pos, side) => {

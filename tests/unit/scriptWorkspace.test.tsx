@@ -142,11 +142,11 @@ describe("script workspaces", () => {
     await act(async () => editor.insertText(source))
     await act(async () => host.press("escape"))
     const prepared = await act(async () => prepare(fields))
-    expect(prepared.fields.scripts?.pre).toBe("const x = { a: 1 }")
+    expect(prepared.fields.scripts?.pre).toBe("const x = { a: 1 };")
     expect(editor.plainText).toBe(source)
     await act(async () => host.press("down"))
     await act(async () => prepared.apply?.())
-    expect(editor.plainText).toBe("const x = { a: 1 }")
+    expect(editor.plainText).toBe("const x = { a: 1 };")
     await act(async () => editor.undo())
     expect(editor.plainText).toBe(source)
     await act(async () => editor.replaceText("const newer=2"))
@@ -524,15 +524,15 @@ describe("script workspaces", () => {
       const saved = await loadSettings(dir)
       expect(saved.scripts).toEqual({
         pre: formatOnSave
-          ? 'const x = { a: 1 }; console.info("pre")'
+          ? 'const x = { a: 1 };\nconsole.info("pre");'
           : 'const x={a:1};console.info("pre")',
         post: formatOnSave
-          ? 'const x = { a: 1 }; console.info("post")'
+          ? 'const x = { a: 1 };\nconsole.info("post");'
           : 'const x={a:1};console.info("post")',
       })
       expect(saved.tests).toBe(
         formatOnSave
-          ? 'const x = { a: 1 }; console.info("tests")'
+          ? 'const x = { a: 1 };\nconsole.info("tests");'
           : 'const x={a:1};console.info("tests")',
       )
       expect(saved.name).toBe("Original")

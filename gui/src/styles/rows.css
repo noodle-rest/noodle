@@ -41,6 +41,32 @@
 .kv:has(> input[type="checkbox"]:not(:checked)) .field {
   opacity: 0.5;
 }
+/* As wide as the longest option, so that the values line up. */
+.choices .pick {
+  flex: none;
+  width: 150px;
+}
+.no-value {
+  flex: 1;
+  padding: 0 10px; /* Like a field, so that the columns line up. */
+}
+/* In a narrow pane, the texts share what the list leaves. */
+.choices {
+  container-type: inline-size;
+}
+@container (max-width: 480px) {
+  .choices .field.key {
+    flex: 1;
+  }
+  .choices .pick {
+    width: 80px;
+    padding: 0 4px;
+  }
+}
+/* What is wrong with a row shows once none of its texts is in use. */
+.kv:has(:focus) + .error {
+  display: none;
+}
 .kv > :is(:disabled, :has(:disabled)) {
   visibility: hidden;
 }
@@ -74,7 +100,7 @@
 .kv input.key:read-only {
   color: var(--muted);
 }
-.kv .eye,
+.kv :is(.eye, .browse),
 .kv:hover .icon-button,
 .kv .icon-button:focus-visible {
   opacity: 1;

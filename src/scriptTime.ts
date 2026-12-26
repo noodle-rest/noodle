@@ -1,3 +1,4 @@
+import { docs } from "./scriptParameters"
 const UNITS = {
   milliseconds: 1,
   seconds: 1000,
@@ -10,6 +11,11 @@ const MAX_TIME = 8.64e15
 const ISO =
   /^((?:\d{4}|[+-]\d{6})-(\d{2})-(\d{2}))(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2}))?$/
 
+const INSTANT = 'Unix milliseconds, or an ISO date such as "2026-01-01".'
+const optional = (text: string) => `${text} Default now.`
+const UNIT =
+  '"milliseconds", "seconds", "minutes", "hours", "days", or "weeks".'
+
 export const TIME_METHODS = [
   {
     name: "now",
@@ -18,6 +24,7 @@ export const TIME_METHODS = [
     signature: "now(): number",
     description: "Current Unix milliseconds.",
     example: "now",
+    params: docs({}),
   },
   {
     name: "unix",
@@ -26,6 +33,7 @@ export const TIME_METHODS = [
     signature: "unix(value?: number | string): number",
     description: "Unix seconds, rounded down; defaults to now.",
     example: "unix",
+    params: docs({ value: optional(INSTANT) }),
   },
   {
     name: "fromUnix",
@@ -34,6 +42,7 @@ export const TIME_METHODS = [
     signature: "fromUnix(seconds: number): number",
     description: "Convert Unix seconds to milliseconds.",
     example: "fromUnix(1767225600)",
+    params: docs({ seconds: "Seconds since 1970." }),
   },
   {
     name: "parse",
@@ -42,6 +51,7 @@ export const TIME_METHODS = [
     signature: "parse(text: string): number",
     description: "Parse an ISO date or timezone-bearing timestamp.",
     example: 'parse("2026-01-01")',
+    params: docs({ text: 'Such as "2026-01-01" or "2026-01-01T09:30:00Z".' }),
   },
   {
     name: "iso",
@@ -50,6 +60,7 @@ export const TIME_METHODS = [
     signature: "iso(value?: number | string): string",
     description: "UTC ISO timestamp; defaults to now.",
     example: "iso",
+    params: docs({ value: optional(INSTANT) }),
   },
   {
     name: "format",
@@ -59,6 +70,12 @@ export const TIME_METHODS = [
       "format(value: number | string, pattern: string, options?: { timeZone?: string }): string",
     description: "Format a timestamp in UTC or a named IANA timezone.",
     example: 'format("2026-01-01", "YYYY-MM-DD")',
+    params: docs({
+      value: INSTANT,
+      pattern:
+        "YYYY, MM, DD, HH, mm, ss, SSS, and Z or ZZ for the offset. Other letters go in brackets: [at].",
+      "options.timeZone": 'Such as "Europe/Madrid". Default UTC.',
+    }),
   },
   {
     name: "add",
@@ -68,6 +85,11 @@ export const TIME_METHODS = [
       "add(value: number | string, amount: number, unit: string): number",
     description: "Add an elapsed duration, returning milliseconds.",
     example: 'add("2026-01-01", 1, "days")',
+    params: docs({
+      value: INSTANT,
+      amount: "How many units. It can be negative.",
+      unit: UNIT,
+    }),
   },
   {
     name: "subtract",
@@ -77,6 +99,11 @@ export const TIME_METHODS = [
       "subtract(value: number | string, amount: number, unit: string): number",
     description: "Subtract an elapsed duration, returning milliseconds.",
     example: 'subtract("2026-01-01", 1, "days")',
+    params: docs({
+      value: INSTANT,
+      amount: "How many units. It can be negative.",
+      unit: UNIT,
+    }),
   },
   {
     name: "diff",
@@ -86,6 +113,11 @@ export const TIME_METHODS = [
       "diff(a: number | string, b: number | string, unit?: string): number",
     description: "Signed elapsed difference a - b; defaults to milliseconds.",
     example: 'diff("2026-01-02", "2026-01-01", "days")',
+    params: docs({
+      a: INSTANT,
+      b: "The time to subtract from a.",
+      unit: `${UNIT} Default milliseconds.`,
+    }),
   },
 ] as const
 

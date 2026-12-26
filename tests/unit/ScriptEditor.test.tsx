@@ -34,6 +34,7 @@ afterEach(() => {
 })
 const noAssistance = {
   format: async () => [],
+  signature: async () => null,
   assist: async () => ({ items: [], query: "" }),
   details: async () => ({}),
   retain: () => () => {},

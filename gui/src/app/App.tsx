@@ -37,7 +37,7 @@ export function App({ initial }: { initial: Settings }) {
   const readVariable = useMemo<ReadVariable | undefined>(
     () =>
       environment
-        ? (name) => call("variableValue", { dir, environment, name })
+        ? (names) => call("variableValues", { dir, environment, names })
         : undefined,
     [dir, environment],
   )

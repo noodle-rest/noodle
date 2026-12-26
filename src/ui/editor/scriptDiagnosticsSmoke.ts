@@ -28,6 +28,8 @@ export async function verifyBundledScriptDiagnostics() {
     const help = await checker.assist(call, "pre", call.length, context)
     if (help.signatureHelp?.activeParameter !== 1)
       throw new Error("Missing bundled parameter help")
+    if (!(await checker.format("const a=1", "pre"))?.length)
+      throw new Error("Missing bundled formatter")
   } finally {
     checker.dispose()
   }

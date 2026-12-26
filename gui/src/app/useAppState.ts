@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { onQuitRequest, type Settings } from "../backend/noodle"
+import { onQuitRequest, type Settings, type TabPrefs } from "../backend/noodle"
 import { searchEditor } from "../editor/CodeEditor"
 import { colorOf } from "../environments/colors"
 import { saveOrAsk } from "../environments/EnvironmentDialogs"
 import type { FocusKind } from "../keyboard/footer"
 import { appKeys, keyLabel, type ActionName } from "../keyboard/keys"
 import { enterPane, type Pane } from "../keyboard/navigation"
-import { REQUEST_TAB_KINDS, REQUEST_TABS } from "../requests/RequestPane"
+import { getVisibleRequestTabs } from "../../../src/ui/requestTabContent"
+import {
+  REQUEST_TAB_KINDS,
+  REQUEST_TABS,
+  type RequestTab,
+} from "../requests/RequestPane"
 import { RESPONSE_TABS } from "../response/ResponsePane"
 import { applyTheme } from "../theme"
 import { isDirty, useWorkspace } from "./useWorkspace"
@@ -54,6 +59,8 @@ export function useAppState(initial: Settings) {
     key,
     current,
     openTabs,
+    openTab,
+    selectedId,
     save,
     hasUnsaved,
     notice,
@@ -81,11 +88,43 @@ export function useAppState(initial: Settings) {
   const [focused, setFocused] = useState<FocusKind>("none")
   /** Shows a letter on each target, until one is pressed. */
   const [jumping, setJumping] = useState(false)
-  // The terminal app has more tabs; they stay saved until another one opens.
+  /** The tabs that were open in this session, which stay in view when empty. */
+  const [revealed, setRevealed] = useState<
+    Record<string, TabPrefs["requestTab"][]>
+  >({})
+  const visible = getVisibleRequestTabs(
+    current?.draft ?? null,
+    "headers",
+    revealed[key],
+  )
+  const requestTabs = REQUEST_TABS.filter((tab) =>
+    visible.includes(REQUEST_TAB_KINDS[tab]),
+  )
   const requestTab =
-    REQUEST_TABS.find(
-      (tab) => REQUEST_TAB_KINDS[tab] === openTabs.requestTab,
-    ) ?? "Headers"
+    requestTabs.find((tab) => REQUEST_TAB_KINDS[tab] === openTabs.requestTab) ??
+    "Headers"
+  const reveal = (tab: RequestTab) =>
+    setRevealed((all) => {
+      const kind = REQUEST_TAB_KINDS[tab]
+      const open = all[key] ?? []
+      return open.includes(kind) ? all : { ...all, [key]: [...open, kind] }
+    })
+  // Removing the last row must not close the tab.
+  const isOpen = !!current
+  useEffect(() => {
+    if (isOpen) reveal(requestTab)
+  }, [key, requestTab, isOpen])
+  /** A renamed request keeps its opened tabs. */
+  const editRequest = async (
+    ...form: Parameters<typeof workspace.editRequest>
+  ) => {
+    const renamed = await workspace.editRequest(...form)
+    setRevealed((all) => ({ ...all, [renamed]: all[key] ?? [] }))
+  }
+  const openRequestTab = (tab: RequestTab) => {
+    reveal(tab)
+    openTab(selectedId!, { requestTab: REQUEST_TAB_KINDS[tab] })
+  }
   const responseTab =
     RESPONSE_TABS.find((tab) => tab.toLowerCase() === openTabs.responseTab) ??
     "Body"
@@ -191,6 +230,7 @@ export function useAppState(initial: Settings) {
 
   return {
     ...workspace,
+    editRequest,
     dialog,
     setDialog,
     close,
@@ -212,7 +252,9 @@ export function useAppState(initial: Settings) {
     setFocused,
     jumping,
     setJumping,
+    requestTabs,
     requestTab,
+    openRequestTab,
     responseTab,
     copied,
     setDismissed,

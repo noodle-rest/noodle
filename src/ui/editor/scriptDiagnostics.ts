@@ -6,6 +6,7 @@ import type {
   ScriptAssistance,
   ScriptCompletionContext,
   ScriptCompletionDetails,
+  ScriptSignatureHelp,
 } from "./scriptCompletion"
 
 type Input = { source: string; phase: ScriptPhase }
@@ -17,12 +18,15 @@ type Jobs = {
     context: ScriptCompletionContext
     explicit: boolean
   }
+  /** Apart from "assist": a newer request replaces a waiting one of its kind. */
+  signature: Input & { cursor: number }
   details: Input & { cursor: number; key: string }
 }
 type Results = {
   format: CodeEdit[] | null
   check: ScriptDiagnostics
   assist: ScriptAssistance
+  signature: ScriptSignatureHelp | null
   details: ScriptCompletionDetails
 }
 type Job = { [K in keyof Jobs]: Jobs[K] & { kind: K; id: number } }[keyof Jobs]
@@ -40,6 +44,7 @@ const empty = {
   format: null,
   check: { count: 0 },
   assist: { items: [], query: "" },
+  signature: null,
   details: {},
 }
 type Pending = {
@@ -79,8 +84,8 @@ export function createScriptDiagnostics(
   }
   const dispatch = () => {
     if (active || disposed) return
-    const kind = (["assist", "details", "check"] as const).find((kind) =>
-      queued.has(kind),
+    const kind = (["assist", "signature", "details", "check"] as const).find(
+      (kind) => queued.has(kind),
     )
     if (!kind && !formats.length) {
       clear()
@@ -180,6 +185,9 @@ export function createScriptDiagnostics(
     },
     check(source: string, phase: ScriptPhase, signal?: AbortSignal) {
       return request("check", { source, phase }, signal)
+    },
+    signature(source: string, phase: ScriptPhase, cursor: number) {
+      return request("signature", { source, phase, cursor })
     },
     assist(
       source: string,

@@ -7,6 +7,11 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import type { Request } from "../../../src/schema"
+import {
+  scriptPhase,
+  scriptText,
+  withScript,
+} from "../../../src/scriptAuthoring"
 import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
 import { searchEditor } from "../editor/CodeEditor"
 import type { ActionName } from "../keyboard/keys"
@@ -67,6 +72,9 @@ export function appActions(app: AppState) {
       const { body, bodyType, formData, filePath } = saved
       return edit({ body, bodyType, formData, filePath })
     }
+    const phase = scriptPhase(field ?? "")
+    if (phase)
+      return edit(withScript(current!.draft, phase, scriptText(saved, phase)))
     if (field) return edit({ [field]: saved[field as keyof Request] })
     if (requestTab !== "Path") return remove?.click()
     const name = row.querySelector<HTMLInputElement>("input.mono")!.value
@@ -155,7 +163,7 @@ export function appActions(app: AppState) {
     request_edit_overlay: () => current && !busy && setDialog("edit"),
     request_clone: () => current && setDialog("duplicate"),
     request_delete: () => current && !current.sending && setDialog("delete"),
-    // Only the JSON body has this button.
+    // Only a JSON body and a script have this button.
     editor_format: () =>
       document.querySelector<HTMLElement>('[data-action="format"]')?.click(),
     response_copy_body: copyBody,

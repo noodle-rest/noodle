@@ -1,6 +1,14 @@
-import { useEffect, useRef, type ReactNode } from "react"
-import { flushSync } from "react-dom"
+import { Plus, type LucideIcon } from "lucide-react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { createPortal, flushSync } from "react-dom"
 import { enterPane, type Pane } from "../keyboard/navigation"
+import { Menu } from "./Menu"
+
+/** Selects the first row under the tabs, for the arrows. A dialog can be inside a pane. */
+function enter(tab: HTMLElement) {
+  const { pane } = tab.closest<HTMLElement>("[data-pane], dialog")!.dataset
+  if (pane) enterPane(pane as Pane)
+}
 
 export function Tabs<T extends string>({
   tabs,
@@ -8,6 +16,7 @@ export function Tabs<T extends string>({
   onChange,
   badges = {},
   jumps,
+  more,
 }: {
   tabs: readonly T[]
   value: T
@@ -15,7 +24,10 @@ export function Tabs<T extends string>({
   badges?: Partial<Record<T, ReactNode>>
   /** The letters of the jump mode, for the tabs of a pane. */
   jumps?: Record<T, string>
+  /** The tabs that show only when they hold something, for a menu that opens them. */
+  more?: { tabs: readonly (readonly [T, LucideIcon])[]; jump: string }
 }) {
+  const [menuAt, setMenuAt] = useState<DOMRect>()
   const list = useRef<HTMLDivElement>(null)
   // The tabs scroll when the pane is narrow.
   useEffect(() => {
@@ -34,17 +46,51 @@ export function Tabs<T extends string>({
           data-jump={jumps?.[tab]}
           onClick={({ currentTarget }) => {
             flushSync(() => onChange(tab))
-            // Its first row is selected, for the arrows. A dialog can be inside a pane.
-            const { pane } = currentTarget.closest<HTMLElement>(
-              "[data-pane], dialog",
-            )!.dataset
-            if (pane) enterPane(pane as Pane)
+            enter(currentTarget)
           }}
         >
           {tab}
           {!!badges[tab] && <small>{badges[tab]}</small>}
         </button>
       ))}
+      {more && (
+        <button
+          type="button"
+          className="add"
+          aria-label="Add a check or a script"
+          title="Add a check or a script"
+          aria-haspopup="menu"
+          aria-expanded={!!menuAt}
+          data-jump={more.jump}
+          onClick={({ currentTarget }) => {
+            currentTarget.focus() // Safari's engine does not focus a clicked button.
+            setMenuAt(currentTarget.getBoundingClientRect())
+          }}
+        >
+          <Plus size={14} />
+        </button>
+      )}
+      {more &&
+        menuAt &&
+        createPortal(
+          <Menu
+            label="Add a check or a script"
+            x={menuAt.left}
+            y={menuAt.bottom + 4}
+            items={more.tabs.map(([tab, icon]) => ({
+              label: tab,
+              icon,
+              off: tabs.includes(tab),
+              run: () => {
+                flushSync(() => onChange(tab))
+                // After the menu, which gives the focus back to its button.
+                queueMicrotask(() => enter(list.current!))
+              },
+            }))}
+            onClose={() => setMenuAt(undefined)}
+          />,
+          document.body,
+        )}
     </div>
   )
 }

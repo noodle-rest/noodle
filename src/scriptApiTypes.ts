@@ -44,6 +44,20 @@ interface DirectRequest { url: string; method?: Method; headers?: Record<string,
 
 `
 
+function comment(
+  { description, params = [], example }: ScriptApiDescriptor,
+  phases: string,
+) {
+  const lines = [
+    `${description} ${phases}`,
+    ...params.map(({ name, text }) => `@param ${name} ${text}`),
+    ...(example ? [`@example ${example}`] : []),
+  ]
+  return lines.length > 1
+    ? `/**\n${lines.map((line) => ` * ${line}\n`).join("")} */`
+    : `/** ${lines[0]} */`
+}
+
 export function generateScriptDeclarations(editorPhase?: ScriptPhase): string {
   // Editor-only JSON readers use any so ordinary property access needs no JSDoc
   // narrowing. Exported declarations keep their stricter JsonValue types.
@@ -64,7 +78,12 @@ export function generateScriptDeclarations(editorPhase?: ScriptPhase): string {
       )
       .map((entry) => {
         const name = entry.member.split(".").at(-1)!
-        const doc = `/** ${entry.description} @phases ${entry.phases.join(", ")} */`
+        const phases = `@phases ${entry.phases.join(", ")}`
+        // The exported file explains the parameters once, in `Api`.
+        const doc =
+          phase && !editorPhase
+            ? `/** ${entry.description} ${phases} */`
+            : comment(entry, phases)
         if (entry.kind === "method") {
           const signature =
             editorPhase &&
@@ -112,7 +131,7 @@ export function generateScriptDeclarations(editorPhase?: ScriptPhase): string {
   )
     .map(
       (entry) =>
-        `/** ${entry.description} Tests phase only. */\ndeclare function ${entry.signature.replace(/\bMatchers\b/g, "NoodleScript.Matchers")};`,
+        `${comment(entry, "Tests phase only.")}\ndeclare function ${entry.signature.replace(/\bMatchers\b/g, "NoodleScript.Matchers")};`,
     )
     .join("\n")
   const globalDoc = (name: string) =>

@@ -1,6 +1,7 @@
 import { SCRIPT_API_CONTRACT, type ScriptPhase } from "../../preRequestScript"
 import { javascriptTokens } from "./javascriptSyntax"
 import type { Environment } from "../../schema"
+import type { ParameterDoc } from "../../scriptParameters"
 
 export type ScriptCompletionContext = {
   environmentKeys: string[]
@@ -14,13 +15,23 @@ export type ScriptCompletionItem = {
   end: number
   description?: string
   signature?: string
-}
+  kind?: "function" | "value" | "keyword"
+  /** Names, with "?" for an optional one, of what can be called. */
+  parameters?: string[]
+} & ScriptInstructions
 export type ScriptSignatureHelp = {
+  /** Where the arguments start. */
+  start: number
   prefix: string
   parameters: string[]
   separator: string
   suffix: string
   activeParameter: number
+} & ScriptInstructions
+/** How to call a function. */
+export type ScriptInstructions = {
+  params?: readonly ParameterDoc[]
+  example?: string
 }
 export type ScriptAssistance = {
   items: ScriptCompletionItem[]
@@ -30,7 +41,8 @@ export type ScriptAssistance = {
 export type ScriptCompletionDetails = Pick<
   ScriptCompletionItem,
   "description" | "signature"
->
+> &
+  ScriptInstructions
 
 export function scriptEnvironmentKeys(
   environment: Environment | null,

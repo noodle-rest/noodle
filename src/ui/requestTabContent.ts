@@ -1,5 +1,6 @@
 import type { Request } from "../schema"
-import type { FieldKind } from "./editMode"
+import { scriptPhase, scriptText } from "../scriptAuthoring"
+import { FIELD_ORDER, type FieldKind } from "./editMode"
 
 /** Which tabs of a request hold something, so that both apps mark the same ones. */
 export function requestTabContent(
@@ -21,4 +22,20 @@ export function requestTabContent(
     settings:
       request.timeout > 0 || !!request.tags?.length || !!request.description,
   }
+}
+
+/** The tabs in view: those for checks and scripts only when they hold something or were opened. */
+export function getVisibleRequestTabs(
+  request: Request | null,
+  activeTab: FieldKind = "headers",
+  revealedOptionalTabs: readonly FieldKind[] = [],
+): FieldKind[] {
+  return FIELD_ORDER.filter((field) => {
+    if (field === activeTab || revealedOptionalTabs.includes(field)) return true
+    if (field === "assertions") return !!request?.assertions?.length
+    if (field === "captures")
+      return !!Object.keys(request?.captures ?? {}).length
+    const phase = scriptPhase(field)
+    return !phase || !!scriptText(request ?? {}, phase)
+  })
 }

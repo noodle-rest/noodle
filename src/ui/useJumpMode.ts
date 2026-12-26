@@ -7,8 +7,8 @@ import type {
   FolderFieldKind,
 } from "../hooks/useFolderEditBrowse"
 import type { Focus, UrlBarSubFocus } from "./focus"
-import { FIELD_ORDER, FOLDER_FIELD_ORDER, type FieldKind } from "./editMode"
-import { requestTabContent } from "./requestTabContent"
+import { FOLDER_FIELD_ORDER, type FieldKind } from "./editMode"
+import { getVisibleRequestTabs, requestTabContent } from "./requestTabContent"
 import type { ResponseTabKind } from "./tabs/uiState"
 import type { Folder, Request } from "../schema"
 import { scriptPhase, scriptText } from "../scriptAuthoring"
@@ -277,21 +277,6 @@ export const FOLDER_TAB_HINTS: Record<FolderFieldKind, string> = {
   postScript: "f",
   tests: "j",
   activity: "y",
-}
-
-export function getVisibleRequestTabs(
-  request: Request | null,
-  activeTab: FieldKind = "headers",
-  revealedOptionalTabs: readonly FieldKind[] = [],
-): FieldKind[] {
-  return FIELD_ORDER.filter((field) => {
-    if (field === activeTab || revealedOptionalTabs.includes(field)) return true
-    if (field === "assertions") return !!request?.assertions?.length
-    if (field === "captures")
-      return !!Object.keys(request?.captures ?? {}).length
-    const phase = scriptPhase(field)
-    return !phase || !!scriptText(request ?? {}, phase)
-  })
 }
 
 export function getVisibleFolderTabs(

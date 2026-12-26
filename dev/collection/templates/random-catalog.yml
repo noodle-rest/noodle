@@ -122,6 +122,11 @@ assert:
     operator: equals
     value: 200
 tests: |2-
-  test("random catalog expanded", () => { const body=noodle.response.json().json; expect(body.uuid).toMatch(/^[0-9a-f-]{36}$/); expect(body.number).toBeTypeOf("number"); expect(body.boolean).toBeTypeOf("boolean") })
+  test("random catalog expanded", () => {
+    const body = noodle.response.json().json;
+    expect(body.uuid).toMatch(/^[0-9a-f-]{36}$/);
+    expect(body.number).toBeTypeOf("number");
+    expect(body.boolean).toBeTypeOf("boolean");
+  });
 auth:
   type: none

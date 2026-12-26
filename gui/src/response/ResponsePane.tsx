@@ -1,4 +1,5 @@
 import { Send, TriangleAlert } from "lucide-react"
+import { useRef, type ReactNode } from "react"
 import { formatSize, formatTransferSize } from "../../../src/ui/format"
 import type { SendResult } from "../backend/noodle"
 import { Tabs } from "../components/Tabs"
@@ -10,7 +11,7 @@ import { ResponseBody } from "./ResponseBody"
 import { resultGroups, Results, resultsBadge } from "./Results"
 import { spaced } from "./units"
 import { Status } from "./Status"
-import { Timeline } from "./Timeline"
+import { Timeline, useHistory } from "./Timeline"
 
 export const RESPONSE_TABS = [
   "Body",
@@ -66,6 +67,15 @@ export function ResponsePane({
   const error = failure ?? result?.error
   const cancelled = result?.status === "cancelled"
   const results = resultGroups(result?.execution)
+  const history = useHistory(dir, id, result, tab === "Timeline")
+  // They stay during a send and change together after it, so the tabs do not move.
+  const badges = useRef<Partial<Record<ResponseTab, ReactNode>>>({})
+  if (!sending && history.sent === result)
+    badges.current = {
+      Headers: response && Object.keys(response.headers).length,
+      Timeline: history.entries?.length,
+      Results: resultsBadge(results, result?.executionStatus),
+    }
   const showsText =
     tab === "Body" && !!response?.body && response.bodyKind !== "binary"
   const nothingYet = sending ? (
@@ -92,9 +102,7 @@ export function ResponsePane({
           jumps={RESPONSE_JUMPS}
           value={tab}
           onChange={onTab}
-          badges={{
-            Results: resultsBadge(results, result?.executionStatus),
-          }}
+          badges={badges.current}
         />
         <div className="status" role="status">
           {sending?.status !== undefined ? (
@@ -133,7 +141,7 @@ export function ResponsePane({
         <Timeline
           dir={dir}
           id={id}
-          version={result}
+          history={history}
           environmentColor={environmentColor}
         />
       ) : tab === "Results" ? (

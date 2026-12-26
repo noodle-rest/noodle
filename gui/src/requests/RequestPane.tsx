@@ -1,12 +1,22 @@
+import {
+  CircleCheck,
+  FileInput,
+  FileOutput,
+  FlaskConical,
+  Variable,
+} from "lucide-react"
 import type { Request } from "../../../src/schema"
+import { scriptPhase } from "../../../src/scriptAuthoring"
 import { requestTabContent } from "../../../src/ui/requestTabContent"
 import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
-import type { TabPrefs } from "../backend/noodle"
+import type { SendResult, TabPrefs } from "../backend/noodle"
 import { headersToRows, rowsToHeaders } from "../components/rows"
 import { RowsEditor } from "../components/RowsEditor"
 import { Tabs } from "../components/Tabs"
 import { AuthTab } from "./AuthTab"
 import { BodyTab } from "./BodyTab"
+import { AssertTab, CaptureTab } from "./CheckTabs"
+import { ScriptTab } from "./ScriptTab"
 import { SettingsTab } from "./SettingsTab"
 
 export const REQUEST_TABS = [
@@ -15,9 +25,22 @@ export const REQUEST_TABS = [
   "Path",
   "Body",
   "Auth",
+  "Assert",
+  "Capture",
+  "Pre Script",
+  "Post Script",
+  "Tests",
   "Settings",
 ] as const
 export type RequestTab = (typeof REQUEST_TABS)[number]
+/** These show only when they hold something, or once the + menu opened them. */
+const OPTIONAL_TABS = [
+  ["Assert", CircleCheck],
+  ["Capture", Variable],
+  ["Pre Script", FileInput],
+  ["Post Script", FileOutput],
+  ["Tests", FlaskConical],
+] as const
 /** The names of the tabs in the terminal app, which reopens them too. */
 export const REQUEST_TAB_KINDS: Record<RequestTab, TabPrefs["requestTab"]> = {
   Headers: "headers",
@@ -25,6 +48,11 @@ export const REQUEST_TAB_KINDS: Record<RequestTab, TabPrefs["requestTab"]> = {
   Path: "pathParams",
   Body: "body",
   Auth: "auth",
+  Assert: "assertions",
+  Capture: "captures",
+  "Pre Script": "preScript",
+  "Post Script": "postScript",
+  Tests: "tests",
   Settings: "settings",
 }
 export const REQUEST_JUMPS: Record<RequestTab, string> = {
@@ -33,6 +61,11 @@ export const REQUEST_JUMPS: Record<RequestTab, string> = {
   Path: "x",
   Body: "b",
   Auth: "a",
+  Assert: "v",
+  Capture: "c",
+  "Pre Script": "d",
+  "Post Script": "f",
+  Tests: "j",
   Settings: "t",
 }
 
@@ -47,7 +80,10 @@ export function RequestPane({
   saved,
   edit,
   tab,
+  tabs,
   onTab,
+  response,
+  requestIds,
   collectionTlsVerify,
   variables,
   dir,
@@ -59,7 +95,12 @@ export function RequestPane({
   saved: Request
   edit: Edit
   tab: RequestTab
+  /** The tabs in view. */
+  tabs: RequestTab[]
   onTab: (tab: RequestTab) => void
+  response?: SendResult["response"]
+  /** Of the whole collection. */
+  requestIds: string[]
   collectionTlsVerify: boolean
   /** Names in the active environment, when they are known. */
   variables?: string[]
@@ -73,6 +114,7 @@ export function RequestPane({
     request.url,
   )
   const content = requestTabContent(request)
+  const phase = scriptPhase(REQUEST_TAB_KINDS[tab])
   return (
     <section
       className="pane"
@@ -82,7 +124,8 @@ export function RequestPane({
       tabIndex={-1}
     >
       <Tabs
-        tabs={REQUEST_TABS}
+        tabs={tabs}
+        more={{ tabs: OPTIONAL_TABS, jump: "o" }}
         jumps={REQUEST_JUMPS}
         value={tab}
         onChange={onTab}
@@ -92,6 +135,15 @@ export function RequestPane({
           Path: pathParams.length || undefined,
           Body: content.body && <Filled />,
           Auth: content.auth && <Filled />,
+          Assert: enabled(
+            (request.assertions ?? []).map(({ enabled = true }) => ({
+              enabled,
+            })),
+          ),
+          Capture: enabled(Object.values(request.captures ?? {})),
+          "Pre Script": content.preScript && <Filled />,
+          "Post Script": content.postScript && <Filled />,
+          Tests: content.tests && <Filled />,
           Settings: content.settings && <Filled />,
         }}
       />
@@ -132,6 +184,15 @@ export function RequestPane({
           savedAuth={saved.auth ?? { type: "inherit" }}
           variables={variables}
           onChange={(auth) => edit({ auth })}
+        />
+      ) : tab === "Assert" ? (
+        <AssertTab {...{ request, edit, response, variables }} />
+      ) : tab === "Capture" ? (
+        <CaptureTab {...{ request, edit, response }} />
+      ) : phase ? (
+        <ScriptTab
+          key={phase}
+          {...{ phase, request, edit, dir, variables, requestIds }}
         />
       ) : (
         <SettingsTab

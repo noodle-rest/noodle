@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
-import { access, readFile } from "node:fs/promises"
+import { access, readFile, realpath } from "node:fs/promises"
 import { homedir } from "node:os"
-import { basename, join } from "node:path"
+import { basename, isAbsolute, join, parse, relative, sep } from "node:path"
 import pkg from "../../package.json" with { type: "json" }
 import {
   CONFIG_FILE_NAME,
@@ -40,6 +40,7 @@ import {
   saveTimelineEntry,
 } from "../filestore"
 import { lang } from "../lang"
+import { isExternalScriptSource } from "../lang/scriptSource"
 import { takeSystemProxyFromEnv } from "../proxy"
 import { validateId, validateRequestBasename } from "../requestId"
 import { executeRequestLifecycle } from "../requestLifecycle"
@@ -54,9 +55,12 @@ import type {
   SecretStatus,
   TimelineBodyRef,
 } from "../schema"
+import { validateScriptSyntax, type ScriptPhase } from "../preRequestScript"
 import { createScriptSourceResolver } from "../scriptSourceResolver"
 import { buildTimelineEntry } from "../timelineEntry"
 import { validateJsonContent } from "../ui/editor/jsonValidation"
+import type { ScriptCompletionContext } from "../ui/editor/scriptCompletion"
+import { createScriptDiagnostics } from "../ui/editor/scriptDiagnostics"
 import {
   keybindOverrides,
   parseOverrides,
@@ -73,7 +77,11 @@ import {
   saveUIState,
   type TabPrefs,
 } from "../ui/tabs/uiState"
-import { getNoodleConfigDir, validateFilenameSegment } from "../userPath"
+import {
+  collapseUserPath,
+  getNoodleConfigDir,
+  validateFilenameSegment,
+} from "../userPath"
 import * as yaml from "../yaml"
 import {
   closeCookieJar,
@@ -89,6 +97,9 @@ import {
 } from "./services"
 
 const PROGRESS_MS = 200
+
+/** A `$` in the name of a file is not a variable. */
+const literalPath = (path: string) => path.replaceAll("$", "$$$$")
 
 export type ServeEvent = {
   event: "progress"
@@ -289,6 +300,8 @@ const exists = (path: string) =>
 export function createServer(emit: (event: ServeEvent) => void) {
   const systemProxy = takeSystemProxyFromEnv()
   const sends = new Map<number, AbortController>()
+  /** Starts its worker at the first script. */
+  const scripts = createScriptDiagnostics()
 
   async function send(
     params: { dir: string; request: Request; environment?: string },
@@ -512,19 +525,26 @@ export function createServer(emit: (event: ServeEvent) => void) {
       return (await readEnvironment(root, name)).file
     },
 
-    /** What a variable stands for. A secret stays one: this does not read the vault. */
-    async variableValue(params: {
+    /**
+     * What variables stand for, without those that are not defined. A secret
+     * stays one: this does not read the vault.
+     */
+    async variableValues(params: {
       dir: string
       environment: string
-      name: string
-    }): Promise<{ value: string } | { secret: true }> {
+      names: string[]
+    }): Promise<Record<string, { value: string } | { secret: true }>> {
       const root = await requireCollectionRoot(params.dir)
       validateFilenameSegment(params.environment)
       const loaded = await loadWithoutVault(root, params.environment)
-      if (secretNames(loaded).includes(params.name)) return { secret: true }
-      if (!Object.hasOwn(loaded.vars, params.name))
-        throw new Error(`"${params.name}" is not defined`)
-      return { value: loaded.vars[params.name]! }
+      const secrets = secretNames(loaded)
+      const values: [string, { value: string } | { secret: true }][] = []
+      for (const name of params.names) {
+        if (secrets.includes(name)) values.push([name, { secret: true }])
+        else if (Object.hasOwn(loaded.vars, name))
+          values.push([name, { value: loaded.vars[name]! }])
+      }
+      return Object.fromEntries(values)
     },
 
     /** The value of one secret, for a person who asks to see it. */
@@ -700,9 +720,111 @@ export function createServer(emit: (event: ServeEvent) => void) {
       ).code
     },
 
-    /** Files and folders below the home folder that complete an `@/` path. */
-    async paths({ value }: { value: string }) {
-      return listPathCompletions(value, { kind: "file" })
+    /** The first problem of a script or of its file, without running it. */
+    async scriptProblem(params: {
+      dir: string
+      id: string
+      phase: ScriptPhase
+      source: string
+    }): Promise<string | null> {
+      const root = await requireCollectionRoot(params.dir)
+      const { id, phase, source } = params
+      if (source.startsWith("./") && !isExternalScriptSource(source))
+        return "Use a .js file in the collection, like ./scripts/example.js"
+      const { text } = await createScriptSourceResolver(root).resolve(source, {
+        scope: "request",
+        scopeId: id,
+        path: `${id}.yml`,
+      })
+      const syntax = await validateScriptSyntax(text)
+      if (syntax)
+        return `Line ${syntax.line ?? 1}: ${syntax.name}: ${syntax.message}`
+      const { first, count } = await scripts.check(text, phase)
+      if (!first) return null
+      const more = count > 1 ? ` (+${count - 1} more)` : ""
+      return `Line ${first.line}: ${first.message}${more}`
+    },
+
+    async scriptCompletions(params: {
+      source: string
+      phase: ScriptPhase
+      cursor: number
+      context: ScriptCompletionContext
+      /** Also for a finished name, when a person asks for the list. */
+      explicit: boolean
+    }) {
+      const { source, phase, cursor, context, explicit } = params
+      return (await scripts.assist(source, phase, cursor, context, explicit))
+        .items
+    },
+
+    /** How to call the function whose parentheses have the cursor. */
+    async scriptCall(params: {
+      source: string
+      phase: ScriptPhase
+      cursor: number
+    }) {
+      const { source, phase, cursor } = params
+      return scripts.signature(source, phase, cursor)
+    },
+
+    /** What explains one completion, by its key. */
+    async scriptCompletionDetails(params: {
+      source: string
+      phase: ScriptPhase
+      cursor: number
+      key: string
+    }) {
+      const { source, phase, cursor, key } = params
+      return scripts.details(source, phase, cursor, key)
+    },
+
+    /** The changes that format a script, or null when it is not valid. */
+    async formatScript(params: { source: string; phase: ScriptPhase }) {
+      return scripts.format(params.source, params.phase)
+    },
+
+    /**
+     * Files and folders that complete a path: an absolute one or `@/` below the
+     * home folder, or with a collection, `./` to one of its scripts.
+     */
+    async paths({ value, dir }: { value: string; dir?: string }) {
+      if (dir !== undefined)
+        return listPathCompletions(value, {
+          kind: "file",
+          relativeRoot: await requireCollectionRoot(dir),
+          fileExtension: ".js",
+        })
+      const path = value.replaceAll("$$", "$").replaceAll(sep, "/")
+      const { root } = parse(path)
+      const items = root
+        ? await listPathCompletions(`@/${path.slice(root.length)}`, {
+            kind: "file",
+            root,
+          })
+        : await listPathCompletions(path, { kind: "file" })
+      return items.map((item) => ({
+        ...item,
+        value: literalPath(root ? root + item.value.slice(2) : item.value),
+      }))
+    },
+
+    /**
+     * The path of a chosen file as a request stores it: `@/` below the home
+     * folder, or with a collection, `./` for one of its scripts.
+     */
+    async shortPath({ path, dir }: { path: string; dir?: string }) {
+      if (dir === undefined) return literalPath(collapseUserPath(path))
+      const root = await realpath(await requireCollectionRoot(dir))
+      const inside = relative(root, await realpath(path))
+      const source = `./${inside.split(sep).join("/")}`
+      if (
+        isAbsolute(inside) ||
+        inside.startsWith(`..${sep}`) ||
+        !isExternalScriptSource(source)
+      )
+        throw new Error("Choose a .js file in the folder of the collection.")
+      return source
     },
 
     async get({ dir, id }: { dir: string; id: string }) {
@@ -844,6 +966,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
   return {
     methods,
     close() {
+      scripts.dispose()
       for (const controller of sends.values()) controller.abort()
     },
   }

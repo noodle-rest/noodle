@@ -59,15 +59,39 @@ describe("code formatting", () => {
     }
   })
 
+  it("keeps the line that was just started at the end", async () => {
+    for (const [source, expected] of [
+      ["const a = 1;\n", "const a = 1;\n"],
+      ["const a=1\n\n  ", "const a = 1;\n"],
+      ["const a=1", "const a = 1;"],
+    ] as const) {
+      const edits = (await service.format(source, "pre"))!
+      const result = applyCodeEdits(source, edits)
+      expect(result).toBe(expected)
+      expect(formattedOffset(source.length, edits)).toBe(expected.length)
+    }
+  })
+
+  it("keeps the cursor in a short string whose quotes change", async () => {
+    const source = "const x=['a','b']"
+    const edits = (await service.format(source, "pre"))!
+    const result = applyCodeEdits(source, edits)
+    expect(result).toBe('const x = ["a", "b"];')
+    for (const letter of ["a", "b"])
+      expect(
+        result.slice(formattedOffset(source.indexOf(letter), edits)),
+      ).toStartWith(letter)
+  })
+
   it("does not supersede concurrent formatting requests", async () => {
     const sources = ["const a=1", "const b=2", "const c=3"]
     const edits = await Promise.all(
       sources.map((source) => service.format(source, "pre")),
     )
     expect(edits.map((edit, i) => applyCodeEdits(sources[i]!, edit!))).toEqual([
-      "const a = 1",
-      "const b = 2",
-      "const c = 3",
+      "const a = 1;",
+      "const b = 2;",
+      "const c = 3;",
     ])
   })
 
@@ -80,8 +104,8 @@ describe("code formatting", () => {
     }
     const { fields } = await formatCodeFields(source, service)
     expect(fields.scripts!.pre).toBe(source.scripts.pre)
-    expect(fields.scripts!.post).toBe("const p = { ok: true }")
-    expect(fields.tests).toContain("() => { expect(1).toBe(1) }")
+    expect(fields.scripts!.post).toBe("const p = { ok: true };")
+    expect(fields.tests).toBe('test("ok", () => {\n  expect(1).toBe(1);\n});')
     expect(fields.body).toBe('{\n  "x": $X\n}')
     const xml = {
       bodyType: "xml" as const,
@@ -89,6 +113,42 @@ describe("code formatting", () => {
       tests: "test(",
     }
     expect((await formatCodeFields(xml, service)).fields).toEqual(xml)
+  })
+
+  it("breaks lines of code, and leaves texts and comments as they are", async () => {
+    const cases = [
+      [
+        'test("a", () => { const b = 1; expect(b).toBe(1) })',
+        'test("a", () => {\n  const b = 1;\n  expect(b).toBe(1);\n});',
+      ],
+      // One statement that is too long for a line.
+      [
+        'test("redirect preserves prepared template", () => expect(noodle.response.json().json.id).toBe(noodle.run.get("templateId")))',
+        'test("redirect preserves prepared template", () =>\n  expect(noodle.response.json().json.id).toBe(noodle.run.get("templateId")));',
+      ],
+      ["a() // first\nb('c'); /* d */", 'a(); // first\nb("c"); /* d */'],
+      ["a(`x; { y }  \n  z ${b }`)", "a(`x; { y }  \n  z ${b}`);"],
+      [
+        "const html = /* HTML */ `<a><b></b></a>`",
+        "const html = /* HTML */ `<a><b></b></a>`;",
+      ],
+      ["", ""],
+    ]
+    for (const [source, expected] of cases) {
+      const edits = (await service.format(source!, "tests"))!
+      expect(applyCodeEdits(source!, edits)).toBe(expected!)
+      expect(await service.format(expected!, "tests")).toEqual([])
+    }
+  })
+
+  it("keeps the cursor at its code", async () => {
+    const source = "const f = a=>{ first('x')\n second( a,'y' ) }; last()"
+    const edits = (await service.format(source, "pre"))!
+    const result = applyCodeEdits(source, edits)
+    for (const word of ["first", "second", "last"])
+      expect(formattedOffset(source.indexOf(word) + 2, edits)).toBe(
+        result.indexOf(word) + 2,
+      )
   })
 
   it("preserves a failed script while formatting the remaining saved fields", async () => {
@@ -105,7 +165,7 @@ describe("code formatting", () => {
     })
     expect(result.fields).toEqual({
       body: '{\n  "x": 1\n}',
-      scripts: { pre: source.scripts.pre, post: "const p = 1" },
+      scripts: { pre: source.scripts.pre, post: "const p = 1;" },
       tests: source.tests,
     })
     expect(result.edits.pre).toBeUndefined()

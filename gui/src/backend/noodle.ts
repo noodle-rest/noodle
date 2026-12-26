@@ -105,6 +105,17 @@ export const sendRequest = (
 
 export const setUnsaved = (unsaved: boolean) =>
   void invoke("set_unsaved", { unsaved })
+/**
+ * Asks for a file with the dialog of the system, or with a collection, for one of
+ * its scripts. Returns its path as a request stores it, or null without a choice.
+ */
+export async function pickFile(dir?: string): Promise<string | null> {
+  const path = await invoke<string | null>("pick_file", {
+    folder: dir,
+    extension: dir && "js",
+  })
+  return path && call("shortPath", { path, dir })
+}
 export const quit = () => void invoke("quit")
 export function onQuitRequest(ask: () => void) {
   quitRequested = ask

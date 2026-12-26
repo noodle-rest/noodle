@@ -24,6 +24,21 @@
 .field > .var-input .cm-scroller {
   line-height: 30px;
 }
+.field > .error {
+  max-width: 60%;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.field > .browse {
+  width: 24px;
+  height: 24px;
+  margin-right: -5px;
+}
+.field > .browse:focus-visible {
+  outline: 1px solid var(--primary);
+}
 /* A key, which has many lines. */
 .field.lines {
   align-items: start;

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto"
 import { Faker, en, base } from "@faker-js/faker"
 import type { JsonValue } from "./schema"
+import type { ParameterDoc } from "./scriptParameters"
 
 type Options = {
   min?: number
@@ -38,6 +39,70 @@ const OPTION_FIELDS = {
   image: ["width", "height"],
 } as const
 
+/** What differs between generators with the same options. */
+const DEFAULT_LENGTH: Record<string, number> = {
+  id: 12,
+  nanoId: 21,
+  alphaNumeric: 1,
+  password: 15,
+  bankAccount: 8,
+}
+const COUNTED: Record<string, readonly [what: string, normal: string]> = {
+  words: ["words", "1 to 3"],
+  loremWords: ["words", "3"],
+  loremSentence: ["words", "3 to 10"],
+  loremSentences: ["sentences", "2 to 6"],
+  loremParagraph: ["sentences", "3"],
+  loremParagraphs: ["paragraphs", "3"],
+  loremSlug: ["words", "3"],
+  loremLines: ["lines", "1 to 5"],
+}
+function parameterDocs(name: string, kind: Parameters): ParameterDoc[] {
+  if (kind === "seed")
+    return [
+      {
+        name: "value",
+        text: "A whole number, 0 to 4294967295. The same number gives the same values again, except dates that depend on the current time.",
+      },
+    ]
+  if (kind === "pick")
+    return [
+      { name: "values", text: "The list to choose from, 1 to 1000 values." },
+    ]
+  const way = name === "dateFuture" ? "ahead" : "back"
+  const [what, normal] = COUNTED[name] ?? []
+  const texts: Record<string, string> = {
+    min: "The smallest value. Default 0.",
+    max: `The largest value. Default ${kind === "float" ? 1 : 1000}.`,
+    fractionDigits: `Digits after the point, 0 to 15. ${kind === "price" ? "Default 2." : "Default: not rounded."}`,
+    length: `The number of characters, 1 to 4096. Default ${DEFAULT_LENGTH[name]}.`,
+    count: `The number of ${what}, 1 to 100. Default ${normal}.`,
+    years: `How many years ${way} at most, 1 to 100. Default 1.`,
+    days: `How many days ${way} at most, 1 to 36500. Default 1.`,
+    refDate:
+      "Where to count from, an ISO date and time with a timezone. Default now.",
+    width: "In pixels, 1 to 4096. Default 640.",
+    height: "In pixels, 1 to 4096. Default 480.",
+  }
+  return OPTION_FIELDS[kind].map((field) => ({
+    name: `options.${field}`,
+    text: texts[field]!,
+  }))
+}
+const EXAMPLE_ARGUMENTS: Record<Parameters, string> = {
+  none: "",
+  range: '{"min":18,"max":80}',
+  float: '{"min":0,"max":1,"fractionDigits":2}',
+  price: '{"min":1,"max":100,"fractionDigits":2}',
+  length: '{"length":12}',
+  count: '{"count":3}',
+  years: '{"years":1}',
+  days: '{"days":7}',
+  image: '{"width":640,"height":480}',
+  pick: '["admin","user"]',
+  seed: "42",
+}
+
 const generator = (
   name: string,
   generate: (
@@ -52,6 +117,12 @@ const generator = (
     name,
     generate,
     parameters,
+    params: parameterDocs(name, parameters),
+    /** A call with arguments, or only the name. */
+    example:
+      parameters === "none"
+        ? name
+        : `${name}(${EXAMPLE_ARGUMENTS[parameters]})`,
     returns,
     signature: `${name}(${parameters === "seed" ? "value: number" : parameters === "pick" ? "values: JsonValue[]" : parameters === "none" ? "" : `options?: { ${OPTION_FIELDS[parameters].map((field) => `${field}?: ${field === "refDate" ? "string" : "number"}`).join("; ")} }`}): ${returns}`,
     description:

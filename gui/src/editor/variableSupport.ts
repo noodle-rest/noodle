@@ -1,10 +1,12 @@
 import {
   acceptCompletion,
   autocompletion,
+  insertCompletionText,
   pickedCompletion,
   startCompletion,
   type CompletionContext,
   type CompletionResult,
+  type CompletionSource,
 } from "@codemirror/autocomplete"
 import { jsonLanguage } from "@codemirror/lang-json"
 import { LanguageSupport } from "@codemirror/language"
@@ -15,9 +17,18 @@ import {
   replaceVariableToken,
   variableCompletionItem,
   type BodyCompletion,
+  type VariableCompletionItem,
 } from "../../../src/ui/variable-completion/variableCompletion"
 import { call } from "../backend/noodle"
-import { variableMarks, variableMatches } from "./variableMatches"
+import { callHelp } from "./callHelp"
+import { explanation, rowParts, type Row } from "./completionRow"
+import { EXAMPLES } from "./examples"
+import {
+  callAt,
+  isGenerated,
+  variableMarks,
+  variableMatches,
+} from "./variableMatches"
 import { hoverValue, valueNode, type ReadVariable } from "./variableValues"
 
 /** Completes variables, and in bodies also `$random` and `$time`, by the rules of the TUI. */
@@ -28,6 +39,8 @@ export function completeVariables(
   /** Where the list goes: a modal hides everything outside it. */
   parent: HTMLElement = document.body,
   readVariable?: ReadVariable,
+  /** Completes something else than a variable. */
+  other?: CompletionSource,
 ): Extension {
   const complete = ({
     state,
@@ -39,6 +52,12 @@ export function completeVariables(
     if (!found) return null
     const { token, names } = found
     const query = token.prefix.toLowerCase()
+    const own = names.filter((name) => !isGenerated(name))
+    // One call for the whole list, and only when a row shows.
+    let reading: ReturnType<ReadVariable> | undefined
+    const read = () =>
+      (reading ??= readVariable?.(own).catch(() => ({})) ?? Promise.resolve({}))
+    const sections = own.length > 0 && own.length < names.length
     return {
       from: token.start,
       to: token.end,
@@ -48,15 +67,23 @@ export function completeVariables(
         return query ? [at, at + query.length] : []
       },
       options: names.map((name) => {
+        const generated = isGenerated(name)
         const item = variableCompletionItem(name, body)
         return {
           label: item.label,
-          info:
-            "signature" in item
-              ? () => details(item)
-              : readVariable && variables.includes(name)
-                ? () => readVariable(name).then(valueNode, () => null)
-                : undefined,
+          kind: !generated
+            ? "value"
+            : name.startsWith("time.")
+              ? "time"
+              : "random",
+          ...(sections && {
+            section: {
+              name: generated ? "Generated" : "Environment",
+              rank: Number(generated !== isGenerated(names[0]!)),
+            },
+          }),
+          info: () =>
+            generated ? generatorDetails(name, item) : valueDetails(name, read),
           apply: (view, completion, from, to) => {
             const next = replaceVariableToken(text, token, name, body)
             view.dispatch({
@@ -74,7 +101,7 @@ export function completeVariables(
               scrollIntoView: true,
             })
           },
-        }
+        } satisfies Row
       }),
     }
   }
@@ -83,15 +110,10 @@ export function completeVariables(
     EditorState.languageData.of(() => [
       { autocomplete: complete },
       ...(paths ? [{ autocomplete: completePath }] : []),
+      ...(other ? [{ autocomplete: other }] : []),
     ]),
-    autocompletion({
-      icons: false,
-      interactionDelay: 0,
-      activateOnTypingDelay: 0,
-      activateOnCompletion: ({ label }) => /[./]$/.test(label),
-      tooltipClass: () => "completions",
-    }),
-    tooltips({ parent }),
+    body ? callHelp((text, cursor) => generatorCall(text, cursor, body)) : [],
+    completionList(parent),
     readVariable
       ? hoverValue((text, at) => {
           const mark = variableMarks(text, variables, body).find(
@@ -99,15 +121,17 @@ export function completeVariables(
           )
           if (!mark || mark.generated || mark.missing) return
           const name = text.slice(mark.start + 1, mark.end)
-          return { ...mark, read: () => readVariable(name) }
+          return {
+            ...mark,
+            read: async () => (await readVariable([name]))[name],
+          }
         })
       : [],
-    Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
     // Typing opens the list by itself; deleting does not.
     EditorView.updateListener.of(({ transactions, state, view }) => {
       if (
         transactions.some((change) => change.isUserEvent("delete")) &&
-        ((paths && state.doc.toString().startsWith("@")) ||
+        ((paths && state.doc.length && isPath(state.doc.toString())) ||
           variableMatches(
             state.doc.toString(),
             state.selection.main.head,
@@ -120,45 +144,114 @@ export function completeVariables(
   ]
 }
 
-/** Completes an `@/` path with the files and folders of the home folder. */
-async function completePath({
-  state,
-}: CompletionContext): Promise<CompletionResult | null> {
-  const value = state.doc.toString()
-  if (!value.startsWith("@")) return null
-  const items = await call("paths", { value }).catch(() => [])
+/** The look and the keys of every list of completions. */
+export const completionList = (parent: HTMLElement): Extension => [
+  autocompletion({
+    icons: false,
+    interactionDelay: 0,
+    activateOnTypingDelay: 0,
+    activateOnCompletion: ({ label }) => /[./]$/.test(label),
+    tooltipClass: () => "completions",
+    addToOptions: rowParts,
+  }),
+  tooltips({ parent }),
+  Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
+]
+
+/** An absolute path or `@/` stays; other text is a name in the home folder. A `$` is a variable. */
+const isPath = (value: string) => !/^[$.]/.test(value)
+
+/** Completes a path with the files and folders of the computer. */
+const completePath: CompletionSource = ({ state, pos, explicit }) => {
+  const typed = state.doc.toString()
+  if (!isPath(typed) || (!typed && !explicit)) return null
+  return pathCompletions(
+    typed,
+    pos,
+    /^(@|\/|[a-z]:[\\/])/i.test(typed) ? typed : `@/${typed}`,
+  )
+}
+
+/** Completes the path of a script with the files of the collection. */
+export const completeScriptPath =
+  (dir: string): CompletionSource =>
+  ({ state, pos, explicit }) => {
+    const typed = state.doc.toString()
+    if (!typed && !explicit) return null
+    return pathCompletions(typed, pos, typed.replace(/^\.?\/?/, "./"), dir)
+  }
+
+/** The files and folders for a path, in place of the typed text. */
+async function pathCompletions(
+  typed: string,
+  pos: number,
+  value: string,
+  dir?: string,
+): Promise<CompletionResult | null> {
+  const items = await call("paths", { value, dir }).catch(() => [])
   const query = value.slice(Math.max(1, value.lastIndexOf("/") + 1))
   return {
-    from: 0,
-    to: value.length,
+    // The list goes here. At the start of a long path, it would be out of view.
+    from: Math.min(pos, typed.lastIndexOf("/") + 1),
+    to: typed.length,
     filter: false,
     getMatch: ({ label }) => {
       const at = label.toLowerCase().indexOf(query.toLowerCase())
       return query && at >= 0 ? [at, at + query.length] : []
     },
-    options: items.map(({ name, type, value }) => ({
+    options: items.map(({ name, type, value }): Row => ({
       label: type === "directory" ? `${name}/` : name,
-      apply: value,
+      kind: type,
+      apply: (view, completion) =>
+        view.dispatch({
+          ...insertCompletionText(view.state, value, 0, typed.length),
+          annotations: pickedCompletion.of(completion),
+        }),
     })),
   }
 }
 
-function details(item: {
-  description?: string
-  signature?: string
-  example?: string
-}) {
-  const dom = document.createElement("div")
-  for (const text of [
-    item.description,
-    item.signature,
-    item.example && `Example: ${item.example}`,
-  ]) {
-    if (!text) continue
-    const line = document.createElement("p")
-    line.textContent = text
-    dom.append(line)
+const parameterNames = ({ signature = "" }: VariableCompletionItem) =>
+  // The names in "format(value: number | string, pattern: string): string".
+  [...signature.replace(/\{.*?\}/g, "").matchAll(/[(,] ?(\w+\??):/g)].map(
+    ([, name]) => name!,
+  )
+
+function generatorCall(text: string, cursor: number, body: BodyCompletion) {
+  const found = callAt(text, cursor, body)
+  if (!found) return null
+  const item = variableCompletionItem(found.name, body)
+  const { label, params, example } = item
+  return {
+    ...found,
+    name: label,
+    parameters: parameterNames(item),
+    params,
+    example,
   }
+}
+
+function generatorDetails(name: string, item: VariableCompletionItem) {
+  const { label, description, params, example } = item
+  const parameters = parameterNames(item)
+  return explanation({
+    name: label,
+    parameters: parameters.length ? parameters : undefined,
+    description,
+    params,
+    sample: EXAMPLES[name],
+    // It helps only when it has more than the name.
+    example: example === label ? undefined : example,
+  })
+}
+
+async function valueDetails(
+  name: string,
+  read: () => ReturnType<ReadVariable>,
+) {
+  const dom = explanation({ name: `$${name}` })
+  const found = (await read())[name]
+  if (found) dom.append(valueNode(found))
   return dom
 }
 

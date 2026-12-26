@@ -1,15 +1,12 @@
 import { WandSparkles } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { BodyType, FormEntry, Request } from "../../../src/schema"
-import {
-  applyCodeEdits,
-  formatJsonCode,
-} from "../../../src/ui/editor/codeFormatting"
+import { formatJsonCode } from "../../../src/ui/editor/codeFormatting"
 import { call } from "../backend/noodle"
 import { Select, optionsOf, Setting } from "../components/controls"
 import { RowsEditor } from "../components/RowsEditor"
-import { CodeEditor } from "../editor/CodeEditor"
-import { VarInput } from "../editor/VarInput"
+import { CodeEditor, editCode } from "../editor/CodeEditor"
+import { PathInput } from "../editor/PathInput"
 import type { Edit } from "./RequestPane"
 
 const BODY_TYPES: Record<BodyType, string> = {
@@ -95,9 +92,8 @@ export function BodyTab({
           >
             {(field) => (
               <div className="field">
-                <VarInput
+                <PathInput
                   {...field}
-                  paths
                   label="File"
                   placeholder="@/path/to/file"
                   value={request.filePath ?? ""}
@@ -111,8 +107,18 @@ export function BodyTab({
       ) : (
         <p className="empty">This request has no body.</p>
       )}
-      {/* Over the end of the body, and above a problem. */}
+      {/* Over the end of the body, so that a problem does not move it. */}
       <div className="toolbar" tabIndex={-1} data-field="body">
+        {type === "json" && (problem || formatError) && (
+          <p
+            className="error body-problem"
+            role="status"
+            title={problem ?? undefined}
+          >
+            {formatError && "Not formatted. "}
+            {problem ?? "The body is not valid JSON."}
+          </p>
+        )}
         <Select
           look="quiet"
           up
@@ -127,9 +133,9 @@ export function BodyTab({
             data-action="format"
             aria-label="Format"
             title="Format"
-            onClick={() => {
+            onClick={({ currentTarget }) => {
               const edits = formatJsonCode(body)
-              if (edits) setBody(applyCodeEdits(body, edits))
+              if (edits) editCode(currentTarget.closest(".pane")!, edits)
               else setFormatError(true)
             }}
           >
@@ -137,12 +143,6 @@ export function BodyTab({
           </button>
         )}
       </div>
-      {type === "json" && (problem || formatError) && (
-        <p className="error body-problem" role="status">
-          {formatError && "Not formatted. "}
-          {problem ?? "The body is not valid JSON."}
-        </p>
-      )}
     </>
   )
 }

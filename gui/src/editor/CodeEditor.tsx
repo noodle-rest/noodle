@@ -1,3 +1,4 @@
+import { javascriptLanguage } from "@codemirror/lang-javascript"
 import { json } from "@codemirror/lang-json"
 import { xml } from "@codemirror/lang-xml"
 import {
@@ -6,11 +7,12 @@ import {
   toggleFold,
 } from "@codemirror/language"
 import { openSearchPanel, search } from "@codemirror/search"
-import { Compartment, EditorState } from "@codemirror/state"
+import { Compartment, EditorState, type Extension } from "@codemirror/state"
 import { keymap } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 import { basicSetup, EditorView } from "codemirror"
 import { useContext, useEffect, useRef } from "react"
+import type { CodeEdit } from "../../../src/ui/editor/codeFormatting"
 import { generatedCode } from "./generatedCode"
 import {
   completeVariables,
@@ -51,9 +53,35 @@ export function searchEditor(container: HTMLElement) {
   if (view) openSearchPanel(view)
 }
 
+/** Changes the code of the editor inside the element. The cursor stays at its code. */
+export function editCode(container: HTMLElement, edits: CodeEdit[]) {
+  const editor = container.querySelector<HTMLElement>(".editor .cm-editor")
+  EditorView.findFromDOM(editor!)?.dispatch({
+    changes: edits.map(({ offset, length, content }) => ({
+      from: offset,
+      to: offset + length,
+      insert: content,
+    })),
+  })
+}
+
 // Response text is untrusted: it only ever becomes editor text, never markup.
 /** --body-controls in panes.css. */
-const BODY_CONTROLS = 52
+const BODY_CONTROLS = 62
+
+/**
+ * Keeps the cursor above the controls that cover the end of a body. CodeMirror
+ * also hides the completions of a line that it counts as covered.
+ */
+const aboveControls = [
+  EditorView.scrollMargins.of(() => ({ bottom: BODY_CONTROLS })),
+  // So that the last line can scroll there.
+  EditorView.contentAttributes.of({
+    style: `padding-bottom: ${BODY_CONTROLS}px`,
+  }),
+]
+
+const LANGUAGES = { ...generatedCode, javascript: javascriptLanguage }
 
 export function CodeEditor({
   value,
@@ -61,16 +89,19 @@ export function CodeEditor({
   label,
   template,
   variables,
+  extension,
   onChange,
 }: {
   value: string
   /** Code is generated code; in a script, "#" starts a comment. */
-  language?: "json" | "xml" | "code" | "script"
+  language?: "json" | "xml" | "code" | "script" | "javascript"
   label: string
   /** The text of a request body, with variables, `$random`, and `$time`. */
   template?: boolean
   /** Names in the active environment, when they are known. */
   variables?: string[]
+  /** What supports code that is not a template, such as completion. */
+  extension?: Extension
   /** Without it, the editor is read-only. */
   onChange?: (value: string) => void
 }) {
@@ -99,13 +130,10 @@ export function CodeEditor({
           : language === "xml"
             ? xml()
             : language
-              ? generatedCode[language]
+              ? LANGUAGES[language]
               : [],
         support.current.of([]),
-        // The cursor stays above the controls that cover the end of a body.
-        template
-          ? EditorView.scrollMargins.of(() => ({ bottom: BODY_CONTROLS }))
-          : [],
+        readOnly ? [] : aboveControls,
         EditorState.readOnly.of(readOnly),
         EditorView.contentAttributes.of({ "aria-label": label }),
         EditorView.updateListener.of((update) => {
@@ -118,6 +146,10 @@ export function CodeEditor({
   }, [language, readOnly, label, template])
 
   useEffect(() => {
+    if (extension)
+      view.current!.dispatch({
+        effects: support.current.reconfigure(extension),
+      })
     if (!template) return
     const body = language === "json" ? "json" : "text"
     view.current!.dispatch({
@@ -126,7 +158,7 @@ export function CodeEditor({
         completeVariables(variables, body, false, undefined, readVariable),
       ]),
     })
-  }, [language, readOnly, label, template, variables, readVariable])
+  }, [language, readOnly, label, template, variables, readVariable, extension])
 
   useEffect(() => {
     const editor = view.current!

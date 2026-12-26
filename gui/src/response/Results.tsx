@@ -31,7 +31,7 @@ export interface ResultGroup {
   logs?: Log[]
 }
 
-const RELATIONS: Record<AssertionOperator, string> = {
+export const RELATIONS: Record<AssertionOperator, string> = {
   equals: "equals",
   notEquals: "does not equal",
   contains: "contains",

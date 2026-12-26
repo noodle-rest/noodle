@@ -74,6 +74,11 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .jumping .tabs button::after {
   top: 1px;
 }
+/* It is sticky, so its letter starts from the button. */
+.jumping .tabs .add::after {
+  top: -20px;
+  left: 2px;
+}
 
 .pane {
   display: flex;
@@ -96,6 +101,27 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   flex: none;
   gap: 5px;
   height: 26px;
+}
+/* At the end of the line, and in view while the tabs scroll. */
+.tabs:has(.add) {
+  scroll-padding-right: 40px;
+}
+.tabs .add {
+  position: sticky;
+  right: 0;
+  width: 26px;
+  margin-left: auto;
+  padding: 0;
+  justify-content: center;
+  background: var(--background);
+  /* Also over the tabs that scroll past its sides. */
+  box-shadow:
+    -6px 0 var(--background),
+    10px 0 var(--background);
+}
+.tabs .add:is(:hover, [aria-expanded="true"]) {
+  background: var(--pop);
+  color: var(--text);
 }
 /* Tabs and sidebar rows share one look. */
 .tabs button,
@@ -148,7 +174,8 @@ small:has(> .s5) {
   position: relative;
   z-index: 1;
   display: flex;
-  align-self: flex-end;
+  align-items: flex-end;
+  justify-content: flex-end;
   gap: 6px;
   height: var(--height);
   /* Clear of both scrollbars. */
@@ -164,6 +191,7 @@ small:has(> .s5) {
   pointer-events: auto;
 }
 .toolbar > :is(button, .field.pick.quiet) {
+  flex: none;
   background: var(--fill);
 }
 .toolbar > .field.pick.quiet {
@@ -184,7 +212,7 @@ small:has(> .s5) {
 }
 /* The last rows can scroll above it. */
 .pane:has(> .toolbar) {
-  --body-controls: 52px;
+  --body-controls: 62px;
 }
 .pane:has(> .toolbar) > :is(.rows, .settings) {
   padding-bottom: var(--body-controls);
@@ -233,10 +261,23 @@ small:has(> .s5) {
   color: var(--muted);
   font-weight: 400;
 }
-.body-problem {
-  flex: none;
-  border-top: 1px solid var(--line);
+/* What is wrong with the body or script, on the line of the buttons. */
+.toolbar > .body-problem {
+  display: -webkit-box;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-height: 40px;
+  margin: 0 auto 0 0;
+  padding: 3px 10px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  background: var(--pop);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
   font-size: 13px;
+  line-height: 16px;
+  pointer-events: auto;
 }
 .s2 {
   color: var(--success);

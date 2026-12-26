@@ -20,7 +20,7 @@ test("edits and saves a request with the mouse", async ({ app, page }) => {
   expect(file).toContain("method: POST")
   expect(file).toContain("url: $base_url/pong\n")
   expect(file).toContain("page")
-  // The window does not show assertions, so they must survive.
+  // What was not edited survives.
   expect(file).toContain("expression: status")
 })
 
@@ -156,6 +156,10 @@ test("renames a request and keeps its other changes unsaved", async ({
 }) => {
   await app.open("Ping")
   await app.request().locator(".kv").last().getByLabel("Name").fill("X-Draft")
+  await app.request().getByRole("button", { name: "Add a check" }).click()
+  await page.getByRole("menuitem", { name: "Tests" }).click()
+  const tests = app.request().getByRole("button", { name: "Tests" })
+  await expect(tests).toHaveAttribute("aria-pressed", "true")
   await page.keyboard.press("Meta+e")
   const form = app.dialog("Edit request")
   await form.getByLabel("Name").fill("Health")
@@ -163,6 +167,8 @@ test("renames a request and keeps its other changes unsaved", async ({
   await expect(form).toBeHidden()
   await expect(app.row("Ping")).toBeHidden()
   await expect(app.unsaved("Health")).toBeVisible()
+  // Its opened tab too, although it is empty.
+  await expect(tests).toHaveAttribute("aria-pressed", "true")
   const file = await app.read("health.yml")
   expect(file).toContain("name: Health")
   expect(file).not.toContain("X-Draft")
@@ -253,6 +259,165 @@ test("says when the file of a request is gone", async ({ app, page }) => {
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible()
 })
 
+test("explains the completions of a script and of a body", async ({
+  app,
+  page,
+}) => {
+  const long = `https://example.com/${"path/".repeat(12)}`
+  await app.write(
+    ".environments/local.env",
+    `base_url=${app.api}\nadmin_email=ada@shop.test\nlong_email=${long}\n`,
+  )
+  await page.reload()
+  await app.open("Ping")
+  const request = app.request()
+  const list = page.locator(".completions")
+  const chosen = list.getByRole("option", { selected: true })
+  const explanation = list.locator(".cm-completionInfo")
+
+  await request.getByRole("button", { name: "Add a check" }).click()
+  await page.getByRole("menuitem", { name: "Tests" }).click()
+  await request.getByRole("textbox", { name: "Tests" }).click()
+  await page.keyboard.type("expect(1).toBeN")
+  await expect(chosen).toHaveText("toBeNull")
+  await expect(explanation).toHaveText(
+    "toBeNull()Passes when the value is null.",
+  )
+  await page.keyboard.press("Tab")
+  await expect(list).toBeHidden()
+
+  await request.getByRole("button", { name: "Body" }).click()
+  await app.choose("Body type", "JSON", request)
+  await request.locator(".cm-content").click()
+  await page.keyboard.type("$email")
+  await expect(chosen).toHaveText("$random.email")
+  await expect(list.locator("completion-section")).toHaveText([
+    "Generated",
+    "Environment",
+  ])
+  await expect(explanation).toContainText("Generate email test data.")
+  await expect(explanation).toContainText("maya.cole@example.com")
+  // The details are beside the list, inside the same box.
+  const [rows, beside, box] = await Promise.all(
+    [list.getByRole("listbox"), explanation, list].map(
+      async (part) => (await part.boundingBox())!,
+    ),
+  )
+  expect(beside!.x).toBeGreaterThanOrEqual(rows!.x + rows!.width - 1)
+  expect(beside!.x + beside!.width).toBeLessThanOrEqual(box!.x + box!.width)
+  await page.keyboard.press("ArrowUp")
+  await expect(chosen).toContainText("$long_email")
+  await expect(explanation).toHaveText(`$long_email${long}`)
+  await page.getByRole("option", { name: "admin_email" }).click()
+  await expect(request.locator(".cm-content")).toContainText("$admin_email")
+
+  // The list stays in view for a last line at the bottom of the editor.
+  await page.keyboard.type("\n".repeat(30) + "$time.")
+  await expect(chosen).toContainText("$time.add")
+  await page.keyboard.press("ArrowDown")
+  await expect(explanation).toContainText("difference")
+  await expect(chosen).toBeInViewport()
+})
+
+test("explains the parameters of a function", async ({ app, page }) => {
+  await app.open("Ping")
+  const request = app.request()
+  const list = page.locator(".completions")
+  const call = page.getByRole("tooltip")
+  const active = call.locator(".active")
+
+  await request.getByRole("button", { name: "Body" }).click()
+  await app.choose("Body type", "JSON", request)
+  await request.locator(".cm-content").click()
+  await page.keyboard.type("$random.price")
+  await page.keyboard.press("Control+Space")
+  await expect(list.locator("dt")).toHaveText([
+    "min",
+    "max",
+    "fractionDigits",
+    "Example",
+  ])
+  await expect(list).toContainText("Default 1000.")
+  await page.keyboard.press("Escape")
+  await page.keyboard.type("(")
+  await expect(call).toContainText("$random.price(options?)")
+  await page.keyboard.type(")")
+  await expect(call).toBeHidden()
+
+  await request.getByRole("button", { name: "Add a check" }).click()
+  await page.getByRole("menuitem", { name: "Pre Script" }).click()
+  await request.getByRole("textbox", { name: "Pre Script" }).click()
+  // Fewer letters bring back the names that the longer text left out.
+  const names = page.locator(".completions li")
+  await page.keyboard.type("noodle.rand", { delay: 20 })
+  await expect(names).toHaveText(["random"])
+  await page.keyboard.press("Backspace")
+  await page.keyboard.press("Backspace")
+  await page.keyboard.press("Backspace")
+  await expect(names.filter({ hasText: "request" })).not.toHaveCount(0)
+  for (let at = 0; at < 8; at++) await page.keyboard.press("Backspace")
+  await page.keyboard.type("noodle.time.form")
+  await expect(list.locator("dt")).toHaveText(["value", "pattern", "timeZone"])
+  await page.keyboard.press("Tab")
+  await page.keyboard.type("(")
+  await expect(active).toHaveText("value")
+  await page.keyboard.type("0, ")
+  await expect(active).toHaveText("pattern")
+  await expect(call).toContainText("YYYY")
+  // Nothing is typed yet, so Enter must not insert a name.
+  await expect(list).toBeHidden()
+  await expect(call).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(call).toBeHidden()
+  await expect(
+    request.getByRole("textbox", { name: "Pre Script" }),
+  ).toBeFocused()
+  // It stays closed for this call, and comes back for the next one.
+  await page.keyboard.type('"YYYY"')
+  await expect(call).toBeHidden()
+  await page.keyboard.type("); noodle.env.get(")
+  await expect(active).toHaveText("name")
+  await page.getByRole("textbox", { name: "URL" }).click()
+  await expect(call).toBeHidden()
+})
+
+test("keeps the editor and the completions in place", async ({ app, page }) => {
+  await app.open("Ping")
+  const request = app.request()
+  await request.getByRole("button", { name: "Add a check" }).click()
+  await page.getByRole("menuitem", { name: "Pre Script" }).click()
+  const editor = request.locator(".editor")
+  const size = await editor.boundingBox()
+  await request.getByRole("textbox", { name: "Pre Script" }).click()
+  await page.keyboard.type("nope()")
+  await expect(request.getByRole("status")).toContainText("nope")
+  expect(await editor.boundingBox()).toEqual(size)
+
+  await page.keyboard.type("; JSON.", { delay: 40 })
+  const details = page.locator(".cm-completionInfo")
+  await expect(details).toContainText("parse(text, reviver?)")
+  // What each frame shows while the selection moves.
+  await page.evaluate(() => {
+    const seen = new Set<string>()
+    const look = () => {
+      const box = document.querySelector<HTMLElement>(".completions")!
+      const text = box.querySelector(".cm-completionInfo")?.textContent
+      seen.add(`${box.offsetWidth}x${box.offsetHeight} ${!!text}`)
+      requestAnimationFrame(look)
+    }
+    look()
+    Object.assign(window, { seen })
+  })
+  for (const name of ["stringify", "parse", "stringify"]) {
+    await page.keyboard.press("ArrowDown")
+    await expect(details).toContainText(`${name}(`)
+  }
+  const seen = await page.evaluate(() => [
+    ...(window as unknown as { seen: Set<string> }).seen,
+  ])
+  expect(seen).toEqual([expect.stringMatching(/ true$/)])
+})
+
 test("completes a variable in a hidden auth field", async ({ app, page }) => {
   await app.open("Ping")
   const request = app.request()
@@ -293,6 +458,75 @@ test("focuses a text with a click on its label", async ({ app, page }) => {
   await expect(file).toHaveAccessibleDescription(/home folder/)
 })
 
+test("completes and chooses the path of a file", async ({ app, page }) => {
+  await app.write("upload.bin", "data")
+  await app.write("scripts/team.js", "noodle.run.set('a', 1)")
+  await app.open("Ping")
+  const request = app.request()
+  const path = request.getByRole("textbox", { name: "File" })
+  const button = request.getByRole("button", { name: "Choose a file" })
+  const list = page.locator(".completions")
+  // The browser asks for a text in place of the dialog of the system.
+  const choose = (file: string | null) =>
+    page.once("dialog", (dialog) =>
+      file === null ? dialog.dismiss() : dialog.accept(file),
+    )
+
+  await request.getByRole("button", { name: "Body" }).click()
+  await app.choose("Body type", "Binary", request)
+  await path.click()
+  await page.keyboard.press("Control+Space")
+  await expect(list.locator('[data-kind="directory"]').first()).toBeVisible()
+  await page.keyboard.press("Escape")
+  // An absolute path, and a name without a folder.
+  await page.keyboard.type(`${app.dir}/upl`)
+  await expect(list.locator('li:has([data-kind="file"])')).toHaveText(
+    "upload.bin",
+  )
+  // Also in view when the path is longer than its field.
+  await expect(list).toBeInViewport()
+  await page.keyboard.press("Tab")
+  await expect(path).toHaveText(`${app.dir}/upload.bin`)
+  await path.fill("")
+  await page.keyboard.type("test-")
+  await list.getByRole("option").first().click()
+  await expect(path).toHaveText(/^@\/test-.+\/$/)
+  await page.keyboard.press("Escape")
+
+  // With the keyboard, and then with the mouse.
+  choose(`${app.dir}/upload.bin`)
+  await page.keyboard.press("Tab")
+  await expect(button).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(path).toHaveText(/^@\/test-.+\/shop\/upload\.bin$/)
+  choose(null)
+  await button.click()
+  await expect(path).toHaveText(/upload\.bin$/)
+
+  await app.choose("Body type", "Multipart Form", request)
+  await request.getByRole("textbox", { name: "Name" }).first().fill("photo")
+  await request.getByRole("combobox", { name: "Type" }).first().click()
+  await page.getByRole("option", { name: "File", exact: true }).click()
+  choose("/other/photo.png")
+  await button.click()
+  await expect(
+    request.getByRole("textbox", { name: "Value" }).first(),
+  ).toHaveText("/other/photo.png")
+
+  await request.getByRole("button", { name: "Add a check" }).click()
+  await page.getByRole("menuitem", { name: "Pre Script" }).click()
+  await app.choose("Script source", "External file", request)
+  choose(`${app.dir}/../blog/settings.yml`)
+  await button.click()
+  await expect(request.getByRole("status")).toContainText(
+    "Choose a .js file in the folder of the collection.",
+  )
+  choose(`${app.dir}/scripts/team.js`)
+  await button.click()
+  await expect(path).toHaveText("./scripts/team.js")
+  await expect(request.getByRole("status")).toBeHidden()
+})
+
 test("keeps the lines of a private key", async ({ app, page }) => {
   await app.write(
     "signed.yml",
@@ -308,6 +542,14 @@ test("keeps the lines of a private key", async ({ app, page }) => {
   await page.keyboard.press("Meta+s")
   await expect(app.unsaved("Signed")).toBeHidden()
   expect(await app.read("signed.yml")).toMatch(/one\n\s*two|one\\ntwo/)
+
+  // Or from a file.
+  await app.request().getByRole("radio", { name: "file" }).click()
+  page.once("dialog", (dialog) => dialog.accept("/keys/private.pem"))
+  await app.request().getByRole("button", { name: "Choose a file" }).click()
+  await expect(
+    app.request().getByRole("textbox", { name: "Private Key" }),
+  ).toHaveText("/keys/private.pem")
 })
 
 test("edits the extra parameters of OAuth 2.0", async ({ app, page }) => {
@@ -463,4 +705,179 @@ test("keeps the last field clear of the body controls", async ({
   const row = (await last.boundingBox())!
   const box = (await controls.boundingBox())!
   expect(row.y + row.height).toBeLessThanOrEqual(box.y)
+})
+
+test("shows the tabs of checks and scripts only when they are in use", async ({
+  app,
+  page,
+}) => {
+  const tab = (name: string) =>
+    app.request().getByRole("button", { name: new RegExp(`^${name}`) })
+  const add = app.request().getByRole("button", { name: "Add a check" })
+  await app.open("Ping")
+  await expect(tab("Assert")).toBeVisible()
+  for (const name of ["Capture", "Pre Script", "Post Script", "Tests"])
+    await expect(tab(name)).toBeHidden()
+
+  await add.click()
+  // The ones in view are there too, but have nothing to add.
+  await expect(page.getByRole("menuitem", { name: "Assert" })).toBeDisabled()
+  await page.getByRole("menuitem", { name: "Capture" }).click()
+  await expect(tab("Capture")).toHaveAttribute("aria-pressed", "true")
+  await expect(app.request().locator(".kv")).toBeFocused()
+
+  // An opened tab stays in this session, also without content.
+  await tab("Assert").click()
+  await app.request().getByRole("button", { name: "Remove status" }).click()
+  await expect(tab("Assert")).toHaveAttribute("aria-pressed", "true")
+  await app.open("Ping")
+  await expect(tab("Capture")).toBeVisible()
+  await app.row("users").click()
+  await app.open("List users")
+  await expect(tab("Assert")).toBeHidden()
+  await expect(tab("Capture")).toBeHidden()
+
+  // With the keyboard: a letter for these two, and the menu for all.
+  await page.keyboard.press("g")
+  await page.keyboard.press("v")
+  await expect(tab("Assert")).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("g")
+  await page.keyboard.press("o")
+  await expect(add).toBeFocused()
+  await page.keyboard.press("Enter")
+  await page.keyboard.press("t")
+  await page.keyboard.press("Enter")
+  await expect(tab("Tests")).toHaveAttribute("aria-pressed", "true")
+  await expect(app.request().locator(".toolbar")).toBeFocused()
+  // The arrows reach the menu after the last tab.
+  await page.keyboard.press("ArrowRight")
+  await expect(tab("Settings")).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("ArrowRight")
+  await expect(add).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await expect(tab("Headers")).toHaveAttribute("aria-pressed", "true")
+
+  // The next session only has the tabs with content.
+  await page.reload()
+  await app.open("List users")
+  await expect(tab("Settings")).toBeVisible()
+  await expect(tab("Tests")).toBeHidden()
+})
+
+test("edits assertions and captures and sees their results", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  await page.getByRole("button", { name: "Send" }).click()
+  await expect(app.response().getByText("200")).toBeVisible()
+  await page.keyboard.press("g")
+  await page.keyboard.press("v")
+  const row = app.request().locator(".kv")
+  await expect(row.first()).toBeFocused()
+
+  // The keyboard goes through the expression, the operator, and the value.
+  await page.keyboard.press("End")
+  await page.keyboard.press("Enter")
+  await page.keyboard.type("body.")
+  await page.getByRole("option", { name: "path" }).click()
+  await page.keyboard.press("Tab")
+  await expect(row.nth(1).getByRole("combobox")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await page.getByRole("option", { name: "contains", exact: true }).click()
+  await page.keyboard.press("Tab")
+  await page.keyboard.type("/ping")
+  await page.keyboard.press("Enter")
+
+  // A problem shows below the row, once the text is done.
+  await row.last().getByLabel("Response expression").fill("code")
+  await expect(app.request().getByText(/^Invalid response/)).toBeHidden()
+  await page.keyboard.press("Enter")
+  await expect(app.request().getByText(/^Invalid response/)).toBeVisible()
+  await row.nth(2).getByLabel("Response expression").fill("status")
+  await app.choose("Operator", "exists", row.nth(2))
+  await expect(row.nth(2).getByLabel("Expected value")).toHaveCount(0)
+
+  await page.keyboard.press("g")
+  await page.keyboard.press("c")
+  await row.last().getByLabel("Variable").fill("verb")
+  await row.first().getByLabel("Response expression").fill("body.method")
+  await app.choose("Keep in", "Environment", row.first())
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Ping")).toBeHidden()
+  const file = await app.read("ping.yml")
+  expect(file).toContain("operator: contains\n    value: /ping")
+  expect(file).toContain("operator: exists")
+  expect(file).toContain("persist: environment")
+
+  await page.getByRole("button", { name: "Send" }).click()
+  await app
+    .response()
+    .getByRole("button", { name: /^Results/ })
+    .click()
+  await expect(app.response().getByText("Captures")).toBeVisible()
+  await expect
+    .poll(() => app.read(".environments/local.env"))
+    .toContain("verb=GET")
+})
+
+test("writes a script, and uses a file instead", async ({ app, page }) => {
+  await app.write("scripts/team.js", "noodle.request.headers.set('X-A', 'b')\n")
+  await app.open("Ping")
+  const request = app.request()
+  await request.getByRole("button", { name: "Add a check" }).click()
+  await page.getByRole("menuitem", { name: "Pre Script" }).click()
+  const editor = request.getByRole("textbox", { name: "Pre Script" })
+  await editor.click()
+  await page.keyboard.type("noodle.nothing()")
+  await expect(request.getByRole("status")).toContainText("Line 1")
+  await editor.fill("")
+  await page.keyboard.type("noodle.ru")
+  await page.getByRole("option", { name: "run", exact: true }).click()
+  await page.keyboard.type(".set('a',1)")
+  await expect(request.getByRole("status")).toBeHidden()
+  // What is typed while it formats stays: here, before noodle can answer.
+  await editor.evaluate((element) => {
+    const format = '[data-action="format"]'
+    document.querySelector<HTMLElement>(format)!.click()
+    ;(element as HTMLElement).focus()
+    document.execCommand("insertText", false, " + nope")
+  })
+  await expect(request.getByRole("status")).toContainText("nope")
+  await expect(editor).toHaveText("noodle.run.set('a',1) + nope")
+  await editor.fill("noodle.run.set('a',1)")
+  await expect(request.getByRole("status")).toBeHidden()
+  // The cursor stays at its code.
+  await page.keyboard.press("Home")
+  for (let at = 0; at < 10; at++) await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("Meta+Alt+f")
+  await expect(editor).toHaveText('noodle.run.set("a", 1);')
+  await page.keyboard.type("1")
+  await expect(editor).toHaveText('noodle.run1.set("a", 1);')
+  await page.keyboard.press("Backspace")
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Ping")).toBeHidden()
+  expect(await app.read("ping.yml")).toContain('noodle.run.set("a", 1);')
+
+  await app.choose("Script source", "External file", request)
+  await page.getByRole("button", { name: "Cancel" }).click()
+  await expect(editor).toHaveText('noodle.run.set("a", 1);')
+  await app.choose("Script source", "External file", request)
+  await page.keyboard.press("y")
+  const path = request.getByRole("textbox", { name: "File" })
+  await path.click()
+  await page.keyboard.type("scri")
+  await page.getByRole("option", { name: "scripts/" }).click()
+  await page.getByRole("option", { name: "team.js" }).click()
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Ping")).toBeHidden()
+  expect(await app.read("ping.yml")).toContain('pre: "./scripts/team.js"')
+
+  // The row goes back to the saved script, and not the other scripts.
+  await path.fill("./scripts/other.js")
+  await expect(request.getByRole("status")).toContainText("missing")
+  await page.keyboard.press("Enter")
+  await page.keyboard.press("Meta+d")
+  await expect(path).toHaveText("./scripts/team.js")
 })
