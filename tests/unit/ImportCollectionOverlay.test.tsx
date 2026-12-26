@@ -1,7 +1,7 @@
 import type { ImportPlan } from "../../src/app/import"
 import { describe, expect, it } from "bun:test"
 import { act, createRef, useState } from "react"
-import { createTestRender } from "../testRender"
+import { createTestRender, waitForHookState } from "../testRender"
 import { KeymapProvider } from "@opentui/keymap/react"
 import { MouseButtons } from "@opentui/core/testing"
 import { ThemeProvider } from "../../src/ui/theme"
@@ -295,9 +295,11 @@ describe("ImportCollectionOverlay", () => {
       { width: 80, height: 30 },
     )
     // Only the path menu has a border.
-    await render.waitForFrame((frame) => frame.includes("┌"))
+    const menuOpen = () => render.captureCharFrame().includes("┌")
+    await waitForHookState(render, menuOpen)
     act(() => host.press("escape"))
-    const form = await render.waitForFrame((frame) => !frame.includes("┌"))
+    await waitForHookState(render, () => !menuOpen())
+    const form = render.captureCharFrame()
 
     act(() => setPreview(previewPlan("/collections/shop")))
     await render.renderOnce()
