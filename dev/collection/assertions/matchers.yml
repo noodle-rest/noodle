@@ -3,8 +3,10 @@ description: Uses all the `expect` matchers in a synchronous test, plus `.not` a
 method: GET
 url: $base_url/response/json
 timeout: 5000
+followRedirects: true
+maxRedirects: 5
 body_type: none
-tests: |-
+tests: |2-
   test("all matchers", () => {
     const body = noodle.response.json();
     expect(body.string).toBe("Noodle");
@@ -19,7 +21,11 @@ tests: |-
     expect(body.number).toBeGreaterThanOrEqual(42);
     expect(body.number).toBeLessThan(43);
     expect(body.number).toBeLessThanOrEqual(42);
-    expect(body).toMatchSchema({ type: "object", required: ["number"], properties: { number: { type: "number" } } });
+    expect(body).toMatchSchema({
+      type: "object",
+      required: ["number"],
+      properties: { number: { type: "number" } },
+    });
     expect(body.object).toHaveProperty("nested", "value");
     expect(body.array).toHaveLength(2);
     expect(body.number).toBeTypeOf("number");
