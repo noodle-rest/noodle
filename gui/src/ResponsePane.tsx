@@ -95,8 +95,9 @@ function HeaderTable({
     <table aria-label={title}>
       {!titleHidden && <caption>{title}</caption>}
       <tbody>
-        {headers.map(({ key, value }) => (
-          <tr key={key}>
+        {headers.map(({ key, value }, index) => (
+          // Two cookies can have the same name.
+          <tr key={index}>
             <th scope="row">{key}</th>
             <td>{value}</td>
           </tr>
@@ -596,8 +597,12 @@ function SavedBody({
   const [error, setError] = useState("")
   useEffect(() => {
     if (!ref) return
-    call("timelineBody", { dir, id, ref }).then(setLoaded, (e: Error) =>
-      setError(e.message),
+    call("timelineBody", { dir, id, ref }).then(
+      (text) => {
+        setLoaded(text)
+        setError("")
+      },
+      (e: Error) => setError(e.message),
     )
   }, [dir, id, ref])
   const text = ref ? loaded : source.body

@@ -8,7 +8,7 @@ Terminal REST client. Inspect, send, and iterate on HTTP requests from YAML file
 bun install
 bun run dev                           # local services + TUI with dev/collection
 bun run dev:check                     # validate the local development collection
-bun test                              # all tests
+bun test                              # all tests of noodle; the desktop app has its own: cd gui && bun test src
 bun test tests/lang.test.ts           # single file
 bun run audit                         # fail on vulnerable dependencies
 bun run lint                          # oxlint
@@ -714,7 +714,7 @@ Drag the divider after the sidebar or between the request and response panes to 
 
 ## Testing
 
-- `bun test` runs all tests. No external services needed.
+- `bun test` runs all tests of noodle, and `cd gui && bun test src` those of the desktop app. No external services needed.
 - Pure helpers in `tests/unit/`, integration tests in `tests/integration/`.
 - Tests use real filesystem I/O for filestore, lang, and env modules (write to temp dirs with `mkdtemp`).
 - Never use fixed delays (`setTimeout`, `Bun.sleep`, or equivalent) to wait for asynchronous test state. Await the real operation or use a state-based wait such as `waitFor`.

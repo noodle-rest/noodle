@@ -399,6 +399,14 @@ describe("noodle serve environments", () => {
         getStoredSecret(dir, name, "NOODLE_TEST_TOKEN")
       expect(await stored("local")).toBe("paused-token")
 
+      // Also when another row takes its place.
+      const opened = await open()
+      await save(opened, (draft) => {
+        const old = row(draft, "NOODLE_TEST_TOKEN")
+        old.origin = old.status = undefined
+      })
+      expect(await stored("local")).toBe("paused-token")
+
       // A copy keeps working without the process variable.
       await methods.cloneEnvironment({
         dir,

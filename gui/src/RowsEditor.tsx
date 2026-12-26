@@ -105,14 +105,17 @@ export function RowsEditor({
         : rows.map((row, i) => (i === index ? { ...row, ...patch } : row)),
     )
 
+  /** Counts the clicks on an eye; only the last one counts. */
+  const clicks = useRef(0)
   async function toggleShown(line: HTMLElement, row: Row, index: number) {
     // Safari's engine does not focus a clicked button.
     if (!line.contains(document.activeElement)) line.focus()
+    const click = ++clicks.current
     if (shown?.index === index && shown.text) return setShown(undefined)
     const stored = row.value ? undefined : await reveal!(row.origin!)
     const text = row.value || stored
     // The row may have changed or moved while the vault answered.
-    if (latest.current[index] !== row) return
+    if (latest.current[index] !== row || click !== clicks.current) return
     if (text && line.contains(document.activeElement))
       setShown({ index, text, stored: stored || undefined })
   }

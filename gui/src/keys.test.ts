@@ -52,6 +52,7 @@ it("reads key presses and leaves typing alone", () => {
   expect(pressedKey(press("ы", "KeyS", "c"), true, false)).toBe("ctrl+s")
   expect(pressedKey(press("м", "KeyV", "c"), true, false)).toBeNull()
   expect(pressedKey(press("o", "KeyS", "c"), true, false)).toBe("ctrl+o")
+  expect(pressedKey(press("Y", "KeyZ", "cs"), true, false)).toBe("ctrl+shift+y")
   // ⌘W stays with the window.
   expect(pressedKey(press("w", "KeyW", "c"), false, true)).toBe("ctrl+w")
   expect(pressedKey(press("w", "KeyW", "m"), false, true)).toBeNull()

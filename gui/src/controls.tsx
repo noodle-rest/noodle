@@ -103,6 +103,7 @@ export function Select<T extends string>({
 }) {
   const [own, setOwn] = useState(defaultValue)
   const [at, setAt] = useState<DOMRect>()
+  const list = useId()
   const chosen = value ?? own
   const option = options.find(({ id }) => id === chosen)
   const open = (button: HTMLButtonElement) => {
@@ -118,6 +119,7 @@ export function Select<T extends string>({
         data-jump={jump}
         aria-haspopup="listbox"
         aria-expanded={!!at}
+        aria-controls={at && list}
         className={`field pick ${look ?? ""}`}
         style={look === "badge" ? { color: option?.dot } : undefined}
         onClick={(event) => open(event.currentTarget)}
@@ -140,6 +142,7 @@ export function Select<T extends string>({
         // Outside a label, which would pass the clicks on to the button.
         createPortal(
           <Menu
+            id={list}
             label={props["aria-label"]}
             x={at.left}
             y={at.bottom + 4}

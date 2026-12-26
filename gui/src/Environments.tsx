@@ -76,10 +76,12 @@ export function useEnvironments({
   const [visit, setVisit] = useState(0)
   const [all, setAll] = useState<Record<string, OpenEnvironment>>({})
   const saving = useRef(false)
-  const shown = useRef(name)
-  shown.current = name
+  /** Counts the finished saves. */
+  const saves = useRef(0)
   const keyOf = (name: string) => `${dir}\n${name}`
   const key = keyOf(name ?? "")
+  const shown = useRef<string | null>(key)
+  shown.current = name === null ? null : key
   const current = name === null ? undefined : all[key]
   const dirty = !!current && isDirty(current)
   /** With unsaved changes, but renamed or deleted by another app. */
@@ -96,12 +98,15 @@ export function useEnvironments({
     setAll((all) => ({ ...all, [keyOf(file.name)]: { file, draft: file } }))
 
   /** Reads the file; unsaved changes always win over it. */
-  async function read(name: string) {
-    const read = await call("environment", { dir, name })
+  async function read(name: string): Promise<void> {
+    const before = saves.current
+    const loaded = await call("environment", { dir, name })
+    // It may hold what the file had before a save.
+    if (before !== saves.current) return read(name)
     setAll((all) => {
       const open = all[keyOf(name)]
       if (open && isDirty(open)) return all
-      const file = inOrder(read, open?.file.rows)
+      const file = inOrder(loaded, open?.file.rows)
       return { ...all, [keyOf(name)]: { file, draft: file } }
     })
   }
@@ -123,6 +128,7 @@ export function useEnvironments({
       ...(!overwrite && { version: file.version }),
     }).finally(() => {
       saving.current = false
+      saves.current++
     })
     const saved = inOrder(written, draft.rows)
     setAll(({ [key]: open, ...rest }) => {
@@ -136,7 +142,8 @@ export function useEnvironments({
         },
       }
     })
-    setName((open) => (open === file.name ? saved.name : open))
+    // Another collection can have one with this name.
+    if (shown.current === key) setName(saved.name)
     say(warning ?? `Saved ${saved.name}`)
     await reload()
   }
@@ -147,7 +154,7 @@ export function useEnvironments({
     current,
     missing,
     /** Whether this one is still in the editor. */
-    isShown: (name?: string) => shown.current === name,
+    isShown: () => shown.current === key,
     dirty,
     isDirty: (name: string) => {
       const open = all[keyOf(name)]
@@ -252,7 +259,7 @@ export const saveOrAsk = (
       return environments.fail(error)
     // The dialog is about the environment in the editor.
     const name = environments.current?.file.name
-    if (environments.isShown(name)) ask("conflict")
+    if (environments.isShown()) ask("conflict")
     else environments.fail(`${name} changed on disk, so it is not saved`)
   })
 

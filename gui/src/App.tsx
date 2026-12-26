@@ -347,11 +347,12 @@ export function App({ initial }: { initial: Settings }) {
 
   // ── Request actions ─────────────────────────────────────────────────
   // A held key repeats, and the second save would find a changed file.
-  const saving = useRef(false)
+  const saving = useRef(new Set<string>())
   async function save(overwrite = false) {
-    if (!current || (!isDirty(current) && !overwrite) || saving.current) return
+    if (!current || (!isDirty(current) && !overwrite)) return
+    if (saving.current.has(key)) return
     const { draft, version } = current
-    saving.current = true
+    saving.current.add(key)
     try {
       const file = await call("save", {
         dir,
@@ -376,7 +377,7 @@ export function App({ initial }: { initial: Settings }) {
         setNotice({ text, error: true })
       }
     } finally {
-      saving.current = false
+      saving.current.delete(key)
     }
   }
 
@@ -1477,9 +1478,13 @@ export function App({ initial }: { initial: Settings }) {
           onConfirm={() => save(true)}
           extra={{
             label: "Load the file",
+            // It may still be running, so only the changes go.
             run: () => {
-              forget(selectedId!)
-              select(selectedId!)
+              update(key, ({ request }) => ({ draft: request }))
+              read(selectedId!).catch((error) => {
+                forget(selectedId!)
+                setOpenError(message(error))
+              })
             },
           }}
         >

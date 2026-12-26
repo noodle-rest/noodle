@@ -25,6 +25,17 @@ describe("buildDisplayUrl", () => {
     )
   })
 
+  it("keeps values when the shown URL is read again", () => {
+    const params: ParamEntry[] = ["a+b", "50%", "%2B", "x&y#z", "$token"].map(
+      (value) => ({ name: "q", value, enabled: true }),
+    )
+    for (const base of ["https://example.com/posts", "$base_url/posts"]) {
+      const shown = buildDisplayUrl(base, params)!
+      expect(shown).toContain("q=50%&")
+      expect(parseUrlAndParams(shown).params).toEqual(params)
+    }
+  })
+
   it("skips disabled params", () => {
     const params: ParamEntry[] = [
       { name: "userId", value: "1", enabled: true },

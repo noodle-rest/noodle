@@ -41,7 +41,7 @@ export function Palette({
   onClose: () => void
 }) {
   const [query, setQuery] = useState("")
-  const [at, setAt] = useState(() =>
+  const [chosen, setAt] = useState(() =>
     Math.max(
       0,
       items.slice(0, LIMIT).findIndex((item) => item.active),
@@ -51,6 +51,8 @@ export function Palette({
   const list = useRef<HTMLDivElement>(null)
   const matches = filterItems(items, query)
   const shown = matches.slice(0, LIMIT)
+  // The items can change while the palette is open.
+  const at = Math.min(chosen, Math.max(0, shown.length - 1))
   const marks = items.some((item) => item.active)
 
   useEffect(() => {

@@ -56,8 +56,9 @@ export function buildDisplayUrl(
 }
 
 function encQuery(s: string): string {
+  // Also what parsing would read as a space or as another character.
   return s.replace(
-    /[&#]/g,
+    /[&#+]|%(?=[\da-f]{2})/gi,
     (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
   )
 }

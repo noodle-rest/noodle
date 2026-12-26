@@ -23,6 +23,7 @@ const EDGE = 8
 
 /** A right-click menu, or the list of a Select. A modal dialog, because releasing the right button closes a popover on macOS. */
 export function Menu({
+  id,
   label,
   x,
   y,
@@ -31,6 +32,7 @@ export function Menu({
   items,
   onClose,
 }: {
+  id?: string
   label?: string
   x: number
   y: number
@@ -61,6 +63,7 @@ export function Menu({
   return (
     <dialog
       ref={menu}
+      id={id}
       className="menu"
       role={isList ? "listbox" : "menu"}
       aria-label={label}

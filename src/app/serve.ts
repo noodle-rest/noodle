@@ -764,8 +764,10 @@ export function createServer(emit: (event: ServeEvent) => void) {
     async remove({ dir, id }: { dir: string; id: string }) {
       const root = await requireCollectionRoot(dir)
       requestPath(root, id)
-      await assertNotHook(root, id)
-      await deleteRequest(root, id)
+      await withRequestLock(root, async () => {
+        await assertNotHook(root, id)
+        await deleteRequest(root, id)
+      })
     },
 
     async timeline({ dir, id }: { dir: string; id: string }) {

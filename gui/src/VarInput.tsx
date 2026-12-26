@@ -90,6 +90,8 @@ export function VarInput({
   const view = useRef<EditorView>(null)
   const support = useRef(new Compartment())
   const [focused, setFocused] = useState(false)
+  /** The next value comes from this field. */
+  const typed = useRef(false)
   const changed = useRef(onChange)
   changed.current = onChange
 
@@ -106,19 +108,24 @@ export function VarInput({
           "aria-multiline": "false",
         }),
         EditorView.updateListener.of(({ docChanged, transactions, state }) => {
-          if (docChanged && !transactions.some((tr) => tr.annotation(synced)))
-            changed.current(state.doc.toString())
+          if (!docChanged || transactions.some((tr) => tr.annotation(synced)))
+            return
+          typed.current = true
+          changed.current(state.doc.toString())
         }),
       ],
     })
     return () => view.current?.destroy()
   }, [label])
 
-  // The value can be a normalized form of the text, so it waits for the blur.
+  // The value can be a normalized form of what was typed, so that waits for the
+  // blur. A change from elsewhere, such as another app, does not.
   useEffect(() => {
-    if (focused) return
+    const isOwn = typed.current
+    typed.current = false
+    if (focused && isOwn) return
     const editor = view.current!
-    editor.scrollDOM.scrollLeft = 0
+    if (!focused) editor.scrollDOM.scrollLeft = 0
     if (editor.state.doc.toString() === value) return
     editor.dispatch({
       changes: { from: 0, to: editor.state.doc.length, insert: value },

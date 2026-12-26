@@ -332,7 +332,14 @@ export async function saveEnvironmentDraft(
       for (const before of original?.varRows ?? []) {
         if (
           before.secret &&
-          !draft.varRows.some((row) => row.id === before.id)
+          !draft.varRows.some(
+            (row) =>
+              row.id === before.id ||
+              // Its value stays below the one of the process.
+              (row.secret &&
+                row.key === before.key &&
+                draft.name === original?.name),
+          )
         ) {
           cleanup.push({ environment: original!.name, key: before.key })
         }
