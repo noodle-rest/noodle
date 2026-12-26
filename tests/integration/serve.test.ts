@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { existsSync } from "node:fs"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { join, resolve, sep } from "node:path"
 import type { ServeMethods } from "../../src/app/serve"
 import type { Request } from "../../src/schema"
 
@@ -332,7 +332,7 @@ describe("noodle serve", () => {
 
     const photo = join(home, "uploads", "photo.png")
     expect(await call("paths", { value: photo.slice(0, -5) })).toEqual([
-      { name: "photo.png", type: "file", value: photo },
+      { name: "photo.png", type: "file", value: photo.replaceAll(sep, "/") },
     ])
     expect(await call("shortPath", { path: photo })).toBe("@/uploads/photo.png")
     // Not a variable, which would send another file.

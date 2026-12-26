@@ -795,7 +795,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
           relativeRoot: await requireCollectionRoot(dir),
           fileExtension: ".js",
         })
-      const path = value.replaceAll("$$", "$")
+      const path = value.replaceAll("$$", "$").replaceAll(sep, "/")
       const { root } = parse(path)
       const items = root
         ? await listPathCompletions(`@/${path.slice(root.length)}`, {
