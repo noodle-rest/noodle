@@ -772,6 +772,9 @@ export type ServeMethods = ReturnType<typeof createServer>["methods"]
 
 /** One JSON message per line: `{ id, method, params }` in, `{ id, result | error }` out. */
 export async function runServe(): Promise<void> {
+  // Ctrl+C in the terminal of the app also reaches this process. The app then
+  // closes stdin, which stops it without cutting off a save.
+  for (const signal of ["SIGINT", "SIGHUP"]) process.on(signal, () => {})
   // Stdout carries only protocol messages.
   console.log = console.error
   const write = (message: object) =>

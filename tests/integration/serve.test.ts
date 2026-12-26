@@ -384,6 +384,27 @@ describe("noodle serve", () => {
     expect(await sent).toMatchObject({ status: "cancelled" })
   })
 
+  // Windows ends a process that gets a signal.
+  it.skipIf(process.platform === "win32")(
+    "saves the history of running requests after Ctrl+C",
+    async () => {
+      const { request } = await call("get", { dir, id: "ping" })
+      const sent = call("send", {
+        dir,
+        environment: "local",
+        request: { ...request, url: "$base_url/slow" },
+      })
+      await entered.promise
+      child.kill("SIGINT")
+      child.stdin.end()
+      expect(await child.exited).toBe(0)
+      expect(await sent).toMatchObject({ status: "cancelled" })
+      expect(
+        await readFile(join(dir, ".timeline", "ping.yml"), "utf8"),
+      ).toContain("cancelled: true")
+    },
+  )
+
   it("creates, renames, and deletes requests with their history", async () => {
     const created = await call("create", {
       dir,
