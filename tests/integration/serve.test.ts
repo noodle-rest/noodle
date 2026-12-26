@@ -219,6 +219,22 @@ describe("noodle serve", () => {
     expect(await complete('noodle.env.get("")', 16)).toContain("token")
     expect(await complete('noodle.runRequest("")', 19)).toContain("users/list")
 
+    expect(
+      await call("scriptCompletionDetails", {
+        source: "JSON.",
+        phase: "pre",
+        cursor: 5,
+        key: "parse",
+      }),
+    ).toMatchObject({ description: expect.stringContaining("JSON") })
+
+    const help = (source: string) =>
+      call("scriptCall", { source, phase: "pre", cursor: source.length - 1 })
+    expect(await help("noodle.env.get()")).toMatchObject({
+      params: [{ name: "name" }],
+    })
+    expect(await help("noodle.env")).toBeNull()
+
     const format = (source: string) =>
       call("formatScript", { source, phase: "pre" })
     expect(await format("const a=1")).not.toBeEmpty()

@@ -1,4 +1,3 @@
-import type { CompletionSource } from "@codemirror/autocomplete"
 import { javascriptLanguage } from "@codemirror/lang-javascript"
 import { json } from "@codemirror/lang-json"
 import { xml } from "@codemirror/lang-xml"
@@ -8,7 +7,7 @@ import {
   toggleFold,
 } from "@codemirror/language"
 import { openSearchPanel, search } from "@codemirror/search"
-import { Compartment, EditorState } from "@codemirror/state"
+import { Compartment, EditorState, type Extension } from "@codemirror/state"
 import { keymap } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 import { basicSetup, EditorView } from "codemirror"
@@ -16,7 +15,6 @@ import { useContext, useEffect, useRef } from "react"
 import { generatedCode } from "./generatedCode"
 import {
   completeVariables,
-  completionList,
   markVariables,
   templateJson,
 } from "./variableSupport"
@@ -56,7 +54,19 @@ export function searchEditor(container: HTMLElement) {
 
 // Response text is untrusted: it only ever becomes editor text, never markup.
 /** --body-controls in panes.css. */
-const BODY_CONTROLS = 52
+const BODY_CONTROLS = 62
+
+/**
+ * Keeps the cursor above the controls that cover the end of a body. CodeMirror
+ * also hides the completions of a line that it counts as covered.
+ */
+const aboveControls = [
+  EditorView.scrollMargins.of(() => ({ bottom: BODY_CONTROLS })),
+  // So that the last line can scroll there.
+  EditorView.contentAttributes.of({
+    style: `padding-bottom: ${BODY_CONTROLS}px`,
+  }),
+]
 
 const LANGUAGES = { ...generatedCode, javascript: javascriptLanguage }
 
@@ -66,7 +76,7 @@ export function CodeEditor({
   label,
   template,
   variables,
-  complete,
+  extension,
   onChange,
 }: {
   value: string
@@ -77,8 +87,8 @@ export function CodeEditor({
   template?: boolean
   /** Names in the active environment, when they are known. */
   variables?: string[]
-  /** Completes code that is not a template. */
-  complete?: CompletionSource
+  /** What supports code that is not a template, such as completion. */
+  extension?: Extension
   /** Without it, the editor is read-only. */
   onChange?: (value: string) => void
 }) {
@@ -110,10 +120,7 @@ export function CodeEditor({
               ? LANGUAGES[language]
               : [],
         support.current.of([]),
-        // The cursor stays above the controls that cover the end of a body.
-        readOnly
-          ? []
-          : EditorView.scrollMargins.of(() => ({ bottom: BODY_CONTROLS })),
+        readOnly ? [] : aboveControls,
         EditorState.readOnly.of(readOnly),
         EditorView.contentAttributes.of({ "aria-label": label }),
         EditorView.updateListener.of((update) => {
@@ -126,12 +133,9 @@ export function CodeEditor({
   }, [language, readOnly, label, template])
 
   useEffect(() => {
-    if (complete)
+    if (extension)
       view.current!.dispatch({
-        effects: support.current.reconfigure([
-          EditorState.languageData.of(() => [{ autocomplete: complete }]),
-          completionList(document.body),
-        ]),
+        effects: support.current.reconfigure(extension),
       })
     if (!template) return
     const body = language === "json" ? "json" : "text"
@@ -141,7 +145,7 @@ export function CodeEditor({
         completeVariables(variables, body, false, undefined, readVariable),
       ]),
     })
-  }, [language, readOnly, label, template, variables, readVariable, complete])
+  }, [language, readOnly, label, template, variables, readVariable, extension])
 
   useEffect(() => {
     const editor = view.current!

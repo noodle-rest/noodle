@@ -12,7 +12,7 @@ import { call } from "../backend/noodle"
 import { optionsOf, Select, Setting } from "../components/controls"
 import { Dialog } from "../components/Dialog"
 import { CodeEditor } from "../editor/CodeEditor"
-import { completeScript } from "../editor/scriptSupport"
+import { scriptSupport } from "../editor/scriptSupport"
 import { completeScriptPath } from "../editor/variableSupport"
 import { VarInput } from "../editor/VarInput"
 import type { Edit } from "./RequestPane"
@@ -79,9 +79,9 @@ export function ScriptTab({
     }
   }, [dir, request.id, phase, value])
 
-  const complete = useMemo(
+  const support = useMemo(
     () =>
-      completeScript(phase, { environmentKeys: variables ?? [], requestIds }),
+      scriptSupport(phase, { environmentKeys: variables ?? [], requestIds }),
     [phase, variables, requestIds],
   )
   const completePath = useMemo(() => completeScriptPath(dir), [dir])
@@ -109,7 +109,7 @@ export function ScriptTab({
         <CodeEditor
           label={label}
           language="javascript"
-          complete={complete}
+          extension={support}
           value={value}
           onChange={setScript}
         />
@@ -141,8 +141,18 @@ export function ScriptTab({
           </Setting>
         </div>
       )}
-      {/* Over the end of the script, and above a problem. */}
+      {/* Over the end of the script, so that a problem does not move it. */}
       <div className="toolbar" tabIndex={-1} data-field={id}>
+        {(problem || formatError) && (
+          <p
+            className="error body-problem"
+            role="status"
+            title={problem ?? undefined}
+          >
+            {formatError && "Not formatted. "}
+            {problem ?? "The script is not valid."}
+          </p>
+        )}
         <Select
           look="quiet"
           up
@@ -167,12 +177,6 @@ export function ScriptTab({
           </button>
         )}
       </div>
-      {(problem || formatError) && (
-        <p className="error body-problem" role="status">
-          {formatError && "Not formatted. "}
-          {problem ?? "The script is not valid."}
-        </p>
-      )}
       {asking && (
         <Dialog
           title={

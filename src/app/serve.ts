@@ -518,19 +518,26 @@ export function createServer(emit: (event: ServeEvent) => void) {
       return (await readEnvironment(root, name)).file
     },
 
-    /** What a variable stands for. A secret stays one: this does not read the vault. */
-    async variableValue(params: {
+    /**
+     * What variables stand for, without those that are not defined. A secret
+     * stays one: this does not read the vault.
+     */
+    async variableValues(params: {
       dir: string
       environment: string
-      name: string
-    }): Promise<{ value: string } | { secret: true }> {
+      names: string[]
+    }): Promise<Record<string, { value: string } | { secret: true }>> {
       const root = await requireCollectionRoot(params.dir)
       validateFilenameSegment(params.environment)
       const loaded = await loadWithoutVault(root, params.environment)
-      if (secretNames(loaded).includes(params.name)) return { secret: true }
-      if (!Object.hasOwn(loaded.vars, params.name))
-        throw new Error(`"${params.name}" is not defined`)
-      return { value: loaded.vars[params.name]! }
+      const secrets = secretNames(loaded)
+      const values: [string, { value: string } | { secret: true }][] = []
+      for (const name of params.names) {
+        if (secrets.includes(name)) values.push([name, { secret: true }])
+        else if (Object.hasOwn(loaded.vars, name))
+          values.push([name, { value: loaded.vars[name]! }])
+      }
+      return Object.fromEntries(values)
     },
 
     /** The value of one secret, for a person who asks to see it. */
@@ -742,6 +749,27 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const { source, phase, cursor, context, explicit } = params
       return (await scripts.assist(source, phase, cursor, context, explicit))
         .items
+    },
+
+    /** How to call the function whose parentheses have the cursor. */
+    async scriptCall(params: {
+      source: string
+      phase: ScriptPhase
+      cursor: number
+    }) {
+      const { source, phase, cursor } = params
+      return scripts.signature(source, phase, cursor)
+    },
+
+    /** What explains one completion, by its key. */
+    async scriptCompletionDetails(params: {
+      source: string
+      phase: ScriptPhase
+      cursor: number
+      key: string
+    }) {
+      const { source, phase, cursor, key } = params
+      return scripts.details(source, phase, cursor, key)
     },
 
     /** The changes that format a script, or null when it is not valid. */

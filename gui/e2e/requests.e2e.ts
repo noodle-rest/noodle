@@ -253,6 +253,156 @@ test("says when the file of a request is gone", async ({ app, page }) => {
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible()
 })
 
+test("explains the completions of a script and of a body", async ({
+  app,
+  page,
+}) => {
+  const long = `https://example.com/${"path/".repeat(12)}`
+  await app.write(
+    ".environments/local.env",
+    `base_url=${app.api}\nadmin_email=ada@shop.test\nlong_email=${long}\n`,
+  )
+  await page.reload()
+  await app.open("Ping")
+  const request = app.request()
+  const list = page.locator(".completions")
+  const chosen = list.getByRole("option", { selected: true })
+  const explanation = list.locator(".cm-completionInfo")
+
+  await request.getByRole("button", { name: "Add a check" }).click()
+  await page.getByRole("menuitem", { name: "Tests" }).click()
+  await request.getByRole("textbox", { name: "Tests" }).click()
+  await page.keyboard.type("expect(1).toBeN")
+  await expect(chosen).toHaveText("toBeNull")
+  await expect(explanation).toHaveText(
+    "toBeNull()Passes when the value is null.",
+  )
+  await page.keyboard.press("Tab")
+  await expect(list).toBeHidden()
+
+  await request.getByRole("button", { name: "Body" }).click()
+  await app.choose("Body type", "JSON", request)
+  await request.locator(".cm-content").click()
+  await page.keyboard.type("$email")
+  await expect(chosen).toHaveText("$random.email")
+  await expect(list.locator("completion-section")).toHaveText([
+    "Generated",
+    "Environment",
+  ])
+  await expect(explanation).toContainText("Generate email test data.")
+  await expect(explanation).toContainText("maya.cole@example.com")
+  // The details are beside the list, inside the same box.
+  const [rows, beside, box] = await Promise.all(
+    [list.getByRole("listbox"), explanation, list].map(
+      async (part) => (await part.boundingBox())!,
+    ),
+  )
+  expect(beside!.x).toBeGreaterThanOrEqual(rows!.x + rows!.width - 1)
+  expect(beside!.x + beside!.width).toBeLessThanOrEqual(box!.x + box!.width)
+  await page.keyboard.press("ArrowUp")
+  await expect(chosen).toContainText("$long_email")
+  await expect(explanation).toHaveText(`$long_email${long}`)
+  await page.getByRole("option", { name: "admin_email" }).click()
+  await expect(request.locator(".cm-content")).toContainText("$admin_email")
+
+  // The list stays in view for a last line at the bottom of the editor.
+  await page.keyboard.type("\n".repeat(30) + "$time.")
+  await expect(chosen).toContainText("$time.add")
+  await page.keyboard.press("ArrowDown")
+  await expect(explanation).toContainText("difference")
+  await expect(chosen).toBeInViewport()
+})
+
+test("explains the parameters of a function", async ({ app, page }) => {
+  await app.open("Ping")
+  const request = app.request()
+  const list = page.locator(".completions")
+  const call = page.getByRole("tooltip")
+  const active = call.locator(".active")
+
+  await request.getByRole("button", { name: "Body" }).click()
+  await app.choose("Body type", "JSON", request)
+  await request.locator(".cm-content").click()
+  await page.keyboard.type("$random.price")
+  await page.keyboard.press("Control+Space")
+  await expect(list.locator("dt")).toHaveText([
+    "min",
+    "max",
+    "fractionDigits",
+    "Example",
+  ])
+  await expect(list).toContainText("Default 1000.")
+  await page.keyboard.press("Escape")
+  await page.keyboard.type("(")
+  await expect(call).toContainText("$random.price(options?)")
+  await page.keyboard.type(")")
+  await expect(call).toBeHidden()
+
+  await request.getByRole("button", { name: "Add a check" }).click()
+  await page.getByRole("menuitem", { name: "Pre Script" }).click()
+  await request.getByRole("textbox", { name: "Pre Script" }).click()
+  await page.keyboard.type("noodle.time.form")
+  await expect(list.locator("dt")).toHaveText(["value", "pattern", "timeZone"])
+  await page.keyboard.press("Tab")
+  await page.keyboard.type("(")
+  await expect(active).toHaveText("value")
+  await page.keyboard.type("0, ")
+  await expect(active).toHaveText("pattern")
+  await expect(call).toContainText("YYYY")
+  // Nothing is typed yet, so Enter must not insert a name.
+  await expect(list).toBeHidden()
+  await expect(call).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(call).toBeHidden()
+  await expect(
+    request.getByRole("textbox", { name: "Pre Script" }),
+  ).toBeFocused()
+  // It stays closed for this call, and comes back for the next one.
+  await page.keyboard.type('"YYYY"')
+  await expect(call).toBeHidden()
+  await page.keyboard.type("); noodle.env.get(")
+  await expect(active).toHaveText("name")
+  await page.getByRole("textbox", { name: "URL" }).click()
+  await expect(call).toBeHidden()
+})
+
+test("keeps the editor and the completions in place", async ({ app, page }) => {
+  await app.open("Ping")
+  const request = app.request()
+  await request.getByRole("button", { name: "Add a check" }).click()
+  await page.getByRole("menuitem", { name: "Pre Script" }).click()
+  const editor = request.locator(".editor")
+  const size = await editor.boundingBox()
+  await request.getByRole("textbox", { name: "Pre Script" }).click()
+  await page.keyboard.type("nope()")
+  await expect(request.getByRole("status")).toContainText("nope")
+  expect(await editor.boundingBox()).toEqual(size)
+
+  await page.keyboard.type("; JSON.", { delay: 40 })
+  const details = page.locator(".cm-completionInfo")
+  await expect(details).toContainText("parse(text, reviver?)")
+  // What each frame shows while the selection moves.
+  await page.evaluate(() => {
+    const seen = new Set<string>()
+    const look = () => {
+      const box = document.querySelector<HTMLElement>(".completions")!
+      const text = box.querySelector(".cm-completionInfo")?.textContent
+      seen.add(`${box.offsetWidth}x${box.offsetHeight} ${!!text}`)
+      requestAnimationFrame(look)
+    }
+    look()
+    Object.assign(window, { seen })
+  })
+  for (const name of ["stringify", "parse", "stringify"]) {
+    await page.keyboard.press("ArrowDown")
+    await expect(details).toContainText(`${name}(`)
+  }
+  const seen = await page.evaluate(() => [
+    ...(window as unknown as { seen: Set<string> }).seen,
+  ])
+  expect(seen).toEqual([expect.stringMatching(/ true$/)])
+})
+
 test("completes a variable in a hidden auth field", async ({ app, page }) => {
   await app.open("Ping")
   const request = app.request()

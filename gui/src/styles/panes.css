@@ -173,7 +173,8 @@ small:has(> .s5) {
   position: relative;
   z-index: 1;
   display: flex;
-  align-self: flex-end;
+  align-items: flex-end;
+  justify-content: flex-end;
   gap: 6px;
   height: var(--height);
   /* Clear of both scrollbars. */
@@ -189,6 +190,7 @@ small:has(> .s5) {
   pointer-events: auto;
 }
 .toolbar > :is(button, .field.pick.quiet) {
+  flex: none;
   background: var(--fill);
 }
 .toolbar > .field.pick.quiet {
@@ -209,7 +211,7 @@ small:has(> .s5) {
 }
 /* The last rows can scroll above it. */
 .pane:has(> .toolbar) {
-  --body-controls: 52px;
+  --body-controls: 62px;
 }
 .pane:has(> .toolbar) > :is(.rows, .settings) {
   padding-bottom: var(--body-controls);
@@ -258,10 +260,23 @@ small:has(> .s5) {
   color: var(--muted);
   font-weight: 400;
 }
-.body-problem {
-  flex: none;
-  border-top: 1px solid var(--line);
+/* What is wrong with the body or script, on the line of the buttons. */
+.toolbar > .body-problem {
+  display: -webkit-box;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-height: 40px;
+  margin: 0 auto 0 0;
+  padding: 3px 10px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  background: var(--pop);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
   font-size: 13px;
+  line-height: 16px;
+  pointer-events: auto;
 }
 .s2 {
   color: var(--success);

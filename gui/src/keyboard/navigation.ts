@@ -167,11 +167,13 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing)
     return false
   const target = event.target as HTMLElement
-  // These have their own keys: a text search, a divider, and a list of completions.
+  // These have their own keys: a text search, a divider, a list of completions,
+  // and the help for a call, which Escape closes.
   if (
     target.closest(".cm-panel") ||
     (key.startsWith("Arrow") && target.closest('[role="separator"]')) ||
-    document.querySelector(".cm-tooltip-autocomplete")
+    document.querySelector(".cm-tooltip-autocomplete") ||
+    (key === "Escape" && document.querySelector(".cm-tooltip.call"))
   )
     return false
   const root = paneElement(active)
