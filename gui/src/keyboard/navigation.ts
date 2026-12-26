@@ -285,7 +285,7 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   // Only lists that can grow, and the history, go around.
   const around = at >= 0 && (key === "ArrowDown") !== next > at
   const wraps =
-    active === "response" || items[at]?.matches(".kv, [data-wraps] *")
+    active === "response" || items[at]?.matches(".kv, .toolbar, [data-wraps] *")
   if (around && key.startsWith("Arrow") && !wraps) next = at
   const item = items[next]!
   item.focus()

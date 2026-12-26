@@ -29,6 +29,7 @@ export function Menu({
   x,
   y,
   above,
+  up,
   minWidth = 0,
   items,
   onClose,
@@ -39,6 +40,8 @@ export function Menu({
   y: number
   /** Where the menu ends instead when it does not fit below. */
   above?: number
+  /** Above is the first choice. */
+  up?: boolean
   /** Of the button that opens it, which can be small. */
   minWidth?: number
   items: MenuItem[]
@@ -53,7 +56,10 @@ export function Menu({
     const element = menu.current!
     element.showModal()
     const { offsetWidth, offsetHeight, style } = element
-    const flip = above !== undefined && y + offsetHeight > innerHeight - EDGE
+    const flip =
+      above !== undefined &&
+      (y + offsetHeight > innerHeight - EDGE ||
+        (up && above - offsetHeight >= EDGE))
     const top = flip ? above - offsetHeight : y
     if (flip) style.transformOrigin = "bottom left"
     style.left = `${Math.max(EDGE, Math.min(x, innerWidth - offsetWidth - EDGE))}px`

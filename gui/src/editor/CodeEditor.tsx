@@ -52,6 +52,9 @@ export function searchEditor(container: HTMLElement) {
 }
 
 // Response text is untrusted: it only ever becomes editor text, never markup.
+/** --body-controls in panes.css. */
+const BODY_CONTROLS = 52
+
 export function CodeEditor({
   value,
   language,
@@ -99,6 +102,10 @@ export function CodeEditor({
               ? generatedCode[language]
               : [],
         support.current.of([]),
+        // The cursor stays above the controls that cover the end of a body.
+        template
+          ? EditorView.scrollMargins.of(() => ({ bottom: BODY_CONTROLS }))
+          : [],
         EditorState.readOnly.of(readOnly),
         EditorView.contentAttributes.of({ "aria-label": label }),
         EditorView.updateListener.of((update) => {

@@ -30,10 +30,6 @@
   background: var(--hover);
   border-radius: 6px;
 }
-.toolbar:focus > .pick {
-  background: var(--hover);
-  color: var(--text);
-}
 .timeline > li > button:focus-visible {
   outline: none;
   background: var(--hover);
@@ -146,12 +142,56 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .tabs small:has(> .s5) {
   color: var(--error);
 }
+/* Its buttons float over the end of the body, so it takes no height of its own. */
 .toolbar {
+  --height: 24px;
+  position: relative;
+  z-index: 1;
   display: flex;
-  align-items: center;
+  align-self: flex-end;
+  gap: 6px;
+  height: var(--height);
+  /* Clear of both scrollbars. */
+  margin: calc(-20px - var(--height)) 20px 20px;
+  pointer-events: none;
+}
+.toolbar > button {
+  --fill: var(--pop);
+  height: var(--height);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+  font-size: 12px;
+  pointer-events: auto;
+}
+.toolbar > :is(button, .field.pick.quiet) {
+  background: var(--fill);
+}
+.toolbar > .field.pick.quiet {
   gap: 4px;
-  height: 38px;
-  padding: 0 10px 0 18px;
+  padding: 0 7px;
+}
+.toolbar > .field.pick.quiet:not(:focus-visible) {
+  border-color: var(--line-strong);
+}
+.toolbar > .icon-button {
+  width: var(--height);
+}
+/* Not see-through, because the body is behind them. */
+.toolbar > button:hover:enabled,
+.toolbar:focus > .pick {
+  --fill: color-mix(in srgb, var(--text) 13%, var(--background));
+  color: var(--text);
+}
+/* The last rows can scroll above it. */
+.pane:has(> .toolbar) {
+  --body-controls: 52px;
+}
+.pane:has(> .toolbar) > :is(.rows, .settings) {
+  padding-bottom: var(--body-controls);
+  scroll-padding-bottom: var(--body-controls);
+}
+.pane:has(> .toolbar) > .editor .cm-content {
+  padding-bottom: var(--body-controls);
 }
 /* The tabs, and the result of the last send, which keeps its place while they scroll. */
 .head {
@@ -193,22 +233,10 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   color: var(--muted);
   font-weight: 400;
 }
-.toolbar {
-  padding-left: 9px;
-}
 .body-problem {
   flex: none;
   border-top: 1px solid var(--line);
   font-size: 13px;
-}
-.toolbar .end {
-  margin-left: auto;
-}
-.toolbar .error {
-  padding: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .s2 {
   color: var(--success);

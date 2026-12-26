@@ -100,6 +100,7 @@ export function Select<T extends string>({
   defaultValue = options[0]!.id,
   name,
   onChange,
+  up,
   ...props
 }: {
   id?: string
@@ -119,6 +120,8 @@ export function Select<T extends string>({
   defaultValue?: T
   name?: string
   onChange?: (value: T) => void
+  /** The list opens above, where there is space. */
+  up?: boolean
 }) {
   const [own, setOwn] = useState(defaultValue)
   const [at, setAt] = useState<DOMRect>()
@@ -166,6 +169,7 @@ export function Select<T extends string>({
             x={at.left}
             y={at.bottom + 4}
             above={at.top - 4}
+            up={up}
             minWidth={at.width}
             items={options.map(({ id, label, className, dot }) => ({
               label,

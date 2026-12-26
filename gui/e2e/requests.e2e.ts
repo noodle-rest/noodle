@@ -393,3 +393,51 @@ test("edits the settings with the mouse and the keyboard", async ({
   expect(file).toContain("timeout: 300")
   expect(file).toContain("maxRedirects: 2")
 })
+
+test("adds a body and formats it", async ({ app, page }) => {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: GET\nurl: $base_url/ping\nbody_type: none\n",
+  )
+  await app.open("Ping")
+  await app.request().getByRole("button", { name: "Body" }).click()
+  await app.choose("Body type", "JSON")
+  await expect(app.request().getByLabel("Body type")).toHaveText("JSON")
+  // From the controls into the body.
+  await page.keyboard.press("ArrowDown")
+  const body = app.request().getByLabel("Request body")
+  await expect(body).toBeFocused()
+  await body.fill('{"a": ')
+  await app.request().getByRole("button", { name: "Format" }).click()
+  await expect(app.request().getByRole("status")).toContainText("Not formatted")
+  await body.fill('{"a": 1}')
+  await app.request().getByRole("button", { name: "Format" }).click()
+  await expect(body.locator(".cm-line")).toHaveCount(3)
+  await expect(app.request().getByRole("status")).toHaveCount(0)
+})
+
+test("keeps the last field clear of the body controls", async ({
+  app,
+  page,
+}) => {
+  const fields = Array.from(
+    { length: 20 },
+    (_, index) => `  - name: field${index}\n    value: "${index}"\n`,
+  )
+  await app.write(
+    "ping.yml",
+    `name: Ping\nmethod: POST\nurl: $base_url/ping\nbody_type: urlencoded\nform_data:\n${fields.join("")}`,
+  )
+  await app.open("Ping")
+  await app.request().getByRole("button", { name: "Body" }).click()
+  const controls = app.request().locator(".toolbar")
+  // Up from the first field, the controls come before the last one.
+  await page.keyboard.press("ArrowUp")
+  await expect(controls).toBeFocused()
+  await page.keyboard.press("ArrowUp")
+  const last = app.request().locator(".kv").last()
+  await expect(last).toBeFocused()
+  const row = (await last.boundingBox())!
+  const box = (await controls.boundingBox())!
+  expect(row.y + row.height).toBeLessThanOrEqual(box.y)
+})
