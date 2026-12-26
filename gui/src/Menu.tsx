@@ -16,6 +16,9 @@ export interface MenuItem {
   run: () => void
 }
 
+/** What Tab reaches in a dialog. */
+const DIALOG_STOPS =
+  'button:enabled, input:enabled:not([type="hidden"]), .cm-content'
 const EDGE = 8
 
 /** A right-click menu, or the list of a Select. A modal dialog, because releasing the right button closes a popover on macOS. */
@@ -82,11 +85,22 @@ export function Menu({
           const { key, shiftKey } = event
           flushSync(onClose)
           // The key goes on from where the menu opened, which has the focus then.
-          return queueMicrotask(() =>
-            document.activeElement!.dispatchEvent(
+          return queueMicrotask(() => {
+            const from = document.activeElement as HTMLElement
+            const stops = [
+              ...(from
+                .closest("dialog")
+                ?.querySelectorAll<HTMLElement>(DIALOG_STOPS) ?? []),
+            ]
+            // The app moves the focus only outside dialogs.
+            if (stops.length)
+              return stops
+                .at((stops.indexOf(from) + (shiftKey ? -1 : 1)) % stops.length)!
+                .focus()
+            from.dispatchEvent(
               new KeyboardEvent("keydown", { key, shiftKey, bubbles: true }),
-            ),
-          )
+            )
+          })
         }
         const buttons = [
           ...menu.current!.querySelectorAll<HTMLElement>("button:enabled"),

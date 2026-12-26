@@ -31,6 +31,8 @@ export function Dialog({
   const dialog = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  /** At once, for a second Enter or Escape before the next render. */
+  const working = useRef(false)
   const [no, yes] = danger ? ["N", "Y"] : ["Esc", keyLabel("ctrl+s")]
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
@@ -39,10 +41,16 @@ export function Dialog({
     if (!confirm) dialog.current!.scrollTop = 0
     return () => before?.focus()
   }, [])
+  // Not while it works: the action would finish behind whatever came next.
+  const cancel = () => working.current || onClose()
   return (
     <dialog
       ref={dialog}
-      onClose={onClose}
+      onCancel={(event) => working.current && event.preventDefault()}
+      // A browser closes it anyway at the second Escape.
+      onClose={() =>
+        working.current ? dialog.current!.showModal() : onClose()
+      }
       className={className}
       aria-label={title}
       onKeyDown={(event) => {
@@ -51,19 +59,21 @@ export function Dialog({
         if (own !== dialog.current || event.altKey) return
         const key = event.key.toLowerCase()
         const withCtrl = event.ctrlKey || event.metaKey
-        if (danger && !withCtrl && key === "n") return onClose()
+        if (danger && !withCtrl && key === "n") return cancel()
         if (danger ? withCtrl || key !== "y" : !withCtrl || key !== "s") return
         event.preventDefault()
-        if (confirm && !busy && !event.repeat)
+        if (confirm && !event.repeat)
           dialog.current!.querySelector("form")!.requestSubmit()
       }}
     >
       <form
         onSubmit={async (event) => {
           event.preventDefault()
+          if (working.current) return
           const values = Object.fromEntries(
             new FormData(event.currentTarget),
           ) as Record<string, string>
+          working.current = true
           setBusy(true)
           setError("")
           try {
@@ -72,6 +82,8 @@ export function Dialog({
           } catch (e) {
             setError(e instanceof Error ? e.message : String(e))
             setBusy(false)
+          } finally {
+            working.current = false
           }
         }}
       >
@@ -84,7 +96,12 @@ export function Dialog({
         )}
         <footer>
           {note}
-          <button type="button" className="btn" onClick={onClose}>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={onClose}
+          >
             <kbd>{no}</kbd>
             {confirm ? "Cancel" : "Close"}
           </button>
@@ -92,6 +109,7 @@ export function Dialog({
             <button
               type="button"
               className="btn"
+              disabled={busy}
               onClick={() => {
                 extra.run()
                 onClose()

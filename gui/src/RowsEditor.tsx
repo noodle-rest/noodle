@@ -58,14 +58,23 @@ export function RowsEditor({
     text: string
     stored?: string
   }>()
-  const known = useRef(JSON.stringify(saved))
-  const incoming = JSON.stringify(saved)
+  // An object lists names like "1" first, so another order is no change there.
+  const textOf = (rows: Row[]) =>
+    JSON.stringify(
+      uniqueNames ? rows.toSorted((a, b) => (a.name < b.name ? -1 : 1)) : rows,
+    )
+  const known = useRef(textOf(saved))
+  const incoming = textOf(saved)
   if (incoming !== known.current) {
     known.current = incoming
     setRows(saved)
     // A save may have replaced the stored value that is in view.
     if (shown?.stored) setShown({ ...shown, stored: undefined })
   }
+
+  /** The rows now, for an answer that comes later. */
+  const latest = useRef(rows)
+  latest.current = rows
 
   // Header names are sent as they are, without replacing variables.
   const hasPlainNames = !!(reveal || fixedNames || uniqueNames)
@@ -78,7 +87,7 @@ export function RowsEditor({
     const kept = uniqueNames
       ? [...new Map(named.map((row) => [row.name, row])).values()]
       : named
-    known.current = JSON.stringify(kept)
+    known.current = textOf(kept)
     setRows(next)
     onChange(kept)
   }
@@ -102,6 +111,8 @@ export function RowsEditor({
     if (shown?.index === index && shown.text) return setShown(undefined)
     const stored = row.value ? undefined : await reveal!(row.origin!)
     const text = row.value || stored
+    // The row may have changed or moved while the vault answered.
+    if (latest.current[index] !== row) return
     if (text && line.contains(document.activeElement))
       setShown({ index, text, stored: stored || undefined })
   }

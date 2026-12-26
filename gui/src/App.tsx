@@ -207,8 +207,13 @@ export function App({ initial }: { initial: Settings }) {
     remember({ tabs: { [id]: next } })
   }
 
-  const latest = useRef({ dir, selectedId, opened })
-  latest.current = { dir, selectedId, opened }
+  // Without a key while the environment editor covers the request.
+  const now = { dir, selectedId, opened, key: current && key }
+  const latest = useRef(now)
+  latest.current = now
+  /** The request as it was when its Edit dialog opened, for the version. */
+  const editing = useRef(current)
+  if (dialog !== "edit") editing.current = current
 
   // ── Settings shared with the TUI ────────────────────────────────────
   // Writes run in order, and a read that a write overtook is out of date.
@@ -227,19 +232,29 @@ export function App({ initial }: { initial: Settings }) {
     setSettings((all) => ({ ...all, ...change }))
     store(
       () => call("configure", change),
-      () => setSettings((all) => ({ ...all, theme, layout })),
+      // Only what this change set, unless a newer one replaced it.
+      () =>
+        setSettings((all) => ({
+          ...all,
+          ...(all.theme === change.theme && { theme }),
+          ...(all.layout === change.layout && { layout }),
+        })),
     )
   }
   const switchLayout = () =>
     configure({ layout: layout === "stacked" ? "side-by-side" : "stacked" })
   const switchEnvironment = (name?: string) => {
-    const show = (next?: string) =>
+    const show = (from?: string, to?: string) =>
       latest.current.dir === dir &&
-      setCollection((open) => open && { ...open, environment: next })
-    show(name)
+      setCollection((open) =>
+        open?.environment === from
+          ? open && { ...open, environment: to }
+          : open,
+      )
+    show(environment, name)
     store(
       () => call("setEnvironment", { dir, environment: name }),
-      () => show(environment),
+      () => show(name, environment),
     )
   }
   // The theme picker previews themes; closing it brings the saved one back.
@@ -351,9 +366,15 @@ export function App({ initial }: { initial: Settings }) {
       setNotice({ text: `Saved ${draft.name}` })
       await reload()
     } catch (error) {
-      if (error instanceof NoodleError && error.code === "conflict")
-        setDialog("conflict")
-      else setNotice({ text: message(error), error: true })
+      const conflict = error instanceof NoodleError && error.code === "conflict"
+      // The dialog is about the open request.
+      if (conflict && latest.current.key === key) setDialog("conflict")
+      else {
+        const text = conflict
+          ? `${draft.name} changed on disk, so it is not saved`
+          : message(error)
+        setNotice({ text, error: true })
+      }
     } finally {
       saving.current = false
     }
@@ -408,7 +429,7 @@ export function App({ initial }: { initial: Settings }) {
   }
 
   async function editRequest(values: Record<string, string>) {
-    const { request, draft, version } = current!
+    const { request, draft, version } = editing.current!
     const method = values.method as Method
     const url = values.url!
     const { id, warning } = {
@@ -429,7 +450,7 @@ export function App({ initial }: { initial: Settings }) {
         ...open,
         ...file,
         // The other changes stay unsaved.
-        draft: isDirty(current!)
+        draft: isDirty(editing.current!)
           ? {
               ...draft,
               id,
@@ -851,7 +872,8 @@ export function App({ initial }: { initial: Settings }) {
       {folderField("folder")}
     </>
   )
-  const close = () => setDialog(null)
+  /** Not another one that opened since, to quit for example. */
+  const close = () => setDialog((open) => (open === dialog ? null : open))
 
   const layoutLabel =
     layout === "stacked" ? "Put the panes side by side" : "Stack the panes"
@@ -1198,7 +1220,10 @@ export function App({ initial }: { initial: Settings }) {
           {inEditor ? (
             <EnvironmentList
               environments={environments}
-              list={collection?.environments ?? []}
+              list={[
+                ...(collection?.environments ?? []),
+                ...environments.missing,
+              ]}
               onSelect={(name, menuAt) =>
                 leave(() => {
                   environments.select(name)
@@ -1403,7 +1428,7 @@ export function App({ initial }: { initial: Settings }) {
           onClose={close}
           onConfirm={editRequest}
         >
-          {requestFields(current.draft)}
+          {requestFields(editing.current!.draft)}
         </Dialog>
       )}
       {current && dialog === "duplicate" && (

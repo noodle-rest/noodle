@@ -27,7 +27,7 @@ const { methods } = createServer(() => {})
 let dir: string
 let vault: Map<string, string>
 let failing: "set" | "delete" | undefined
-let onRead: (() => Promise<void>) | undefined
+let onRead: (() => unknown) | undefined
 
 const file = (name: string) =>
   readFile(join(dir, ".environments", `${name}.env`), "utf8")
@@ -342,6 +342,74 @@ describe("noodle serve environments", () => {
       code: "conflict",
     })
     expect(await file("local")).toBe("base_url=http://elsewhere\n")
+  })
+
+  it("reports a save as done when the vault cannot be read after it", async () => {
+    await writeFile(
+      join(dir, ".environments", "local.env"),
+      "# @secret paused\n# paused=\n",
+    )
+    const opened = await open()
+    onRead = () => {
+      throw new Error("vault is locked")
+    }
+    const saved = await save(opened, (draft) => {
+      row(draft, "paused").enabled = true
+    })
+    expect(saved.warning).toContain("stored secrets could not be read")
+    expect(await file("local")).toContain("\npaused=")
+    onRead = undefined
+    expect(saved.version).toBe((await open()).version)
+  })
+
+  it("writes a draft again after its file disappeared", async () => {
+    const opened = await open("zeta")
+    await rm(join(dir, ".environments", "zeta.env"))
+    const change = (draft: EnvironmentFile) => {
+      row(draft, "base_url").value = "https://kept"
+    }
+    await expect(save(opened, change)).rejects.toMatchObject({
+      code: "conflict",
+    })
+    const draft = structuredClone(opened)
+    change(draft)
+    await methods.saveEnvironment({ dir, name: "zeta", draft })
+    expect(await file("zeta")).toContain("base_url=https://kept")
+  })
+
+  it("prefers the process environment over the stored value", async () => {
+    process.env.NOODLE_TEST_TOKEN = "from-process"
+    try {
+      const { draft, original } = environmentDraft(
+        await env.loadEnvironment(join(dir, ".environments"), "local"),
+      )
+      const paused = draft.varRows.find(({ key }) => key === "paused")!
+      paused.enabled = true
+      paused.secretStatus = "missing"
+      paused.key = "NOODLE_TEST_TOKEN"
+      const next = await saveEnvironmentDraft(
+        join(dir, ".environments"),
+        draft,
+        original,
+      )
+      expect(
+        next.draft.varRows.find(({ key }) => key === "NOODLE_TEST_TOKEN"),
+      ).toMatchObject({ secretStatus: "process", value: "from-process" })
+      const stored = (name: string) =>
+        getStoredSecret(dir, name, "NOODLE_TEST_TOKEN")
+      expect(await stored("local")).toBe("paused-token")
+
+      // A copy keeps working without the process variable.
+      await methods.cloneEnvironment({
+        dir,
+        source: "local",
+        name: "copy",
+        copySecrets: true,
+      })
+      expect(await stored("copy")).toBe("paused-token")
+    } finally {
+      delete process.env.NOODLE_TEST_TOKEN
+    }
   })
 
   it("turns a secret off and on without its value", async () => {

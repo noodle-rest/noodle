@@ -37,6 +37,25 @@ export function inOrder(
   return { ...file, rows: file.rows.toSorted((a, b) => at(a) - at(b)) }
 }
 
+/** What was typed during a save, on top of the rows that are now in the file. */
+export function keepTyped(
+  typed: EnvironmentFile["rows"],
+  sent: EnvironmentFile["rows"],
+  saved: EnvironmentFile["rows"],
+) {
+  return typed.map((row) => {
+    const before = sent.find((it) =>
+      row.origin ? it.origin === row.origin : it.name === row.name,
+    )
+    const now = saved.find(({ name }) => name === before?.name.trim())
+    if (!before || !now) return row
+    const { origin, status } = now
+    // A secret that is stored now must not be sent, and so stored, again.
+    const value = row.value === before.value ? now.value : row.value
+    return { ...row, origin, status, value }
+  })
+}
+
 /** The environments of a collection with their unsaved changes. */
 export function useEnvironments({
   dir,
@@ -57,10 +76,17 @@ export function useEnvironments({
   const [visit, setVisit] = useState(0)
   const [all, setAll] = useState<Record<string, OpenEnvironment>>({})
   const saving = useRef(false)
+  const shown = useRef(name)
+  shown.current = name
   const keyOf = (name: string) => `${dir}\n${name}`
   const key = keyOf(name ?? "")
   const current = name === null ? undefined : all[key]
   const dirty = !!current && isDirty(current)
+  /** With unsaved changes, but renamed or deleted by another app. */
+  const missing = Object.entries(all)
+    .filter(([key, open]) => key === keyOf(open.file.name) && isDirty(open))
+    .map(([, { file }]) => file)
+    .filter(({ name }) => !names.includes(name))
 
   const fail = (error: unknown) =>
     say(error instanceof Error ? error.message : String(error), true)
@@ -100,14 +126,7 @@ export function useEnvironments({
     })
     const saved = inOrder(written, draft.rows)
     setAll(({ [key]: open, ...rest }) => {
-      // Keep what was typed while saving, on top of the rows that are now in the file.
-      const rows = open!.draft.rows.map((row) => {
-        const sent =
-          draft.rows.find((it) => row.origin && it.origin === row.origin) ?? row
-        const { origin, status } =
-          saved.rows.find((it) => it.name === sent.name.trim()) ?? {}
-        return { ...row, origin, status }
-      })
+      const rows = keepTyped(open!.draft.rows, draft.rows, saved.rows)
       const newer = { ...open!.draft, rows, version: saved.version }
       return {
         ...rest,
@@ -126,6 +145,9 @@ export function useEnvironments({
     name,
     visit,
     current,
+    missing,
+    /** Whether this one is still in the editor. */
+    isShown: (name?: string) => shown.current === name,
     dirty,
     isDirty: (name: string) => {
       const open = all[keyOf(name)]
@@ -139,21 +161,15 @@ export function useEnvironments({
     close: () => setName(null),
     select,
     /** After the files changed: another one, when this one is gone. */
-    refresh: async (names: string[]) => {
-      if (saving.current) return
-      const gone = Object.values(all)
-        .filter((open) => isDirty(open) && open === all[keyOf(open.file.name)])
-        .map(({ file }) => file.name)
-        .filter((name) => !names.includes(name))
-      gone.forEach(forget)
-      if (gone.length)
+    refresh: async (next: string[]) => {
+      if (saving.current || name === null) return
+      if (next.includes(name)) return read(name)
+      if (!dirty) return select(next[0] ?? "")
+      if (names.includes(name))
         say(
-          `Unsaved changes lost: another app renamed or deleted ${gone.join(", ")}`,
+          `Another app renamed or deleted ${name}. Save to write it again, or discard your changes.`,
           true,
         )
-      if (name === null) return
-      if (names.includes(name)) await read(name)
-      else select(names[0] ?? "")
     },
     edit: (patch: Partial<EnvironmentFile>) =>
       setAll((all) => {
@@ -175,7 +191,13 @@ export function useEnvironments({
           ]),
         ),
       ),
-    discard: async () => show(await call("environment", { dir, name: name! })),
+    discard: async () => {
+      if (names.includes(name!))
+        return show(await call("environment", { dir, name: name! }))
+      forget(name!)
+      select(names[0] ?? "")
+      say(`Discarded ${name}`)
+    },
     create: async (color: string, name: string) => {
       const made = await call("createEnvironment", {
         dir,
@@ -226,9 +248,12 @@ export const saveOrAsk = (
   ask: (dialog: EnvironmentDialog) => void,
 ) =>
   environments.save().catch((error) => {
-    if (error instanceof NoodleError && error.code === "conflict")
-      ask("conflict")
-    else environments.fail(error)
+    if (!(error instanceof NoodleError && error.code === "conflict"))
+      return environments.fail(error)
+    // The dialog is about the environment in the editor.
+    const name = environments.current?.file.name
+    if (environments.isShown(name)) ask("conflict")
+    else environments.fail(`${name} changed on disk, so it is not saved`)
   })
 
 export function EnvironmentList({
@@ -464,9 +489,9 @@ export function EnvironmentDialogs({
       }}
     >
       <p>
-        Another app changed it after you opened it. Keeping your version
-        replaces the file, and deletes the stored values of secrets that your
-        version does not have. Loading the file discards your changes.
+        Another app changed or deleted it after you opened it. Keeping your
+        version replaces the file, and deletes the stored values of secrets that
+        your version does not have. Loading the file discards your changes.
       </p>
     </Dialog>
   )

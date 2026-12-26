@@ -19,6 +19,8 @@ import {
   entryStatus,
   entryTiming,
   formatRequestUrl,
+  requestBodyNotSaved,
+  requestBodyText,
 } from "../../src/ui/timeline/formatTimeline"
 import { CodeEditor } from "./CodeEditor"
 import { call, type SendResult } from "./noodle"
@@ -367,7 +369,8 @@ function resultItems(execution: SendResult["execution"] = {}): ResultItem[] {
       name: test.name,
       detail: test.passed ? undefined : test.message,
     })),
-    ...(tests?.errors ?? []).map((error) => ({
+    // Only inherited scripts fill the list.
+    ...(tests?.errors ?? [tests?.error ?? []].flat()).map((error) => ({
       passed: false,
       name: "Test script",
       detail: error.message,
@@ -464,7 +467,11 @@ function Timeline({
   useEffect(() => {
     let current = true
     call("timeline", { dir, id }).then(
-      (loaded) => current && setEntries(loaded),
+      (loaded) => {
+        if (!current) return
+        setEntries(loaded)
+        setError("")
+      },
       (e: Error) => current && setError(e.message),
     )
     return () => {
@@ -544,7 +551,16 @@ function EntryDetails({
           response?.timings?.legs ? null : response?.sentHeaders,
         )}
       />
-      {request.bodyType !== "none" && body(request, "Saved request body", {})}
+      {requestBodyNotSaved(request) ? (
+        <p className="hint">The request body was not saved.</p>
+      ) : (
+        request.bodyType !== "none" &&
+        body(
+          { ...request, body: requestBodyText(request) },
+          "Saved request body",
+          {},
+        )
+      )}
       {response && (
         <>
           <HeaderTable

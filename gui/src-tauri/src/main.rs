@@ -72,8 +72,6 @@ fn quit(app: AppHandle) {
 }
 
 /// Returns whether the interface must first ask about unsaved changes.
-// shortcut: Quit from the Dock and logging out end the app without asking, because
-// Tauri has no event for them; keep drafts on disk when that matters.
 fn must_ask(app: &AppHandle) -> bool {
     let session = app.state::<Shared>();
     let session = session.lock().unwrap();
@@ -82,6 +80,37 @@ fn must_ask(app: &AppHandle) -> bool {
             .noodle
             .as_ref()
             .is_some_and(|noodle| noodle.messages.send(r#"{"event":"quit"}"#.into()).is_ok())
+}
+
+/// Quit in the Dock and logging out ask only the delegate, and Tauri has no event for it.
+#[cfg(target_os = "macos")]
+fn ask_before_terminating(app: &AppHandle) {
+    use objc2::ffi::class_addMethod;
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::{class, msg_send, sel};
+    use std::sync::OnceLock;
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+    extern "C-unwind" fn should_terminate(_: &AnyObject, _: Sel, _: *const AnyObject) -> usize {
+        // NSTerminateCancel is 0 and NSTerminateNow is 1.
+        usize::from(!APP.get().is_some_and(must_ask))
+    }
+    let _ = APP.set(app.clone());
+    // SAFETY: runs on the main thread after Tauri set its delegate, and the function has
+    // the signature of applicationShouldTerminate:, which "Q@:@" describes.
+    unsafe {
+        let ns_app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let delegate: *mut AnyObject = msg_send![ns_app, delegate];
+        let class: *mut AnyClass = msg_send![delegate, class];
+        let answer: extern "C-unwind" fn(&AnyObject, Sel, *const AnyObject) -> usize =
+            should_terminate;
+        class_addMethod(
+            class,
+            sel!(applicationShouldTerminate:),
+            std::mem::transmute::<_, Imp>(answer),
+            c"Q@:@".as_ptr(),
+        );
+    }
 }
 
 fn main() {
@@ -118,6 +147,11 @@ fn main() {
             MenuBuilder::new(app)
                 .items(&[&noodle, &edit, &window])
                 .build()
+        })
+        .setup(|_app| {
+            #[cfg(target_os = "macos")]
+            ask_before_terminating(_app.handle());
+            Ok(())
         })
         .on_menu_event(|app, event| {
             if event.id() == "quit" && !must_ask(app) {

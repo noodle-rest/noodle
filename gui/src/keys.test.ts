@@ -48,6 +48,10 @@ it("reads key presses and leaves typing alone", () => {
   expect(pressedKey(press("b", "KeyB", "c"), true, true)).toBeNull()
   expect(pressedKey(press("b", "KeyB", "c"), true, false)).toBe("ctrl+b")
   expect(pressedKey(press("l", "KeyL", "m"), false, false)).toBeNull()
+  // A Russian keyboard, and one with its letters in other places.
+  expect(pressedKey(press("ы", "KeyS", "c"), true, false)).toBe("ctrl+s")
+  expect(pressedKey(press("м", "KeyV", "c"), true, false)).toBeNull()
+  expect(pressedKey(press("o", "KeyS", "c"), true, false)).toBe("ctrl+o")
   // ⌘W stays with the window.
   expect(pressedKey(press("w", "KeyW", "c"), false, true)).toBe("ctrl+w")
   expect(pressedKey(press("w", "KeyW", "m"), false, true)).toBeNull()

@@ -44,7 +44,7 @@ export function Palette({
   const [at, setAt] = useState(() =>
     Math.max(
       0,
-      items.findIndex((item) => item.active),
+      items.slice(0, LIMIT).findIndex((item) => item.active),
     ),
   )
   const dialog = useRef<HTMLDialogElement>(null)

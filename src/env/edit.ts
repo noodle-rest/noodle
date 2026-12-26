@@ -384,7 +384,10 @@ export async function saveEnvironmentDraft(
 
       const savedRows = draft.varRows.map((row) => ({
         ...row,
-        value: (row.enabled && unread.get(row.id)) || row.value,
+        value:
+          row.secret && row.secretStatus === "process"
+            ? process.env[row.key]!
+            : (row.enabled && unread.get(row.id)) || row.value,
         originSecret: row.secret,
         secretStatus: row.secret ? row.secretStatus : undefined,
         valueChanged: false,
@@ -482,7 +485,6 @@ export async function cloneEnvironmentWithSecrets(
       cloned = true
       if (!copySecrets) return
       for (const key of Object.keys(secretVars ?? {})) {
-        if (Object.hasOwn(process.env, key)) continue
         const value = await getStoredSecret(collectionDir, source, key)
         if (!value) continue
         await setStoredSecret(collectionDir, target, key, value)

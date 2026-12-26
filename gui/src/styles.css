@@ -539,6 +539,10 @@ main > .pane {
   font-size: inherit;
   line-height: 30px;
 }
+/* Like a password field, which has only one line. */
+.hidden-text {
+  -webkit-text-security: disc;
+}
 .field::placeholder {
   color: var(--muted);
   opacity: 1;

@@ -54,6 +54,13 @@ export function AuthTab({
         const value = authFieldValue(auth, row.field)
         const set = (next: string | boolean) =>
           onChange(updateAuthField(auth, row.field, next))
+        // A variable name is not secret, and hiding it hides mistakes.
+        const isHidden = row.isSecret && value && !value.startsWith("$")
+        // An input would drop the line breaks of a pasted key.
+        const isKey =
+          auth.type === "oauth1" &&
+          row.field === "private_key" &&
+          auth.private_key_type !== "file"
         return (
           <Setting
             key={row.field}
@@ -64,16 +71,20 @@ export function AuthTab({
             {(field) =>
               row.kind === "boolean" ? (
                 <Switch {...field} checked={value === "true"} onChange={set} />
+              ) : isKey ? (
+                <textarea
+                  {...field}
+                  className={isHidden ? "field mono hidden-text" : "field mono"}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={value}
+                  onChange={(e) => set(e.target.value)}
+                />
               ) : row.kind !== "select" ? (
                 <input
                   {...field}
                   className="field mono"
-                  // A variable name is not secret, and hiding it hides mistakes.
-                  type={
-                    row.isSecret && value && !value.startsWith("$")
-                      ? "password"
-                      : "text"
-                  }
+                  type={isHidden ? "password" : "text"}
                   autoComplete="off"
                   spellCheck={false}
                   value={value}

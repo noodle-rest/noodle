@@ -270,6 +270,24 @@ describe("noodle serve", () => {
     expect((await call("get", { dir, id: "ping" })).request.name).toBe("Ping")
   })
 
+  it("lets only one of two changes to the same version win", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    for (const other of ["save", "rename"]) {
+      const { version } = await call("save", { dir, request })
+      const save = (url: string) =>
+        call("save", { dir, version, request: { ...request, url } })
+      const results = await Promise.allSettled([
+        save("/a"),
+        other === "save"
+          ? save("/b")
+          : call("rename", { dir, id: "ping", name: "Pong", version }),
+      ])
+      const failed = results.filter(({ status }) => status === "rejected")
+      expect(failed).toHaveLength(1)
+      expect(failed[0]).toMatchObject({ reason: { code: "conflict" } })
+    }
+  })
+
   it("rejects invalid drafts and paths outside the collection", async () => {
     const { request, version } = await call("get", { dir, id: "ping" })
     const before = await readFile(requestFile("ping"), "utf8")

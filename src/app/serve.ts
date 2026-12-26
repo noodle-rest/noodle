@@ -20,6 +20,7 @@ import {
 import { listEnvironmentsWithColors } from "../env/listWithColors"
 import { STREAM_RETAIN_LIMIT } from "../executionBounds"
 import { executionStatus, type ExecutionStatus } from "../executionResults"
+import { acquireFileLock } from "../fileLock"
 import {
   DEFAULT_TIMELINE_MAX_ENTRIES,
   deleteRequest,
@@ -183,12 +184,16 @@ async function variableNames(root: string, name: string) {
 }
 
 /** The environment, with secret values that must not leave noodle, and its file. */
-async function readEnvironment(root: string, name: string) {
+async function readEnvironment(
+  root: string,
+  name: string,
+  options?: { resolveSecrets: boolean },
+) {
   const dir = environmentsIn(root)
   validateFilenameSegment(name)
   // First, so that a change while the vault answers shows as a conflict later.
   const text = await readFile(join(dir, `${name}.env`), "utf8")
-  const loaded = environmentDraft(await env.loadEnvironment(dir, name))
+  const loaded = environmentDraft(await env.loadEnvironment(dir, name, options))
   const file: EnvironmentFile = {
     name,
     color: loaded.draft.color,
@@ -210,6 +215,21 @@ async function readRequest(root: string, id: string): Promise<OpenRequest> {
   return {
     request: lang.parseRequest(id, text),
     version: createHash("sha256").update(text).digest("hex"),
+  }
+}
+
+/** Two windows must not both find the same version and then both write. */
+async function withRequestLock<T>(root: string, change: () => Promise<T>) {
+  const lock = await acquireFileLock(join(root, ".noodle", "requests"), {
+    lockTimeoutMs: 5000,
+    minBackoffMs: 10,
+    maxBackoffMs: 50,
+    recoverDeadOwner: true,
+  })
+  try {
+    return await change()
+  } finally {
+    await lock.release()
   }
 }
 
@@ -508,17 +528,22 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const dir = environmentsIn(root)
       const { version } = params
       const from = params.name
+      validateFilenameSegment(from)
       const to = params.draft.name.trim()
       if (!to) throw new Error("Environment name is required")
-      await env.withEnvironmentLock(dir, async () => {
-        const { original, file } = await readEnvironment(root, from)
-        if (version !== undefined && file.version !== version)
+      let warning: string | undefined
+      const saved = await env.withEnvironmentLock(dir, async () => {
+        const read = (await exists(join(dir, `${from}.env`)))
+          ? await readEnvironment(root, from)
+          : null
+        if (version !== undefined && read?.file.version !== version)
           throw new ServeError("The environment changed on disk.", "conflict")
+        const original = read?.original ?? null
         if (to !== from) await assertNewEnvironment(dir, to)
         const varRows = params.draft.rows.map((row) => {
           const key = row.name.trim()
           if (!key) throw new Error("Enter a name for each variable")
-          const before = original.varRows.find((it) => it.key === row.origin)
+          const before = original?.varRows.find((it) => it.key === row.origin)
           // Only the app knows which values it did not see: this row can have
           // become a secret on disk since then.
           const unseen = !!row.status && !row.value
@@ -545,8 +570,12 @@ export function createServer(emit: (event: ServeEvent) => void) {
           { name: to, color: params.draft.color, varRows },
           original,
         )
+        return readEnvironment(root, to).catch(() => {
+          // The save is done, so this must not look like a failed one.
+          warning = `Saved ${to}, but its stored secrets could not be read`
+          return readEnvironment(root, to, { resolveSecrets: false })
+        })
       })
-      let warning: string | undefined
       if (to !== from) {
         // The rename is done, so a failure here must not look like a failed save.
         const activate = async () => {
@@ -561,7 +590,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
           warning = `Renamed ${from} to ${to}, but some saved history still has the old name`
         })
       }
-      return { ...(await readEnvironment(root, to)).file, warning }
+      return { ...saved.file, warning }
     },
 
     async createEnvironment(params: {
@@ -641,9 +670,11 @@ export function createServer(emit: (event: ServeEvent) => void) {
       validateId(request.id)
       // Reject a draft that Noodle could not read back.
       lang.parseRequest(request.id, lang.serializeRequest(request))
-      await assertUnchanged(root, request.id, version)
-      await saveRequest(root, request)
-      return readRequest(root, request.id)
+      return withRequestLock(root, async () => {
+        await assertUnchanged(root, request.id, version)
+        await saveRequest(root, request)
+        return readRequest(root, request.id)
+      })
     },
 
     async create(params: {
@@ -703,29 +734,31 @@ export function createServer(emit: (event: ServeEvent) => void) {
     }) {
       const root = await requireCollectionRoot(params.dir)
       const { id } = params
-      await assertUnchanged(root, id, params.version)
-      const { request } = await readRequest(root, id)
-      const slash = id.lastIndexOf("/")
-      const { folder = slash < 0 ? "" : id.slice(0, slash) } = params
-      const newId = childPath(folder, params.name)
-      const renamed = {
-        ...request,
-        ...params.request,
-        id: newId,
-        name: params.name.trim(),
-      }
-      lang.parseRequest(newId, lang.serializeRequest(renamed))
-      if (newId === id) {
-        await saveRequest(root, renamed)
-        return { id }
-      }
-      await assertNotHook(root, id)
-      await saveNew(root, renamed)
-      await deleteRequest(root, id)
-      return moveTimeline(root, id, newId).then(
-        () => ({ id: newId }),
-        () => ({ id: newId, warning: "Its history could not be moved" }),
-      )
+      return withRequestLock(root, async () => {
+        await assertUnchanged(root, id, params.version)
+        const { request } = await readRequest(root, id)
+        const slash = id.lastIndexOf("/")
+        const { folder = slash < 0 ? "" : id.slice(0, slash) } = params
+        const newId = childPath(folder, params.name)
+        const renamed = {
+          ...request,
+          ...params.request,
+          id: newId,
+          name: params.name.trim(),
+        }
+        lang.parseRequest(newId, lang.serializeRequest(renamed))
+        if (newId === id) {
+          await saveRequest(root, renamed)
+          return { id }
+        }
+        await assertNotHook(root, id)
+        await saveNew(root, renamed)
+        await deleteRequest(root, id)
+        return moveTimeline(root, id, newId).then(
+          () => ({ id: newId }),
+          () => ({ id: newId, warning: "Its history could not be moved" }),
+        )
+      })
     },
 
     async remove({ dir, id }: { dir: string; id: string }) {
