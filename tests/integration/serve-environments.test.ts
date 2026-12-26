@@ -228,6 +228,40 @@ describe("noodle serve environments", () => {
     expect(await getStoredSecret(dir, "qa", "paused")).toBe("paused-token")
   })
 
+  it("keeps the new value of a secret that is turned on and renamed", async () => {
+    const environments = join(dir, ".environments")
+    const first = environmentDraft(
+      await env.loadEnvironment(environments, "local"),
+    )
+    const varRows = first.draft.varRows.map((it) =>
+      it.key === "paused"
+        ? {
+            ...it,
+            key: "resumed",
+            value: "new-token",
+            enabled: true,
+            secretStatus: "missing" as const,
+            valueChanged: true,
+          }
+        : it,
+    )
+    const saved = await saveEnvironmentDraft(
+      environments,
+      { ...first.draft, varRows },
+      first.original,
+    )
+    const value = (rows: EnvDraft["varRows"]) =>
+      rows.find((it) => it.key === "resumed")?.value
+    expect(value(saved.draft.varRows)).toBe("new-token")
+    await saveEnvironmentDraft(
+      environments,
+      { ...saved.draft, color: "info" },
+      saved.original,
+    )
+    expect(await getStoredSecret(dir, "local", "resumed")).toBe("new-token")
+    expect(await getStoredSecret(dir, "local", "paused")).toBeNull()
+  })
+
   it("changes nothing when a save cannot finish", async () => {
     const opened = await open()
     const before = [await file("local"), JSON.stringify([...vault])]

@@ -249,10 +249,10 @@ export async function saveEnvironmentDraft(
     // The stored values that the original does not have, because they were not
     // read while off. Before the first write, which can take one of their names.
     const unread = new Map<number, string>()
-    for (const { id, key, secret } of draft.varRows) {
+    for (const { id, key, secret, valueChanged } of draft.varRows) {
       const before = originalById.get(id)
       const moves = before?.key !== key || original?.name !== draft.name
-      if (!secret || !before?.secret || !moves) continue
+      if (!secret || !before?.secret || !moves || valueChanged) continue
       if (!/^(disabled|missing)$/.test(before.secretStatus ?? "")) continue
       const value = await getStoredSecret(
         collectionDir,
