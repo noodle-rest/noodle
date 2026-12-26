@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test"
 import type { SendResult } from "../backend/noodle"
-import { resultItems } from "./Results"
+import type { TimelineEntry } from "../../../src/schema"
+import { entryResults, resultItems } from "./Results"
 
 type Execution = NonNullable<SendResult["execution"]>
 /** Only the fields that the list reads. */
@@ -63,4 +64,20 @@ it("shows the errors of test scripts once", () => {
     line,
     line,
   ])
+})
+
+it("says that a check failed when the history does not save which one", () => {
+  const passed = { expression: "status", operator: "equals", passed: true }
+  const entry = (fields: unknown) => entryResults(fields as TimelineEntry)
+  const assertions = { evaluated: true, results: [passed] }
+  expect(entry({ assertions })).toHaveLength(1)
+  expect(entry({ assertions, captureFailed: true }).at(-1)!.passed).toBe(false)
+  // A failure with a name is enough.
+  const failed = { ...passed, passed: false }
+  expect(
+    entry({
+      assertions: { evaluated: true, results: [failed] },
+      captureFailed: true,
+    }),
+  ).toHaveLength(1)
 })

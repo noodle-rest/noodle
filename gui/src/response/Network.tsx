@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import type { NetworkEvent } from "../../../src/schema"
+import type { NetworkEvent, Response } from "../../../src/schema"
 import {
   formatCompression,
   formatPhase,
@@ -7,7 +7,6 @@ import {
   networkEventColor,
   timingWaterfall,
 } from "../../../src/ui/format"
-import type { SendResult } from "../backend/noodle"
 import { HeaderTable } from "./HeaderTable"
 import { statusClass } from "./Status"
 import { spaced } from "./units"
@@ -18,7 +17,7 @@ const time = (ms: number | undefined) => spaced(formatPhase(ms))
 function factsOf({
   timings,
   transfer,
-}: NonNullable<SendResult["response"]>): { key: string; value: string }[] {
+}: Pick<Response, "timings" | "transfer">): { key: string; value: string }[] {
   const facts = []
   if (timings) facts.push({ key: "First byte", value: time(timings.ttfbMs) })
   if (timings?.legs) {
@@ -63,7 +62,11 @@ export function Network({
   result,
   empty,
 }: {
-  result?: SendResult
+  /** What was just sent, or an entry of the history. */
+  result?: {
+    network?: NetworkEvent[]
+    response?: Pick<Response, "status" | "timeMs" | "timings" | "transfer">
+  }
   empty: ReactNode
 }) {
   if (!result?.network?.length) return empty
@@ -74,6 +77,8 @@ export function Network({
         ? []
         : [{ label: label === "Wait" ? "Waiting" : label, ms }],
   )
+  // Shares, because less than 1 in all would not fill the bar.
+  const total = steps.reduce((sum, { ms }) => sum + ms, 0) || 1
   // The line with the status says when it was complete.
   const events = network.filter(
     ({ type, message }) => type !== "complete" && message !== "Proxy: direct",
@@ -92,7 +97,7 @@ export function Network({
                 key={step.label}
                 data-step={step.label}
                 title={`${step.label} ${time(step.ms)}`}
-                style={{ flexGrow: step.ms }}
+                style={{ flexGrow: step.ms / total }}
               />
             ))}
           </div>

@@ -15,6 +15,7 @@ export function Content({ app }: { app: AppState }) {
     collection,
     environment,
     environments,
+    environmentColor,
     inEditor,
     selectedId,
     key,
@@ -88,6 +89,7 @@ export function Content({ app }: { app: AppState }) {
               failure={current.failure}
               sending={current.sending}
               tab={responseTab}
+              environmentColor={environmentColor}
               onTab={(tab) =>
                 openTab(selectedId!, {
                   responseTab: tab.toLowerCase() as TabPrefs["responseTab"],

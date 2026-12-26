@@ -13,8 +13,8 @@ export function Tabs<T extends string>({
   value: T
   onChange: (tab: T) => void
   badges?: Partial<Record<T, ReactNode>>
-  /** The letters of the jump mode. */
-  jumps: Record<T, string>
+  /** The letters of the jump mode, for the tabs of a pane. */
+  jumps?: Record<T, string>
 }) {
   const list = useRef<HTMLDivElement>(null)
   // The tabs scroll when the pane is narrow.
@@ -28,15 +28,17 @@ export function Tabs<T extends string>({
       {tabs.map((tab) => (
         <button
           key={tab}
+          // In the form of a dialog, it would submit.
+          type="button"
           aria-pressed={tab === value}
-          data-jump={jumps[tab]}
+          data-jump={jumps?.[tab]}
           onClick={({ currentTarget }) => {
             flushSync(() => onChange(tab))
-            // Its first row is selected, for the arrows.
-            enterPane(
-              currentTarget.closest<HTMLElement>("[data-pane]")!.dataset
-                .pane as Pane,
-            )
+            // Its first row is selected, for the arrows. A dialog can be inside a pane.
+            const { pane } = currentTarget.closest<HTMLElement>(
+              "[data-pane], dialog",
+            )!.dataset
+            if (pane) enterPane(pane as Pane)
           }}
         >
           {tab}

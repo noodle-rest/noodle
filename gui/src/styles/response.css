@@ -168,41 +168,126 @@ th {
   color: var(--muted);
   font-size: 13px;
 }
+/* Narrow panes leave out what the window of an entry shows too. */
+.history {
+  container-type: inline-size;
+}
+/* All rows share the columns; the address gets what is left. */
+.timeline {
+  display: grid;
+  grid-template-columns: 34px 41px minmax(0, 1fr) repeat(4, auto);
+  column-gap: 12px;
+}
+.timeline > li,
+.timeline > li > button {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+}
 .timeline > li {
   border-bottom: 1px solid var(--line);
 }
 .timeline > li > button {
-  display: grid;
-  grid-template-columns: 41px 34px 1fr auto auto auto;
-  gap: 10px;
-  width: calc(100% + 16px);
+  gap: inherit;
   height: 36px;
   margin: 0 -8px;
   text-align: left;
 }
-.timeline .method {
+:is(.timeline, .summary) .method {
   font-size: 12px;
 }
-.timeline strong {
+:is(.timeline, .summary) strong {
   font-weight: 500;
+}
+.timeline .address {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 .timeline code {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.timeline button > :nth-child(n + 4) {
+.timeline :is(.host, .env, .size, .time, time) {
+  color: var(--muted);
+}
+.timeline :is(.env, .size, .time, time) {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.timeline :is(.size, .time, time) {
+  text-align: right;
+}
+:is(.timeline, .summary) .env {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+@container (max-width: 560px) {
+  .timeline {
+    grid-template-columns: 34px minmax(0, 1fr) repeat(2, auto);
+  }
+  .timeline :is(.method, .host, .env, .size) {
+    display: none;
+  }
+}
+/* An entry of the history. One size, so that it stays in place from one to the next. */
+.entry {
+  width: min(860px, calc(100vw - 40px));
+}
+.entry > form {
+  display: flex;
+  flex-direction: column;
+  height: min(680px, calc(100vh - 90px));
+}
+.entry .summary {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 10px;
   color: var(--muted);
   font-size: 13px;
 }
-.details {
-  padding: 4px 0 12px;
+.entry .summary > :not(code) {
+  flex: none;
 }
-.details p {
-  padding: 4px 0;
+.entry .summary code {
+  flex: 1;
+  max-height: 66px;
+  overflow: auto;
+  color: var(--text);
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
 }
-.pane .details .editor {
-  height: auto;
+.entry .tabs {
+  flex: none;
+  margin: 4px 0;
+  padding: 0;
 }
-.details .cm-editor {
-  max-height: 320px;
+.entry .pane {
+  flex: 1;
+  outline: none;
+}
+.entry .pane .scroll {
+  padding-inline: 0;
+}
+.entry .editor {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+/* It has the focus only for the keys that scroll. */
+.entry .cm-scroller {
+  outline: none;
+}
+.entry .editor .cm-gutters {
+  background: var(--pop);
+}
+.entry footer > div {
+  display: flex;
+  flex: 1;
+  gap: 6px;
 }

@@ -1,3 +1,6 @@
+import type { ExecutionStatus } from "../../../src/executionStatus"
+import type { TimelineEntry } from "../../../src/schema"
+import { entryResultsStatus } from "../../../src/ui/timeline/formatTimeline"
 import type { SendResult } from "../backend/noodle"
 
 interface ResultItem {
@@ -53,6 +56,42 @@ export function resultItems(
     })),
     ...(tests?.cancelled ? [{ name: "Tests", detail: "Cancelled" }] : []),
   ]
+}
+
+/** The history only knows that a capture failed, not which one. */
+export function entryResults(entry: TimelineEntry): ResultItem[] {
+  const items = resultItems(entry)
+  return entryResultsStatus(entry) === "error" &&
+    !items.some(({ passed }) => passed === false)
+    ? [
+        ...items,
+        {
+          passed: false,
+          name: "A check that the history does not save, such as a capture",
+        },
+      ]
+    : items
+}
+
+/** How many passed, or failed when one did. */
+export function resultsBadge(
+  items: ResultItem[],
+  status?: ExecutionStatus | null,
+) {
+  if (!status) return null
+  const [outcome, label, color] = {
+    success: [true, "passed", "s2"] as const,
+    error: [false, "failed", "s5"] as const,
+    warning: [undefined, "not run", undefined] as const,
+  }[status]
+  const count = items.filter(({ passed }) => passed === outcome).length
+  if (!count) return null
+  const text = `${count} ${label}`
+  return (
+    <span className={color} role="img" aria-label={text} title={text}>
+      {count}
+    </span>
+  )
 }
 
 export function Results({ items }: { items: ResultItem[] }) {

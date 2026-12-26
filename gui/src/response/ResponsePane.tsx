@@ -7,7 +7,7 @@ import { Cookies } from "./Cookies"
 import { HeaderTable, pairs } from "./HeaderTable"
 import { Network } from "./Network"
 import { ResponseBody } from "./ResponseBody"
-import { resultItems, Results } from "./Results"
+import { resultItems, Results, resultsBadge } from "./Results"
 import { spaced } from "./units"
 import { Status } from "./Status"
 import { Timeline } from "./Timeline"
@@ -44,6 +44,7 @@ export function ResponsePane({
   failure,
   sending,
   tab,
+  environmentColor,
   onTab,
   onSend,
   onEnvironment,
@@ -56,6 +57,7 @@ export function ResponsePane({
   failure?: string
   sending?: Sending
   tab: ResponseTab
+  environmentColor: (name?: string) => string
   onTab: (tab: ResponseTab) => void
   onSend: () => void
   onEnvironment: () => void
@@ -64,14 +66,6 @@ export function ResponsePane({
   const error = failure ?? result?.error
   const cancelled = result?.status === "cancelled"
   const results = resultItems(result?.execution)
-  const count = (outcome?: boolean) =>
-    results.filter(({ passed }) => passed === outcome).length
-  const badge = {
-    success: { count: count(true), label: "passed", color: "s2" },
-    error: { count: count(false), label: "failed", color: "s5" },
-    warning: { count: count(), label: "not run", color: undefined },
-    none: undefined,
-  }[result?.executionStatus ?? "none"]
   const showsText =
     tab === "Body" && !!response?.body && response.bodyKind !== "binary"
   const nothingYet = sending ? (
@@ -99,16 +93,7 @@ export function ResponsePane({
           value={tab}
           onChange={onTab}
           badges={{
-            Results: !!badge?.count && (
-              <span
-                className={badge.color}
-                role="img"
-                aria-label={`${badge.count} ${badge.label}`}
-                title={`${badge.count} ${badge.label}`}
-              >
-                {badge.count}
-              </span>
-            ),
+            Results: resultsBadge(results, result?.executionStatus),
           }}
         />
         <div className="status" role="status">
@@ -145,7 +130,12 @@ export function ResponsePane({
         </p>
       )}
       {tab === "Timeline" ? (
-        <Timeline dir={dir} id={id} version={result} />
+        <Timeline
+          dir={dir}
+          id={id}
+          version={result}
+          environmentColor={environmentColor}
+        />
       ) : tab === "Results" ? (
         <Results items={results} />
       ) : tab === "Network" ? (

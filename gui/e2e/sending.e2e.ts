@@ -37,9 +37,8 @@ test("sends the unsaved request and shows the response", async ({
   const entry = app.response().getByRole("button", { name: /\/draft/ })
   await expect(entry).toHaveCount(1)
   await entry.click()
-  await expect(app.response().getByLabel("Saved response body")).toContainText(
-    "/draft",
-  )
+  await expect(page.getByLabel("Saved response body")).toContainText("/draft")
+  await page.keyboard.press("Escape")
 
   // The history is on disk, so it survives a restart.
   await page.reload()
@@ -164,4 +163,60 @@ test("copies the response body", async ({ app, page }) => {
   await page.keyboard.press("Meta+a")
   await page.keyboard.press("Meta+v")
   await expect(app.url()).toContainText('"path":"/ping"')
+})
+
+test("reads the history in a window", async ({ app, page }) => {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: POST\nurl: $base_url/ping\nbody_type: json\nbody: '{\"a\":1}'\nassert:\n  - expression: status\n    operator: equals\n    value: 201\n",
+  )
+  await app.open("Ping")
+  await app.response().getByRole("button", { name: "Timeline" }).click()
+  const rows = app.response().getByRole("listitem").getByRole("button")
+  for (const [index, path] of ["first", "second", "third"].entries()) {
+    await app.url().fill(`$base_url/${path}`)
+    await page.keyboard.press("Meta+Enter")
+    await expect(rows).toHaveCount(index + 1)
+  }
+  // The newest is first, and its failed check shows in spite of its status.
+  await expect(rows.first()).toContainText("/third")
+  await expect(rows.first().getByLabel("1 failed")).toBeVisible()
+
+  await rows.first().focus()
+  await page.keyboard.press("Enter")
+  const window = page.getByRole("dialog")
+  const body = window.getByLabel("Saved response body")
+  await expect(body).toContainText("/third")
+  await expect(window.getByRole("button", { name: "Newer" })).toBeDisabled()
+  await page.keyboard.press("ArrowDown")
+  await expect(body).toContainText("/second")
+  await window.getByRole("button", { name: "Older" }).click()
+  await expect(body).toContainText("/first")
+  await expect(window.getByRole("button", { name: "Older" })).toBeDisabled()
+  await page.keyboard.press("ArrowUp")
+  await expect(body).toContainText("/second")
+
+  // In a body, the arrows move its cursor.
+  await body.click()
+  await page.keyboard.press("ArrowUp")
+  await expect(body).toContainText("/second")
+
+  await window.getByRole("button", { name: "Request", exact: true }).click()
+  await expect(window.getByLabel("Saved request body")).toContainText('"a": 1')
+  await page.keyboard.press("ArrowRight")
+  await expect(window.getByRole("table", { name: "Received" })).toContainText(
+    "content-type",
+  )
+  await expect(window.getByRole("table", { name: "Sent" })).toContainText(
+    "Host",
+  )
+  await page.keyboard.press("ArrowRight")
+  await expect(window.getByRole("listitem")).toContainText("Failed")
+  await page.keyboard.press("ArrowRight")
+  await expect(window.getByRole("table", { name: "Events" })).toBeVisible()
+
+  // The row of the last one is selected, not the one that opened the window.
+  await page.keyboard.press("Escape")
+  await expect(window).toHaveCount(0)
+  await expect(rows.nth(1)).toBeFocused()
 })

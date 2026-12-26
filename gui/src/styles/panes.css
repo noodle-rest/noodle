@@ -126,7 +126,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 }
 /* A number or a result, unlike the dot. */
 .tabs small:not(:has(> .filled)),
-:is(caption, h3) small {
+:is(caption, h3, .timeline) small {
   min-width: 16px;
   padding: 0 4px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
@@ -136,10 +136,10 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   line-height: 16px;
   text-align: center;
 }
-.tabs small:has(> .s2) {
+small:has(> .s2) {
   color: var(--success);
 }
-.tabs small:has(> .s5) {
+small:has(> .s5) {
   color: var(--error);
 }
 /* Its buttons float over the end of the body, so it takes no height of its own. */
