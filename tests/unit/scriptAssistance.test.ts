@@ -96,7 +96,7 @@ describe("script language assistance", () => {
       kind: "function" as const,
       parameters,
     })
-    expect(shape("expect(1).|", "toBe")).toEqual(called("expected"))
+    expect(shape("expect(1).|", "toBe")).toEqual(called("expected?"))
     expect(shape("expect(1).|", "toBeNull")).toEqual(called())
     expect(shape("expect(1).|", "toHaveProperty")).toEqual(
       called("key", "expected?"),
