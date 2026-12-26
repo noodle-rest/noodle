@@ -3,6 +3,7 @@ description: Has one scripted test that always fails.
 method: GET
 url: $base_url/response/json
 timeout: 5000
+body_type: none
 auth:
   type: none
 tests: test("intentional failure", () => expect(1).toBe(2))

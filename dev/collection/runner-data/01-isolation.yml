@@ -3,6 +3,7 @@ description: Fetches the row's user. Fails if a variable or cookie from another 
 method: GET
 url: $base_url/users/$user_id
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

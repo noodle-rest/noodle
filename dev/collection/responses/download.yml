@@ -3,6 +3,7 @@ description: Downloads a text file as `application/octet-stream`. The server sug
 method: GET
 url: $base_url/download
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

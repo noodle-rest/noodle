@@ -5,6 +5,7 @@ url: $selfsigned_url/echo
 timeout: 5000
 tls:
   verify: false
+body_type: none
 assert:
   - expression: status
     operator: equals

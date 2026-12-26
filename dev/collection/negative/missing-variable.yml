@@ -3,5 +3,6 @@ description: Uses a variable that does not exist in the URL. Fails before anythi
 method: GET
 url: $base_url/echo/$missing_development_variable
 timeout: 5000
+body_type: none
 auth:
   type: none

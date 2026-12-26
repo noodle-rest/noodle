@@ -3,6 +3,7 @@ description: Client credentials grant. Authenticates the client with a JWT signe
 method: GET
 url: $base_url/oauth/profile
 timeout: 5000
+body_type: none
 auth:
   type: oauth2
   grant_type: client_credentials

@@ -3,6 +3,7 @@ description: Sends a path parameter, a query parameter, and a header, and checks
 method: GET
 url: $base_url/echo/:segment
 timeout: 5000
+body_type: none
 auth:
   type: none
 path_params:

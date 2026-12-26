@@ -3,6 +3,7 @@ description: Sets its own Basic credentials instead of inheriting the folder's.
 method: GET
 url: $base_url/auth/basic
 timeout: 5000
+body_type: none
 auth:
   type: basic
   user: $auth_user

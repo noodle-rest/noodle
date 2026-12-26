@@ -3,5 +3,6 @@ description: Sends no API key. Expects 401.
 method: GET
 url: $base_url/auth/api-key
 timeout: 5000
+body_type: none
 auth:
   type: none

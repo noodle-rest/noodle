@@ -3,6 +3,7 @@ description: Returns 20,000 items, about 1 MB, for trying scrolling, folding, an
 method: GET
 url: $base_url/response/large
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

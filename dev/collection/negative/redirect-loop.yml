@@ -3,6 +3,7 @@ description: Redirects to itself. Fails when it passes the limit of 2 redirects.
 method: GET
 url: $base_url/redirect/loop
 timeout: 5000
+body_type: none
 auth:
   type: none
 maxRedirects: 2

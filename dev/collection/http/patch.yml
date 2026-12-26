@@ -3,6 +3,7 @@ description: Sends a PATCH request without a body.
 method: PATCH
 url: $base_url/echo
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

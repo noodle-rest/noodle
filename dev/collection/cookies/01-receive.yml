@@ -3,6 +3,7 @@ description: 'Receives four cookies: HTTP-only, limited to `/cookies`, already e
 method: GET
 url: $base_url/cookies/set
 timeout: 5000
+body_type: none
 auth:
   type: none
 scripts:

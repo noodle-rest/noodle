@@ -3,6 +3,7 @@ description: Sets the cookies in the pre script, then checks that `session` was 
 method: GET
 url: $base_url/cookies/echo
 timeout: 5000
+body_type: none
 auth:
   type: none
 scripts:

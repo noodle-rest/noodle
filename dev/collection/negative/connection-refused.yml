@@ -3,5 +3,6 @@ description: Calls a port where nothing listens. Expects a connection error.
 method: GET
 url: http://127.0.0.1:1/echo
 timeout: 100
+body_type: none
 auth:
   type: none

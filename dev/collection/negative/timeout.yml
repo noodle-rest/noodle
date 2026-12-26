@@ -3,5 +3,6 @@ description: Waits 10 seconds on the server with a 25 ms timeout.
 method: GET
 url: $base_url/delay/10000
 timeout: 25
+body_type: none
 auth:
   type: none

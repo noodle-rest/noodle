@@ -3,6 +3,7 @@ description: Uses all the `expect` matchers in a synchronous test, plus `.not` a
 method: GET
 url: $base_url/response/json
 timeout: 5000
+body_type: none
 tests: |-
   test("all matchers", () => {
     const body = noodle.response.json();

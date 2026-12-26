@@ -3,6 +3,7 @@ description: Waits 30 ms on the server and checks that the measured time is at l
 method: GET
 url: $base_url/delay/30
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

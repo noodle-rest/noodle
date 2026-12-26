@@ -3,6 +3,7 @@ description: Removes `saved_script` and `saved_secret`, which **persistent scrip
 method: GET
 url: $base_url/echo
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

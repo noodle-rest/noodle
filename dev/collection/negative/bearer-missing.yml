@@ -3,5 +3,6 @@ description: Sends no bearer token. Expects 401.
 method: GET
 url: $base_url/auth/bearer
 timeout: 5000
+body_type: none
 auth:
   type: none

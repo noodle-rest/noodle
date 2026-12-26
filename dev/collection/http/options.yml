@@ -3,6 +3,7 @@ description: Sends an OPTIONS request.
 method: OPTIONS
 url: $base_url/echo
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

@@ -3,6 +3,7 @@ description: Signs a GET request with an access key and a secret key.
 method: GET
 url: $base_url/auth/aws
 timeout: 5000
+body_type: none
 auth:
   type: aws_sigv4
   access_key: $aws_access_key

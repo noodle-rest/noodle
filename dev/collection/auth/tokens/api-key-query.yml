@@ -3,6 +3,7 @@ description: Sends the API key in the `api_key` query parameter.
 method: GET
 url: $base_url/auth/api-key
 timeout: 5000
+body_type: none
 auth:
   type: api_key
   key: api_key

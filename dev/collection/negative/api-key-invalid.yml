@@ -3,6 +3,9 @@ description: Sends a wrong API key. Expects 401.
 method: GET
 url: $base_url/auth/api-key
 timeout: 5000
+followRedirects: true
+maxRedirects: 5
+body_type: none
 auth:
   type: api_key
   key: x-api-key

@@ -3,6 +3,7 @@ description: Uses all 18 assertion operators, including the ones without a value
 method: GET
 url: $base_url/response/json
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:
