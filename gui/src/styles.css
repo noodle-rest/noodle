@@ -210,6 +210,13 @@ ul {
   height: 6px;
   background: var(--text);
 }
+.row .dot.color {
+  width: 8px;
+  height: 8px;
+}
+.row .lucide-plus {
+  margin: 0 -3px;
+}
 .row.folder {
   gap: 6px;
   padding-left: calc(4px + var(--depth) * 16px);
@@ -371,12 +378,34 @@ main {
   height: 42px;
   padding: 0 4px;
 }
+main > .pane {
+  flex: 1;
+}
+.url .title {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  margin: 0 5px 0 8px;
+}
+.title input {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  outline: none;
+}
 .url .field.pick {
   height: 26px;
   flex: none;
   margin-left: 3px;
   padding: 0 4px;
   border-radius: 5px;
+}
+.url .field.pick.badge {
+  margin-right: 3px;
+  padding: 0 9px;
+  font-family: var(--mono);
 }
 .var-input {
   flex: 1;
@@ -428,9 +457,11 @@ main {
 .part-variable:first-child {
   margin-left: -4px;
 }
-/* Variables, path parameters, and Send share one look: a tint of their text. */
+/* Variables, path parameters, badges, and Send share one look: a tint of their text. */
 .part-variable,
 .part-path,
+.field.pick.badge,
+.statusbar .main,
 .app .send.primary {
   background: color-mix(in srgb, currentColor 14%, transparent);
   color: var(--primary);
@@ -449,6 +480,8 @@ main {
 :is(.var-input, .editor) .missing {
   color: var(--error);
 }
+.field.pick.badge:is(:hover, [aria-expanded="true"]),
+.statusbar .main:hover,
 .app .send.primary:hover:enabled {
   background: color-mix(in srgb, currentColor 24%, transparent);
 }
@@ -539,13 +572,16 @@ main {
   margin-right: -1px;
   color: var(--muted);
 }
+.field.pick.badge > svg {
+  color: inherit;
+}
 .field.pick[aria-expanded="true"] {
   border-color: var(--primary);
 }
-.field.pick:is(.quiet, .bare) {
+.field.pick:is(.quiet, .bare, .badge) {
   min-width: 0;
 }
-.field.pick:is(.quiet, .bare):not(:focus-visible) {
+.field.pick:is(.quiet, .bare, .badge):not(:focus-visible) {
   border-color: transparent;
 }
 .field.pick.quiet {
@@ -674,20 +710,19 @@ textarea.field {
   height: 16px;
   margin: 0;
   background: none;
-  border: 1px solid color-mix(in srgb, var(--text) 32%, transparent);
+  border: 1px solid var(--line-input);
   border-radius: 4px;
 }
-.check:checked {
-  background: color-mix(in srgb, var(--primary) 24%, transparent);
-  border-color: transparent;
+.check:hover:enabled {
+  border-color: color-mix(in srgb, var(--text) 40%, transparent);
 }
 .check:checked::before {
   content: "";
-  width: 9px;
-  height: 5px;
+  width: 7px;
+  height: 4px;
   margin-top: -2px;
-  border: solid var(--primary);
-  border-width: 0 0 2px 2px;
+  border: solid var(--muted);
+  border-width: 0 0 1.5px 1.5px;
   transform: rotate(-45deg);
 }
 :is(.switch, .check):focus-visible {
@@ -762,6 +797,7 @@ textarea.field {
 }
 .setting .what label {
   display: block;
+  margin: 0;
 }
 .setting small {
   display: block;
@@ -854,7 +890,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   border-radius: 5px;
   font: 600 14px/20px var(--mono);
 }
-.jumping aside::after {
+.jumping [data-pane]::after {
   left: 12px;
 }
 /* The tabs still cut off the letters of the ones that are scrolled away. */
@@ -878,6 +914,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 }
 .statusbar div {
   display: flex;
+  align-items: center;
   flex: none;
   gap: 2px;
 }
@@ -896,8 +933,16 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   font-size: 13px;
   line-height: 30px;
 }
-.statusbar button:hover {
+.statusbar button:hover:not(.main) {
   color: var(--text);
+}
+.statusbar .main {
+  height: 26px;
+  color: var(--primary);
+  line-height: 26px;
+}
+.statusbar .main kbd {
+  color: inherit;
 }
 .statusbar .s2 {
   color: var(--success);
@@ -1094,6 +1139,10 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   overflow: auto;
   padding: 2px 18px 16px;
 }
+/* Without tabs above. */
+.pane > .rows:first-child {
+  padding-top: 6px;
+}
 .kv {
   display: flex;
   align-items: center;
@@ -1106,6 +1155,9 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 }
 .kv input:not([type="checkbox"]) {
   flex: 2;
+  min-width: 0;
+}
+.kv input:not([type="checkbox"], .field) {
   align-self: stretch;
   padding: 0;
   background: none;
@@ -1123,7 +1175,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .kv .var-input .cm-scroller {
   line-height: 35px;
 }
-.kv .field {
+.kv .pick {
   width: 66px;
   height: 26px;
 }
@@ -1140,6 +1192,42 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   margin-right: -6px;
   opacity: 0;
 }
+/* Like the rows of the settings, which use the same inputs. */
+.secrets .kv {
+  height: 42px;
+  border: 0;
+}
+.secrets .value {
+  flex: 2; /* As wide as the name. */
+  min-width: 0;
+}
+.secrets .eye {
+  width: 24px;
+  height: 24px;
+}
+.secrets .flip {
+  flex: none;
+  justify-content: center;
+  width: 30px; /* As high as the inputs. */
+  height: 30px;
+  padding: 0;
+  background: var(--hover);
+  color: var(--muted);
+}
+.secrets .flip:hover {
+  background: var(--selected);
+}
+.secrets .flip:focus-visible {
+  outline: 1px solid var(--primary);
+}
+.secrets .flip.secret {
+  color: var(--warning);
+}
+.kv.process,
+.kv.process input {
+  color: var(--muted);
+}
+.kv .eye,
 .kv:hover .icon-button,
 .kv .icon-button:focus-visible {
   opacity: 1;

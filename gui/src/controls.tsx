@@ -66,6 +66,8 @@ export interface Option<T extends string> {
   id: T
   label: string
   className?: string
+  /** A color shown before the label. */
+  dot?: string
 }
 
 export const optionsOf = <T extends string>(labels: Record<T, string>) =>
@@ -85,8 +87,11 @@ export function Select<T extends string>({
   "aria-label"?: string
   "aria-describedby"?: string
   disabled?: boolean
-  /** Quiet has no outline, for toolbars and tables. Bare has no arrow either. */
-  look?: "quiet" | "bare"
+  /**
+   * Quiet has no outline, for toolbars and tables. Bare has no arrow either.
+   * Badge is a tint in the color of the option, instead of its dot.
+   */
+  look?: "quiet" | "bare" | "badge"
   /** The letter of the jump mode. */
   jump?: string
   options: Option<T>[]
@@ -114,6 +119,7 @@ export function Select<T extends string>({
         aria-haspopup="listbox"
         aria-expanded={!!at}
         className={`field pick ${look ?? ""}`}
+        style={look === "badge" ? { color: option?.dot } : undefined}
         onClick={(event) => open(event.currentTarget)}
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
@@ -121,6 +127,9 @@ export function Select<T extends string>({
           open(event.currentTarget)
         }}
       >
+        {option?.dot && look !== "badge" && (
+          <span className="dot" style={{ background: option.dot }} />
+        )}
         <span className={`name ${option?.className ?? ""}`}>
           {option?.label ?? chosen}
         </span>
@@ -136,9 +145,10 @@ export function Select<T extends string>({
             y={at.bottom + 4}
             above={at.top - 4}
             minWidth={at.width}
-            items={options.map(({ id, label, className }) => ({
+            items={options.map(({ id, label, className, dot }) => ({
               label,
               className,
+              dot,
               chosen: id === chosen,
               run: () => {
                 setOwn(id)

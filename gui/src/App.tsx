@@ -6,6 +6,14 @@ import { syncPathParamsWithUrl } from "../../src/ui/urlParams"
 import { Select } from "./controls"
 import { Dialog } from "./Dialog"
 import {
+  colorOf,
+  EnvironmentDialogs,
+  EnvironmentEditor,
+  EnvironmentList,
+  saveOrAsk,
+  useEnvironments,
+} from "./Environments"
+import {
   call,
   NoodleError,
   onQuitRequest,
@@ -29,8 +37,10 @@ import {
 import { Menu } from "./Menu"
 import { footerHints, type FocusKind, type Hint } from "./footer"
 import {
+  enterPane,
   focusKind,
   isTyping,
+  TYPE,
   jumpTo,
   navigate,
   noteFocus,
@@ -63,6 +73,7 @@ const NO_VARIABLES: string[] = []
 type DialogKind =
   | "new-request"
   | "new-folder"
+  | "new-environment"
   | "rename"
   | "duplicate"
   | "delete"
@@ -132,8 +143,17 @@ export function App({ initial }: { initial: Settings }) {
 
   const keyOf = (id: string) => `${dir}\n${id}`
   const key = selectedId === null ? "" : keyOf(selectedId)
-  const current: Open | undefined = opened[key]
   const environment = collection?.environment
+  const environments = useEnvironments({
+    dir,
+    names: collection?.environments.map(({ name }) => name) ?? [],
+    active: environment,
+    reload: () => reload(),
+    say: (text, error) => setNotice({ text, error }),
+  })
+  /** The environment editor takes the place of the requests. */
+  const inEditor = environments.name !== null
+  const current: Open | undefined = inEditor ? undefined : opened[key]
   const variables = environment
     ? collection.environments.find(({ name }) => name === environment)
         ?.variables
@@ -209,6 +229,7 @@ export function App({ initial }: { initial: Settings }) {
     setCollection(null)
     setLoadError("")
     setSelectedId(null)
+    environments.close()
     reload().then(
       (loaded) => {
         if (latest.current.dir !== dir) return
@@ -233,6 +254,7 @@ export function App({ initial }: { initial: Settings }) {
   }
 
   function select(id: string) {
+    environments.close()
     setSelectedId(id)
     setOpenError("")
     setNotice(undefined)
@@ -252,7 +274,8 @@ export function App({ initial }: { initial: Settings }) {
       const shared = await call("settings", undefined)
       if (count === writes.current.count) setSettings(shared)
       if (!dir) return setDir(shared.collections[0]?.path ?? "")
-      const { tree } = await reload()
+      const { tree, environments: listed } = await reload()
+      await environments.refresh(listed.map(({ name }) => name))
       if (selectedId && allRequests(tree).some(({ id }) => id === selectedId))
         await read(selectedId)
     } catch (error) {
@@ -268,9 +291,12 @@ export function App({ initial }: { initial: Settings }) {
   }, [])
 
   // ── Request actions ─────────────────────────────────────────────────
+  // A held key repeats, and the second save would find a changed file.
+  const saving = useRef(false)
   async function save(overwrite = false) {
-    if (!current || (!isDirty(current) && !overwrite)) return
+    if (!current || (!isDirty(current) && !overwrite) || saving.current) return
     const { draft, version } = current
+    saving.current = true
     try {
       const file = await call("save", {
         dir,
@@ -288,6 +314,8 @@ export function App({ initial }: { initial: Settings }) {
       if (error instanceof NoodleError && error.code === "conflict")
         setDialog("conflict")
       else setNotice({ text: message(error), error: true })
+    } finally {
+      saving.current = false
     }
   }
 
@@ -375,11 +403,11 @@ export function App({ initial }: { initial: Settings }) {
 
   // ── Unsaved changes and shortcuts ───────────────────────────────────
   const unsaved = Object.entries(opened).filter(([, open]) => isDirty(open))
-  const hasUnsaved = unsaved.length > 0
+  const hasUnsaved = unsaved.length + environments.unsaved.length > 0
   useEffect(() => setUnsaved(hasUnsaved), [hasUnsaved])
   useEffect(() => onQuitRequest(() => setDialog("quit")), [])
 
-  const activePane = current ? pane : "sidebar"
+  const activePane = current || environments.current ? pane : "sidebar"
   const response = current?.result?.response
   // The response text, while its pane is the active one and shows it.
   const bodyText =
@@ -407,18 +435,41 @@ export function App({ initial }: { initial: Settings }) {
     else if (canExpand) setFull(activePane)
   }
 
+  const openEditor = () => {
+    if (!collection) return
+    if (!inEditor) flushSync(environments.open)
+    if (!enterPane("sidebar")) enterPane("request")
+  }
+  const closeEditor = () => {
+    flushSync(environments.close)
+    if (!enterPane("sidebar")) enterPane("url")
+  }
+  /** In the menus, so that the mouse can also leave the editor. */
+  const editorItem = inEditor
+    ? { label: "Close environments", run: closeEditor }
+    : {
+        label: "Edit environments…",
+        shortcut: keyFor("env_editor"),
+        run: openEditor,
+      }
+  const saveOpen = () =>
+    inEditor ? saveOrAsk(environments, setDialog) : save()
+  const variableRow = () =>
+    inEditor && activePane === "request" ? selectedRow() : null
+
+  /** The place of a row among those that are part of the draft. */
+  const namedIndex = (row: Element) =>
+    [...row.parentElement!.querySelectorAll('[data-kept="true"]')].indexOf(row)
   /** The form field of a selected row; the row for a new one has none. */
   const formIndex = (row: Element) => {
     const { bodyType, formData = [] } = current!.draft
     if (requestTab !== "Body" || bodyType !== "multipart") return -1
-    // Rows without a name are not part of the request yet.
-    const rows = [...row.parentElement!.querySelectorAll(".kv")].filter(
-      (kv) => kv.querySelector<HTMLInputElement>('[aria-label="Name"]')?.value,
-    )
-    const index = rows.indexOf(row)
+    const index = namedIndex(row)
     return index < formData.length ? index : -1
   }
   const revertRow = (row: HTMLElement) => {
+    const remove = row.querySelector<HTMLElement>(".remove:enabled")
+    if (inEditor) return remove?.click()
     const saved = current!.request
     const { field } = row.dataset
     if (field === "body") {
@@ -426,8 +477,7 @@ export function App({ initial }: { initial: Settings }) {
       return edit({ body, bodyType, formData, filePath })
     }
     if (field) return edit({ [field]: saved[field as keyof Request] })
-    if (requestTab !== "Path")
-      return row.querySelector<HTMLElement>(".icon-button:enabled")?.click()
+    if (requestTab !== "Path") return remove?.click()
     const name = row.querySelector<HTMLInputElement>("input.mono")!.value
     const value = saved.pathParams?.find((it) => it.name === name)?.value ?? ""
     edit({
@@ -442,16 +492,27 @@ export function App({ initial }: { initial: Settings }) {
   const works: Partial<Record<ActionName, (typing: boolean) => boolean>> = {
     env_picker: () =>
       activePane === "sidebar" || keys.env_picker[0]!.length > 1,
+    env_save: () => inEditor,
+    env_new: () => inEditor,
+    env_clone: () => inEditor,
+    env_delete: (typing) => inEditor && !typing,
+    env_secret: () => !!variableRow(),
+    env_reveal: () => !!variableRow(),
+    request_new: () => !inEditor,
+    folder_new: () => !inEditor,
     request_delete: (typing) => !typing,
     response_query: () => !!bodyText,
     browse_delete: () => activePane === "request" && !!selectedRow(),
     browse_toggle_form_type: () =>
+      !!current &&
       activePane === "request" &&
       !!selectedRow() &&
       formIndex(selectedRow()!) >= 0,
     browse_revert_all: (typing) =>
-      !typing && activePane === "request" && !!current && isDirty(current),
-    global_undo_all: (typing) => !typing && hasUnsaved,
+      inEditor
+        ? environments.dirty
+        : !typing && activePane === "request" && !!current && isDirty(current),
+    global_undo_all: (typing) => !typing && !inEditor && unsaved.length > 0,
   }
 
   const run: Record<ActionName, (target: Element) => unknown> = {
@@ -471,6 +532,24 @@ export function App({ initial }: { initial: Settings }) {
         names[(names.indexOf(environment ?? "") + 1) % names.length],
       )
     },
+    env_editor: openEditor,
+    env_save: saveOpen,
+    env_new: () => setDialog("new-environment"),
+    env_clone: () => environments.current && setDialog("duplicate"),
+    env_delete: () => environments.current && setDialog("delete"),
+    env_secret: () => {
+      const { rows } = environments.current!.draft
+      const index = namedIndex(variableRow()!)
+      environments.edit({
+        rows: rows.map((row, i) =>
+          i === index
+            ? { ...row, type: row.type === "secret" ? "text" : "secret" }
+            : row,
+        ),
+      })
+    },
+    env_reveal: () =>
+      variableRow()!.querySelector<HTMLElement>(".eye:enabled")?.click(),
     theme_picker: () => setPicker("themes"),
     help_toggle: () => setDialog("shortcuts"),
     request_send: () => send(),
@@ -531,6 +610,13 @@ export function App({ initial }: { initial: Settings }) {
       if (document.querySelector("dialog[open]")) return
       if (event.key === "Escape" && !typing && notice?.error)
         setNotice(undefined)
+      else if (
+        event.key === "Escape" &&
+        !typing &&
+        !target.matches(TYPE) &&
+        inEditor
+      )
+        closeEditor()
       else if (!navigate(event, activePane)) return
       // Editors must not handle the key too.
       event.preventDefault()
@@ -677,16 +763,13 @@ export function App({ initial }: { initial: Settings }) {
   const collectionName =
     collections.find(({ path }) => path === dir)?.name ??
     (dir || "No collection")
-  const environmentColor = (name?: string) => {
-    if (!name) return "var(--muted)"
-    const color =
-      collection?.environments.find((item) => item.name === name)?.color ?? ""
-    // The color comes from a file, so only a theme color name may enter the style.
-    return /^\w+$/.test(color) ? `var(--${color}, var(--info))` : "var(--info)"
-  }
-  const dirty = !!current && isDirty(current)
+  const environmentColor = (name?: string) =>
+    colorOf(collection?.environments.find((item) => item.name === name)?.color)
+  const dirty = inEditor ? environments.dirty : !!current && isDirty(current)
   const busy = !!current?.sending
   const footer = footerHints({
+    environments: inEditor,
+    dirty,
     pane: activePane,
     focus: focused,
     collection: !!collection,
@@ -696,7 +779,7 @@ export function App({ initial }: { initial: Settings }) {
     overlay: !!(picker || dialog || menuAt),
     jumping,
   })
-  const footerHint = ({ action, key, word }: Hint) => {
+  const footerHint = ({ action, key, word, main }: Hint) => {
     const isCopied = action === "response_copy_body" && copied === response
     const label = (
       <span className="label">
@@ -707,7 +790,7 @@ export function App({ initial }: { initial: Settings }) {
     return (
       <button
         key={word}
-        className={isCopied ? "s2" : undefined}
+        className={isCopied ? "s2" : main ? "main" : undefined}
         onClick={() => {
           if (works[action]?.(false) ?? true) void run[action](document.body)
         }}
@@ -716,25 +799,30 @@ export function App({ initial }: { initial: Settings }) {
       </button>
     )
   }
-  const requestActions: {
+  const openActions: {
     label: string
     dialog: DialogKind
     off?: boolean
     action?: ActionName
   }[] = [
-    { label: "Rename", dialog: "rename", off: !current || busy },
+    // The name of an environment is in its editor.
+    ...(inEditor
+      ? []
+      : [
+          { label: "Rename", dialog: "rename", off: !current || busy } as const,
+        ]),
     {
       label: "Duplicate",
       dialog: "duplicate",
-      off: !current,
-      action: "request_clone",
+      off: !current && !environments.current,
+      action: inEditor ? "env_clone" : "request_clone",
     },
     { label: "Discard changes", dialog: "discard", off: !dirty },
     {
       label: "Delete",
       dialog: "delete",
-      off: !current || busy,
-      action: "request_delete",
+      off: (!current && !environments.current) || busy,
+      action: inEditor ? "env_delete" : "request_delete",
     },
   ]
 
@@ -750,26 +838,33 @@ export function App({ initial }: { initial: Settings }) {
     commands: () => ({
       placeholder: "Search commands",
       items: [
-        ...(current
+        ...(current || inEditor
           ? [
               busy
                 ? { group: "Request", label: "Cancel request", run: cancel }
-                : {
-                    group: "Request",
-                    label: "Send request",
-                    shortcut: keyFor("request_send"),
-                    run: () => void send(),
-                  },
+                : inEditor
+                  ? {
+                      group: "Environment",
+                      label: "New environment…",
+                      shortcut: keyFor("env_new"),
+                      run: () => setDialog("new-environment"),
+                    }
+                  : {
+                      group: "Request",
+                      label: "Send request",
+                      shortcut: keyFor("request_send"),
+                      run: () => void send(),
+                    },
               ...(dirty
                 ? [
                     {
-                      label: "Save request",
-                      shortcut: keyFor("request_save"),
-                      run: () => void save(),
+                      label: inEditor ? "Save environment" : "Save request",
+                      shortcut: keyFor(inEditor ? "env_save" : "request_save"),
+                      run: () => void saveOpen(),
                     },
                   ]
                 : []),
-              ...requestActions
+              ...openActions
                 .filter(({ off }) => !off)
                 .map(({ label, dialog, action }) => ({
                   label: `${label}…`,
@@ -778,7 +873,7 @@ export function App({ initial }: { initial: Settings }) {
                 })),
             ]
           : []),
-        ...(collection
+        ...(collection && !inEditor
           ? [
               {
                 group: "Create",
@@ -791,6 +886,10 @@ export function App({ initial }: { initial: Settings }) {
                 shortcut: keyFor("folder_new"),
                 run: () => setDialog("new-folder"),
               },
+            ]
+          : []),
+        ...(collection
+          ? [
               {
                 group: "Go to",
                 label: "Find request…",
@@ -802,6 +901,7 @@ export function App({ initial }: { initial: Settings }) {
                 shortcut: keyFor("env_picker"),
                 run: () => setPicker("environments"),
               },
+              editorItem,
             ]
           : []),
         {
@@ -877,6 +977,7 @@ export function App({ initial }: { initial: Settings }) {
           active: !environment,
           run: () => switchEnvironment(undefined),
         },
+        editorItem,
       ],
     }),
     themes: () => ({
@@ -926,8 +1027,9 @@ export function App({ initial }: { initial: Settings }) {
           <ChevronDown size={14} />
         </button>
         <span className="space" data-tauri-drag-region />
-        {dirty && (
-          <button onClick={() => void save()}>
+        {/* The one of an environment is always in the footer. */}
+        {dirty && !inEditor && (
+          <button onClick={() => void saveOpen()}>
             <span className="label">
               Save <kbd>{keyFor("request_save")}</kbd>
             </span>
@@ -950,7 +1052,8 @@ export function App({ initial }: { initial: Settings }) {
 
       <aside data-pane="sidebar" data-jump="s" tabIndex={-1}>
         <nav
-          aria-label="Requests"
+          aria-label={inEditor ? "Environments" : "Requests"}
+          data-wraps={inEditor || undefined}
           onClick={({ target }) =>
             // Safari's engine does not do this, and the arrows start here.
             (target as Element).closest<HTMLElement>(".row")?.focus()
@@ -970,10 +1073,21 @@ export function App({ initial }: { initial: Settings }) {
           {dir && !collection && !loadError && (
             <p className="hint">Loading requests…</p>
           )}
-          {collection && !collection.tree.length && (
-            <p className="hint">No requests here yet.</p>
+          {inEditor ? (
+            <EnvironmentList
+              environments={environments}
+              list={collection?.environments ?? []}
+              onMenu={setMenuAt}
+              onNew={() => setDialog("new-environment")}
+            />
+          ) : (
+            <>
+              {collection && !collection.tree.length && (
+                <p className="hint">No requests here yet.</p>
+              )}
+              {renderTree(collection?.tree ?? [])}
+            </>
           )}
-          {renderTree(collection?.tree ?? [])}
         </nav>
       </aside>
       <Divider
@@ -988,8 +1102,12 @@ export function App({ initial }: { initial: Settings }) {
         valueAt={({ clientX }) => clientX - 4}
       />
 
-      <main aria-label={current?.request.name}>
-        {current ? (
+      <main
+        aria-label={current?.request.name ?? environments.current?.file.name}
+      >
+        {inEditor ? (
+          <EnvironmentEditor environments={environments} />
+        ) : current ? (
           <>
             <UrlField
               key={key}
@@ -1087,8 +1205,8 @@ export function App({ initial }: { initial: Settings }) {
       {menuAt && (
         <Menu
           {...menuAt}
-          label="Request actions"
-          items={requestActions.map(({ label, dialog, off }) => ({
+          label={inEditor ? "Environment actions" : "Request actions"}
+          items={openActions.map(({ label, dialog, off }) => ({
             label,
             off,
             run: () => setDialog(dialog),
@@ -1097,6 +1215,18 @@ export function App({ initial }: { initial: Settings }) {
         />
       )}
       {dialog === "shortcuts" && <Shortcuts keys={keys} onClose={close} />}
+      {inEditor &&
+        (dialog === "new-environment" ||
+          dialog === "duplicate" ||
+          dialog === "delete" ||
+          dialog === "discard" ||
+          dialog === "conflict") && (
+          <EnvironmentDialogs
+            environments={environments}
+            dialog={dialog}
+            onClose={close}
+          />
+        )}
       {dialog === "new-request" && (
         <Dialog
           title="New request"
@@ -1235,10 +1365,13 @@ export function App({ initial }: { initial: Settings }) {
           onClose={close}
           onConfirm={quit}
         >
-          <p>These requests have unsaved changes:</p>
+          <p>These have unsaved changes:</p>
           <ul>
             {unsaved.map(([target, open]) => (
               <li key={target}>{open.request.name}</li>
+            ))}
+            {environments.unsaved.map((name) => (
+              <li key={`environment ${name}`}>{name} (environment)</li>
             ))}
           </ul>
         </Dialog>

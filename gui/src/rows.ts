@@ -1,6 +1,9 @@
+import type { EnvironmentRow } from "../../src/app/serve"
 import type { FormEntry, KvEntry, ParamEntry } from "../../src/schema"
 
-export type Row = ParamEntry & { type?: FormEntry["type"] }
+export type Row = ParamEntry & {
+  type?: FormEntry["type"] | EnvironmentRow["type"]
+} & Pick<EnvironmentRow, "origin" | "status">
 
 export const headersToRows = (headers: Record<string, KvEntry>): Row[] =>
   Object.entries(headers).map(([name, entry]) => ({ name, ...entry }))

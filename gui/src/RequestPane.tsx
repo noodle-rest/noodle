@@ -284,7 +284,7 @@ function BodyTab({
             edit({
               formData: rows.map((row): FormEntry => ({
                 ...row,
-                type: row.type ?? "text",
+                type: row.type === "file" ? "file" : "text",
               })),
             })
           }

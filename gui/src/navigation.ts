@@ -12,6 +12,8 @@ export type Pane = "sidebar" | "url" | "request" | "response"
 const TEXT =
   'textarea, .cm-content, input:not([type="checkbox"], [type="radio"])'
 const ROW = ".toolbar, .kv, .setting"
+/** The text of the bar at the top: an address, or the name of an environment. */
+const BAR_TEXT = ".cm-content, input"
 const ITEMS: Record<Pane, string> = {
   sidebar: ".row",
   url: ".none",
@@ -62,6 +64,9 @@ function setText(field: HTMLElement, text: string) {
   field.dispatchEvent(new Event("input", { bubbles: true }))
 }
 
+/** The type of a variable, the last stop of Tab in its row. */
+export const TYPE = ".secrets .flip:enabled"
+
 const fieldsOf = (row: Element) =>
   all(row, TEXT).filter((field) => !field.matches(":disabled, :read-only"))
 
@@ -83,9 +88,12 @@ let visited: { row: HTMLElement; open: Element | null } | null = null
 const openRow = () => document.querySelector('.row[aria-current="true"]')
 
 export function noteFocus(target: Element) {
-  const row = target.closest<HTMLElement>(".row")
-  if (row) visited = { row, open: openRow() }
-  const edited = isTyping(target) ? target.closest(ROW) : null
+  const link = target.closest<HTMLElement>(".row")
+  if (link) visited = { row: link, open: openRow() }
+  const row = target.closest(ROW)
+  const edits =
+    isTyping(target) || (row === editing?.row && target.matches(TYPE))
+  const edited = edits ? row : null
   if (edited !== (editing?.row ?? null))
     editing = edited && { row: edited, texts: fieldsOf(edited).map(textOf) }
 }
@@ -98,7 +106,7 @@ function sidebarRow(root: Element) {
   return (open ?? root.querySelector(".row")) as HTMLElement | null
 }
 
-/** Focuses the first thing of a pane, or its last one in the address bar. */
+/** Focuses the first thing of a pane; backward, the text of the bar at the top. */
 export function enterPane(name: Pane, backward = false): boolean {
   const root = paneElement(name)
   if (!root) return false
@@ -107,7 +115,7 @@ export function enterPane(name: Pane, backward = false): boolean {
     name === "sidebar"
       ? sidebarRow(root)
       : name === "url"
-        ? find(backward ? ".cm-content" : ".pick")
+        ? find(backward ? BAR_TEXT : ".pick, .title input")
         : (find(ITEMS[name]) ?? find(".cm-content") ?? find(".scroll"))
   ;(target ?? root).focus()
   return true
@@ -123,8 +131,8 @@ function finish(row: HTMLElement, undo: boolean) {
       if (text !== undefined && text !== textOf(field))
         flushSync(() => setText(field, text))
     })
-  const remove = row.querySelector<HTMLElement>(".icon-button:enabled")
-  if (row.matches(".kv") && remove && fieldsOf(row).every((f) => !textOf(f)))
+  const remove = row.querySelector<HTMLElement>(".remove:enabled")
+  if (row.matches(".kv") && remove && all(row, TEXT).every((f) => !textOf(f)))
     flushSync(() => remove.click())
   row.focus()
 }
@@ -134,6 +142,8 @@ function editRow(row: HTMLElement, key: string) {
     return row.querySelector<HTMLElement>(".check:enabled")?.click()
   const [field] = fieldsOf(row)
   if (field) return key === "Enter" ? editText(field) : undefined
+  // A secret of the process environment has nothing to edit.
+  if (row.matches(".kv")) return
   const choices = all(row, 'input[type="radio"]')
   const chosen = choices.findIndex((choice) => choice.matches(":checked"))
   if (choices.length) choices[(chosen + 1) % choices.length]!.click()
@@ -164,7 +174,8 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   const typing = isTyping(target)
   const row = target.closest<HTMLElement>(ROW)
 
-  if (typing && row) {
+  const onType = target.matches(TYPE) && /^(Tab|Escape)$/.test(key)
+  if (row && (typing || onType)) {
     if (key === "Escape") finish(row, true)
     else if (key === "Enter") {
       // A line of a description, or one more tag.
@@ -173,10 +184,12 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
       finish(row, false)
     } else if (key !== "Tab") return false
     else if (target.matches("textarea")) finish(row, false)
-    else if (!shiftKey) {
-      const fields = fieldsOf(row)
-      const next = fields[(fields.indexOf(target) + 1) % fields.length]!
-      if (next !== target) editText(next)
+    else if (!shiftKey || !typing) {
+      const fields = [...fieldsOf(row), ...all(row, TYPE)]
+      const at = fields.indexOf(target) + (shiftKey ? -1 : 1)
+      const next = fields.at(at % fields.length)!
+      if (next.matches(TYPE)) next.focus()
+      else editText(next)
     } else {
       const tab = root?.querySelector<HTMLElement>(
         '.tabs [aria-pressed="true"]',
@@ -195,9 +208,14 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
       body.focus()
       return true
     }
-    const onUrl = target.matches(".cm-content")
-    if (active === "url" && root?.contains(target) && onUrl === shiftKey)
-      return enterPane("url", !shiftKey)
+    if (active === "url" && root?.contains(target)) {
+      const bar = all(root, `.pick, ${BAR_TEXT}`)
+      const last = bar.at(-1)
+      if ((target === last) === shiftKey) {
+        ;(shiftKey ? bar[0] : last)?.focus()
+        return true
+      }
+    }
     const order = panes()
     const at = order.indexOf(root!) + (shiftKey ? -1 : 1)
     const next = order[(at + order.length) % order.length]
@@ -262,12 +280,13 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   if (!items[next]) return false
   // Only lists that can grow, and the history, go around.
   const around = at >= 0 && (key === "ArrowDown") !== next > at
-  const wraps = active === "response" || items[at]?.matches(".kv")
+  const wraps =
+    active === "response" || items[at]?.matches(".kv, [data-wraps] *")
   if (around && key.startsWith("Arrow") && !wraps) next = at
   const item = items[next]!
   item.focus()
-  if (active === "sidebar" && !item.ariaExpanded && item !== openRow())
-    item.click()
+  // Not a folder, and not the row that creates an environment.
+  if (item.matches("[aria-current]") && item !== openRow()) item.click()
   return true
 }
 
@@ -278,5 +297,9 @@ export function jumpTo(letter: string): boolean {
   if (!target?.offsetParent || !pane) return false
   const name = pane.dataset.pane as Pane
   if (target.matches(".tabs button")) target.click()
-  return enterPane(name, target.matches(".var-input"))
+  if (target.matches(".pick")) {
+    target.focus()
+    return true
+  }
+  return enterPane(name, target.matches(".var-input, .title"))
 }

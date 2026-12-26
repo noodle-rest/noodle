@@ -11,7 +11,11 @@ type Result<K extends Method> = Awaited<ReturnType<ServeMethods[K]>>
 export type Collection = Result<"open">
 export type TreeItem = Collection["tree"][number]
 export type Settings = Result<"settings">
-export type { OpenRequest, SendResult } from "../../src/app/serve"
+export type {
+  EnvironmentFile,
+  OpenRequest,
+  SendResult,
+} from "../../src/app/serve"
 
 export class NoodleError extends Error {
   constructor(

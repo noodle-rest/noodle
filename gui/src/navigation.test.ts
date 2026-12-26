@@ -1,11 +1,11 @@
 import { expect, it } from "bun:test"
+import { ENVIRONMENT_JUMPS } from "./Environments"
 import { REQUEST_JUMPS } from "./RequestPane"
 import { RESPONSE_JUMPS } from "./ResponsePane"
 
 // Not a plain import: its terminal elements do not pass the types of this app.
-const { REQUEST_TAB_HINTS, RESPONSE_TAB_HINTS } = await import(
-  String("../../src/ui/useJumpMode")
-)
+const { getAvailableTargets, REQUEST_TAB_HINTS, RESPONSE_TAB_HINTS } =
+  await import(String("../../src/ui/useJumpMode"))
 
 it("jumps with the letters of the terminal app", () => {
   const { headers, params, pathParams, body, auth, settings } =
@@ -20,4 +20,12 @@ it("jumps with the letters of the terminal app", () => {
   ])
   for (const [tab, letter] of Object.entries(RESPONSE_JUMPS))
     expect(letter).toBe(RESPONSE_TAB_HINTS[tab.toLowerCase()])
+
+  const { name, color, variables } = ENVIRONMENT_JUMPS
+  const targets = getAvailableTargets(false, null, false, true)
+  expect([name, color, variables].map((key) => targets.get(key).kind)).toEqual([
+    "env-name",
+    "env-color",
+    "env-vars",
+  ])
 })

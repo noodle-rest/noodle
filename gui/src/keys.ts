@@ -26,6 +26,13 @@ export const ACTIONS = {
   browse_toggle_form_type: ["Request", "Form row: text or file", "ctrl+t"],
   browse_revert_all: ["Request", "Discard changes", "ctrl+r"],
   global_undo_all: ["Request", "Discard changes of all requests", "ctrl+z"],
+  env_editor: ["Environments", "Edit environments", "f3"],
+  env_save: ["Environments", "Save", "ctrl+s"],
+  env_new: ["Environments", "New environment", "ctrl+n"],
+  env_clone: ["Environments", "Duplicate", "ctrl+k"],
+  env_delete: ["Environments", "Delete", "ctrl+w"],
+  env_secret: ["Environments", "Selected variable: plain or secret", "s"],
+  env_reveal: ["Environments", "Show or hide the selected secret", "r"],
   sidebar_toggle: ["View", "Show or hide the sidebar", "ctrl+b"],
   pane_expand: ["View", "Expand the active pane", "f2"],
   layout_toggle: ["View", "Change layout", "ctrl+l"],
@@ -73,13 +80,21 @@ export function appKeys(changed: KeybindOverrides): Keys {
     return usable === null ? [] : [[name, usable] as const]
   })
   const changedKeys = new Map<ActionName, string>(own)
-  const taken = new Set(changedKeys.values())
+  // The editor of environments and the requests are never open together.
+  const areas = new Set(["Request", "Environments"])
+  const apart = (one: ActionName, other: ActionName) => {
+    const [a] = ACTIONS[one]
+    const [b] = ACTIONS[other]
+    return a !== b && areas.has(a) && areas.has(b)
+  }
+  const isTaken = (key: string, name: ActionName) =>
+    own.some(([other, used]) => used === key && !apart(name, other))
   return Object.fromEntries(
     actionNames.map((name) => {
       const key = changedKeys.get(name)
       if (key !== undefined) return [name, key ? [key] : []]
       const [, , ...keys] = ACTIONS[name] as string[]
-      return [name, keys.filter((key) => !taken.has(key))]
+      return [name, keys.filter((key) => !isTaken(key, name))]
     }),
   ) as Keys
 }

@@ -28,6 +28,11 @@ it("uses the changed keys of keybinds.yml before its own", () => {
   // Keys that the app cannot use leave its own in place.
   expect(keys.layout_toggle).toEqual(["ctrl+l"])
   expect(keys.env_picker).toEqual(["e"])
+  // A key can do one thing for requests and another for environments.
+  expect(appKeys({ request_new: "ctrl+k" })).toMatchObject({
+    request_clone: [],
+    env_clone: ["ctrl+k"],
+  })
 })
 
 it("reads key presses and leaves typing alone", () => {

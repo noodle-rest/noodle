@@ -10,6 +10,13 @@ import {
 } from "../config"
 import { slugify } from "../converters/shared"
 import { env } from "../env"
+import {
+  cloneEnvironmentWithSecrets,
+  deleteEnvironmentWithSecrets,
+  environmentDraft,
+  newVarId,
+  saveEnvironmentDraft,
+} from "../env/edit"
 import { listEnvironmentsWithColors } from "../env/listWithColors"
 import { STREAM_RETAIN_LIMIT } from "../executionBounds"
 import {
@@ -21,6 +28,7 @@ import {
   loadTimeline,
   loadTimelineBody,
   moveTimeline,
+  renameTimelineEnvironment,
   saveFolder,
   saveRequest,
   saveSettings,
@@ -38,6 +46,7 @@ import type {
   NetworkEvent,
   Request,
   Response,
+  SecretStatus,
   TimelineBodyRef,
 } from "../schema"
 import { createScriptSourceResolver } from "../scriptSourceResolver"
@@ -56,7 +65,7 @@ import {
   saveExpandedFolders,
   saveLastRequest,
 } from "../ui/tabs/uiState"
-import { getNoodleConfigDir } from "../userPath"
+import { getNoodleConfigDir, validateFilenameSegment } from "../userPath"
 import * as yaml from "../yaml"
 import {
   closeCookieJar,
@@ -96,6 +105,25 @@ export interface OpenRequest {
   version: string
 }
 
+export interface EnvironmentRow {
+  name: string
+  /** Empty for a stored secret: its value leaves noodle only through revealSecret. */
+  value: string
+  enabled: boolean
+  type: "text" | "secret"
+  /** The name in the file, for a row that comes from it. */
+  origin?: string
+  /** Where the value of a secret in the file comes from. */
+  status?: SecretStatus
+}
+
+export interface EnvironmentFile {
+  name: string
+  color?: string
+  rows: EnvironmentRow[]
+  version: string
+}
+
 class ServeError extends Error {
   constructor(
     message: string,
@@ -129,8 +157,13 @@ async function changedKeybinds(): Promise<{
   }
 }
 
+// The disk lists them in another order after each save.
+const byName = (a: string, b: string) => a.localeCompare(b)
+
+const environmentsIn = (root: string) => join(root, ".environments")
+
 const loadWithoutVault = (root: string, name: string) =>
-  env.loadEnvironment(join(root, ".environments"), name, {
+  env.loadEnvironment(environmentsIn(root), name, {
     resolveSecrets: false,
   })
 
@@ -141,6 +174,29 @@ const secretNames = ({ secretVars = {} }: Environment) =>
 async function variableNames(root: string, name: string) {
   const loaded = await loadWithoutVault(root, name).catch(() => undefined)
   return loaded && [...Object.keys(loaded.vars), ...secretNames(loaded)]
+}
+
+/** The environment, with secret values that must not leave noodle, and its file. */
+async function readEnvironment(root: string, name: string) {
+  const dir = environmentsIn(root)
+  validateFilenameSegment(name)
+  // First, so that a change while the vault answers shows as a conflict later.
+  const text = await readFile(join(dir, `${name}.env`), "utf8")
+  const loaded = environmentDraft(await env.loadEnvironment(dir, name))
+  const file: EnvironmentFile = {
+    name,
+    color: loaded.draft.color,
+    rows: loaded.draft.varRows.map((row) => ({
+      name: row.key,
+      value: row.secret ? "" : row.value,
+      enabled: row.enabled,
+      type: row.secret ? "secret" : "text",
+      origin: row.key,
+      status: row.secretStatus,
+    })),
+    version: createHash("sha256").update(text).digest("hex"),
+  }
+  return { ...loaded, file }
 }
 
 async function readRequest(root: string, id: string): Promise<OpenRequest> {
@@ -183,6 +239,12 @@ async function saveNew(root: string, request: Request) {
     if (error.cause?.code !== "EEXIST") throw error
     throw new Error(`"${request.id}" already exists`, { cause: error })
   })
+}
+
+async function assertNewEnvironment(dir: string, name: string) {
+  if (!name) throw new Error("Environment name is required")
+  if ((await env.listEnvironments(dir)).includes(name))
+    throw new Error(`An environment named "${name}" already exists`)
 }
 
 // "requests.send: ..." names the function, which means nothing in a window.
@@ -381,12 +443,12 @@ export function createServer(emit: (event: ServeEvent) => void) {
       return {
         tree: collectionTree(collection.items),
         environments: await Promise.all(
-          (await listEnvironmentsWithColors(join(root, ".environments"))).map(
-            async (item) => ({
+          (await listEnvironmentsWithColors(environmentsIn(root)))
+            .toSorted((a, b) => byName(a.name, b.name))
+            .map(async (item) => ({
               ...item,
               variables: await variableNames(root, item.name),
-            }),
-          ),
+            })),
         ),
         environment: settings.environment,
         tlsVerify: settings.tls?.verify ?? true,
@@ -406,6 +468,133 @@ export function createServer(emit: (event: ServeEvent) => void) {
         await saveLastRequest(root, params.lastRequest)
       if (params.expandedFolders)
         await saveExpandedFolders(root, new Set(params.expandedFolders))
+    },
+
+    async environment({ dir, name }: { dir: string; name: string }) {
+      const root = await requireCollectionRoot(dir)
+      return (await readEnvironment(root, name)).file
+    },
+
+    /** The value of one secret, for a person who asks to see it. */
+    async revealSecret(params: { dir: string; name: string; secret: string }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { draft } = await readEnvironment(root, params.name)
+      const row = draft.varRows.find(({ key }) => key === params.secret)
+      if (!row?.secret || !row.value)
+        throw new Error(`"${params.secret}" has no stored value`)
+      return row.value
+    },
+
+    // Without a version, the save replaces whatever is on disk.
+    async saveEnvironment(params: {
+      dir: string
+      name: string
+      draft: Pick<EnvironmentFile, "name" | "color" | "rows">
+      version?: string
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const dir = environmentsIn(root)
+      const { version } = params
+      const from = params.name
+      const to = params.draft.name.trim()
+      if (!to) throw new Error("Environment name is required")
+      await env.withEnvironmentLock(dir, async () => {
+        const { original, file } = await readEnvironment(root, from)
+        if (version !== undefined && file.version !== version)
+          throw new ServeError("The environment changed on disk.", "conflict")
+        if (to !== from) await assertNewEnvironment(dir, to)
+        const varRows = params.draft.rows.map((row) => {
+          const key = row.name.trim()
+          if (!key) throw new Error("Enter a name for each variable")
+          const before = original.varRows.find((it) => it.key === row.origin)
+          // Only the app knows which values it did not see: this row can have
+          // become a secret on disk since then.
+          const unseen = !!row.status && !row.value
+          if (unseen && !before)
+            throw new Error(`Enter the value of "${key}", which is gone`)
+          const value = unseen ? before!.value : row.value
+          const status = before?.secretStatus ?? "missing"
+          return {
+            id: before?.id ?? newVarId(),
+            key,
+            value,
+            enabled: row.enabled,
+            secret: row.type === "secret",
+            secretStatus: !row.enabled
+              ? ("disabled" as const)
+              : status === "disabled"
+                ? ("missing" as const)
+                : status,
+            valueChanged: before?.secret && value !== before.value,
+          }
+        })
+        await saveEnvironmentDraft(
+          dir,
+          { name: to, color: params.draft.color, varRows },
+          original,
+        )
+      })
+      let warning: string | undefined
+      if (to !== from) {
+        // The rename is done, so a failure here must not look like a failed save.
+        const activate = async () => {
+          const settings = await loadSettings(root)
+          if (settings.environment === from)
+            await saveSettings(root, { ...settings, environment: to })
+        }
+        await activate().catch(() => {
+          warning = `Renamed ${from} to ${to}, but the settings could not be updated`
+        })
+        await renameTimelineEnvironment(root, from, to).catch(() => {
+          warning = `Renamed ${from} to ${to}, but some saved history still has the old name`
+        })
+      }
+      return { ...(await readEnvironment(root, to)).file, warning }
+    },
+
+    async createEnvironment(params: {
+      dir: string
+      name: string
+      color?: string
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const dir = environmentsIn(root)
+      const name = params.name.trim()
+      await assertNewEnvironment(dir, name)
+      const { color } = params
+      await env.saveEnvironment(
+        dir,
+        { name, vars: {}, color },
+        { mode: "create" },
+      )
+      return { name }
+    },
+
+    async cloneEnvironment(params: {
+      dir: string
+      source: string
+      name: string
+      copySecrets: boolean
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const dir = environmentsIn(root)
+      const name = params.name.trim()
+      await assertNewEnvironment(dir, name)
+      const { source, copySecrets } = params
+      await cloneEnvironmentWithSecrets(dir, source, name, copySecrets)
+      return { name }
+    },
+
+    async deleteEnvironment({ dir, name }: { dir: string; name: string }) {
+      const root = await requireCollectionRoot(dir)
+      const environments = environmentsIn(root)
+      await deleteEnvironmentWithSecrets(environments, name)
+      const settings = await loadSettings(root)
+      if (settings.environment !== name) return
+      const [environment] = (await env.listEnvironments(environments)).toSorted(
+        byName,
+      )
+      await saveSettings(root, { ...settings, environment })
     },
 
     /** Why a JSON body would not be valid when sent; the values stay in noodle. */

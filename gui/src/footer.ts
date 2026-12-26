@@ -11,6 +11,8 @@ export interface Hint {
   /** A key that is always the same. */
   key?: string
   word: string
+  /** Whether it is the main action, drawn as a badge. */
+  main?: boolean
 }
 
 export const FOLD_KEY = isMac ? "⌃G" : "Ctrl+G"
@@ -26,6 +28,10 @@ const commands = hint("command_palette", "commands")
  * getFooterHints in keybindingHints.ts, laid out by StatusBar.tsx.
  */
 export function footerHints(state: {
+  /** Whether the environment editor is open. */
+  environments?: boolean
+  /** Whether the open environment has unsaved changes. */
+  dirty?: boolean
   pane: Pane
   focus: FocusKind
   /** Whether a collection is open. */
@@ -48,6 +54,35 @@ export function footerHints(state: {
       right: [],
     }
   if (!state.collection) return { left: [commands], right: [] }
+
+  if (state.environments) {
+    const create = hint("env_new", "new")
+    // On the right in every pane, unlike in the terminal app.
+    const right = [
+      ...(state.dirty ? [hint("browse_revert_all", "discard")] : []),
+      { ...hint("env_save", "save"), main: true },
+    ]
+    if (pane === "sidebar")
+      return {
+        left: [
+          create,
+          hint("env_clone", "clone"),
+          hint("env_delete", "delete"),
+        ],
+        right,
+      }
+    if (pane === "url") return { left: [create], right }
+    if (focus !== "row") return { left: [], right }
+    return {
+      left: [
+        { key: "Space", word: "toggle" },
+        hint("env_secret", "secret"),
+        hint("env_reveal", "reveal"),
+        hint("browse_delete", "revert"),
+      ],
+      right,
+    }
+  }
 
   const right = [hint("request_send", "send")]
   if (pane === "sidebar")

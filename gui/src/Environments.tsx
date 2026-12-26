@@ -1,0 +1,446 @@
+import { Plus } from "lucide-react"
+import { useRef, useState } from "react"
+import { VALID_COLORS } from "../../src/env/constants"
+import { Select, Setting, Switch } from "./controls"
+import { Dialog } from "./Dialog"
+import { call, NoodleError, type EnvironmentFile } from "./noodle"
+import { RowsEditor } from "./RowsEditor"
+
+/** The color comes from a file, so only a theme color name may enter the style. */
+export const colorOf = (color = "") =>
+  VALID_COLORS.has(color) ? `var(--${color})` : "var(--muted)"
+
+const COLORS = ["", ...VALID_COLORS].map((color) => ({
+  id: color,
+  label: color || "No color",
+  dot: colorOf(color),
+}))
+
+/** The letters of the jump mode. */
+export const ENVIRONMENT_JUMPS = { name: "m", color: "c", variables: "v" }
+
+interface OpenEnvironment {
+  file: EnvironmentFile
+  draft: EnvironmentFile
+}
+
+const isDirty = ({ file, draft }: OpenEnvironment) =>
+  file !== draft && JSON.stringify(file) !== JSON.stringify(draft)
+
+/** The file groups its rows by kind; on screen they stay where they were. */
+export function inOrder(
+  file: EnvironmentFile,
+  before: EnvironmentFile["rows"] = [],
+): EnvironmentFile {
+  const at = ({ name }: { name: string }) =>
+    before.findIndex((row) => row.name.trim() === name) >>> 0 // New ones go last.
+  return { ...file, rows: file.rows.toSorted((a, b) => at(a) - at(b)) }
+}
+
+/** The environments of a collection with their unsaved changes, which stay when the editor closes. */
+export function useEnvironments({
+  dir,
+  names,
+  active,
+  reload,
+  say,
+}: {
+  dir: string
+  names: string[]
+  active?: string
+  reload: () => Promise<unknown>
+  say: (text: string, error?: boolean) => void
+}) {
+  /** The environment in the editor, empty when there is none; null while it is closed. */
+  const [name, setName] = useState<string | null>(null)
+  /** Changes with each selection, but not when a save renames the environment. */
+  const [visit, setVisit] = useState(0)
+  const [all, setAll] = useState<Record<string, OpenEnvironment>>({})
+  const saving = useRef(false)
+  const keyOf = (name: string) => `${dir}\n${name}`
+  const key = keyOf(name ?? "")
+  const current = name === null ? undefined : all[key]
+  const dirty = !!current && isDirty(current)
+
+  const fail = (error: unknown) =>
+    say(error instanceof Error ? error.message : String(error), true)
+  const forget = (name: string) =>
+    setAll(({ [keyOf(name)]: _, ...rest }) => rest)
+  const show = (file: EnvironmentFile) =>
+    setAll((all) => ({ ...all, [keyOf(file.name)]: { file, draft: file } }))
+
+  /** Reads the file; unsaved changes always win over it. */
+  async function read(name: string) {
+    const read = await call("environment", { dir, name })
+    setAll((all) => {
+      const open = all[keyOf(name)]
+      if (open && isDirty(open)) return all
+      const file = inOrder(read, open?.file.rows)
+      return { ...all, [keyOf(name)]: { file, draft: file } }
+    })
+  }
+  function select(name: string) {
+    setName(name)
+    setVisit((visit) => visit + 1)
+    if (name) read(name).catch(fail)
+  }
+
+  async function save(overwrite = false) {
+    // A held key repeats, and the second save would find a changed file.
+    if (!current || (!dirty && !overwrite) || saving.current) return
+    const { file, draft } = current
+    saving.current = true
+    const { warning, ...written } = await call("saveEnvironment", {
+      dir,
+      name: file.name,
+      draft,
+      ...(!overwrite && { version: file.version }),
+    }).finally(() => {
+      saving.current = false
+    })
+    const saved = inOrder(written, draft.rows)
+    setAll(({ [key]: open, ...rest }) => {
+      // Keep what was typed while saving, on top of the rows that are now in the file.
+      const rows = open!.draft.rows.map((row) => {
+        const sent =
+          draft.rows.find((it) => row.origin && it.origin === row.origin) ?? row
+        const { origin, status } =
+          saved.rows.find((it) => it.name === sent.name.trim()) ?? {}
+        return { ...row, origin, status }
+      })
+      const newer = { ...open!.draft, rows, version: saved.version }
+      return {
+        ...rest,
+        [keyOf(saved.name)]: {
+          file: saved,
+          draft: open!.draft === draft ? saved : newer,
+        },
+      }
+    })
+    setName((open) => (open === file.name ? saved.name : open))
+    say(warning ?? `Saved ${saved.name}`)
+    await reload()
+  }
+
+  return {
+    name,
+    visit,
+    current,
+    dirty,
+    isDirty: (name: string) => {
+      const open = all[keyOf(name)]
+      return !!open && isDirty(open)
+    },
+    /** The names of those with unsaved changes, in every collection. */
+    unsaved: Object.values(all)
+      .filter(isDirty)
+      .map(({ file }) => file.name),
+    open: () => select(active ?? names[0] ?? ""),
+    close: () => setName(null),
+    select,
+    /** After the files changed: another one, when this one is gone. */
+    refresh: async (names: string[]) => {
+      if (saving.current) return
+      const gone = Object.values(all)
+        .filter((open) => isDirty(open) && open === all[keyOf(open.file.name)])
+        .map(({ file }) => file.name)
+        .filter((name) => !names.includes(name))
+      gone.forEach(forget)
+      if (gone.length)
+        say(
+          `Unsaved changes lost: another app renamed or deleted ${gone.join(", ")}`,
+          true,
+        )
+      if (name === null) return
+      if (names.includes(name)) await read(name)
+      else select(names[0] ?? "")
+    },
+    edit: (patch: Partial<EnvironmentFile>) =>
+      setAll((all) => {
+        const open = all[key]
+        if (!open) return all
+        return {
+          ...all,
+          [key]: { ...open, draft: { ...open.draft, ...patch } },
+        }
+      }),
+    save,
+    discard: async () => show(await call("environment", { dir, name: name! })),
+    create: async (color: string, name: string) => {
+      const made = await call("createEnvironment", {
+        dir,
+        name,
+        ...(color && { color }),
+      })
+      await reload()
+      select(made.name)
+    },
+    duplicate: async (target: string, copySecrets: boolean) => {
+      const source = name!
+      const made = await call("cloneEnvironment", {
+        dir,
+        source,
+        name: target,
+        copySecrets,
+      })
+      await reload()
+      select(made.name)
+    },
+    remove: async () => {
+      await call("deleteEnvironment", { dir, name: name! })
+      forget(name!)
+      await reload()
+      select(names.find((it) => it !== name) ?? "")
+    },
+    reveal: (secret: string) =>
+      call("revealSecret", { dir, name: current!.file.name, secret }).catch(
+        fail,
+      ),
+    fail,
+  }
+}
+
+export type Environments = ReturnType<typeof useEnvironments>
+
+export type EnvironmentDialog =
+  | "new-environment"
+  | "duplicate"
+  | "delete"
+  | "discard"
+  | "conflict"
+
+/** Saves, and asks what to do when the file changed meanwhile. */
+export const saveOrAsk = (
+  environments: Environments,
+  ask: (dialog: EnvironmentDialog) => void,
+) =>
+  environments.save().catch((error) => {
+    if (error instanceof NoodleError && error.code === "conflict")
+      ask("conflict")
+    else environments.fail(error)
+  })
+
+export function EnvironmentList({
+  environments,
+  list,
+  onMenu,
+  onNew,
+}: {
+  environments: Environments
+  list: { name: string; color?: string }[]
+  onMenu: (at: { x: number; y: number }) => void
+  onNew: () => void
+}) {
+  const { name: open, current, isDirty, select } = environments
+  return (
+    <ul style={{ "--depth": 0 } as React.CSSProperties}>
+      {list.map(({ name, color }) => (
+        <li key={name}>
+          <button
+            className="row"
+            aria-current={name === open}
+            onClick={() => select(name)}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              // The actions work on the open environment.
+              if (name !== open) select(name)
+              onMenu({ x: event.clientX, y: event.clientY })
+            }}
+          >
+            <span
+              className="dot color"
+              style={{
+                background: colorOf(
+                  name === open && current ? current.draft.color : color,
+                ),
+              }}
+            />
+            <span className="name">{name}</span>
+            {isDirty(name) && (
+              <span
+                className="dot"
+                role="img"
+                aria-label="Unsaved changes"
+                title="Unsaved changes"
+              />
+            )}
+          </button>
+        </li>
+      ))}
+      <li>
+        <button className="row" onClick={onNew}>
+          <Plus size={14} />
+          <span className="name">New environment</span>
+        </button>
+      </li>
+    </ul>
+  )
+}
+
+export function EnvironmentEditor({
+  environments,
+}: {
+  environments: Environments
+}) {
+  const { name, visit, current, edit, reveal } = environments
+  if (!current)
+    return (
+      <>
+        <div className="url" />
+        <p className="empty">
+          {name ? "Loading…" : "No environments yet. Create one in the list."}
+        </p>
+      </>
+    )
+  const { draft } = current
+  return (
+    <>
+      <div className="url" data-pane="url" tabIndex={-1}>
+        <div className="title" data-jump={ENVIRONMENT_JUMPS.name}>
+          <input
+            aria-label="Environment name"
+            placeholder="Environment name"
+            spellCheck={false}
+            value={draft.name}
+            onChange={(event) => edit({ name: event.target.value })}
+          />
+        </div>
+        <Select
+          look="badge"
+          jump={ENVIRONMENT_JUMPS.color}
+          aria-label="Color"
+          options={COLORS}
+          value={draft.color ?? ""}
+          onChange={(color) => edit({ color: color || undefined })}
+        />
+      </div>
+      <section
+        className="pane"
+        data-pane="request"
+        data-jump={ENVIRONMENT_JUMPS.variables}
+        aria-label="Variables"
+        tabIndex={-1}
+      >
+        <RowsEditor
+          key={visit}
+          nouns="variable"
+          rows={draft.rows}
+          onChange={(rows) =>
+            edit({
+              rows: rows.map((row) => ({
+                ...row,
+                type: row.type === "secret" ? "secret" : "text",
+              })),
+            })
+          }
+          reveal={reveal}
+        />
+      </section>
+    </>
+  )
+}
+
+export function EnvironmentDialogs({
+  environments,
+  dialog,
+  onClose,
+}: {
+  environments: Environments
+  dialog: EnvironmentDialog
+  onClose: () => void
+}) {
+  const { current, discard, create, duplicate, remove, save } = environments
+  const [copies, setCopies] = useState(false)
+  const nameField = (value = "") => (
+    <label>
+      <span>Name</span>
+      <input
+        className="field"
+        name="name"
+        defaultValue={value}
+        required
+        autoFocus
+      />
+    </label>
+  )
+  if (dialog === "new-environment")
+    return (
+      <Dialog
+        title="New environment"
+        confirm="Create"
+        onClose={onClose}
+        onConfirm={({ name, color }) => create(color!, name!)}
+      >
+        {nameField()}
+        <label>
+          <span>Color</span>
+          <Select name="color" options={COLORS} />
+        </label>
+      </Dialog>
+    )
+  if (!current) return null
+  const { name, rows } = current.file
+  if (dialog === "duplicate")
+    return (
+      <Dialog
+        title={`Duplicate ${name}`}
+        confirm="Duplicate"
+        onClose={onClose}
+        onConfirm={(values) => duplicate(values.name!, copies)}
+      >
+        {nameField(`${name} copy`)}
+        {rows.some(({ type }) => type === "secret") && (
+          <Setting label="Copy the secret values">
+            {(field) => (
+              <Switch {...field} checked={copies} onChange={setCopies} />
+            )}
+          </Setting>
+        )}
+      </Dialog>
+    )
+  if (dialog === "delete")
+    return (
+      <Dialog
+        title={`Delete ${name}?`}
+        confirm="Delete"
+        danger
+        onClose={onClose}
+        onConfirm={remove}
+      >
+        <p>
+          This deletes <code>{name}.env</code> and its stored secrets.
+        </p>
+      </Dialog>
+    )
+  if (dialog === "discard")
+    return (
+      <Dialog
+        title="Discard unsaved changes?"
+        confirm="Discard"
+        danger
+        onClose={onClose}
+        onConfirm={discard}
+      >
+        <p>{name} goes back to its saved version.</p>
+      </Dialog>
+    )
+  return (
+    <Dialog
+      title="This environment changed on disk"
+      confirm="Keep my version"
+      danger
+      onClose={onClose}
+      onConfirm={() => save(true)}
+      extra={{
+        label: "Load the file",
+        run: () => void discard().catch(environments.fail),
+      }}
+    >
+      <p>
+        Another app changed it after you opened it. Keeping your version
+        replaces the file, and deletes the stored values of secrets that your
+        version does not have. Loading the file discards your changes.
+      </p>
+    </Dialog>
+  )
+}

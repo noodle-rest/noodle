@@ -6,6 +6,8 @@ import { menuTarget } from "./menuKeys"
 export interface MenuItem {
   label: string
   className?: string
+  /** A color shown before the label. */
+  dot?: string
   off?: boolean
   /** Set on every item of a list to choose from. */
   chosen?: boolean
@@ -98,7 +100,7 @@ export function Menu({
       }}
     >
       <div>
-        {items.map(({ label, className, off, chosen, run }) => (
+        {items.map(({ label, className, dot, off, chosen, run }) => (
           <button
             key={label}
             type="button"
@@ -113,6 +115,7 @@ export function Menu({
               run()
             }}
           >
+            {dot && <span className="dot" style={{ background: dot }} />}
             <span className={className ? `name ${className}` : "name"}>
               {label}
             </span>

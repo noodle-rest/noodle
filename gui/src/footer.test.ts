@@ -13,6 +13,11 @@ const { bindingDefaults } = await import(String("../../src/ui/keybind"))
 const MISSING = ["visual", "results"]
 
 const focuses: Record<string, string> = { url: "urlbar" }
+const environmentFocuses: Record<string, string> = {
+  sidebar: "env-sidebar",
+  url: "env-header",
+  request: "env-vars",
+}
 const tabIds: Record<string, string> = { Path: "pathParams" }
 const modes: Record<FocusKind, string> = {
   none: "base",
@@ -29,10 +34,11 @@ function terminal(
   tab: string,
   bodyType: string | undefined,
   text: boolean,
+  environments = false,
 ) {
   const { footer } = getKeybindingHints({
-    view: "main",
-    focus: focuses[pane] ?? pane,
+    view: environments ? "env-editor" : "main",
+    focus: (environments ? environmentFocuses : focuses)[pane] ?? pane,
     paneMode: modes[focus],
     collectionMode: "collection",
     overlayActive: false,
@@ -93,4 +99,49 @@ it("shows the footer of the terminal app", () => {
     ])
     expect(right).toEqual([{ action: "request_send", word: "send" }])
   }
+})
+
+it("shows the footer of the terminal app for environments", () => {
+  for (const [pane, focus] of [
+    ["sidebar", "none"],
+    ["url", "none"],
+    ["url", "text"],
+    ["request", "none"],
+    ["request", "row"],
+    ["request", "text"],
+  ] as const) {
+    const { left, right } = footerHints({
+      environments: true,
+      pane,
+      focus,
+      requestTab: "Headers",
+      responseText: false,
+      collection: true,
+      overlay: false,
+      jumping: false,
+    })
+    expect([pane, focus, ...left.map(({ word }) => word)]).toEqual([
+      pane,
+      focus,
+      ...terminal(pane, focus, "Headers", undefined, false, true).filter(
+        (word) => word !== "save",
+      ),
+    ])
+    expect(right).toEqual([{ action: "env_save", word: "save", main: true }])
+  }
+})
+
+it("offers to discard the changes of an environment", () => {
+  const { right } = footerHints({
+    environments: true,
+    dirty: true,
+    pane: "request",
+    focus: "text",
+    requestTab: "Headers",
+    responseText: false,
+    collection: true,
+    overlay: false,
+    jumping: false,
+  })
+  expect(right.map(({ word }) => word)).toEqual(["discard", "save"])
 })
