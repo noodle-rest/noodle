@@ -175,16 +175,18 @@ export function RowsEditor({
                 setShown(undefined)
             }}
           >
-            <input
-              type="checkbox"
-              className="check"
-              aria-label={`Use ${row.name || nouns}`}
-              checked={row.enabled}
-              disabled={isNew || fixedNames}
-              onChange={(event) =>
-                change(index, { enabled: event.target.checked })
-              }
-            />
+            {!fixedNames && (
+              <input
+                type="checkbox"
+                className="check"
+                aria-label={`Use ${row.name || nouns}`}
+                checked={row.enabled}
+                disabled={isNew}
+                onChange={(event) =>
+                  change(index, { enabled: event.target.checked })
+                }
+              />
+            )}
             {hasPlainNames ? (
               <input
                 className="field mono"
