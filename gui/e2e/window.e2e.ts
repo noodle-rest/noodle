@@ -198,3 +198,14 @@ test("uses the keys of keybinds.yml", async ({ app, page }) => {
     await writeFile(file, "")
   }
 })
+
+test("finds a request with the button in the header", async ({ app, page }) => {
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Find a request" })
+    .click()
+  await page.getByPlaceholder("Find request").fill("list")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("main", { name: "List users" })).toBeVisible()
+  await expect(app.row("List users")).toBeVisible()
+})

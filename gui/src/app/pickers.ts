@@ -61,6 +61,7 @@ export function appPickers(app: AppState) {
   > = {
     commands: () => ({
       placeholder: "Search commands",
+      hint: `Noodle v${settings.version}`,
       items: [
         ...(current || inEditor
           ? [
