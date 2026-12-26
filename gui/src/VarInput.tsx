@@ -101,7 +101,6 @@ export function VarInput({
         singleLine,
         minimalSetup,
         support.current.of([]),
-        placeholderText(placeholder),
         EditorView.contentAttributes.of({
           "aria-label": label,
           "aria-multiline": "false",
@@ -113,7 +112,7 @@ export function VarInput({
       ],
     })
     return () => view.current?.destroy()
-  }, [label, placeholder])
+  }, [label])
 
   // The value can be a normalized form of the text, so it waits for the blur.
   useEffect(() => {
@@ -131,6 +130,7 @@ export function VarInput({
   useEffect(() => {
     view.current!.dispatch({
       effects: support.current.reconfigure([
+        placeholderText(placeholder),
         url
           ? markUrl(variables)
           : markVariables("part-variable", variables, body),

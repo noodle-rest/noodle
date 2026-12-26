@@ -191,12 +191,14 @@ export function RequestPane({
         <RowsEditor
           nouns="header"
           uniqueNames
+          variables={variables}
           rows={headersToRows(request.headers)}
           onChange={(rows) => edit({ headers: rowsToHeaders(rows) })}
         />
       ) : tab === "Params" ? (
         <RowsEditor
           nouns="parameter"
+          variables={variables}
           rows={request.params}
           onChange={(params) => edit({ params })}
         />
@@ -205,6 +207,7 @@ export function RequestPane({
           <RowsEditor
             nouns="path parameter"
             fixedNames
+            variables={variables}
             rows={pathParams}
             onChange={(rows) => edit({ pathParams: rows })}
           />

@@ -44,7 +44,7 @@ export function RowsEditor({
   /** The names come from elsewhere; only the values can be edited. */
   fixedNames?: boolean
   fileValues?: boolean
-  /** The values are part of the body, which completes variables and generated values. */
+  /** The values are part of the body, which completes generated values too. */
   body?: boolean
   variables?: string[]
   /** The rows can be secrets; this reads the value of a stored one. */
@@ -67,6 +67,8 @@ export function RowsEditor({
     if (shown?.stored) setShown({ ...shown, stored: undefined })
   }
 
+  // Header names are sent as they are, without replacing variables.
+  const hasPlainNames = !!(reveal || fixedNames || uniqueNames)
   const duplicates =
     uniqueNames || reveal ? duplicateNames(rows) : new Set<string>()
 
@@ -108,6 +110,7 @@ export function RowsEditor({
     <div className={reveal ? "rows secrets" : "rows"}>
       {(fixedNames ? rows : [...rows, BLANK]).map((row, index) => {
         const isNew = index === rows.length
+        const nameHint = isNew ? `Add ${nouns}` : "Name"
         const valueHint = hintOf(row)
         const stored = row.status === "keychain" || row.status === "process"
         const fixed = row.type === "secret" && row.status === "process"
@@ -118,7 +121,6 @@ export function RowsEditor({
           stored || (row.type === "secret" && (!!row.value || isShown))
         const valueInput = (
           <input
-            className={reveal ? undefined : "mono"}
             aria-label="Value"
             // Also after it stops being a secret, until it is saved.
             type={
@@ -164,15 +166,27 @@ export function RowsEditor({
                 change(index, { enabled: event.target.checked })
               }
             />
-            <input
-              className={reveal ? "field mono" : "mono"}
-              aria-label="Name"
-              aria-invalid={duplicates.has(row.name) || isMissing(row)}
-              placeholder={isNew ? `Add ${nouns}` : "Name"}
-              value={row.name}
-              readOnly={fixedNames || fixed}
-              onChange={(event) => change(index, { name: event.target.value })}
-            />
+            {hasPlainNames ? (
+              <input
+                className="field mono"
+                aria-label="Name"
+                aria-invalid={duplicates.has(row.name) || isMissing(row)}
+                placeholder={nameHint}
+                value={row.name}
+                readOnly={fixedNames || fixed}
+                onChange={({ target }) => change(index, { name: target.value })}
+              />
+            ) : (
+              <div className="field">
+                <VarInput
+                  label="Name"
+                  placeholder={nameHint}
+                  value={row.name}
+                  variables={variables}
+                  onChange={(name) => change(index, { name })}
+                />
+              </div>
+            )}
             {fileValues && (
               <Select
                 look="quiet"
@@ -183,18 +197,8 @@ export function RowsEditor({
                 onChange={(type) => change(index, { type })}
               />
             )}
-            {body ? (
-              <VarInput
-                label="Value"
-                placeholder={valueHint}
-                value={row.value}
-                variables={variables}
-                body={row.type === "file" ? undefined : "text"}
-                paths={row.type === "file"}
-                onChange={(value) => change(index, { value })}
-              />
-            ) : reveal ? (
-              <div className="field mono value">
+            {reveal ? (
+              <div className="field mono">
                 {valueInput}
                 {hasEye && (
                   <button
@@ -218,7 +222,17 @@ export function RowsEditor({
                 )}
               </div>
             ) : (
-              valueInput
+              <div className="field">
+                <VarInput
+                  label="Value"
+                  placeholder={valueHint}
+                  value={row.value}
+                  variables={variables}
+                  body={body && row.type !== "file" ? "text" : undefined}
+                  paths={row.type === "file"}
+                  onChange={(value) => change(index, { value })}
+                />
+              </div>
             )}
             {reveal && (
               <button

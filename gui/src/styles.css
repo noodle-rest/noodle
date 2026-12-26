@@ -508,7 +508,7 @@ main > .pane {
   align-items: center;
   gap: 6px;
   width: 100%;
-  height: 30px;
+  height: 32px;
   padding: 0 9px;
   background: none;
   border: 1px solid var(--line-input);
@@ -525,8 +525,13 @@ main > .pane {
 .field > .var-input {
   margin: 0 0 0 -6px;
 }
+/* Lower than in the URL bar, so that they do not fill the field. */
+.field :is(.part-variable, .part-path) {
+  padding-block: 1px;
+}
 .field > .var-input .cm-scroller {
-  line-height: 28px;
+  font-size: inherit;
+  line-height: 30px;
 }
 .field::placeholder {
   color: var(--muted);
@@ -548,8 +553,8 @@ main > .pane {
   font-variant-numeric: tabular-nums;
 }
 .field.number > :is(input, span) {
-  height: 28px;
-  line-height: 28px;
+  height: 30px;
+  line-height: 30px;
 }
 .field.number > input {
   text-align: right;
@@ -612,8 +617,8 @@ textarea.field {
   flex-wrap: wrap;
   gap: 4px;
   height: auto;
-  min-height: 30px;
-  padding: 3px;
+  min-height: 32px;
+  padding: 4px;
 }
 .field.tags > input {
   flex: 1 1 70px;
@@ -644,7 +649,7 @@ textarea.field {
 .choice {
   display: inline-flex;
   max-width: 100%;
-  height: 30px;
+  height: 32px;
   margin: 0;
   padding: 2px;
   border: 1px solid var(--line-input);
@@ -803,7 +808,7 @@ textarea.field {
   align-items: center;
   justify-content: space-between;
   gap: 6px 16px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 6px 0;
 }
 .setting > .what {
@@ -1157,43 +1162,22 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .pane > .rows:first-child {
   padding-top: 6px;
 }
+/* Like the rows of the settings, which use the same inputs. */
 .kv {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 38px;
-  border-bottom: 1px solid var(--line);
+  height: 44px;
 }
-.kv:focus-within {
-  border-color: var(--primary);
-}
-.kv input:not([type="checkbox"]) {
-  flex: 2;
+.kv .field:not(.pick) {
+  flex: 1;
   min-width: 0;
-}
-.kv input:not([type="checkbox"], .field) {
-  align-self: stretch;
-  padding: 0;
-  background: none;
-  border: 0;
-  outline: none;
-}
-.kv input[aria-label="Value"] {
-  flex: 3;
-}
-/* The text starts where the plain inputs have it. */
-.kv .var-input {
-  flex: 3;
-  margin: 0 0 0 -6px;
-}
-.kv .var-input .cm-scroller {
-  line-height: 35px;
 }
 .kv .pick {
   width: 66px;
   height: 26px;
 }
-.kv:has(> input[type="checkbox"]:not(:checked)) .mono {
+.kv:has(> input[type="checkbox"]:not(:checked)) .field {
   opacity: 0.5;
 }
 .kv > :is(:disabled, :has(:disabled)) {
@@ -1206,15 +1190,6 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   margin-right: -6px;
   opacity: 0;
 }
-/* Like the rows of the settings, which use the same inputs. */
-.secrets .kv {
-  height: 42px;
-  border: 0;
-}
-.secrets .value {
-  flex: 2; /* As wide as the name. */
-  min-width: 0;
-}
 .secrets .eye {
   width: 24px;
   height: 24px;
@@ -1222,8 +1197,8 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .secrets .flip {
   flex: none;
   justify-content: center;
-  width: 30px; /* As high as the inputs. */
-  height: 30px;
+  width: 32px; /* As high as the inputs. */
+  height: 32px;
   padding: 0;
   background: var(--hover);
   color: var(--muted);
@@ -1238,6 +1213,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   color: var(--warning);
 }
 .kv.process,
+.kv > input:read-only,
 .kv.process input {
   color: var(--muted);
 }
