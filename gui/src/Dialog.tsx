@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { keyLabel } from "./keys"
+import { isTyping } from "./navigation"
 
 /** Every modal of the app. */
 export function Dialog({
@@ -9,6 +10,7 @@ export function Dialog({
   confirm,
   danger,
   extra,
+  keys,
   onConfirm,
   onClose,
   children,
@@ -23,6 +25,8 @@ export function Dialog({
   danger?: boolean
   /** A second action, between Cancel and the main one. */
   extra?: { label: string; run: () => void }
+  /** What single letters do, outside texts. */
+  keys?: Record<string, () => void>
   /** The dialog stays open and shows the message when this fails. */
   onConfirm?: (values: Record<string, string>) => Promise<void> | void
   onClose: () => void
@@ -59,6 +63,10 @@ export function Dialog({
         if (own !== dialog.current || event.altKey) return
         const key = event.key.toLowerCase()
         const withCtrl = event.ctrlKey || event.metaKey
+        if (!withCtrl && keys?.[key] && !isTyping(event.target as Element)) {
+          event.preventDefault()
+          return event.repeat ? undefined : keys[key]()
+        }
         if (danger && !withCtrl && key === "n") return cancel()
         if (danger ? withCtrl || key !== "y" : !withCtrl || key !== "s") return
         event.preventDefault()

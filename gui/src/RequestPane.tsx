@@ -89,7 +89,7 @@ export function UrlField({
   edit: Edit
   /** Names in the active environment, when they are known. */
   variables?: string[]
-  /** The Send button. */
+  /** The buttons at the end. */
   children: ReactNode
 }) {
   return (

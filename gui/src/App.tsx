@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  CodeXml,
   Copy,
   Folder,
   FolderOpen,
@@ -39,6 +40,7 @@ import {
   type TreeItem,
 } from "./noodle"
 import { searchEditor } from "./CodeEditor"
+import { CodeGenerator } from "./CodeGenerator"
 import {
   actionNames,
   appKeys,
@@ -98,6 +100,7 @@ type DialogKind =
   | "quit"
   | "shortcuts"
   | "discard-all"
+  | "code"
 
 type Picker =
   | "commands"
@@ -932,6 +935,16 @@ export function App({ initial }: { initial: Settings }) {
       off: !current && !environments.current,
       action: inEditor ? "env_clone" : "request_clone",
     },
+    ...(inEditor
+      ? []
+      : [
+          {
+            label: "Generate code",
+            icon: CodeXml,
+            dialog: "code",
+            off: !current,
+          } as const,
+        ]),
     {
       label: "Discard changes",
       icon: Undo2,
@@ -1258,6 +1271,14 @@ export function App({ initial }: { initial: Settings }) {
               edit={edit}
               variables={variables}
             >
+              <button
+                className="icon-button"
+                aria-label="Generate code"
+                title="Generate code"
+                onClick={() => setDialog("code")}
+              >
+                <CodeXml />
+              </button>
               {busy ? (
                 <button className="send" onClick={cancel}>
                   Cancel
@@ -1420,6 +1441,14 @@ export function App({ initial }: { initial: Settings }) {
         >
           {requestFields(editing.current!.draft)}
         </Dialog>
+      )}
+      {current && dialog === "code" && (
+        <CodeGenerator
+          dir={dir}
+          request={current.draft}
+          environment={environment}
+          onClose={close}
+        />
       )}
       {current && dialog === "duplicate" && (
         <Dialog

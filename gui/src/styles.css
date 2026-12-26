@@ -1512,6 +1512,10 @@ dialog {
   border-radius: 12px;
   box-shadow: 0 24px 64px rgb(0 0 0 / 50%);
 }
+/* A click on its empty space focuses the dialog itself. */
+dialog:focus-visible {
+  outline: none;
+}
 dialog::backdrop {
   background: rgb(0 0 0 / 42%);
 }
@@ -1582,6 +1586,35 @@ dialog footer {
   justify-content: flex-end;
   gap: 6px;
   margin-top: 18px;
+}
+.code {
+  width: min(760px, calc(100vw - 40px));
+}
+.code .choices {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.code .choices .pick {
+  width: 170px;
+}
+/* One height, so that the dialog stays in place when the language changes. */
+.code :is(.editor, form > .error) {
+  height: min(380px, calc(100vh - 240px));
+}
+.code .editor {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.code .editor .cm-gutters {
+  background: var(--pop);
+}
+/* Close, at the top: last in the page, so that the language has the first focus. */
+.code footer > :last-child {
+  position: absolute;
+  top: 15px;
+  right: 20px;
 }
 .palette {
   width: min(600px, calc(100vw - 40px));
@@ -1759,7 +1792,7 @@ dialog footer {
 .editor .cm-panels-top {
   border-bottom: 1px solid var(--line);
 }
-.pane .editor .cm-panel.cm-search {
+:is(.pane, .code) .editor .cm-panel.cm-search {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1770,10 +1803,10 @@ dialog footer {
     system-ui,
     sans-serif;
 }
-.pane .editor .cm-panel.cm-search br {
+:is(.pane, .code) .editor .cm-panel.cm-search br {
   display: none;
 }
-.pane .editor .cm-panel.cm-search :is(.cm-textfield, .cm-button) {
+:is(.pane, .code) .editor .cm-panel.cm-search :is(.cm-textfield, .cm-button) {
   height: 28px;
   margin: 0;
   padding: 0 8px;
@@ -1783,17 +1816,17 @@ dialog footer {
   color: inherit;
   font-size: 13px;
 }
-.pane .editor .cm-panel.cm-search .cm-textfield {
+:is(.pane, .code) .editor .cm-panel.cm-search .cm-textfield {
   border: 1px solid var(--line-input);
 }
-.pane .editor .cm-panel.cm-search .cm-textfield:focus {
+:is(.pane, .code) .editor .cm-panel.cm-search .cm-textfield:focus {
   border-color: var(--primary);
   outline: none;
 }
-.pane .editor .cm-panel.cm-search .cm-button:hover {
+:is(.pane, .code) .editor .cm-panel.cm-search .cm-button:hover {
   background: var(--hover);
 }
-.pane .editor .cm-panel.cm-search label {
+:is(.pane, .code) .editor .cm-panel.cm-search label {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1801,7 +1834,7 @@ dialog footer {
   color: var(--muted);
   font-size: 13px;
 }
-.pane .editor .cm-panel.cm-search [name="close"] {
+:is(.pane, .code) .editor .cm-panel.cm-search [name="close"] {
   inset: 6px 8px auto auto;
   width: 28px;
   height: 28px;

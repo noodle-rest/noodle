@@ -11,6 +11,7 @@ import { keymap } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 import { basicSetup, EditorView } from "codemirror"
 import { useEffect, useRef } from "react"
+import { generatedCode } from "./generatedCode"
 import {
   completeVariables,
   markVariables,
@@ -22,6 +23,7 @@ const colors = syntaxHighlighting(
   HighlightStyle.define([
     { tag: [tags.propertyName, tags.tagName], color: "var(--secondary)" },
     { tag: [tags.string, tags.attributeValue], color: "var(--success)" },
+    { tag: tags.keyword, color: "var(--secondary)" },
     { tag: tags.number, color: "var(--warning)" },
     {
       tag: [tags.bool, tags.null, tags.attributeName, tags.character],
@@ -58,7 +60,8 @@ export function CodeEditor({
   onChange,
 }: {
   value: string
-  language?: "json" | "xml"
+  /** Code is generated code; in a script, "#" starts a comment. */
+  language?: "json" | "xml" | "code" | "script"
   label: string
   /** The text of a request body, with variables, `$random`, and `$time`. */
   template?: boolean
@@ -90,7 +93,9 @@ export function CodeEditor({
             : json()
           : language === "xml"
             ? xml()
-            : [],
+            : language
+              ? generatedCode[language]
+              : [],
         support.current.of([]),
         EditorState.readOnly.of(readOnly),
         EditorView.contentAttributes.of({ "aria-label": label }),
