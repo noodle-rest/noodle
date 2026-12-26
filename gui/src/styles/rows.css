@@ -3,7 +3,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 34px;
+  height: 35px; /* As much space above an input as below it. */
   border-bottom: 1px solid var(--line);
 }
 .kv .field:not(.pick) {
