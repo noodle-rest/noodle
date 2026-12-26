@@ -84,7 +84,7 @@ export function footerHints(state: {
     }
   }
 
-  const right = [hint("request_send", "send")]
+  // Send is on the button in the URL bar.
   if (pane === "sidebar")
     return {
       left: [
@@ -94,9 +94,9 @@ export function footerHints(state: {
         hint("request_delete", "delete"),
         save,
       ],
-      right,
+      right: [],
     }
-  if (pane === "url") return { left: [save], right }
+  if (pane === "url") return { left: [save], right: [] }
   if (pane === "request" && focus === "description")
     return {
       left: [
@@ -104,7 +104,7 @@ export function footerHints(state: {
         { key: "Tab", word: "done" },
         { key: "Esc", word: "cancel" },
       ],
-      right,
+      right: [],
     }
 
   const own: Hint[] = []
@@ -130,5 +130,5 @@ export function footerHints(state: {
     else own.push(revert, revertAll, save)
   } else if (requestTab === "Body" && /^(json|xml)$/.test(bodyType ?? "json"))
     own.push(fold)
-  return { left: [expand, ...own, commands], right }
+  return { left: [expand, ...own, commands], right: [] }
 }

@@ -13,7 +13,7 @@
   flex: none;
   gap: 10px;
 }
-/* Send keeps its place on the right. */
+/* The actions of an environment keep their place on the right. */
 .statusbar div:first-child {
   flex: 1;
   min-width: 0;

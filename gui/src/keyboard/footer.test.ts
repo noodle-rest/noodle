@@ -97,7 +97,7 @@ it("shows the footer of the terminal app", () => {
       name,
       ...terminal(pane, focus, requestTab, bodyType, responseText),
     ])
-    expect(right).toEqual([{ action: "request_send", word: "send" }])
+    expect(right).toEqual([])
   }
 })
 
