@@ -18,10 +18,16 @@ export function Sidebar({ app }: { app: AppState }) {
     opened,
     setMenuAt,
     leave,
+    sidebarHidden,
     ask,
   } = app
   return (
-    <aside data-pane="sidebar" data-jump="s" tabIndex={-1}>
+    <aside
+      data-pane="sidebar"
+      data-jump="s"
+      tabIndex={-1}
+      inert={sidebarHidden}
+    >
       <nav
         aria-label={inEditor ? "Environments" : "Requests"}
         data-wraps={inEditor || undefined}

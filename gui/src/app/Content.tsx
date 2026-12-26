@@ -71,6 +71,7 @@ export function Content({ app }: { app: AppState }) {
           <Split layout={settings.layout} full={full}>
             <RequestPane
               key={`request ${key}`}
+              hidden={full === "response"}
               request={current.draft}
               saved={current.request}
               edit={edit}
@@ -85,6 +86,7 @@ export function Content({ app }: { app: AppState }) {
             />
             <ResponsePane
               key={`response ${key}`}
+              hidden={full === "request"}
               dir={dir}
               id={selectedId!}
               result={current.result}

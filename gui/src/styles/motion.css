@@ -1,0 +1,148 @@
+/* Motion: only for what appears, leaves, or changes its place. Tabs, rows, and completions stay instant. */
+:root {
+  /* For what appears, and for what goes from one place to another. */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+  --move: 220ms;
+}
+
+/* Numbers and not lengths, so that dragging a divider stays instant. */
+@property --open {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --both {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --first {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+.app {
+  transition: --open var(--move) var(--ease-move);
+}
+.split {
+  transition:
+    --both var(--move) var(--ease-move),
+    --first var(--move) var(--ease-move);
+}
+/* What hides stays in view until the end; what shows is there at once, for the focus. */
+.no-sidebar > :is(aside, aside + .divider),
+.split.only-request > :not(:first-child),
+.split.only-response > :not(:last-child) {
+  transition: visibility 0s var(--move);
+}
+.folder .lucide-chevron-down {
+  transition: transform 150ms var(--ease);
+}
+
+dialog[open] {
+  animation: enter 180ms var(--ease);
+}
+dialog[open]::backdrop {
+  animation: fade-in 180ms;
+}
+/* Opened with the keyboard, many times a day. */
+.palette[open],
+.palette[open]::backdrop {
+  animation-duration: 120ms;
+}
+.menu[open] {
+  animation: grow 110ms var(--ease);
+  transform-origin: top left;
+}
+.notice:not(.leaving) {
+  animation: enter 220ms var(--ease);
+}
+.leaving {
+  color: var(--text);
+  overflow: hidden;
+  animation: leave 120ms ease-out forwards;
+}
+.leaving::backdrop {
+  animation: fade-out 120ms ease-out forwards;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes leave {
+  from {
+    opacity: var(--from);
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* The panes glide to the other layout; the rest does not change. */
+[data-pane="request"] {
+  view-transition-name: request;
+}
+[data-pane="response"] {
+  view-transition-name: response;
+}
+::view-transition-group(*) {
+  animation-duration: var(--move);
+  animation-timing-function: var(--ease-move);
+}
+/* The text keeps its size: each picture is cut off at the edge of its pane. */
+::view-transition-group(request),
+::view-transition-group(response) {
+  overflow: clip;
+  background: var(--backgroundPanel);
+  border-radius: 9px;
+}
+::view-transition-old(request),
+::view-transition-new(request),
+::view-transition-old(response),
+::view-transition-new(response) {
+  height: 100%;
+  object-fit: none;
+  object-position: top left;
+  /* Short, because both texts show while they cross. */
+  animation-duration: 90ms;
+}
+::view-transition-old(root) {
+  display: none;
+}
+::view-transition-new(root) {
+  animation: none;
+}
+
+/* Fades stay; nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --move: 0s;
+  }
+  .folder .lucide-chevron-down {
+    transition: none;
+  }
+  dialog[open],
+  .menu[open],
+  .notice:not(.leaving) {
+    animation-name: fade-in;
+  }
+}

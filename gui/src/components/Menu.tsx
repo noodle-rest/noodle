@@ -2,6 +2,7 @@ import { Check, type LucideIcon } from "lucide-react"
 import { useLayoutEffect, useRef } from "react"
 import { flushSync } from "react-dom"
 import { menuTarget } from "../keyboard/menuKeys"
+import { useExit } from "./useExit"
 
 export interface MenuItem {
   label: string
@@ -43,6 +44,7 @@ export function Menu({
   onClose: () => void
 }) {
   const menu = useRef<HTMLDialogElement>(null)
+  useExit(menu)
   const isList = items.some((item) => item.chosen !== undefined)
 
   useLayoutEffect(() => {
@@ -52,6 +54,7 @@ export function Menu({
     const { offsetWidth, offsetHeight, style } = element
     const flip = above !== undefined && y + offsetHeight > innerHeight - EDGE
     const top = flip ? above - offsetHeight : y
+    if (flip) style.transformOrigin = "bottom left"
     style.left = `${Math.max(EDGE, Math.min(x, innerWidth - offsetWidth - EDGE))}px`
     style.top = `${Math.max(EDGE, Math.min(top, innerHeight - offsetHeight - EDGE))}px`
     const chosen = element.querySelector<HTMLElement>('[aria-selected="true"]')

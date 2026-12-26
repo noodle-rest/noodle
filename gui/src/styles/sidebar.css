@@ -1,6 +1,8 @@
 /* Sidebar */
 aside {
   display: flex;
+  justify-self: end;
+  width: calc(var(--side) - var(--gap));
   flex-direction: column;
   min-height: 0;
   margin: 2px 0 2px var(--gap);

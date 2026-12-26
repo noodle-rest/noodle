@@ -1,7 +1,8 @@
 .app {
-  display: grid;
   /* A small window keeps room for the request. */
-  grid-template: 46px 1fr 40px / min(var(--sidebar), 40vw) var(--gap) 1fr;
+  --side: min(var(--sidebar), 40vw);
+  display: grid;
+  grid-template: 46px 1fr 40px / calc(var(--side) * var(--open)) var(--gap) 1fr;
   height: 100%;
 }
 
@@ -16,28 +17,34 @@ main {
 
 /* Request and response */
 .split {
+  /* --both is 1 with two panes in view, --first is 1 with only the first. */
+  --tracks: calc(var(--share) * var(--both) + 100% * var(--first))
+    calc(var(--gap) * var(--both)) minmax(0, 1fr);
   flex: 1;
   display: grid;
   min-height: 0;
 }
 .split.stacked {
-  grid-template-rows: var(--share) var(--gap) 1fr;
+  grid-template-rows: var(--tracks);
 }
 .split.side-by-side {
-  grid-template-columns: var(--share) var(--gap) 1fr;
+  grid-template-columns: var(--tracks);
 }
 /* One pane fills the space of both. */
 .split:is(.only-request, .only-response) {
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  --both: 0;
+}
+.split.only-request {
+  --first: 1;
+}
+/* The sidebar keeps its width and slides out at the left. */
+.no-sidebar {
+  --open: 0;
 }
 .split.only-request > :not(:first-child),
 .split.only-response > :not(:last-child),
-.no-sidebar :is(aside, aside + .divider) {
-  display: none;
-}
-.no-sidebar main {
-  grid-column: 1 / -1;
-  padding-left: var(--gap);
+.no-sidebar > :is(aside, aside + .divider) {
+  visibility: hidden;
 }
 .divider {
   display: grid;

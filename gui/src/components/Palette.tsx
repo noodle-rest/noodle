@@ -1,6 +1,7 @@
 import { Check, Search } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { filterItems } from "./filterItems"
+import { useExit } from "./useExit"
 
 export interface PaletteItem {
   label: string
@@ -48,6 +49,7 @@ export function Palette({
     ),
   )
   const dialog = useRef<HTMLDialogElement>(null)
+  useExit(dialog)
   const list = useRef<HTMLDivElement>(null)
   const matches = filterItems(items, query)
   const shown = matches.slice(0, LIMIT)
@@ -82,6 +84,11 @@ export function Palette({
       ref={dialog}
       className="palette"
       aria-label={placeholder}
+      // By hand: the browser would hide it at once.
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
       onClose={onClose}
       onClick={(event) => event.target === dialog.current && onClose()}
     >

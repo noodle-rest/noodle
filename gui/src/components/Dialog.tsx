@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { keyLabel } from "../keyboard/keys"
 import { isTyping } from "../keyboard/navigation"
+import { useExit } from "./useExit"
 
 /** Every modal of the app. */
 export function Dialog({
@@ -33,6 +34,7 @@ export function Dialog({
   children?: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  useExit(dialog)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   /** At once, for a second Enter or Escape before the next render. */
@@ -50,7 +52,10 @@ export function Dialog({
   return (
     <dialog
       ref={dialog}
-      onCancel={(event) => working.current && event.preventDefault()}
+      onCancel={(event) => {
+        event.preventDefault()
+        cancel()
+      }}
       // A browser closes it anyway at the second Escape.
       onClose={() =>
         working.current ? dialog.current!.showModal() : onClose()

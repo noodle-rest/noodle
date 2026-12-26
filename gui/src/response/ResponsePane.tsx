@@ -36,6 +36,7 @@ export interface Sending {
 }
 
 export function ResponsePane({
+  hidden,
   dir,
   id,
   result,
@@ -46,6 +47,8 @@ export function ResponsePane({
   onSend,
   onEnvironment,
 }: {
+  /** The other pane fills the space of both. */
+  hidden: boolean
   dir: string
   id: string
   result?: SendResult
@@ -79,6 +82,7 @@ export function ResponsePane({
       className="pane"
       data-pane="response"
       aria-label="Response"
+      inert={hidden}
       tabIndex={-1}
     >
       <div className="head">

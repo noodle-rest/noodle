@@ -42,6 +42,7 @@ export type Edit = (patch: Partial<Request>) => void
 const Filled = () => <i className="filled" role="img" aria-label="Not empty" />
 
 export function RequestPane({
+  hidden,
   request,
   saved,
   edit,
@@ -52,6 +53,8 @@ export function RequestPane({
   dir,
   environment,
 }: {
+  /** The other pane fills the space of both. */
+  hidden: boolean
   request: Request
   saved: Request
   edit: Edit
@@ -75,6 +78,7 @@ export function RequestPane({
       className="pane"
       data-pane="request"
       aria-label="Request"
+      inert={hidden}
       tabIndex={-1}
     >
       <Tabs

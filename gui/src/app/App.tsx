@@ -1,9 +1,9 @@
-import { X } from "lucide-react"
 import type { Settings } from "../backend/noodle"
 import { focusKind, noteFocus, type Pane } from "../keyboard/navigation"
 import { isMac } from "../platform"
 import { appActions } from "./actions"
 import { Content } from "./Content"
+import { Notice } from "./Notice"
 import { Overlays } from "./Overlays"
 import { Sidebar } from "./Sidebar"
 import { Divider } from "./Split"
@@ -78,23 +78,14 @@ export function App({ initial }: { initial: Settings }) {
       >
         <Content app={app} />
         {shownNotice && (
-          <div
-            className={shownNotice.error ? "notice error" : "notice"}
-            role={shownNotice.error ? "alert" : "status"}
-          >
-            {shownNotice.text}
-            <button
-              className="icon-button"
-              aria-label="Dismiss"
-              onClick={() =>
-                notice
-                  ? setNotice(undefined)
-                  : setDismissed(settings.keybindError)
-              }
-            >
-              <X size={14} />
-            </button>
-          </div>
+          <Notice
+            {...shownNotice}
+            onDismiss={() =>
+              notice
+                ? setNotice(undefined)
+                : setDismissed(settings.keybindError)
+            }
+          />
         )}
       </main>
 

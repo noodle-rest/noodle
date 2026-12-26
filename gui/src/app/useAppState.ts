@@ -96,8 +96,23 @@ export function useAppState(initial: Settings) {
   const editing = useRef(current)
   if (dialog !== "edit") editing.current = current
 
-  const switchLayout = () =>
-    configure({ layout: layout === "stacked" ? "side-by-side" : "stacked" })
+  // A transition starts a frame later, when a second key may have come.
+  const shownLayout = useRef(layout)
+  shownLayout.current = layout
+  const switchLayout = () => {
+    const change = () =>
+      configure({
+        layout: shownLayout.current === "stacked" ? "side-by-side" : "stacked",
+      })
+    // Older versions of macOS do not have it.
+    if (
+      !document.startViewTransition ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return change()
+    // Another one can cut it short.
+    document.startViewTransition(() => flushSync(change)).ready.catch(() => {})
+  }
   // The theme picker previews themes; closing it brings the saved one back.
   useEffect(() => {
     if (picker !== "themes") applyTheme(theme)

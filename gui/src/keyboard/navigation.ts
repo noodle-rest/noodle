@@ -24,9 +24,11 @@ const ITEMS: Record<Pane, string> = {
 const all = (root: ParentNode, selector: string) => [
   ...root.querySelectorAll<HTMLElement>(selector),
 ]
+/** A hidden pane is inert at once, also while it still moves out of view. */
+const isShown = (element: HTMLElement) =>
+  !!element.offsetParent && !element.closest("[inert]")
 /** The panes in view, in the order of Tab. */
-const panes = () =>
-  all(document, "[data-pane]").filter((pane) => pane.offsetParent)
+const panes = () => all(document, "[data-pane]").filter(isShown)
 const paneElement = (name: Pane) =>
   panes().find(({ dataset }) => dataset.pane === name)
 
@@ -294,7 +296,7 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
 export function jumpTo(letter: string): boolean {
   const target = all(document, `[data-jump="${CSS.escape(letter)}"]`)[0]
   const pane = target?.closest<HTMLElement>("[data-pane]")
-  if (!target?.offsetParent || !pane) return false
+  if (!target || !isShown(target) || !pane) return false
   const name = pane.dataset.pane as Pane
   if (target.matches(".tabs button")) target.click()
   if (target.matches(".pick")) {
