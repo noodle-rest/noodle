@@ -1,0 +1,242 @@
+import {
+  CodeXml,
+  Copy,
+  Pencil,
+  Trash2,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react"
+import type { Request } from "../../../src/schema"
+import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
+import { searchEditor } from "../editor/CodeEditor"
+import type { ActionName } from "../keyboard/keys"
+import { selectedRow } from "../keyboard/navigation"
+import type { AppState, DialogKind } from "./useAppState"
+import { isDirty } from "./useWorkspace"
+
+/** What each shortcut does, for the keyboard and the footer. */
+export function appActions(app: AppState) {
+  const {
+    collection,
+    switchEnvironment,
+    environment,
+    environments,
+    inEditor,
+    current,
+    edit,
+    save,
+    send,
+    unsaved,
+    setDialog,
+    setPicker,
+    toggleSidebar,
+    activePane,
+    toggleFull,
+    setJumping,
+    requestTab,
+    keys,
+    switchLayout,
+    bodyText,
+    searchPane,
+    copyBody,
+    openEditor,
+    ask,
+    saveOpen,
+    busy,
+  } = app
+  const variableRow = () =>
+    inEditor && activePane === "request" ? selectedRow() : null
+
+  /** The place of a row among those that are part of the draft. */
+  const namedIndex = (row: Element) =>
+    [...row.parentElement!.querySelectorAll('[data-kept="true"]')].indexOf(row)
+  /** The form field of a selected row; the row for a new one has none. */
+  const formIndex = (row: Element) => {
+    const { bodyType, formData = [] } = current!.draft
+    if (requestTab !== "Body" || bodyType !== "multipart") return -1
+    const index = namedIndex(row)
+    return index < formData.length ? index : -1
+  }
+  const revertRow = (row: HTMLElement) => {
+    const remove = row.querySelector<HTMLElement>(".remove:enabled")
+    if (inEditor) return remove?.click()
+    const saved = current!.request
+    const { field } = row.dataset
+    if (field === "body") {
+      const { body, bodyType, formData, filePath } = saved
+      return edit({ body, bodyType, formData, filePath })
+    }
+    if (field) return edit({ [field]: saved[field as keyof Request] })
+    if (requestTab !== "Path") return remove?.click()
+    const name = row.querySelector<HTMLInputElement>("input.mono")!.value
+    const value = saved.pathParams?.find((it) => it.name === name)?.value ?? ""
+    edit({
+      pathParams: syncPathParamsWithUrl(
+        current!.draft.pathParams ?? [],
+        current!.draft.url,
+      ).map((it) => (it.name === name ? { ...it, value } : it)),
+    })
+  }
+
+  /** Where a key works, for those that do not work everywhere. */
+  const works: Partial<Record<ActionName, (typing: boolean) => boolean>> = {
+    env_picker: () =>
+      activePane === "sidebar" || keys.env_picker[0]!.length > 1,
+    env_save: () => inEditor,
+    env_new: () => inEditor,
+    env_clone: () => inEditor,
+    env_delete: (typing) => inEditor && !typing,
+    env_secret: () => !!variableRow(),
+    env_reveal: () => !!variableRow(),
+    request_new: () => !inEditor,
+    folder_new: () => !inEditor,
+    request_edit_overlay: () => !inEditor,
+    request_delete: (typing) => !typing && !inEditor,
+    response_query: () => !!bodyText,
+    browse_delete: () => activePane === "request" && !!selectedRow(),
+    browse_toggle_form_type: () =>
+      !!current &&
+      activePane === "request" &&
+      !!selectedRow() &&
+      formIndex(selectedRow()!) >= 0,
+    browse_revert_all: (typing) =>
+      inEditor
+        ? environments.dirty
+        : !typing &&
+          // The sidebar too, whose menu shows the key.
+          (activePane === "request" || activePane === "sidebar") &&
+          !!current &&
+          isDirty(current),
+    global_undo_all: (typing) => !typing && !inEditor && unsaved.length > 0,
+  }
+
+  const run: Record<ActionName, (target: Element) => unknown> = {
+    command_palette: () => setPicker("commands"),
+    request_find: (target) => {
+      const editor = target.closest<HTMLElement>(".editor")
+      if (editor) searchEditor(editor.parentElement!)
+      else if (bodyText) searchPane()
+      else if (collection) setPicker("requests")
+    },
+    collection_switcher: () => setPicker("collections"),
+    env_picker: () => collection && setPicker("environments"),
+    env_cycle: () => {
+      const names = collection?.environments.map(({ name }) => name) ?? []
+      if (!names.length) return
+      switchEnvironment(
+        names[(names.indexOf(environment ?? "") + 1) % names.length],
+      )
+    },
+    env_editor: openEditor,
+    env_save: saveOpen,
+    env_new: () => ask("new-environment"),
+    env_clone: () => environments.current && ask("duplicate"),
+    env_delete: () => environments.current && setDialog("delete"),
+    env_secret: () => {
+      const { rows } = environments.current!.draft
+      const index = namedIndex(variableRow()!)
+      environments.edit({
+        rows: rows.map((row, i) =>
+          i === index
+            ? { ...row, type: row.type === "secret" ? "text" : "secret" }
+            : row,
+        ),
+      })
+    },
+    env_reveal: () =>
+      variableRow()!.querySelector<HTMLElement>(".eye:enabled")?.click(),
+    theme_picker: () => setPicker("themes"),
+    help_toggle: () => setDialog("shortcuts"),
+    request_send: () => send(),
+    request_save: () => save(),
+    request_new: () => collection && setDialog("new-request"),
+    folder_new: () => collection && setDialog("new-folder"),
+    request_edit_overlay: () => current && !busy && setDialog("edit"),
+    request_clone: () => current && setDialog("duplicate"),
+    request_delete: () => current && !current.sending && setDialog("delete"),
+    // Only the JSON body has this button.
+    editor_format: () =>
+      document.querySelector<HTMLElement>('[data-action="format"]')?.click(),
+    response_copy_body: copyBody,
+    response_query: searchPane,
+    browse_delete: () => revertRow(selectedRow()!),
+    browse_toggle_form_type: () => {
+      const index = formIndex(selectedRow()!)
+      edit({
+        formData: current!.draft.formData!.map((field, i) =>
+          i === index
+            ? { ...field, type: field.type === "file" ? "text" : "file" }
+            : field,
+        ),
+      })
+    },
+    browse_revert_all: () => setDialog("discard"),
+    global_undo_all: () => setDialog("discard-all"),
+    jump_mode: () => setJumping(true),
+    sidebar_toggle: toggleSidebar,
+    pane_expand: toggleFull,
+    layout_toggle: switchLayout,
+  }
+
+  return { works, run }
+}
+
+export type AppActions = ReturnType<typeof appActions>
+
+/** The actions on the open request or environment, for the menu and the command palette. */
+export function openActions(app: AppState) {
+  const { environments, inEditor, current, dirty, busy } = app
+  const actions: {
+    label: string
+    icon: LucideIcon
+    dialog: DialogKind
+    off?: boolean
+    action?: ActionName
+  }[] = [
+    // The name of an environment is in its editor.
+    ...(inEditor
+      ? []
+      : [
+          {
+            label: "Edit",
+            icon: Pencil,
+            dialog: "edit",
+            action: "request_edit_overlay",
+            off: !current || busy,
+          } as const,
+        ]),
+    {
+      label: "Duplicate",
+      icon: Copy,
+      dialog: "duplicate",
+      off: !current && !environments.current,
+      action: inEditor ? "env_clone" : "request_clone",
+    },
+    ...(inEditor
+      ? []
+      : [
+          {
+            label: "Generate code",
+            icon: CodeXml,
+            dialog: "code",
+            off: !current,
+          } as const,
+        ]),
+    {
+      label: "Discard changes",
+      icon: Undo2,
+      dialog: "discard",
+      off: !dirty,
+      action: "browse_revert_all",
+    },
+    {
+      label: "Delete",
+      icon: Trash2,
+      dialog: "delete",
+      off: (!current && !environments.current) || busy,
+      action: inEditor ? "env_delete" : "request_delete",
+    },
+  ]
+
+  return actions
+}

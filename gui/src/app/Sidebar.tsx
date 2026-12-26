@@ -1,0 +1,87 @@
+import { EnvironmentList } from "../environments/EnvironmentList"
+import { RequestTree } from "../requests/RequestTree"
+import type { AppState } from "./useAppState"
+import { isDirty } from "./useWorkspace"
+
+export function Sidebar({ app }: { app: AppState }) {
+  const {
+    dir,
+    collection,
+    loadError,
+    environments,
+    inEditor,
+    expanded,
+    toggleFolder,
+    selectedId,
+    select,
+    keyOf,
+    opened,
+    setMenuAt,
+    leave,
+    ask,
+  } = app
+  return (
+    <aside data-pane="sidebar" data-jump="s" tabIndex={-1}>
+      <nav
+        aria-label={inEditor ? "Environments" : "Requests"}
+        data-wraps={inEditor || undefined}
+        onClick={({ target }) =>
+          // Safari's engine does not do this, and the arrows start here.
+          (target as Element).closest<HTMLElement>(".row")?.focus()
+        }
+      >
+        {loadError && (
+          <p className="error" role="alert">
+            {loadError}
+          </p>
+        )}
+        {!dir && (
+          <p className="hint">
+            No collections yet. Run <code>noodle collection create</code>, then
+            come back to this window.
+          </p>
+        )}
+        {dir && !collection && !loadError && (
+          <p className="hint">Loading requests…</p>
+        )}
+        {inEditor ? (
+          <EnvironmentList
+            environments={environments}
+            list={[
+              ...(collection?.environments ?? []),
+              ...environments.missing,
+            ]}
+            onSelect={(name, menuAt) =>
+              leave(() => {
+                environments.select(name)
+                if (menuAt) setMenuAt(menuAt)
+              })
+            }
+            onMenu={setMenuAt}
+            onNew={() => ask("new-environment")}
+          />
+        ) : (
+          <>
+            {collection && !collection.tree.length && (
+              <p className="hint">No requests here yet.</p>
+            )}
+            <RequestTree
+              items={collection?.tree ?? []}
+              selectedId={selectedId}
+              expanded={expanded}
+              unsavedOf={(id) => {
+                const open = opened[keyOf(id)]
+                return (
+                  open && { method: open.draft.method, dirty: isDirty(open) }
+                )
+              }}
+              onSelect={select}
+              onToggle={toggleFolder}
+              onMenu={setMenuAt}
+            />
+          </>
+        )}
+      </nav>
+    </aside>
+  )
+}
