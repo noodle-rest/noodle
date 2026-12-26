@@ -3,9 +3,12 @@ description: Asserts status 201 on a 200 response, so the assertion fails.
 method: GET
 url: $base_url/response/json
 timeout: 5000
-auth:
-  type: none
+followRedirects: true
+maxRedirects: 5
+body_type: none
 assert:
   - expression: status
     operator: equals
     value: 201
+auth:
+  type: none
