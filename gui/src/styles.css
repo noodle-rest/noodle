@@ -302,6 +302,9 @@ main {
   text-align: left;
 }
 .menu svg {
+  color: var(--muted);
+}
+.menu .name ~ svg {
   color: var(--primary);
 }
 /* The list of completions looks like a menu. */
@@ -1519,11 +1522,19 @@ dialog h2 {
   font-size: 15px;
   font-weight: 600;
 }
-dialog label {
+dialog :is(label, .address) {
   display: grid;
   grid-template-columns: 82px 1fr;
   align-items: center;
   margin-bottom: 8px;
+}
+dialog .address {
+  grid-template-columns: 82px auto minmax(0, 1fr);
+}
+dialog .address .pick {
+  width: max-content;
+  min-width: 0;
+  margin-right: 6px;
 }
 dialog .error {
   padding: 6px 0;

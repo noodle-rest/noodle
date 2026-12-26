@@ -24,6 +24,8 @@ export function completeVariables(
   variables: string[] = [],
   body?: BodyCompletion,
   paths?: boolean,
+  /** Where the list goes: a modal hides everything outside it. */
+  parent: HTMLElement = document.body,
 ): Extension {
   const complete = ({
     state,
@@ -81,7 +83,7 @@ export function completeVariables(
       activateOnCompletion: ({ label }) => /[./]$/.test(label),
       tooltipClass: () => "completions",
     }),
-    tooltips({ parent: document.body }),
+    tooltips({ parent }),
     Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
     // Typing opens the list by itself; deleting does not.
     EditorView.updateListener.of(({ transactions, state, view }) => {

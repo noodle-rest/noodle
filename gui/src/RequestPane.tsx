@@ -106,6 +106,41 @@ export function UrlField({
   )
 }
 
+/** The method and URL in a form, by the names `method` and `url`. */
+export function AddressField({
+  request,
+  variables,
+}: {
+  request?: Request
+  variables?: string[]
+}) {
+  const [url, setUrl] = useState(
+    () => (request && buildDisplayUrl(request.url, request.params)) ?? "",
+  )
+  return (
+    <div className="address">
+      <span>URL</span>
+      <Select
+        name="method"
+        aria-label="Method"
+        defaultValue={request?.method}
+        options={METHODS}
+      />
+      <div className="field">
+        <VarInput
+          url
+          label="URL"
+          placeholder="https://api.example.com"
+          value={url}
+          variables={variables}
+          onChange={setUrl}
+        />
+      </div>
+      <input type="hidden" name="url" value={url} />
+    </div>
+  )
+}
+
 export function RequestPane({
   request,
   saved,

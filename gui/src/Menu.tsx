@@ -1,4 +1,4 @@
-import { Check } from "lucide-react"
+import { Check, type LucideIcon } from "lucide-react"
 import { useLayoutEffect, useRef } from "react"
 import { flushSync } from "react-dom"
 import { menuTarget } from "./menuKeys"
@@ -8,6 +8,8 @@ export interface MenuItem {
   className?: string
   /** A color shown before the label. */
   dot?: string
+  icon?: LucideIcon
+  shortcut?: string
   off?: boolean
   /** Set on every item of a list to choose from. */
   chosen?: boolean
@@ -100,26 +102,32 @@ export function Menu({
       }}
     >
       <div>
-        {items.map(({ label, className, dot, off, chosen, run }) => (
+        {items.map(({ icon: Icon, ...item }) => (
           <button
-            key={label}
+            key={item.label}
             type="button"
             role={isList ? "option" : "menuitem"}
-            aria-selected={chosen}
-            disabled={off}
+            aria-selected={item.chosen}
+            disabled={item.off}
             onPointerMove={(event) =>
               event.currentTarget.focus({ preventScroll: true })
             }
             onClick={() => {
               onClose()
-              run()
+              item.run()
             }}
           >
-            {dot && <span className="dot" style={{ background: dot }} />}
-            <span className={className ? `name ${className}` : "name"}>
-              {label}
+            {item.dot && (
+              <span className="dot" style={{ background: item.dot }} />
+            )}
+            {Icon && <Icon size={14} />}
+            <span
+              className={item.className ? `name ${item.className}` : "name"}
+            >
+              {item.label}
             </span>
-            {chosen && <Check size={14} />}
+            {item.shortcut && <kbd>{item.shortcut}</kbd>}
+            {item.chosen && <Check size={14} />}
           </button>
         ))}
       </div>

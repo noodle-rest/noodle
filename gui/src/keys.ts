@@ -17,6 +17,7 @@ export const ACTIONS = {
   request_save: ["Request", "Save", "ctrl+s"],
   request_new: ["Request", "New request", "ctrl+n"],
   folder_new: ["Request", "New folder", "ctrl+alt+n"],
+  request_edit_overlay: ["Request", "Edit request", "ctrl+e"],
   request_clone: ["Request", "Duplicate", "ctrl+k"],
   request_delete: ["Request", "Delete", "ctrl+w"],
   editor_format: ["Request", "Format JSON body", "ctrl+alt+f"],

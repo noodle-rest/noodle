@@ -32,7 +32,16 @@ const singleLine = [
     })
     return [change, { changes: breaks, sequential: true }]
   }),
-  keymap.of([{ key: "Enter", run: () => true, shift: () => true }]),
+  keymap.of([
+    {
+      key: "Enter",
+      run: ({ dom }) => {
+        dom.closest("form")?.requestSubmit() // Like any other input.
+        return true
+      },
+      shift: () => true,
+    },
+  ]),
 ]
 
 const markUrl = (variables?: string[]) =>
@@ -125,7 +134,12 @@ export function VarInput({
         url
           ? markUrl(variables)
           : markVariables("part-variable", variables, body),
-        completeVariables(variables, body, paths),
+        completeVariables(
+          variables,
+          body,
+          paths,
+          host.current!.closest("dialog") ?? undefined,
+        ),
       ]),
     })
   }, [variables, url, body, paths, label, placeholder])

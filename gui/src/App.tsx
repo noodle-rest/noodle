@@ -1,4 +1,15 @@
-import { ChevronDown, Folder, FolderOpen, PanelLeft, X } from "lucide-react"
+import {
+  ChevronDown,
+  Copy,
+  Folder,
+  FolderOpen,
+  PanelLeft,
+  Pencil,
+  Trash2,
+  Undo2,
+  X,
+  type LucideIcon,
+} from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import type { Method, Request } from "../../src/schema"
@@ -50,7 +61,7 @@ import {
 import { Palette, shortMethod, type PaletteItem } from "./Palette"
 import { isMac } from "./platform"
 import {
-  METHODS,
+  AddressField,
   RequestPane,
   UrlField,
   urlPatch,
@@ -74,7 +85,7 @@ type DialogKind =
   | "new-request"
   | "new-folder"
   | "new-environment"
-  | "rename"
+  | "edit"
   | "duplicate"
   | "delete"
   | "discard"
@@ -369,14 +380,19 @@ export function App({ initial }: { initial: Settings }) {
     select(id)
   }
 
-  async function rename(name: string) {
+  async function editRequest(values: Record<string, string>) {
+    const { request, draft, version } = current!
+    const method = values.method as Method
+    const url = values.url!
     const { id, warning } = {
       warning: undefined,
       ...(await call("rename", {
         dir,
         id: selectedId!,
-        name,
-        ...(isDirty(current!) && { version: current!.version }),
+        name: values.name!,
+        folder: values.folder!,
+        request: { method, ...urlPatch(request, url) },
+        version,
       })),
     }
     const file = await call("get", { dir, id })
@@ -385,15 +401,23 @@ export function App({ initial }: { initial: Settings }) {
       [keyOf(id)]: {
         ...open,
         ...file,
-        draft: isDirty(open!)
-          ? { ...open!.draft, id, name: file.request.name }
+        // The other changes stay unsaved.
+        draft: isDirty(current!)
+          ? {
+              ...draft,
+              id,
+              name: file.request.name,
+              method,
+              ...urlPatch(draft, url),
+            }
           : file.request,
       },
     }))
     await reload()
     setSelectedId(id)
+    setExpanded((all) => new Set([...all, ...ancestors(id)]))
     void call("remember", { dir, lastRequest: id }).catch(() => {})
-    setNotice({ text: warning ?? `Renamed to ${file.request.name}` })
+    setNotice({ text: warning ?? `Saved ${file.request.name}` })
   }
 
   async function remove() {
@@ -528,6 +552,7 @@ export function App({ initial }: { initial: Settings }) {
     env_reveal: () => !!variableRow(),
     request_new: () => !inEditor,
     folder_new: () => !inEditor,
+    request_edit_overlay: () => !inEditor,
     request_delete: (typing) => !typing && !inEditor,
     response_query: () => !!bodyText,
     browse_delete: () => activePane === "request" && !!selectedRow(),
@@ -539,7 +564,11 @@ export function App({ initial }: { initial: Settings }) {
     browse_revert_all: (typing) =>
       inEditor
         ? environments.dirty
-        : !typing && activePane === "request" && !!current && isDirty(current),
+        : !typing &&
+          // The sidebar too, whose menu shows the key.
+          (activePane === "request" || activePane === "sidebar") &&
+          !!current &&
+          isDirty(current),
     global_undo_all: (typing) => !typing && !inEditor && unsaved.length > 0,
   }
 
@@ -584,6 +613,7 @@ export function App({ initial }: { initial: Settings }) {
     request_save: () => save(),
     request_new: () => collection && setDialog("new-request"),
     folder_new: () => collection && setDialog("new-folder"),
+    request_edit_overlay: () => current && !busy && setDialog("edit"),
     request_clone: () => current && setDialog("duplicate"),
     request_delete: () => current && !current.sending && setDialog("delete"),
     // Only the JSON body has this button.
@@ -784,6 +814,13 @@ export function App({ initial }: { initial: Settings }) {
       />
     </label>
   )
+  const requestFields = (request?: Request) => (
+    <>
+      {nameField(request?.name)}
+      <AddressField request={request} variables={variables} />
+      {folderField("folder")}
+    </>
+  )
   const close = () => setDialog(null)
 
   const layoutLabel =
@@ -829,6 +866,7 @@ export function App({ initial }: { initial: Settings }) {
   }
   const openActions: {
     label: string
+    icon: LucideIcon
     dialog: DialogKind
     off?: boolean
     action?: ActionName
@@ -837,17 +875,31 @@ export function App({ initial }: { initial: Settings }) {
     ...(inEditor
       ? []
       : [
-          { label: "Rename", dialog: "rename", off: !current || busy } as const,
+          {
+            label: "Edit",
+            icon: Pencil,
+            dialog: "edit",
+            action: "request_edit_overlay",
+            off: !current || busy,
+          } as const,
         ]),
     {
       label: "Duplicate",
+      icon: Copy,
       dialog: "duplicate",
       off: !current && !environments.current,
       action: inEditor ? "env_clone" : "request_clone",
     },
-    { label: "Discard changes", dialog: "discard", off: !dirty },
+    {
+      label: "Discard changes",
+      icon: Undo2,
+      dialog: "discard",
+      off: !dirty,
+      action: "browse_revert_all",
+    },
     {
       label: "Delete",
+      icon: Trash2,
       dialog: "delete",
       off: (!current && !environments.current) || busy,
       action: inEditor ? "env_delete" : "request_delete",
@@ -1251,9 +1303,11 @@ export function App({ initial }: { initial: Settings }) {
         <Menu
           {...menuAt}
           label={inEditor ? "Environment actions" : "Request actions"}
-          items={openActions.map(({ label, dialog, off }) => ({
+          items={openActions.map(({ label, icon, dialog, off, action }) => ({
             label,
+            icon,
             off,
+            shortcut: action && keyFor(action),
             run: () => ask(dialog),
           }))}
           onClose={() => setMenuAt(null)}
@@ -1283,21 +1337,7 @@ export function App({ initial }: { initial: Settings }) {
           onClose={close}
           onConfirm={(values) => create(values)}
         >
-          {nameField()}
-          <label>
-            <span>Method</span>
-            <Select name="method" options={METHODS} />
-          </label>
-          <label>
-            <span>URL</span>
-            <input
-              name="url"
-              className="field mono"
-              placeholder="https://api.example.com/users"
-              spellCheck={false}
-            />
-          </label>
-          {folderField("folder")}
+          {requestFields()}
         </Dialog>
       )}
       {dialog === "new-folder" && (
@@ -1319,14 +1359,14 @@ export function App({ initial }: { initial: Settings }) {
           {folderField("parent")}
         </Dialog>
       )}
-      {current && dialog === "rename" && (
+      {current && dialog === "edit" && (
         <Dialog
-          title="Rename request"
-          confirm="Rename"
+          title="Edit request"
+          confirm="Save"
           onClose={close}
-          onConfirm={({ name }) => rename(name!)}
+          onConfirm={editRequest}
         >
-          {nameField(current.request.name)}
+          {requestFields(current.draft)}
         </Dialog>
       )}
       {current && dialog === "duplicate" && (

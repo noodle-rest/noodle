@@ -369,6 +369,33 @@ describe("noodle serve", () => {
     expect(existsSync(requestFile("users/all-users"))).toBe(false)
   })
 
+  it("edits the method and URL of a request and moves it", async () => {
+    const { version } = await call("get", { dir, id: "ping" })
+    const edited = {
+      name: "Ping",
+      folder: "users",
+      request: { method: "POST" as const, url: "$base_url/new", params: [] },
+    }
+    expect(
+      await call("rename", { dir, id: "ping", version, ...edited }),
+    ).toEqual({ id: "users/ping" })
+    expect(existsSync(requestFile("ping"))).toBe(false)
+    const { request } = await call("get", { dir, id: "users/ping" })
+    expect(request).toMatchObject({ method: "POST", url: "$base_url/new" })
+
+    // A failed edit changes nothing.
+    const id = "users/ping"
+    await expect(
+      call("rename", { dir, id, ...edited, name: "Get" }),
+    ).rejects.toThrow('"users/get" already exists')
+    expect((await call("get", { dir, id })).request).toEqual(request)
+
+    // Without a folder it stays where it is.
+    expect(await call("rename", { dir, id, name: "Pong" })).toEqual({
+      id: "users/pong",
+    })
+  })
+
   it("refuses to rename a draft over a change on disk", async () => {
     const { version } = await call("get", { dir, id: "ping" })
     await writeFile(requestFile("ping"), "name: Other\nmethod: GET\nurl: /x\n")

@@ -682,6 +682,11 @@ export function createServer(emit: (event: ServeEvent) => void) {
       dir: string
       id: string
       name: string
+      /** Where the request goes; without it, the request stays in its folder. */
+      folder?: string
+      request?: Partial<
+        Pick<Request, "method" | "url" | "params" | "pathParams">
+      >
       version?: string
     }) {
       const root = await requireCollectionRoot(params.dir)
@@ -689,8 +694,15 @@ export function createServer(emit: (event: ServeEvent) => void) {
       await assertUnchanged(root, id, params.version)
       const { request } = await readRequest(root, id)
       const slash = id.lastIndexOf("/")
-      const newId = childPath(slash < 0 ? "" : id.slice(0, slash), params.name)
-      const renamed = { ...request, id: newId, name: params.name.trim() }
+      const { folder = slash < 0 ? "" : id.slice(0, slash) } = params
+      const newId = childPath(folder, params.name)
+      const renamed = {
+        ...request,
+        ...params.request,
+        id: newId,
+        name: params.name.trim(),
+      }
+      lang.parseRequest(newId, lang.serializeRequest(renamed))
       if (newId === id) {
         await saveRequest(root, renamed)
         return { id }
