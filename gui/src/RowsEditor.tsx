@@ -68,8 +68,13 @@ export function RowsEditor({
   if (incoming !== known.current) {
     known.current = incoming
     setRows(saved)
-    // A save may have replaced the stored value that is in view.
-    if (shown?.stored) setShown({ ...shown, stored: undefined })
+    if (shown) {
+      const { index } = shown
+      // Another app may have put another variable in its place. If not, a save
+      // may have replaced the stored value that is in view.
+      const isSame = rows[index]?.name.trim() === saved[index]?.name.trim()
+      setShown(isSame ? { ...shown, stored: undefined } : undefined)
+    }
   }
 
   /** The rows now, for an answer that comes later. */

@@ -279,10 +279,16 @@ export function App({ initial }: { initial: Settings }) {
     )
   }, [dir])
 
+  /** Counts the finished saves. */
+  const saves = useRef(0)
   /** Reads a request; unsaved changes always win over the file. */
-  async function read(id: string) {
+  async function read(id: string): Promise<void> {
     const target = keyOf(id)
+    const before = saves.current
     const file = await call("get", { dir, id })
+    // It may hold what the file had before a save.
+    if (before !== saves.current)
+      return latest.current.selectedId === id ? read(id) : undefined
     setOpened((all) => {
       const open = all[target]
       if (open && (isDirty(open) || open.version === file.version)) return all
@@ -341,6 +347,7 @@ export function App({ initial }: { initial: Settings }) {
         request: draft,
         ...(!overwrite && { version }),
       })
+      saves.current++
       update(key, (open) => ({
         ...file,
         // Keep what was typed while saving.

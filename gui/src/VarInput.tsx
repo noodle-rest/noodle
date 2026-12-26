@@ -121,9 +121,7 @@ export function VarInput({
   // The value can be a normalized form of what was typed, so that waits for the
   // blur. A change from elsewhere, such as another app, does not.
   useEffect(() => {
-    const isOwn = typed.current
-    typed.current = false
-    if (focused && isOwn) return
+    if (focused && typed.current) return
     const editor = view.current!
     if (!focused) editor.scrollDOM.scrollLeft = 0
     if (editor.state.doc.toString() === value) return
@@ -133,6 +131,10 @@ export function VarInput({
       annotations: [synced.of(true), Transaction.addToHistory.of(false)],
     })
   }, [value, focused])
+  // Typing can also leave the value as it was.
+  useEffect(() => {
+    typed.current = false
+  })
 
   useEffect(() => {
     view.current!.dispatch({

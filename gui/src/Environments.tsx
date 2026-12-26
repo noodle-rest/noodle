@@ -75,7 +75,7 @@ export function useEnvironments({
   /** Changes with each selection, but not when a save renames the environment. */
   const [visit, setVisit] = useState(0)
   const [all, setAll] = useState<Record<string, OpenEnvironment>>({})
-  const saving = useRef(false)
+  const saving = useRef(new Set<string>())
   /** Counts the finished saves. */
   const saves = useRef(0)
   const keyOf = (name: string) => `${dir}\n${name}`
@@ -119,16 +119,16 @@ export function useEnvironments({
 
   async function save(overwrite = false) {
     // A held key repeats, and the second save would find a changed file.
-    if (!current || (!dirty && !overwrite) || saving.current) return
+    if (!current || (!dirty && !overwrite) || saving.current.has(key)) return
     const { file, draft } = current
-    saving.current = true
+    saving.current.add(key)
     const { warning, ...written } = await call("saveEnvironment", {
       dir,
       name: file.name,
       draft,
       ...(!overwrite && { version: file.version }),
     }).finally(() => {
-      saving.current = false
+      saving.current.delete(key)
       saves.current++
     })
     const saved = inOrder(written, draft.rows)
@@ -170,7 +170,7 @@ export function useEnvironments({
     select,
     /** After the files changed: another one, when this one is gone. */
     refresh: async (next: string[]) => {
-      if (saving.current || name === null) return
+      if (saving.current.size || name === null) return
       if (next.includes(name)) return read(name)
       if (!dirty) return select(next[0] ?? "")
       if (names.includes(name))
