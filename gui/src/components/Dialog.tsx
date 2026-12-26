@@ -72,7 +72,11 @@ export function Dialog({
           event.preventDefault()
           return event.repeat ? undefined : keys[key]()
         }
-        if (danger && !withCtrl && key === "n") return cancel()
+        if (danger && !withCtrl && key === "n") {
+          // Closing focuses the text behind it, which would get the letter.
+          event.preventDefault()
+          return cancel()
+        }
         if (danger ? withCtrl || key !== "y" : !withCtrl || key !== "s") return
         event.preventDefault()
         if (confirm && !event.repeat)
