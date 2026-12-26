@@ -37,6 +37,10 @@ th {
   max-width: 200px;
   color: var(--muted);
 }
+/* Headers and cookies: like the names in a JSON body. */
+.names th {
+  color: var(--secondary);
+}
 /* Every group starts its values in the same column. */
 .network th {
   width: 90px;

@@ -172,7 +172,7 @@ export function ResponsePane({
           nothingYet
         )
       ) : tab === "Headers" ? (
-        <div className="scroll" tabIndex={-1}>
+        <div className="scroll names" tabIndex={-1}>
           <HeaderTable title="Received" headers={pairs(response.headers)} />
           {response.sentHeaders && (
             <HeaderTable title="Sent" headers={pairs(response.sentHeaders)} />
