@@ -8,9 +8,13 @@ test("edits and saves a request with the mouse", async ({ app, page }) => {
   await app.url().fill("$base_url/pong?page=2")
   await app.choose("Method", "POST", page.getByRole("main"))
   await expect(app.unsaved("Ping")).toBeVisible()
-  await page.getByRole("banner").getByRole("button", { name: "Save" }).click()
+  const save = page
+    .getByRole("contentinfo")
+    .getByRole("button", { name: "save" })
+  await save.click()
   await expect(page.getByRole("status")).toContainText(["Saved Ping"])
   await expect(app.unsaved("Ping")).toBeHidden()
+  await expect(save).toBeHidden()
 
   const file = await app.read("ping.yml")
   expect(file).toContain("method: POST")

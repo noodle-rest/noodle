@@ -7,15 +7,12 @@ export function TitleBar({ app }: { app: AppState }) {
     dir,
     collection,
     environment,
-    inEditor,
     setPicker,
     sidebarHidden,
     toggleSidebar,
     keyFor,
     withKey,
-    saveOpen,
     environmentColor,
-    dirty,
   } = app
   const collectionName =
     settings.collections.find(({ path }) => path === dir)?.name ??
@@ -46,14 +43,6 @@ export function TitleBar({ app }: { app: AppState }) {
         </button>
       </div>
       <div data-tauri-drag-region>
-        {/* The one of an environment is always in the footer. */}
-        {dirty && !inEditor && (
-          <button className="save" onClick={() => void saveOpen()}>
-            <span className="label">
-              Save <kbd>{keyFor("request_save")}</kbd>
-            </span>
-          </button>
-        )}
         <button
           className="outline"
           aria-haspopup="dialog"

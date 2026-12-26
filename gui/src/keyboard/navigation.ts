@@ -43,7 +43,7 @@ export function focusKind(target: Element): FocusKind {
   if (target.closest(".cm-panel")) return "search"
   if (target.matches(LINES)) return "description"
   if (isTyping(target)) return "text"
-  return target.closest(ROW) ? "row" : "none"
+  return target.closest(`${ROW}, ${ITEMS.response}`) ? "row" : "none"
 }
 
 const editor = (field: HTMLElement) =>

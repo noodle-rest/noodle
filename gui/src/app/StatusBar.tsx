@@ -31,6 +31,7 @@ export function StatusBar({
     dirty,
     pane: activePane,
     focus: focused,
+    request: !!current,
     collection: !!collection,
     requestTab,
     bodyType: current?.draft.bodyType,
