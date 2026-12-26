@@ -1,3 +1,4 @@
+import type { CompletionSource } from "@codemirror/autocomplete"
 import {
   Annotation,
   Compartment,
@@ -71,6 +72,7 @@ export function VarInput({
   pathParams = [],
   body,
   paths,
+  complete,
   hidden,
   multiline,
   label,
@@ -92,6 +94,8 @@ export function VarInput({
   body?: BodyCompletion
   /** The value is a file, so `@/` paths complete too. */
   paths?: boolean
+  /** Completes something else than a variable. Must keep its identity. */
+  complete?: CompletionSource
   /** A secret: shows dots, except for its variables. */
   hidden?: boolean
   /** Keeps line breaks, of a private key for example. Fixed for the life of the input. */
@@ -168,6 +172,7 @@ export function VarInput({
           paths,
           host.current!.closest("dialog") ?? undefined,
           readVariable,
+          complete,
         ),
         url
           ? hoverValue((text, at) => {
@@ -188,7 +193,7 @@ export function VarInput({
           : [],
       ]),
     })
-  }, [variables, url, body, paths, label, placeholder, readVariable])
+  }, [variables, url, body, paths, complete, label, placeholder, readVariable])
 
   return (
     <div

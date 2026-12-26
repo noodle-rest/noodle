@@ -1,6 +1,7 @@
 import { Eye, EyeOff, Lock, LockOpen, X } from "lucide-react"
-import { useRef, useState } from "react"
-import { optionsOf, Select } from "./controls"
+import type { CompletionSource } from "@codemirror/autocomplete"
+import { Fragment, useRef, useState } from "react"
+import { optionsOf, Select, type Option } from "./controls"
 import { duplicateNames, type Row } from "./rows"
 import { VarInput } from "../editor/VarInput"
 
@@ -36,6 +37,10 @@ export function RowsEditor({
   hidden,
   variables,
   reveal,
+  labels = { name: "Name", value: "Value" },
+  complete = {},
+  choices,
+  problem,
 }: {
   rows: Row[]
   onChange: (rows: Row[]) => void
@@ -52,6 +57,20 @@ export function RowsEditor({
   variables?: string[]
   /** The rows can be secrets; this reads the value of a stored one. */
   reveal?: (name: string) => Promise<string | void>
+  labels?: { name: string; value: string }
+  /** Completes a text that has no variables. */
+  complete?: { name?: CompletionSource; value?: CompletionSource }
+  /** A list in each row, which starts with its first option. */
+  choices?: {
+    label: string
+    options: Option<string>[]
+    /** After the value, instead of between the name and the value. */
+    last?: boolean
+    /** Whether the row has a value with this option. */
+    hasValue?: (choice: string) => boolean
+  }
+  /** What is wrong with a row; it shows once none of its texts is in use. */
+  problem?: (row: Row) => string | undefined
 }) {
   // Rows without a name yet exist only here.
   const [rows, setRows] = useState(saved)
@@ -107,6 +126,7 @@ export function RowsEditor({
             {
               ...BLANK,
               ...((fileValues || reveal) && { type: "text" }),
+              ...(choices && { choice: choices.options[0]!.id }),
               ...patch,
             },
           ]
@@ -129,11 +149,13 @@ export function RowsEditor({
   }
 
   return (
-    <div className={reveal ? "rows secrets" : "rows"}>
+    <div
+      className={reveal ? "rows secrets" : choices ? "rows choices" : "rows"}
+    >
       {(fixedNames ? rows : [...rows, BLANK]).map((row, index) => {
         const isNew = index === rows.length
-        const nameHint = isNew ? `Add ${nouns}` : "Name"
-        const valueHint = hintOf(row)
+        const nameHint = isNew ? `Add ${nouns}` : labels.name
+        const valueHint = reveal || fileValues ? hintOf(row) : labels.value
         const stored = row.status === "keychain" || row.status === "process"
         const fixed = row.type === "secret" && row.status === "process"
         const isShown = shown?.index === index
@@ -166,126 +188,152 @@ export function RowsEditor({
         // Without a text, the dots of the stored value are back.
         const isOpen = isShown && !!shown.text
         const eyeLabel = `${isOpen ? "Hide" : "Reveal"} ${row.name}`
+        const choice = row.choice ?? choices?.options[0]!.id
+        const choiceList = choices && (
+          <Select
+            look="quiet"
+            aria-label={choices.label}
+            options={choices.options}
+            value={choice}
+            disabled={isNew}
+            onChange={(choice) => change(index, { choice })}
+          />
+        )
+        const wrong = isNew ? undefined : problem?.(row)
         return (
-          <div
-            className={isNew ? "kv new" : fixed ? "kv process" : "kv"}
-            tabIndex={-1}
-            key={index}
-            // Whether the row is part of what gets saved.
-            data-kept={!!(row.name || row.origin)}
-            onBlur={({ currentTarget, relatedTarget }) => {
-              if (isShown && !currentTarget.contains(relatedTarget))
-                setShown(undefined)
-            }}
-          >
-            {!fixedNames && (
-              <input
-                type="checkbox"
-                className="check"
-                aria-label={`Use ${row.name || nouns}`}
-                checked={row.enabled}
-                disabled={isNew}
-                onChange={(event) =>
-                  change(index, { enabled: event.target.checked })
-                }
-              />
-            )}
-            {hasPlainNames ? (
-              <input
-                className="field mono key"
-                aria-label="Name"
-                aria-invalid={duplicates.has(row.name) || isMissing(row)}
-                placeholder={nameHint}
-                value={row.name}
-                readOnly={fixedNames || fixed}
-                onChange={({ target }) => change(index, { name: target.value })}
-              />
-            ) : (
-              <div className="field key">
-                <VarInput
-                  label="Name"
+          <Fragment key={index}>
+            <div
+              className={isNew ? "kv new" : fixed ? "kv process" : "kv"}
+              tabIndex={-1}
+              // Whether the row is part of what gets saved.
+              data-kept={!!(row.name || row.origin)}
+              onBlur={({ currentTarget, relatedTarget }) => {
+                if (isShown && !currentTarget.contains(relatedTarget))
+                  setShown(undefined)
+              }}
+            >
+              {!fixedNames && (
+                <input
+                  type="checkbox"
+                  className="check"
+                  aria-label={`Use ${row.name || nouns}`}
+                  checked={row.enabled}
+                  disabled={isNew}
+                  onChange={(event) =>
+                    change(index, { enabled: event.target.checked })
+                  }
+                />
+              )}
+              {hasPlainNames ? (
+                <input
+                  className="field mono key"
+                  aria-label={labels.name}
+                  aria-invalid={duplicates.has(row.name) || isMissing(row)}
                   placeholder={nameHint}
                   value={row.name}
-                  variables={variables}
-                  onChange={(name) => change(index, { name })}
+                  readOnly={fixedNames || fixed}
+                  onChange={({ target }) =>
+                    change(index, { name: target.value })
+                  }
                 />
-              </div>
-            )}
-            {fileValues && (
-              <Select
-                look="quiet"
-                aria-label="Type"
-                options={VALUE_TYPES}
-                value={row.type ?? "text"}
-                disabled={isNew}
-                onChange={(type) => change(index, { type })}
-              />
-            )}
-            {reveal ? (
-              <div className="field mono">
-                {valueInput}
-                {hasEye && (
-                  <button
-                    className="icon-button eye"
-                    aria-label={eyeLabel}
-                    title={eyeLabel}
-                    aria-pressed={isOpen}
-                    tabIndex={-1}
-                    // The focus stays where it is, in the text for example.
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={(event) =>
-                      void toggleShown(
-                        event.currentTarget.closest<HTMLElement>(".kv")!,
-                        row,
-                        index,
-                      )
-                    }
-                  >
-                    {isOpen ? <EyeOff size={14} /> : <Eye size={14} />}
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="field">
-                <VarInput
-                  label="Value"
-                  placeholder={valueHint}
-                  value={row.value}
-                  variables={variables}
-                  body={body && row.type !== "file" ? "text" : undefined}
-                  paths={row.type === "file"}
-                  hidden={hidden}
-                  onChange={(value) => change(index, { value })}
+              ) : (
+                <div className="field key">
+                  <VarInput
+                    label={labels.name}
+                    placeholder={nameHint}
+                    value={row.name}
+                    variables={variables}
+                    complete={complete.name}
+                    onChange={(name) => change(index, { name })}
+                  />
+                </div>
+              )}
+              {!choices?.last && choiceList}
+              {fileValues && (
+                <Select
+                  look="quiet"
+                  aria-label="Type"
+                  options={VALUE_TYPES}
+                  value={row.type ?? "text"}
+                  disabled={isNew}
+                  onChange={(type) => change(index, { type })}
                 />
-              </div>
+              )}
+              {reveal ? (
+                <div className="field mono">
+                  {valueInput}
+                  {hasEye && (
+                    <button
+                      className="icon-button eye"
+                      aria-label={eyeLabel}
+                      title={eyeLabel}
+                      aria-pressed={isOpen}
+                      tabIndex={-1}
+                      // The focus stays where it is, in the text for example.
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={(event) =>
+                        void toggleShown(
+                          event.currentTarget.closest<HTMLElement>(".kv")!,
+                          row,
+                          index,
+                        )
+                      }
+                    >
+                      {isOpen ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
+                  )}
+                </div>
+              ) : choices?.hasValue?.(choice!) === false ? (
+                <span className="no-value" />
+              ) : (
+                <div className="field">
+                  <VarInput
+                    label={labels.value}
+                    placeholder={valueHint}
+                    value={row.value}
+                    variables={variables}
+                    body={body && row.type !== "file" ? "text" : undefined}
+                    paths={row.type === "file"}
+                    hidden={hidden}
+                    complete={complete.value}
+                    onChange={(value) => change(index, { value })}
+                  />
+                </div>
+              )}
+              {choices?.last && choiceList}
+              {reveal && (
+                <button
+                  className={isSecret ? "flip secret" : "flip"}
+                  aria-label={`Type: ${isSecret ? "Secret" : "Plain"}`}
+                  title={isSecret ? "Secret" : "Plain"}
+                  disabled={isNew}
+                  onClick={() =>
+                    change(index, { type: isSecret ? "text" : "secret" })
+                  }
+                >
+                  {isSecret ? <Lock size={14} /> : <LockOpen size={14} />}
+                </button>
+              )}
+              {!fixedNames && (
+                <button
+                  className="icon-button remove"
+                  aria-label={`Remove ${row.name || nouns}`}
+                  disabled={isNew}
+                  onClick={() => {
+                    setShown(undefined)
+                    edit(rows.filter((_, i) => i !== index))
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+            {wrong && (
+              <p className="error" role="status">
+                {wrong}
+              </p>
             )}
-            {reveal && (
-              <button
-                className={isSecret ? "flip secret" : "flip"}
-                aria-label={`Type: ${isSecret ? "Secret" : "Plain"}`}
-                title={isSecret ? "Secret" : "Plain"}
-                disabled={isNew}
-                onClick={() =>
-                  change(index, { type: isSecret ? "text" : "secret" })
-                }
-              >
-                {isSecret ? <Lock size={14} /> : <LockOpen size={14} />}
-              </button>
-            )}
-            {!fixedNames && (
-              <button
-                className="icon-button remove"
-                aria-label={`Remove ${row.name || nouns}`}
-                disabled={isNew}
-                onClick={() => {
-                  setShown(undefined)
-                  edit(rows.filter((_, i) => i !== index))
-                }}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
+          </Fragment>
         )
       })}
       {duplicates.size > 0 && (

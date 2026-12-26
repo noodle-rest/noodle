@@ -74,6 +74,11 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .jumping .tabs button::after {
   top: 1px;
 }
+/* It is sticky, so its letter starts from the button. */
+.jumping .tabs .add::after {
+  top: -20px;
+  left: 2px;
+}
 
 .pane {
   display: flex;
@@ -96,6 +101,26 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   flex: none;
   gap: 5px;
   height: 26px;
+}
+/* It stays in view while the tabs scroll. */
+.tabs:has(.add) {
+  scroll-padding-right: 40px;
+}
+.tabs .add {
+  position: sticky;
+  right: 0;
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+  background: var(--background);
+  /* Also over the tabs that scroll past its sides. */
+  box-shadow:
+    -6px 0 var(--background),
+    10px 0 var(--background);
+}
+.tabs .add:is(:hover, [aria-expanded="true"]) {
+  background: var(--pop);
+  color: var(--text);
 }
 /* Tabs and sidebar rows share one look. */
 .tabs button,

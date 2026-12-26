@@ -14,6 +14,7 @@ export default defineConfig({
       bun: stub,
       "node:net": stub,
       "node:crypto": stub,
+      "node:util": stub,
       "@faker-js/faker": stub,
     },
   },

@@ -70,7 +70,11 @@ export class App {
     inside = this.page.locator("body"),
   ) {
     await inside.getByRole("combobox", { name: select }).click()
-    await this.page.getByRole("option", { name: option, exact: true }).click()
+    // Not in the copy of the list before, which still fades out.
+    await this.page
+      .getByRole("listbox")
+      .getByRole("option", { name: option, exact: true })
+      .click()
   }
 }
 

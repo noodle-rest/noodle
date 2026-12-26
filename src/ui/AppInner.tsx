@@ -108,10 +108,10 @@ import { useAppKeymap } from "./useAppKeymap"
 import {
   useJumpMode,
   getAvailableTargets,
-  getVisibleRequestTabs,
   getVisibleFolderTabs,
   type JumpTarget,
 } from "./useJumpMode"
+import { getVisibleRequestTabs } from "./requestTabContent"
 import { useRenderer } from "./RendererContext"
 import { useOverlayIntercepts } from "./useOverlayIntercepts"
 import { scriptConsoleEntries } from "./ScriptConsole"

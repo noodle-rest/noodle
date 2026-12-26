@@ -40,6 +40,7 @@ import {
   saveTimelineEntry,
 } from "../filestore"
 import { lang } from "../lang"
+import { isExternalScriptSource } from "../lang/scriptSource"
 import { takeSystemProxyFromEnv } from "../proxy"
 import { validateId, validateRequestBasename } from "../requestId"
 import { executeRequestLifecycle } from "../requestLifecycle"
@@ -54,9 +55,12 @@ import type {
   SecretStatus,
   TimelineBodyRef,
 } from "../schema"
+import { validateScriptSyntax, type ScriptPhase } from "../preRequestScript"
 import { createScriptSourceResolver } from "../scriptSourceResolver"
 import { buildTimelineEntry } from "../timelineEntry"
 import { validateJsonContent } from "../ui/editor/jsonValidation"
+import type { ScriptCompletionContext } from "../ui/editor/scriptCompletion"
+import { createScriptDiagnostics } from "../ui/editor/scriptDiagnostics"
 import {
   keybindOverrides,
   parseOverrides,
@@ -289,6 +293,8 @@ const exists = (path: string) =>
 export function createServer(emit: (event: ServeEvent) => void) {
   const systemProxy = takeSystemProxyFromEnv()
   const sends = new Map<number, AbortController>()
+  /** Starts its worker at the first script. */
+  const scripts = createScriptDiagnostics()
 
   async function send(
     params: { dir: string; request: Request; environment?: string },
@@ -700,9 +706,60 @@ export function createServer(emit: (event: ServeEvent) => void) {
       ).code
     },
 
-    /** Files and folders below the home folder that complete an `@/` path. */
-    async paths({ value }: { value: string }) {
-      return listPathCompletions(value, { kind: "file" })
+    /** The first problem of a script or of its file, without running it. */
+    async scriptProblem(params: {
+      dir: string
+      id: string
+      phase: ScriptPhase
+      source: string
+    }): Promise<string | null> {
+      const root = await requireCollectionRoot(params.dir)
+      const { id, phase, source } = params
+      if (source.startsWith("./") && !isExternalScriptSource(source))
+        return "Use a .js file in the collection, like ./scripts/example.js"
+      const { text } = await createScriptSourceResolver(root).resolve(source, {
+        scope: "request",
+        scopeId: id,
+        path: `${id}.yml`,
+      })
+      const syntax = await validateScriptSyntax(text)
+      if (syntax)
+        return `Line ${syntax.line ?? 1}: ${syntax.name}: ${syntax.message}`
+      const { first, count } = await scripts.check(text, phase)
+      if (!first) return null
+      const more = count > 1 ? ` (+${count - 1} more)` : ""
+      return `Line ${first.line}: ${first.message}${more}`
+    },
+
+    async scriptCompletions(params: {
+      source: string
+      phase: ScriptPhase
+      cursor: number
+      context: ScriptCompletionContext
+      /** Also for a finished name, when a person asks for the list. */
+      explicit: boolean
+    }) {
+      const { source, phase, cursor, context, explicit } = params
+      return (await scripts.assist(source, phase, cursor, context, explicit))
+        .items
+    },
+
+    /** The changes that format a script, or null when it is not valid. */
+    async formatScript(params: { source: string; phase: ScriptPhase }) {
+      return scripts.format(params.source, params.phase)
+    },
+
+    /**
+     * Files and folders that complete a path: `@/` below the home folder, or with
+     * a collection, `./` to one of its scripts.
+     */
+    async paths({ value, dir }: { value: string; dir?: string }) {
+      if (dir === undefined) return listPathCompletions(value, { kind: "file" })
+      return listPathCompletions(value, {
+        kind: "file",
+        relativeRoot: await requireCollectionRoot(dir),
+        fileExtension: ".js",
+      })
     },
 
     async get({ dir, id }: { dir: string; id: string }) {
@@ -844,6 +901,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
   return {
     methods,
     close() {
+      scripts.dispose()
       for (const controller of sends.values()) controller.abort()
     },
   }

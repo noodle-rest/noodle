@@ -5,6 +5,7 @@ import {
   startCompletion,
   type CompletionContext,
   type CompletionResult,
+  type CompletionSource,
 } from "@codemirror/autocomplete"
 import { jsonLanguage } from "@codemirror/lang-json"
 import { LanguageSupport } from "@codemirror/language"
@@ -28,6 +29,8 @@ export function completeVariables(
   /** Where the list goes: a modal hides everything outside it. */
   parent: HTMLElement = document.body,
   readVariable?: ReadVariable,
+  /** Completes something else than a variable. */
+  other?: CompletionSource,
 ): Extension {
   const complete = ({
     state,
@@ -83,15 +86,9 @@ export function completeVariables(
     EditorState.languageData.of(() => [
       { autocomplete: complete },
       ...(paths ? [{ autocomplete: completePath }] : []),
+      ...(other ? [{ autocomplete: other }] : []),
     ]),
-    autocompletion({
-      icons: false,
-      interactionDelay: 0,
-      activateOnTypingDelay: 0,
-      activateOnCompletion: ({ label }) => /[./]$/.test(label),
-      tooltipClass: () => "completions",
-    }),
-    tooltips({ parent }),
+    completionList(parent),
     readVariable
       ? hoverValue((text, at) => {
           const mark = variableMarks(text, variables, body).find(
@@ -102,7 +99,6 @@ export function completeVariables(
           return { ...mark, read: () => readVariable(name) }
         })
       : [],
-    Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
     // Typing opens the list by itself; deleting does not.
     EditorView.updateListener.of(({ transactions, state, view }) => {
       if (
@@ -120,17 +116,45 @@ export function completeVariables(
   ]
 }
 
+/** The look and the keys of every list of completions. */
+export const completionList = (parent: HTMLElement): Extension => [
+  autocompletion({
+    icons: false,
+    interactionDelay: 0,
+    activateOnTypingDelay: 0,
+    activateOnCompletion: ({ label }) => /[./]$/.test(label),
+    tooltipClass: () => "completions",
+  }),
+  tooltips({ parent }),
+  Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
+]
+
 /** Completes an `@/` path with the files and folders of the home folder. */
-async function completePath({
-  state,
-}: CompletionContext): Promise<CompletionResult | null> {
+const completePath: CompletionSource = ({ state }) => {
   const value = state.doc.toString()
-  if (!value.startsWith("@")) return null
-  const items = await call("paths", { value }).catch(() => [])
+  return value.startsWith("@") ? pathCompletions(value, value) : null
+}
+
+/** Completes the path of a script with the files of the collection. */
+export const completeScriptPath =
+  (dir: string): CompletionSource =>
+  ({ state, explicit }) => {
+    const typed = state.doc.toString()
+    if (!typed && !explicit) return null
+    return pathCompletions(typed, typed.replace(/^\.?\/?/, "./"), dir)
+  }
+
+/** The files and folders for a path, in place of the typed text. */
+async function pathCompletions(
+  typed: string,
+  value: string,
+  dir?: string,
+): Promise<CompletionResult | null> {
+  const items = await call("paths", { value, dir }).catch(() => [])
   const query = value.slice(Math.max(1, value.lastIndexOf("/") + 1))
   return {
     from: 0,
-    to: value.length,
+    to: typed.length,
     filter: false,
     getMatch: ({ label }) => {
       const at = label.toLowerCase().indexOf(query.toLowerCase())

@@ -51,8 +51,10 @@ it("shows what the focused place can do", () => {
   expect(left({ ...body, focus: "row", bodyType: "multipart" })).toBe(
     "toggle, revert",
   )
-  expect(left({ ...body, focus: "text" })).toBe("fold")
+  expect(left({ ...body, focus: "code" })).toBe("fold")
   expect(left({ ...body, focus: "text", bodyType: "multipart" })).toBe("")
+  expect(left({ focus: "row", requestTab: "Assert" })).toBe("toggle, revert")
+  expect(left({ focus: "row", requestTab: "Tests" })).toBe("revert")
   expect(left({ requestTab: "Settings", focus: "description" })).toBe(
     "new line, done, cancel",
   )

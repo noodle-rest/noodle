@@ -1,3 +1,5 @@
+import type { CompletionSource } from "@codemirror/autocomplete"
+import { javascriptLanguage } from "@codemirror/lang-javascript"
 import { json } from "@codemirror/lang-json"
 import { xml } from "@codemirror/lang-xml"
 import {
@@ -14,6 +16,7 @@ import { useContext, useEffect, useRef } from "react"
 import { generatedCode } from "./generatedCode"
 import {
   completeVariables,
+  completionList,
   markVariables,
   templateJson,
 } from "./variableSupport"
@@ -55,22 +58,27 @@ export function searchEditor(container: HTMLElement) {
 /** --body-controls in panes.css. */
 const BODY_CONTROLS = 52
 
+const LANGUAGES = { ...generatedCode, javascript: javascriptLanguage }
+
 export function CodeEditor({
   value,
   language,
   label,
   template,
   variables,
+  complete,
   onChange,
 }: {
   value: string
   /** Code is generated code; in a script, "#" starts a comment. */
-  language?: "json" | "xml" | "code" | "script"
+  language?: "json" | "xml" | "code" | "script" | "javascript"
   label: string
   /** The text of a request body, with variables, `$random`, and `$time`. */
   template?: boolean
   /** Names in the active environment, when they are known. */
   variables?: string[]
+  /** Completes code that is not a template. */
+  complete?: CompletionSource
   /** Without it, the editor is read-only. */
   onChange?: (value: string) => void
 }) {
@@ -99,13 +107,13 @@ export function CodeEditor({
           : language === "xml"
             ? xml()
             : language
-              ? generatedCode[language]
+              ? LANGUAGES[language]
               : [],
         support.current.of([]),
         // The cursor stays above the controls that cover the end of a body.
-        template
-          ? EditorView.scrollMargins.of(() => ({ bottom: BODY_CONTROLS }))
-          : [],
+        readOnly
+          ? []
+          : EditorView.scrollMargins.of(() => ({ bottom: BODY_CONTROLS })),
         EditorState.readOnly.of(readOnly),
         EditorView.contentAttributes.of({ "aria-label": label }),
         EditorView.updateListener.of((update) => {
@@ -118,6 +126,13 @@ export function CodeEditor({
   }, [language, readOnly, label, template])
 
   useEffect(() => {
+    if (complete)
+      view.current!.dispatch({
+        effects: support.current.reconfigure([
+          EditorState.languageData.of(() => [{ autocomplete: complete }]),
+          completionList(document.body),
+        ]),
+      })
     if (!template) return
     const body = language === "json" ? "json" : "text"
     view.current!.dispatch({
@@ -126,7 +141,7 @@ export function CodeEditor({
         completeVariables(variables, body, false, undefined, readVariable),
       ]),
     })
-  }, [language, readOnly, label, template, variables, readVariable])
+  }, [language, readOnly, label, template, variables, readVariable, complete])
 
   useEffect(() => {
     const editor = view.current!

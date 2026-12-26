@@ -3,6 +3,8 @@ import type { FormEntry, KvEntry, ParamEntry } from "../../../src/schema"
 
 export type Row = ParamEntry & {
   type?: FormEntry["type"] | EnvironmentRow["type"]
+  /** The option of a list in the row, such as the operator of an assertion. */
+  choice?: string
 } & Pick<EnvironmentRow, "origin" | "status">
 
 export const headersToRows = (headers: Record<string, KvEntry>): Row[] =>

@@ -2,8 +2,14 @@ import type { ActionName } from "./keys"
 import type { Pane } from "./navigation"
 import { isMac } from "../platform"
 
-/** What has the focus in a pane: nothing, a selected row, or a text. */
-export type FocusKind = "none" | "row" | "text" | "description" | "search"
+/** What has the focus in a pane: nothing, a selected row, or a text. Code can fold. */
+export type FocusKind =
+  | "none"
+  | "row"
+  | "text"
+  | "code"
+  | "description"
+  | "search"
 
 export interface Hint {
   /** The action that it runs and whose key it shows. */
@@ -121,13 +127,10 @@ function requestHints(state: State): Hint[] {
       { key: "Tab", word: "done" },
       { key: "Esc", word: "cancel" },
     ]
-  if (focus === "text")
-    return requestTab === "Body" && /^(json|xml)$/.test(bodyType ?? "json")
-      ? [fold]
-      : []
+  if (focus === "code") return [fold]
+  if (focus === "text") return []
   const canToggle =
-    requestTab === "Headers" ||
-    requestTab === "Params" ||
+    /^(Headers|Params|Assert|Capture)$/.test(requestTab) ||
     (requestTab === "Body" && /^(urlencoded|multipart)$/.test(bodyType ?? ""))
   return [
     ...(focus === "row" && canToggle ? [{ key: "Space", word: "toggle" }] : []),

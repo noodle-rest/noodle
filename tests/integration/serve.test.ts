@@ -188,6 +188,49 @@ describe("noodle serve", () => {
     )
   })
 
+  it("checks, completes, and formats a script without running it", async () => {
+    await mkdir(join(dir, "scripts"))
+    await writeFile(join(dir, "scripts", "good.js"), "noodle.run.set('a', 1)")
+    await writeFile(join(dir, "scripts", "notes.txt"), "")
+    await writeFile(join(home, "outside.js"), "")
+    const problem = (source: string) =>
+      call("scriptProblem", { dir, id: "users/list", phase: "pre", source })
+    expect(await problem("noodle.run.set('a', 1)")).toBeNull()
+    expect(await problem("const = 1")).toStartWith("Line 1: SyntaxError")
+    expect(await problem("\nnoodle.nothing()")).toStartWith("Line 2: ")
+    // Only a script after the request has the response.
+    expect(await problem("noodle.response.status")).toContain("response")
+    expect(await problem("./scripts/good.js")).toBeNull()
+    expect(await problem("./scripts/good")).toContain(".js file")
+    for (const path of ["./scripts/none.js", "./../outside.js"])
+      await expect(problem(path)).rejects.toThrow("invalid, missing")
+
+    const complete = async (source: string, cursor = source.length) =>
+      (
+        await call("scriptCompletions", {
+          source,
+          phase: "pre",
+          cursor,
+          context: { environmentKeys: ["token"], requestIds: ["users/list"] },
+          explicit: false,
+        })
+      ).map(({ label }) => label)
+    expect(await complete("noodle.requ")).toContain("request")
+    expect(await complete('noodle.env.get("")', 16)).toContain("token")
+    expect(await complete('noodle.runRequest("")', 19)).toContain("users/list")
+
+    const format = (source: string) =>
+      call("formatScript", { source, phase: "pre" })
+    expect(await format("const a=1")).not.toBeEmpty()
+    expect(await format("const =")).toBeNull()
+
+    const paths = async (value: string) =>
+      (await call("paths", { value, dir })).map((item) => item.value)
+    expect(await paths("./scri")).toEqual(["./scripts/"])
+    expect(await paths("./scripts/")).toEqual(["./scripts/good.js"])
+    expect(await paths("./../")).toEqual([])
+  }, 20_000)
+
   it("generates client code from a draft without showing secrets", async () => {
     await writeFile(
       join(dir, ".environments", "staging.env"),
