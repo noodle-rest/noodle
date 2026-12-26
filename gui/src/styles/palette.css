@@ -23,6 +23,23 @@
   outline: none;
   font-size: 16px;
 }
+.palette kbd {
+  margin: 0;
+  color: var(--text);
+}
+.palette.previews::backdrop {
+  background: none;
+}
+.palette mark {
+  background: none;
+  color: var(--primary);
+}
+.palette hr {
+  height: 1px;
+  margin: 6px 10px;
+  background: var(--line);
+  border: 0;
+}
 .palette-list {
   max-height: min(392px, calc(100vh - 220px));
   padding: 6px;
@@ -38,7 +55,7 @@
   display: flex;
   align-items: center;
   gap: 11px;
-  height: 38px;
+  height: 34px;
   padding: 0 10px;
   border-radius: 7px;
 }
@@ -58,6 +75,19 @@
   white-space: nowrap;
   font-weight: 500;
 }
+/* So that the addresses start in one line. */
+.palette-label:has(+ code) {
+  flex: none;
+  width: 34%;
+}
+.palette-row code {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 13px;
+}
 .palette-detail {
   flex: 1;
   overflow: hidden;
@@ -68,33 +98,33 @@
 }
 .palette-row.stacked {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-content: center;
   gap: 2px 11px;
-  height: 54px;
+  height: 50px;
 }
 .stacked .palette-label {
   max-width: none;
 }
+/* Cut at its start: the end tells the paths apart. */
 .stacked .palette-detail {
-  grid-row: 2;
+  grid-area: 2 / 2;
+  direction: rtl;
+  text-align: left;
 }
 .stacked .palette-mark {
-  grid-area: 1 / 2 / span 2;
+  grid-row: span 2;
 }
 /* The folder of a request, like in the terminal app. */
-.palette-row .method ~ .palette-detail {
+.palette-row code + .palette-detail {
+  flex: 0 1 auto;
+  max-width: 28%;
   text-align: right;
 }
 .palette-mark {
   display: flex;
   width: 16px;
   flex: none;
-  margin-left: 4px;
-}
-/* Before the name of a theme, whose colors are at the end. */
-.palette-mark:first-child {
-  margin: 0;
 }
 .swatches {
   display: flex;

@@ -13,6 +13,8 @@ it("suggests the variables that contain the typed name", () => {
   expect(names("$$base")).toBeUndefined()
   // A finished name needs no list, but one with the cursor inside does.
   expect(names("$base_url")).toBeUndefined()
+  const asked = variableMatches("$base_url", 9, variables, undefined, true)
+  expect(asked?.names).toEqual(["base_url"])
   expect(variableMatches("$base_url/a", 3, variables)).toEqual({
     token: { start: 0, end: 9, prefix: "ba" },
     names: ["base_url"],

@@ -1,35 +1,39 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { relativeTime } from "../../../src/format"
-import type { TimelineBodyRef, TimelineEntry } from "../../../src/schema"
+import type { TimelineEntry } from "../../../src/schema"
+import { formatSize } from "../../../src/ui/format"
 import {
-  buildDetailRequestHeaders,
   entryIsError,
   entryKey,
-  entryStatus,
+  entryResultsStatus,
+  entrySize,
   entryTiming,
   formatRequestUrl,
-  requestBodyNotSaved,
-  requestBodyText,
 } from "../../../src/ui/timeline/formatTimeline"
 import { call } from "../backend/noodle"
 import { shortMethod } from "../components/Palette"
-import { HeaderTable, pairs } from "./HeaderTable"
-import { ResponseBody } from "./ResponseBody"
-import { statusClass } from "./Status"
+import { EntryDialog } from "./EntryDialog"
+import { entryResults, resultsBadge } from "./Results"
+import { EntryStatus } from "./Status"
+import { spaced } from "./units"
 
 export function Timeline({
   dir,
   id,
   version,
+  environmentColor,
 }: {
   dir: string
   id: string
   /** Changes after each send. */
   version: unknown
+  environmentColor: (name?: string) => string
 }) {
   const [entries, setEntries] = useState<TimelineEntry[] | null>(null)
   const [error, setError] = useState("")
   const [open, setOpen] = useState<string | null>(null)
+  const list = useRef<HTMLUListElement>(null)
   useEffect(() => {
     let current = true
     call("timeline", { dir, id }).then(
@@ -54,132 +58,89 @@ export function Timeline({
   if (!entries) return <p className="empty">Loading history…</p>
   if (!entries.length)
     return <p className="empty">Every request you send is listed here.</p>
+  const at = entries.findIndex((entry) => entryKey(entry) === open)
+  const move = (step: number) => {
+    const next = entries[at + step]
+    return next && (() => setOpen(entryKey(next)))
+  }
   return (
-    <ul className="scroll timeline" tabIndex={-1}>
-      {entries.map((entry) => {
-        const key = entryKey(entry)
-        const status = entryStatus(entry)
-        return (
-          <li key={key}>
-            <button
-              aria-expanded={open === key}
-              onClick={() => setOpen(open === key ? null : key)}
-            >
-              <span className={`method ${entry.request.method}`}>
-                {shortMethod(entry.request.method)}
-              </span>
-              <strong
-                className={entryIsError(entry) ? "s4" : statusClass(status)}
-              >
-                {entryIsError(entry) ? "ERR" : (status ?? "---")}
-              </strong>
-              <code>{formatRequestUrl(entry)}</code>
-              <span>{entry.envName}</span>
-              <span>{entryIsError(entry) ? "" : entryTiming(entry)}</span>
-              <time title={new Date(entry.timestamp).toLocaleString()}>
-                {relativeTime(entry.timestamp)}
-              </time>
-            </button>
-            {open === key && <EntryDetails dir={dir} id={id} entry={entry} />}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-function EntryDetails({
-  dir,
-  id,
-  entry: { request, response, error },
-}: {
-  dir: string
-  id: string
-  entry: TimelineEntry
-}) {
-  const body = (
-    source: {
-      body?: string
-      bodyRef?: TimelineBodyRef
-      bodyTruncated?: boolean
-    },
-    label: string,
-    headers: Record<string, string>,
-  ) => <SavedBody {...{ dir, id, label, headers }} source={source} />
-  return (
-    <div className="details">
-      {error && <p className="error">{error.message}</p>}
-      <HeaderTable
-        title="Request headers"
-        headers={buildDetailRequestHeaders(
-          request.auth,
-          request.headers,
-          response?.timings?.legs ? null : response?.sentHeaders,
-        )}
-      />
-      {requestBodyNotSaved(request) ? (
-        <p className="hint">The request body was not saved.</p>
-      ) : (
-        request.bodyType !== "none" &&
-        body(
-          { ...request, body: requestBodyText(request) },
-          "Saved request body",
-          {},
-        )
-      )}
-      {response && (
-        <>
-          <HeaderTable
-            title="Response headers"
-            headers={pairs(response.headers)}
-          />
-          {response.bodyKind === "binary" ? (
-            <p className="hint">The binary body was not kept.</p>
-          ) : (
-            body(response, "Saved response body", response.headers)
-          )}
-        </>
+    <div className="scroll history" tabIndex={-1}>
+      <ul className="timeline" ref={list}>
+        {entries.map((entry) => {
+          const key = entryKey(entry)
+          return (
+            <li key={key}>
+              <button aria-haspopup="dialog" onClick={() => setOpen(key)}>
+                <Row entry={entry} environmentColor={environmentColor} />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {entries[at] && (
+        <EntryDialog
+          dir={dir}
+          id={id}
+          entry={entries[at]}
+          environmentColor={environmentColor}
+          onNewer={move(-1)}
+          onOlder={move(1)}
+          onClose={() => {
+            flushSync(() => setOpen(null))
+            // The one that was shown last, not the one that opened the window.
+            list.current?.querySelectorAll("button")[at]?.focus()
+          }}
+        />
       )}
     </div>
   )
 }
 
-function SavedBody({
-  dir,
-  id,
-  source,
-  label,
-  headers,
+function Row({
+  entry,
+  environmentColor,
 }: {
-  dir: string
-  id: string
-  source: { body?: string; bodyRef?: TimelineBodyRef; bodyTruncated?: boolean }
-  label: string
-  headers: Record<string, string>
+  entry: TimelineEntry
+  environmentColor: (name?: string) => string
 }) {
-  const { bodyRef: ref } = source
-  const [loaded, setLoaded] = useState<string>()
-  const [error, setError] = useState("")
-  useEffect(() => {
-    if (!ref) return
-    call("timelineBody", { dir, id, ref }).then(
-      (text) => {
-        setLoaded(text)
-        setError("")
-      },
-      (e: Error) => setError(e.message),
-    )
-  }, [dir, id, ref])
-  const text = ref ? loaded : source.body
-  if (error) return <p className="error">{error}</p>
-  if (!text) return null
+  const url = formatRequestUrl(entry)
+  // The host is the same in most rows, so the path stands out.
+  const [, host, path] = /^\w+:\/\/([^/?#]+)(.*)$/.exec(url) ?? ["", "", url]
+  const size = entrySize(entry)
+  const ago = relativeTime(entry.timestamp)
   return (
     <>
-      <h3>{label}</h3>
-      {source.bodyTruncated && (
-        <p className="warning">This body was cut off when it was saved.</p>
-      )}
-      <ResponseBody text={text} headers={headers} label={label} />
+      <EntryStatus entry={entry} />
+      <span className={`method ${entry.request.method}`}>
+        {shortMethod(entry.request.method)}
+      </span>
+      <span className="address">
+        <code title={url}>
+          <span className="host">{host}</span>
+          {path || "/"}
+        </code>
+        {entryResultsStatus(entry) === "error" && (
+          <small>{resultsBadge(entryResults(entry), "error")}</small>
+        )}
+      </span>
+      <span className="env">
+        {entry.envName && (
+          <>
+            <span
+              className="dot"
+              style={{ background: environmentColor(entry.envName) }}
+            />
+            {entry.envName}
+          </>
+        )}
+      </span>
+      <span className="size">{size !== null && spaced(formatSize(size))}</span>
+      <span className="time">
+        {!entryIsError(entry) && spaced(entryTiming(entry))}
+      </span>
+      <time title={new Date(entry.timestamp).toLocaleString()}>
+        {ago === "now" ? ago : `${ago} ago`}
+      </time>
     </>
   )
 }

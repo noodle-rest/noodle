@@ -1,4 +1,4 @@
-import { Check, Minus, Send, TriangleAlert, X } from "lucide-react"
+import { Send, TriangleAlert } from "lucide-react"
 import { formatSize, formatTransferSize } from "../../../src/ui/format"
 import type { SendResult } from "../backend/noodle"
 import { Tabs } from "../components/Tabs"
@@ -7,7 +7,8 @@ import { Cookies } from "./Cookies"
 import { HeaderTable, pairs } from "./HeaderTable"
 import { Network } from "./Network"
 import { ResponseBody } from "./ResponseBody"
-import { resultItems, Results } from "./Results"
+import { resultGroups, Results, resultsBadge } from "./Results"
+import { spaced } from "./units"
 import { Status } from "./Status"
 import { Timeline } from "./Timeline"
 
@@ -43,6 +44,7 @@ export function ResponsePane({
   failure,
   sending,
   tab,
+  environmentColor,
   onTab,
   onSend,
   onEnvironment,
@@ -55,6 +57,7 @@ export function ResponsePane({
   failure?: string
   sending?: Sending
   tab: ResponseTab
+  environmentColor: (name?: string) => string
   onTab: (tab: ResponseTab) => void
   onSend: () => void
   onEnvironment: () => void
@@ -62,9 +65,7 @@ export function ResponsePane({
   const response = result?.response
   const error = failure ?? result?.error
   const cancelled = result?.status === "cancelled"
-  const results = resultItems(result?.execution)
-  const failed = results.filter(({ passed }) => passed === false).length
-  const passed = results.filter((item) => item.passed).length
+  const results = resultGroups(result?.execution)
   const showsText =
     tab === "Body" && !!response?.body && response.bodyKind !== "binary"
   const nothingYet = sending ? (
@@ -92,38 +93,21 @@ export function ResponsePane({
           value={tab}
           onChange={onTab}
           badges={{
-            Results: {
-              success: (
-                <span>
-                  <Check aria-label="Passed" /> {passed}
-                </span>
-              ),
-              error: (
-                <span className="s4">
-                  <X aria-label="Failed" /> {failed}
-                </span>
-              ),
-              warning: (
-                <span>
-                  <Minus aria-label="Not run" /> {passed || ""}
-                </span>
-              ),
-              none: undefined,
-            }[result?.executionStatus ?? "none"],
+            Results: resultsBadge(results, result?.executionStatus),
           }}
         />
         <div className="status" role="status">
           {sending?.status !== undefined ? (
             <>
               <Status code={sending.status} />
-              <span>Receiving {formatSize(sending.bytes ?? 0)}</span>
+              <span>Receiving {spaced(formatSize(sending.bytes ?? 0))}</span>
             </>
           ) : response ? (
             <>
               <Status code={response.status} text={response.statusText} />
               <span>
-                {formatTransferSize(response.size, response.transfer)} in{" "}
-                {Math.round(response.timeMs)}ms
+                {spaced(formatTransferSize(response.size, response.transfer))}{" "}
+                <span>in</span> {Math.round(response.timeMs)} ms
               </span>
               {cancelled && <span className="warning">Cancelled</span>}
             </>
@@ -146,9 +130,14 @@ export function ResponsePane({
         </p>
       )}
       {tab === "Timeline" ? (
-        <Timeline dir={dir} id={id} version={result} />
+        <Timeline
+          dir={dir}
+          id={id}
+          version={result}
+          environmentColor={environmentColor}
+        />
       ) : tab === "Results" ? (
-        <Results items={results} />
+        <Results groups={results} />
       ) : tab === "Network" ? (
         <Network result={result} empty={nothingYet} />
       ) : !response ? (
@@ -172,7 +161,7 @@ export function ResponsePane({
           nothingYet
         )
       ) : tab === "Headers" ? (
-        <div className="scroll" tabIndex={-1}>
+        <div className="scroll names" tabIndex={-1}>
           <HeaderTable title="Received" headers={pairs(response.headers)} />
           {response.sentHeaders && (
             <HeaderTable title="Sent" headers={pairs(response.sentHeaders)} />

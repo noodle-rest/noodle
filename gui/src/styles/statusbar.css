@@ -5,19 +5,27 @@
   align-items: center;
   gap: 2px;
   padding: 0 8px;
-  background: var(--backgroundPanel);
+  background: var(--background);
 }
 .statusbar div {
   display: flex;
   align-items: center;
   flex: none;
-  gap: 2px;
+  gap: 10px;
 }
-/* Send keeps its place on the right. */
+/* What works everywhere keeps its place on the right. */
 .statusbar div:first-child {
   flex: 1;
+  /* A shortcut that does not fit goes to a second line, out of view. */
+  flex-wrap: wrap;
+  height: 30px;
   min-width: 0;
   overflow: hidden;
+}
+@media (max-width: 860px) {
+  .statusbar div {
+    gap: 2px;
+  }
 }
 .statusbar div > * {
   display: flex;

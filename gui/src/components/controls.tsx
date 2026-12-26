@@ -4,34 +4,31 @@ import { createPortal } from "react-dom"
 import { Menu } from "./Menu"
 import { addTags } from "./tags"
 
-/** A label with its control: beside it, or under it when `wide`. */
+/** A label with its control beside it. */
 export function Setting({
   label,
   help,
   warn,
-  wide,
-  off,
   field,
   children,
 }: {
   label: string
   help?: string
   warn?: boolean
-  wide?: boolean
-  off?: boolean
   /** The part of the request that it edits, for restoring it. */
   field?: string
   children: (field: { id: string; "aria-describedby"?: string }) => ReactNode
 }) {
   const id = useId()
   return (
-    <div
-      className={`setting${wide ? " wide" : ""}${off ? " off" : ""}`}
-      tabIndex={-1}
-      data-field={field}
-    >
+    <div className="setting" tabIndex={-1} data-field={field}>
       <div className="what">
-        <label id={`${id}-label`} htmlFor={id}>
+        <label
+          id={`${id}-label`}
+          htmlFor={id}
+          // By hand for an editor, which is no form control.
+          onClick={() => document.getElementById(id)?.focus()}
+        >
           {label}
         </label>
         {help && (
@@ -62,6 +59,33 @@ export function Switch({
   )
 }
 
+/** A whole number, or 0 for an empty text; a click beside it edits it too. */
+export function NumberField({
+  id,
+  unit,
+  onChange,
+  ...props
+}: Omit<ComponentProps<"input">, "onChange"> & {
+  id: string
+  unit?: string
+  onChange: (value: number) => void
+}) {
+  return (
+    <label className="field number">
+      <input
+        {...props}
+        id={id}
+        aria-labelledby={`${id}-label`}
+        type="number"
+        onChange={({ target }) =>
+          onChange(Math.max(0, Math.floor(Number(target.value) || 0)))
+        }
+      />
+      {unit && <span>{unit}</span>}
+    </label>
+  )
+}
+
 export interface Option<T extends string> {
   id: T
   label: string
@@ -81,6 +105,7 @@ export function Select<T extends string>({
   defaultValue = options[0]!.id,
   name,
   onChange,
+  up,
   ...props
 }: {
   id?: string
@@ -88,10 +113,10 @@ export function Select<T extends string>({
   "aria-describedby"?: string
   disabled?: boolean
   /**
-   * Quiet has no outline, for toolbars and tables. Bare has no arrow either.
+   * Quiet has no outline, for toolbars and tables.
    * Badge is a tint in the color of the option, instead of its dot.
    */
-  look?: "quiet" | "bare" | "badge"
+  look?: "quiet" | "badge"
   /** The letter of the jump mode. */
   jump?: string
   options: Option<T>[]
@@ -100,6 +125,8 @@ export function Select<T extends string>({
   defaultValue?: T
   name?: string
   onChange?: (value: T) => void
+  /** The list opens above, where there is space. */
+  up?: boolean
 }) {
   const [own, setOwn] = useState(defaultValue)
   const [at, setAt] = useState<DOMRect>()
@@ -135,7 +162,7 @@ export function Select<T extends string>({
         <span className={`name ${option?.className ?? ""}`}>
           {option?.label ?? chosen}
         </span>
-        {look !== "bare" && <ChevronDown size={14} />}
+        <ChevronDown size={14} />
       </button>
       {name && <input type="hidden" name={name} value={chosen} />}
       {at &&
@@ -147,6 +174,7 @@ export function Select<T extends string>({
             x={at.left}
             y={at.bottom + 4}
             above={at.top - 4}
+            up={up}
             minWidth={at.width}
             items={options.map(({ id, label, className, dot }) => ({
               label,

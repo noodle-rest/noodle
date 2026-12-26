@@ -3,6 +3,7 @@ description: Turns off **Send Cookies** and checks that no cookie reaches the se
 method: GET
 url: $base_url/cookies/echo
 timeout: 5000
+body_type: none
 auth:
   type: none
 sendCookies: false

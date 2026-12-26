@@ -40,7 +40,7 @@ export function UrlField({
   return (
     <div className="url" data-pane="url" tabIndex={-1}>
       <Select
-        look="bare"
+        look="quiet"
         jump="m"
         aria-label="Method"
         options={METHODS}
@@ -53,6 +53,7 @@ export function UrlField({
         label="URL"
         placeholder="https://api.example.com/users"
         value={buildDisplayUrl(request.url, request.params) ?? ""}
+        pathParams={request.pathParams}
         variables={variables}
         onChange={(url) => edit(urlPatch(request, url))}
       />

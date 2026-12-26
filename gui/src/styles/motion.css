@@ -112,7 +112,7 @@ dialog[open]::backdrop {
 ::view-transition-group(request),
 ::view-transition-group(response) {
   overflow: clip;
-  background: var(--backgroundPanel);
+  background: var(--background);
   border-radius: 9px;
 }
 ::view-transition-old(request),

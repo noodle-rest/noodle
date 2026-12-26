@@ -3,6 +3,7 @@ description: Returns cut-off JSON with a JSON content type. The request passes; 
 method: GET
 url: $base_url/response/invalid-json
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

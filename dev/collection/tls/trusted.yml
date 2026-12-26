@@ -3,6 +3,7 @@ description: Calls the HTTPS server and verifies its certificate with the bundle
 method: GET
 url: $https_url/echo
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

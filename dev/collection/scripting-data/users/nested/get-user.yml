@@ -3,6 +3,7 @@ description: Fetches the same user with one more folder of scripts, and checks t
 method: GET
 url: $base_url/users/$user_id
 timeout: 0
+body_type: none
 scripts:
   pre: |-
     noodle.run.set("exampleSteps", [...noodle.run.get("exampleSteps"), "request-pre"])

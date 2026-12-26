@@ -21,17 +21,27 @@
 .field > .var-input {
   margin: 0 0 0 -6px;
 }
-/* Lower than in the URL bar, so that they do not fill the field. */
-.field :is(.part-variable, .part-path) {
-  padding-block: 1px;
-}
 .field > .var-input .cm-scroller {
-  font-size: inherit;
   line-height: 30px;
 }
-/* Like a password field, which has only one line. */
+/* A key, which has many lines. */
+.field.lines {
+  align-items: start;
+  height: auto;
+  min-height: 84px;
+  max-height: 240px;
+  padding-block: 6px;
+  overflow-y: auto;
+}
+.field.lines > .var-input .cm-scroller {
+  line-height: 20px;
+}
+/* Like a password field; the name of a variable is no secret, and hiding it hides mistakes. */
 .hidden-text {
   -webkit-text-security: disc;
+}
+.hidden-text :is(.part-variable, .cm-placeholder) {
+  -webkit-text-security: none;
 }
 .field::placeholder {
   color: var(--muted);
@@ -86,10 +96,10 @@
 .field.pick[aria-expanded="true"] {
   border-color: var(--primary);
 }
-.field.pick:is(.quiet, .bare, .badge) {
+.field.pick:is(.quiet, .badge) {
   min-width: 0;
 }
-.field.pick:is(.quiet, .bare, .badge):not(:focus-visible) {
+.field.pick:is(.quiet, .badge):not(:focus-visible) {
   border-color: transparent;
 }
 .field.pick.quiet {
@@ -98,7 +108,7 @@
 .field.pick.quiet:is(:hover, [aria-expanded="true"]) {
   color: var(--text);
 }
-.field.pick.bare:is(:hover, [aria-expanded="true"]) {
+.url .field.pick.quiet:is(:hover, [aria-expanded="true"]) {
   background: var(--hover);
 }
 dialog .field.pick {
@@ -257,16 +267,34 @@ textarea.field {
   background: color-mix(in srgb, var(--tone) 14%, transparent);
   color: color-mix(in srgb, var(--tone) 85%, var(--text));
 }
-/* A key, as a small badge in the color of its button. */
-.btn kbd {
-  min-width: 18px;
+/* A key, as a small badge in the color of its text. */
+:is(.btn, .statusbar, .keyed, .palette, .shortcuts dd) kbd {
+  min-width: 20px;
   margin-left: -4px;
-  padding: 0 4px;
-  background: color-mix(in srgb, currentColor 16%, transparent);
+  /* The space after the last letter counts as padding. */
+  padding: 0 4px 0 5px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
   border-radius: 4px;
   color: inherit;
-  font: 500 11px/18px var(--mono);
+  /* The code font squeezes symbols such as ⌘. */
+  font:
+    500 12px/20px system-ui,
+    sans-serif;
+  letter-spacing: 1px;
   text-align: center;
+}
+/* An action without a key. */
+:is(.statusbar, .keyed) kbd:empty {
+  display: none;
+}
+/* Without a badge, because the button is as small as one. */
+.send kbd {
+  color: inherit;
+  font:
+    500 11px/16px system-ui,
+    sans-serif;
+  letter-spacing: 1px;
+  opacity: 0.7;
 }
 .btn.risk.risk {
   color: color-mix(in srgb, var(--error) 60%, var(--text));
@@ -287,20 +315,12 @@ textarea.field {
   outline: 1px solid var(--primary);
   outline-offset: 1px;
 }
-.group {
-  padding: 12px 0 10px;
-}
-.group + .group {
-  border-top: 1px solid var(--line);
-}
-.group > h3 {
+.group h3 {
   margin: 0;
   padding: 0;
-  color: var(--muted);
-  font:
-    500 13px/21px "Geist Variable",
-    system-ui,
-    sans-serif;
+  color: inherit;
+  font: inherit;
+  line-height: 20px;
 }
 .setting {
   display: flex;
@@ -318,7 +338,7 @@ textarea.field {
   display: block;
   margin: 0;
 }
-.setting small {
+:is(.setting, .group) small {
   display: block;
   color: var(--muted);
   font-size: 13px;
@@ -326,15 +346,6 @@ textarea.field {
 }
 .setting .warn {
   color: var(--warning);
-}
-.setting.wide {
-  display: block;
-}
-.setting.wide > .field {
-  margin-top: 6px;
-}
-.setting.off > .what {
-  opacity: 0.45;
 }
 @media (prefers-reduced-motion: reduce) {
   .switch,

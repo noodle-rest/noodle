@@ -3,6 +3,7 @@ description: Signs with HMAC-SHA512 and sends the OAuth parameters in the `Autho
 method: GET
 url: $base_url/auth/oauth1
 timeout: 5000
+body_type: none
 auth:
   type: oauth1
   consumer_key: $oauth_consumer_key

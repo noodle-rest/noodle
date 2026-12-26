@@ -3,5 +3,6 @@ description: The server closes the connection without answering.
 method: GET
 url: $base_url/disconnect
 timeout: 5000
+body_type: none
 auth:
   type: none

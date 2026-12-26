@@ -3,6 +3,7 @@ description: Returns plain text with accents, Japanese, and an emoji, to check c
 method: GET
 url: $base_url/response/text
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

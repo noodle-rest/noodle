@@ -3,3 +3,4 @@ description: Calls the self-signed server with verification on. Expects a certif
 method: GET
 url: $selfsigned_url/echo
 timeout: 5000
+body_type: none

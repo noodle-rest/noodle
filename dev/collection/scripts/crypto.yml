@@ -3,6 +3,7 @@ description: Uses the SHA-256, HMAC, and random byte helpers, and checks the len
 method: GET
 url: $base_url/echo
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

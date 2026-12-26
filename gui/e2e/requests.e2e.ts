@@ -8,9 +8,13 @@ test("edits and saves a request with the mouse", async ({ app, page }) => {
   await app.url().fill("$base_url/pong?page=2")
   await app.choose("Method", "POST", page.getByRole("main"))
   await expect(app.unsaved("Ping")).toBeVisible()
-  await page.getByRole("banner").getByRole("button", { name: "Save" }).click()
+  const save = page
+    .getByRole("contentinfo")
+    .getByRole("button", { name: "save" })
+  await save.click()
   await expect(page.getByRole("status")).toContainText(["Saved Ping"])
   await expect(app.unsaved("Ping")).toBeHidden()
+  await expect(save).toBeHidden()
 
   const file = await app.read("ping.yml")
   expect(file).toContain("method: POST")
@@ -247,4 +251,216 @@ test("says when the file of a request is gone", async ({ app, page }) => {
   await unlink(join(app.dir, "ping.yml"))
   await app.row("Ping").click()
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible()
+})
+
+test("completes a variable in a hidden auth field", async ({ app, page }) => {
+  await app.open("Ping")
+  const request = app.request()
+  await request.getByRole("button", { name: /^Auth/ }).click()
+  await app.choose("Type", "Bearer Token", request)
+  const token = request.getByRole("textbox", { name: "Token" })
+  await token.click()
+  await page.keyboard.type("abc$ba")
+  await page.getByRole("option", { name: "base_url" }).click()
+  await expect(token).toHaveText("abc$base_url")
+  // The secret text shows as dots, and the variable by its name.
+  const security = (element: Element) =>
+    getComputedStyle(element).getPropertyValue("-webkit-text-security")
+  expect(await token.evaluate(security)).toBe("disc")
+  const variable = token.locator(".part-variable")
+  expect(await variable.evaluate(security)).toBe("none")
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Ping")).toBeHidden()
+  expect(await app.read("ping.yml")).toContain("token: abc$base_url")
+})
+
+test("focuses a text with a click on its label", async ({ app, page }) => {
+  await app.open("Ping")
+  const request = app.request()
+  await request.getByRole("button", { name: /^Auth/ }).click()
+  await app.choose("Type", "OAuth 2.0", request)
+  await request.getByText("Client ID", { exact: false }).first().click()
+  await expect(
+    request.getByRole("textbox", { name: "Client ID" }),
+  ).toBeFocused()
+
+  await request.getByRole("button", { name: "Body" }).click()
+  await app.choose("Body type", "Binary", request)
+  await request.getByText("File", { exact: true }).click()
+  const file = request.getByRole("textbox", { name: "File" })
+  await expect(file).toBeFocused()
+  await page.keyboard.type("@/a.bin")
+  await expect(file).toHaveAccessibleDescription(/home folder/)
+})
+
+test("keeps the lines of a private key", async ({ app, page }) => {
+  await app.write(
+    "signed.yml",
+    "name: Signed\nmethod: GET\nurl: $base_url\nauth:\n  type: oauth1\n  signature_method: RSA-SHA256\n",
+  )
+  await page.reload()
+  await app.open("Signed")
+  await app.request().getByRole("button", { name: /^Auth/ }).click()
+  await app.request().getByRole("textbox", { name: "Private Key" }).click()
+  await page.keyboard.type("one")
+  await page.keyboard.press("Enter")
+  await page.keyboard.type("two")
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Signed")).toBeHidden()
+  expect(await app.read("signed.yml")).toMatch(/one\n\s*two|one\\ntwo/)
+})
+
+test("edits the extra parameters of OAuth 2.0", async ({ app, page }) => {
+  await app.open("Ping")
+  const request = app.request()
+  await request.getByRole("button", { name: /^Auth/ }).click()
+  await app.choose("Type", "OAuth 2.0", request)
+  const row = request
+    .getByRole("region", { name: "Token Body Parameters" })
+    .locator(".kv")
+  await row.last().getByLabel("Name").click()
+  await page.keyboard.type("resource")
+  await page.keyboard.press("Tab")
+  await page.keyboard.type("$base_url")
+  await expect(row.first().getByLabel("Value")).toHaveText("$base_url")
+  // The same name in another place stays apart.
+  const query = request
+    .getByRole("region", { name: "Token Query Parameters" })
+    .locator(".kv")
+  await query.last().getByLabel("Name").fill("resource")
+  await query.first().getByLabel("Value").fill("a b&c")
+  await row.first().getByRole("checkbox").uncheck()
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Ping")).toBeHidden()
+  const file = await app.read("ping.yml")
+  expect(file).toContain("value: $base_url")
+  expect(file).toContain("value: a b&c")
+  expect(file).toContain("enabled: false")
+  await expect(row).toHaveCount(2)
+  await expect(query).toHaveCount(2)
+})
+
+test("shows unsaved changes on a closed folder", async ({ app }) => {
+  await app.row("users").click()
+  await app.open("List users")
+  await app.url().fill("$base_url/draft")
+  await expect(app.unsaved("List users")).toBeVisible()
+  await expect(app.unsaved("users")).toBeHidden()
+  await app.row("users").click()
+  await expect(app.unsaved("users")).toBeVisible()
+})
+
+test("shows what the parts of a URL stand for", async ({ app, page }) => {
+  await app.write(
+    "user.yml",
+    "name: User\nmethod: GET\nurl: $base_url/users/:id\npath_params:\n  - name: id\n    value: '42'\n",
+  )
+  await page.reload()
+  await app.open("User")
+  const value = page.locator(".value")
+  await app.url().locator(".part-variable").hover()
+  await expect(value).toHaveText(app.api)
+  await app.url().locator(".part-path").hover()
+  await expect(value).toHaveText("42")
+  // It can cover the tabs, so it must not take their clicks.
+  const box = (await value.boundingBox())!
+  const under = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x!, y!)?.className,
+    [box.x + box.width / 2, box.y + box.height / 2],
+  )
+  expect(under).not.toContain("value")
+  await page.mouse.move(5, 5)
+  await expect(value).toBeHidden()
+
+  // The keyboard asks for the list, which shows it too.
+  await app.url().click()
+  await page.keyboard.press("Home")
+  for (let at = 0; at < "$base_url".length; at++)
+    await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("Control+Space")
+  await expect(value).toHaveText(app.api)
+})
+
+test("edits the settings with the mouse and the keyboard", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  const field = (name: string) =>
+    app.request().getByLabel(name, { exact: true })
+  await app.request().getByRole("button", { name: "Settings" }).click()
+  await expect(field("Timeout")).toHaveValue("")
+  await expect(field("Timeout")).toHaveAttribute("placeholder", "No limit")
+  // Beside the number too.
+  const timeout = app.request().locator('[data-field="timeout"] .number')
+  const box = (await timeout.boundingBox())!
+  await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2)
+  await page.keyboard.type("2500")
+  await expect(timeout).toContainText("ms")
+  await page.keyboard.press("Escape")
+  await expect(field("Timeout")).toHaveValue("")
+  await page.keyboard.press("Enter")
+  await page.keyboard.type("300")
+  await page.keyboard.press("Enter")
+
+  // The limit only counts when redirects are followed.
+  await field("Max redirects").fill("2")
+  await field("Follow redirects").click()
+  await expect(field("Max redirects")).toBeHidden()
+  await field("Follow redirects").click()
+  await expect(field("Max redirects")).toHaveValue("2")
+
+  await page.keyboard.press("Meta+s")
+  await expect(page.getByRole("status")).toContainText(["Saved Ping"])
+  const file = await app.read("ping.yml")
+  expect(file).toContain("timeout: 300")
+  expect(file).toContain("maxRedirects: 2")
+})
+
+test("adds a body and formats it", async ({ app, page }) => {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: GET\nurl: $base_url/ping\nbody_type: none\n",
+  )
+  await app.open("Ping")
+  await app.request().getByRole("button", { name: "Body" }).click()
+  await app.choose("Body type", "JSON")
+  await expect(app.request().getByLabel("Body type")).toHaveText("JSON")
+  // From the controls into the body.
+  await page.keyboard.press("ArrowDown")
+  const body = app.request().getByLabel("Request body")
+  await expect(body).toBeFocused()
+  await body.fill('{"a": ')
+  await app.request().getByRole("button", { name: "Format" }).click()
+  await expect(app.request().getByRole("status")).toContainText("Not formatted")
+  await body.fill('{"a": 1}')
+  await app.request().getByRole("button", { name: "Format" }).click()
+  await expect(body.locator(".cm-line")).toHaveCount(3)
+  await expect(app.request().getByRole("status")).toHaveCount(0)
+})
+
+test("keeps the last field clear of the body controls", async ({
+  app,
+  page,
+}) => {
+  const fields = Array.from(
+    { length: 20 },
+    (_, index) => `  - name: field${index}\n    value: "${index}"\n`,
+  )
+  await app.write(
+    "ping.yml",
+    `name: Ping\nmethod: POST\nurl: $base_url/ping\nbody_type: urlencoded\nform_data:\n${fields.join("")}`,
+  )
+  await app.open("Ping")
+  await app.request().getByRole("button", { name: "Body" }).click()
+  const controls = app.request().locator(".toolbar")
+  // Up from the first field, the controls come before the last one.
+  await page.keyboard.press("ArrowUp")
+  await expect(controls).toBeFocused()
+  await page.keyboard.press("ArrowUp")
+  const last = app.request().locator(".kv").last()
+  await expect(last).toBeFocused()
+  const row = (await last.boundingBox())!
+  const box = (await controls.boundingBox())!
+  expect(row.y + row.height).toBeLessThanOrEqual(box.y)
 })

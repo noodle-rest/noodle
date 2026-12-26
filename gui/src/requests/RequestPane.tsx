@@ -130,6 +130,7 @@ export function RequestPane({
         <AuthTab
           auth={request.auth ?? { type: "inherit" }}
           savedAuth={saved.auth ?? { type: "inherit" }}
+          variables={variables}
           onChange={(auth) => edit({ auth })}
         />
       ) : (

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { access, readFile } from "node:fs/promises"
+import { homedir } from "node:os"
 import { basename, join } from "node:path"
 import pkg from "../../package.json" with { type: "json" }
 import {
@@ -424,6 +425,8 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const { theme, layout, collections } = loadConfig(getNoodleConfigDir())
       return {
         version: pkg.version,
+        /** Shortens the paths that people read. */
+        home: homedir(),
         theme,
         layout,
         ...(await changedKeybinds()),
@@ -507,6 +510,21 @@ export function createServer(emit: (event: ServeEvent) => void) {
     async environment({ dir, name }: { dir: string; name: string }) {
       const root = await requireCollectionRoot(dir)
       return (await readEnvironment(root, name)).file
+    },
+
+    /** What a variable stands for. A secret stays one: this does not read the vault. */
+    async variableValue(params: {
+      dir: string
+      environment: string
+      name: string
+    }): Promise<{ value: string } | { secret: true }> {
+      const root = await requireCollectionRoot(params.dir)
+      validateFilenameSegment(params.environment)
+      const loaded = await loadWithoutVault(root, params.environment)
+      if (secretNames(loaded).includes(params.name)) return { secret: true }
+      if (!Object.hasOwn(loaded.vars, params.name))
+        throw new Error(`"${params.name}" is not defined`)
+      return { value: loaded.vars[params.name]! }
     },
 
     /** The value of one secret, for a person who asks to see it. */

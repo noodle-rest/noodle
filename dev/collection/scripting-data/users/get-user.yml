@@ -5,6 +5,7 @@ url: $base_url/users/$user_id
 timeout: 0
 followRedirects: true
 maxRedirects: 5
+body_type: none
 scripts:
   pre: |-
     noodle.run.set("exampleSteps", [...noodle.run.get("exampleSteps"), "request-pre"])

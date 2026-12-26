@@ -3,6 +3,7 @@ description: Calls an endpoint that requires the client certificate set for `loc
 method: GET
 url: $https_url/mtls
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

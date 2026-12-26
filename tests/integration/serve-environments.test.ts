@@ -487,3 +487,22 @@ describe("noodle serve environments", () => {
     expect(await settings()).not.toContain("environment:")
   })
 })
+
+it("tells what a variable stands for, but never a secret", async () => {
+  await writeFile(
+    join(dir, ".environments", "values.env"),
+    "host=https://a.test\nempty=\n#off=1\n# @secret token\ntoken=\n",
+  )
+  vault.set("token", "s3cret")
+  onRead = () => {
+    throw new Error("the vault was read")
+  }
+  const value = (name: string, environment = "values") =>
+    methods.variableValue({ dir, environment, name })
+  expect(await value("host")).toEqual({ value: "https://a.test" })
+  expect(await value("empty")).toEqual({ value: "" })
+  expect(await value("token")).toEqual({ secret: true })
+  for (const name of ["off", "nope", "toString"])
+    await expect(value(name)).rejects.toThrow("is not defined")
+  await expect(value("host", "../values")).rejects.toThrow()
+})

@@ -10,7 +10,8 @@ import {
   placeholder as placeholderText,
 } from "@codemirror/view"
 import { EditorView, minimalSetup } from "codemirror"
-import { useEffect, useRef, useState } from "react"
+import { useContext, useEffect, useRef, useState } from "react"
+import type { ParamEntry } from "../../../src/schema"
 import { urlParts } from "./urlParts"
 import type { BodyCompletion } from "../../../src/ui/variable-completion/variableCompletion"
 import {
@@ -18,6 +19,7 @@ import {
   markVariables,
   variableMark,
 } from "./variableSupport"
+import { hoverValue, VariableValues } from "./variableValues"
 
 /** Marks a change that did not come from the person typing. */
 const synced = Annotation.define<boolean>()
@@ -59,29 +61,43 @@ const markUrl = (variables?: string[]) =>
     )
   })
 
-/** A one-line input that shows variables as badges and completes their names. */
+/** An input that shows variables as badges and completes their names. */
 export function VarInput({
+  id,
+  "aria-describedby": describedBy,
   value,
   variables,
   url,
+  pathParams = [],
   body,
   paths,
+  hidden,
+  multiline,
   label,
-  placeholder,
+  placeholder = "",
   jump,
   onChange,
 }: {
+  /** Of the text itself, for its label. Fixed for the life of the input. */
+  id?: string
+  "aria-describedby"?: string
   value: string
   /** Names in the active environment; without them, no variable is marked as missing. */
   variables?: string[]
   /** Also marks path parameters and the query. */
   url?: boolean
+  /** Of the URL, to show their values. */
+  pathParams?: ParamEntry[]
   /** Part of a body, where `$random` and `$time` work too. */
   body?: BodyCompletion
   /** The value is a file, so `@/` paths complete too. */
   paths?: boolean
+  /** A secret: shows dots, except for its variables. */
+  hidden?: boolean
+  /** Keeps line breaks, of a private key for example. Fixed for the life of the input. */
+  multiline?: boolean
   label: string
-  placeholder: string
+  placeholder?: string
   /** The letter of the jump mode. */
   jump?: string
   onChange: (value: string) => void
@@ -94,18 +110,23 @@ export function VarInput({
   const typed = useRef(false)
   const changed = useRef(onChange)
   changed.current = onChange
+  const readVariable = useContext(VariableValues)
+  const params = useRef(pathParams)
+  params.current = pathParams
 
   useEffect(() => {
     view.current = new EditorView({
       parent: host.current!,
       doc: value,
       extensions: [
-        singleLine,
+        multiline ? [] : singleLine,
         minimalSetup,
         support.current.of([]),
         EditorView.contentAttributes.of({
           "aria-label": label,
-          "aria-multiline": "false",
+          "aria-multiline": String(!!multiline),
+          ...(id && { id }),
+          ...(describedBy && { "aria-describedby": describedBy }),
         }),
         EditorView.updateListener.of(({ docChanged, transactions, state }) => {
           if (!docChanged || transactions.some((tr) => tr.annotation(synced)))
@@ -146,14 +167,32 @@ export function VarInput({
           body,
           paths,
           host.current!.closest("dialog") ?? undefined,
+          readVariable,
         ),
+        url
+          ? hoverValue((text, at) => {
+              let end = 0
+              const part = urlParts(text).find(
+                ({ text }) => at < (end += text.length),
+              )
+              if (part?.kind !== "path") return
+              const name = part.text.slice(1)
+              const value =
+                params.current.find((it) => it.name === name)?.value ?? ""
+              return {
+                start: end - part.text.length,
+                end,
+                read: async () => ({ value }),
+              }
+            })
+          : [],
       ]),
     })
-  }, [variables, url, body, paths, label, placeholder])
+  }, [variables, url, body, paths, label, placeholder, readVariable])
 
   return (
     <div
-      className="var-input mono"
+      className={hidden ? "var-input mono hidden-text" : "var-input mono"}
       data-jump={jump}
       ref={host}
       onFocus={() => setFocused(true)}

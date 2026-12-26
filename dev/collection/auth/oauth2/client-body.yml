@@ -3,6 +3,7 @@ description: Client credentials grant. Sends the client id and secret in the for
 method: GET
 url: $base_url/oauth/profile
 timeout: 5000
+body_type: none
 auth:
   type: oauth2
   grant_type: client_credentials

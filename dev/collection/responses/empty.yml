@@ -3,6 +3,7 @@ description: Returns 204 with no body.
 method: GET
 url: $base_url/response/empty
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

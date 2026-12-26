@@ -310,8 +310,9 @@ export function buildTimelineEntry(
         name: redact(resolvePublicVars(param.name)),
         value: redact(resolvePublicVars(param.value)),
       })),
+      // With the type none, a body stays in the request but is not sent.
       body:
-        req.body === undefined
+        req.body === undefined || req.bodyType === "none"
           ? undefined
           : redact(resolvePublicVars(req.body)),
       bodyType: req.bodyType,

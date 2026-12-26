@@ -22,7 +22,7 @@ ul {
 }
 .row {
   width: 100%;
-  height: 32px;
+  height: 28px;
   gap: 8px;
   padding: 0 8px 0 calc(8px + var(--depth) * 16px);
   text-align: left;
@@ -30,13 +30,13 @@ ul {
 .row .name {
   flex: 1;
 }
+/* As wide as the icon of a folder with its gaps, so that all names line up. */
 .row .method {
-  width: 42px;
+  width: 30px;
   flex: none;
-  font-size: 12px;
-  letter-spacing: 1px;
+  font-size: 10px;
+  letter-spacing: 0.5px;
   font-weight: 400;
-  opacity: 0.85;
 }
 .row .dot {
   width: 6px;
@@ -54,6 +54,10 @@ ul {
   gap: 6px;
   padding-left: calc(4px + var(--depth) * 16px);
 }
+/* The names come first. */
+.folder > svg {
+  opacity: 0.7;
+}
 /* A line under the arrow of a folder, along everything inside it. */
 nav ul ul {
   position: relative;
@@ -63,7 +67,7 @@ nav ul ul::before {
   position: absolute;
   inset: 0 auto 0 calc(var(--depth) * 16px - 5px);
   width: 1px;
-  background: color-mix(in srgb, var(--muted) 40%, transparent);
+  background: color-mix(in srgb, var(--muted) 20%, transparent);
   pointer-events: none;
 }
 .folder .lucide-chevron-down {

@@ -1,7 +1,7 @@
 /* Panes */
 [data-pane] {
   overflow: hidden;
-  background: var(--backgroundPanel);
+  background: var(--background);
   border: 1px solid var(--line);
   border-radius: 9px;
 }
@@ -29,10 +29,6 @@
   inset: 0 -8px;
   background: var(--hover);
   border-radius: 6px;
-}
-.toolbar:focus > .pick {
-  background: var(--hover);
-  color: var(--text);
 }
 .timeline > li > button:focus-visible {
   outline: none;
@@ -90,7 +86,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .tabs {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
   height: 44px;
   padding: 0 10px;
   overflow-x: auto;
@@ -99,6 +95,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .tabs button {
   flex: none;
   gap: 5px;
+  height: 26px;
 }
 /* Tabs and sidebar rows share one look. */
 .tabs button,
@@ -124,26 +121,77 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   border-radius: 50%;
   background: currentColor;
 }
-.tabs small > span {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.tabs small .lucide {
-  width: 13px;
-  height: 13px;
-}
 .tabs small {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 400;
 }
+/* A number or a result, unlike the dot. */
+.tabs small:not(:has(> .filled)),
+:is(caption, h3, .timeline) small {
+  min-width: 16px;
+  padding: 0 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+}
+small:has(> .s2) {
+  color: var(--success);
+}
+small:has(> .s5) {
+  color: var(--error);
+}
+/* Its buttons float over the end of the body, so it takes no height of its own. */
 .toolbar {
+  --height: 24px;
+  position: relative;
+  z-index: 1;
   display: flex;
-  align-items: center;
+  align-self: flex-end;
+  gap: 6px;
+  height: var(--height);
+  /* Clear of both scrollbars. */
+  margin: calc(-20px - var(--height)) 20px 20px;
+  pointer-events: none;
+}
+.toolbar > button {
+  --fill: var(--pop);
+  height: var(--height);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+  font-size: 12px;
+  pointer-events: auto;
+}
+.toolbar > :is(button, .field.pick.quiet) {
+  background: var(--fill);
+}
+.toolbar > .field.pick.quiet {
   gap: 4px;
-  height: 38px;
-  padding: 0 10px 0 18px;
+  padding: 0 7px;
+}
+.toolbar > .field.pick.quiet:not(:focus-visible) {
+  border-color: var(--line-strong);
+}
+.toolbar > .icon-button {
+  width: var(--height);
+}
+/* Not see-through, because the body is behind them. */
+.toolbar > button:hover:enabled,
+.toolbar:focus > .pick {
+  --fill: color-mix(in srgb, var(--text) 13%, var(--background));
+  color: var(--text);
+}
+/* The last rows can scroll above it. */
+.pane:has(> .toolbar) {
+  --body-controls: 52px;
+}
+.pane:has(> .toolbar) > :is(.rows, .settings) {
+  padding-bottom: var(--body-controls);
+  scroll-padding-bottom: var(--body-controls);
+}
+.pane:has(> .toolbar) > .editor .cm-content {
+  padding-bottom: var(--body-controls);
 }
 /* The tabs, and the result of the last send, which keeps its place while they scroll. */
 .head {
@@ -154,7 +202,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .head .tabs {
   flex: 1;
 }
-/* The badges of the terminal app: the status last. What does not fit wraps out of sight, the status never. */
+/* The status last, as a tint of its text, like Send. What does not fit wraps out of sight, the status never. */
 .status:not(:empty) {
   display: flex;
   flex: none;
@@ -162,55 +210,33 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   max-width: 70%;
   height: 24px;
   margin: 0 10px 0 14px;
-  border-radius: 5px;
   overflow: hidden;
-  color: var(--muted);
   font-size: 13px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 24px;
   white-space: nowrap;
 }
-[data-active="response"] .status {
-  color: var(--text);
-}
 .status > :is(span, strong) {
   flex: none;
-  padding: 0 8px;
-  background: var(--selected);
+  padding: 0 10px;
 }
 .status > strong {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: var(--muted);
-  color: var(--backgroundPanel);
-  font-weight: 500;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 5px;
+  font-weight: inherit;
 }
-.status > .s2 {
-  background: var(--success);
-}
-.status > .s3 {
-  background: var(--info);
-}
-.status > :is(.s4, .s5) {
-  background: var(--error);
-}
-.toolbar {
-  padding-left: 9px;
+.status > span > span {
+  color: var(--muted);
+  font-weight: 400;
 }
 .body-problem {
   flex: none;
   border-top: 1px solid var(--line);
   font-size: 13px;
-}
-.toolbar .end {
-  margin-left: auto;
-}
-.toolbar .error {
-  padding: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .s2 {
   color: var(--success);
@@ -218,7 +244,9 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .s3 {
   color: var(--info);
 }
-.s4,
+.s4 {
+  color: var(--warning);
+}
 .s5 {
   color: var(--error);
 }

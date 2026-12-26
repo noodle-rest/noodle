@@ -3,6 +3,7 @@ description: Sends a POST request without a body. See `bodies/` for requests wit
 method: POST
 url: $base_url/echo
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

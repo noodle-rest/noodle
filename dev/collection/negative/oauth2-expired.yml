@@ -3,6 +3,7 @@ description: The pre script gets a token, expires it on the server, and sends it
 method: GET
 url: $base_url/oauth/profile
 timeout: 5000
+body_type: none
 scripts:
   pre: |-
     const base = noodle.env.get("base_url");

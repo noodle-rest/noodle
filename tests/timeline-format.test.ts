@@ -1093,6 +1093,11 @@ describe("buildTimelineEntry", () => {
       env,
     )
     expect(binary.request.filePath).toBe("./Oslo.bin")
+    const unsent = buildTimelineEntry(
+      { ...base, bodyType: "none", body: "from before" },
+      result,
+    )
+    expect(unsent.request.body).toBeUndefined()
     expect(binary.request.formData).toBeUndefined()
   })
 

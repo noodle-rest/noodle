@@ -3,6 +3,7 @@ description: Sends the API key in the `x-api-key` header.
 method: GET
 url: $base_url/auth/api-key
 timeout: 5000
+body_type: none
 auth:
   type: api_key
   key: x-api-key

@@ -5,6 +5,7 @@ url: $base_url/posts/2
 timeout: 0
 followRedirects: true
 maxRedirects: 5
+body_type: none
 scripts:
   pre: "./external-scripts/fetch-user.js"
   post: "./external-scripts/process-response.js"

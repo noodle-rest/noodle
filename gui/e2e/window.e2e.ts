@@ -22,7 +22,10 @@ test("opens and closes the command palette", async ({ app, page }) => {
   await expect(palette).toBeHidden()
 
   await page.keyboard.press("Meta+p")
-  await page.keyboard.type("no such command")
+  await page.keyboard.type("request del")
+  await expect(palette.getByRole("option")).toHaveText(/^Delete request/)
+  await expect(palette.locator("mark")).toHaveText(["Del", "request"])
+  await palette.getByRole("combobox").fill("no such command")
   await expect(palette).toContainText("Nothing matches")
   await palette.getByRole("combobox").fill("generate")
   await page.keyboard.press("Enter")
@@ -197,4 +200,25 @@ test("uses the keys of keybinds.yml", async ({ app, page }) => {
   } finally {
     await writeFile(file, "")
   }
+})
+
+test("finds a request with the button in the header", async ({ app, page }) => {
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Find a request" })
+    .click()
+  await page.getByPlaceholder("Find request").fill("list")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("main", { name: "List users" })).toBeVisible()
+  await expect(app.row("List users")).toBeVisible()
+})
+
+test("shows all shortcuts from the start", async ({ app, page }) => {
+  await page.setViewportSize({ width: 760, height: 520 })
+  await page.keyboard.press("F1")
+  const help = app.dialog("Keyboard shortcuts")
+  await expect(help.getByText("Commands")).toBeInViewport()
+  await expect(help.getByRole("button", { name: "Close" })).toBeInViewport()
+  await page.keyboard.press("End")
+  await expect(help.getByText("Fold or unfold the text")).toBeInViewport()
 })

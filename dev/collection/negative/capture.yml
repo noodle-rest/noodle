@@ -3,6 +3,7 @@ description: Captures `body.missing`, which is not in the response, so the captu
 method: GET
 url: $base_url/response/json
 timeout: 5000
+body_type: none
 auth:
   type: none
 capture:

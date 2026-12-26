@@ -3,6 +3,7 @@ description: Signs with temporary credentials, which add a session token.
 method: GET
 url: $base_url/auth/aws
 timeout: 5000
+body_type: none
 auth:
   type: aws_sigv4
   access_key: $aws_access_key

@@ -20,6 +20,10 @@ h3 {
     sans-serif;
   text-align: left;
 }
+:is(caption, h3) small {
+  display: inline-block;
+  margin-left: 6px;
+}
 tr {
   border-bottom: 1px solid var(--line);
 }
@@ -37,9 +41,19 @@ th {
   max-width: 200px;
   color: var(--muted);
 }
+/* Headers and cookies: like the names in a JSON body. */
+.names th {
+  color: var(--secondary);
+}
 /* Every group starts its values in the same column. */
 .network th {
   width: 90px;
+  padding-right: 0;
+  white-space: nowrap;
+}
+/* Like the names of the steps above it. */
+.network table:not(.events) th {
+  font-family: "Geist Variable", system-ui, sans-serif;
 }
 .network tr {
   border: 0;
@@ -48,115 +62,289 @@ th {
 .network :is(th, td) {
   padding-block: 3px;
 }
-.events .error td {
-  color: var(--error);
+.events td {
+  color: var(--muted);
 }
-.events .warning td {
-  color: var(--warning);
+.events .request td {
+  color: var(--text);
 }
-.events .success td {
+.events .s2 td {
   color: var(--success);
 }
-.events .primary td {
-  color: var(--primary);
+.events :is(.s4, .warning) td {
+  color: var(--warning);
 }
-.events .info td {
-  color: var(--info);
+.events :is(.s5, .error) td {
+  color: var(--error);
 }
-.network table:not(.events) td,
-.events .textMuted td {
+/* The next request, after a redirect. */
+.events tbody + tbody {
+  border-top: 1px solid var(--line);
+}
+.events tbody + tbody tr:first-child > * {
+  padding-top: 9px;
+}
+.events tbody:not(:last-child) tr:last-child > * {
+  padding-bottom: 9px;
+}
+.timing {
+  margin-bottom: 14px;
+}
+.timing .bar {
+  display: flex;
+  gap: 2px;
+  margin: 4px 0 8px;
+}
+.timing i {
+  flex: 0 0 3px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--step);
+}
+/* Shades of one color for opening the connection: no theme has six colors that differ. */
+[data-step="Earlier"] {
+  --step: color-mix(in srgb, var(--text) 30%, var(--background));
+}
+[data-step="DNS"] {
+  --step: color-mix(in srgb, var(--warning) 35%, white);
+}
+[data-step="Connect"] {
+  --step: var(--warning);
+}
+[data-step="TLS"] {
+  --step: color-mix(in srgb, var(--warning) 50%, var(--background));
+}
+[data-step="Waiting"] {
+  --step: var(--info);
+}
+[data-step="Download"] {
+  --step: var(--success);
+}
+.timing ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   color: var(--muted);
 }
-.waterfall {
-  margin-bottom: 16px;
+.timing li::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 2px;
+  background: var(--step);
 }
-.waterfall > div {
-  display: grid;
-  grid-template-columns: 90px 75px 1fr;
-  align-items: center;
-  height: 28px;
+.timing .mono {
+  color: var(--text);
 }
-.waterfall span:first-child {
-  color: var(--muted);
-}
-/* The line that the bars are on. */
-.waterfall > div > div {
-  background: linear-gradient(var(--line-strong), var(--line-strong)) center /
-    100% 1px no-repeat;
-}
-.waterfall i {
-  display: block;
-  min-width: 2px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--info);
-}
-/* Two alternating colors differ in every theme; five do not. */
-.waterfall > :nth-child(even) i {
-  background: var(--success);
-}
-/* All rows share the columns: outcome, check, and description. */
 .results {
-  display: grid;
-  grid-template-columns: 60px fit-content(45%) 1fr;
-  align-content: start;
-  column-gap: 10px;
+  container-type: inline-size;
 }
+.results section + section {
+  margin-top: 14px;
+}
+.results ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The outcome, the check, what came back, and the time or "Failed". */
 .results li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1.1fr) minmax(0, 1fr) 48px;
+  align-items: baseline;
+  gap: 0 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.results .dot {
+  align-self: start;
+  margin-top: 7px;
+  background: currentColor;
+}
+.results li > :nth-child(2) {
+  color: var(--text);
+}
+.results li:has(code) > :nth-child(2) {
+  color: inherit;
+}
+.results li > :nth-child(2) code {
+  color: var(--text);
+}
+/* With nothing beside it, the check has the space of both. */
+.results li:not(:has(> .outcome)) > :nth-child(2) {
+  grid-column: 2 / span 2;
+}
+/* A large value scrolls in its own row. */
+.results .outcome {
+  max-height: 132px;
+  overflow: auto;
+}
+.results .mark {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.results .failed :is(.outcome, .mark) {
+  color: var(--error);
+}
+.results pre {
+  margin: 0;
+  color: var(--muted);
+  font: 13px/20px var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.results li > pre {
+  grid-column: 2 / -1;
+}
+.results section > pre {
+  padding: 7px 0 0 20px;
+}
+.results pre .warn {
+  color: var(--warning);
+}
+.results pre .error {
+  padding: 0;
+  color: var(--error);
+}
+@container (max-width: 480px) {
+  .results li {
+    grid-template-columns: 8px minmax(0, 1fr) 48px;
+  }
+  .results li:not(:has(> .outcome)) > :nth-child(2) {
+    grid-column: 2;
+  }
+  .results .outcome {
+    grid-area: 2 / 2 / auto / -1;
+  }
+}
+/* Narrow panes leave out what the window of an entry shows too. */
+.history {
+  container-type: inline-size;
+}
+/* All rows share the columns; the address gets what is left. */
+.timeline {
+  display: grid;
+  grid-template-columns: 34px 41px minmax(0, 1fr) repeat(4, auto);
+  column-gap: 12px;
+}
+.timeline > li,
+.timeline > li > button {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
-  align-items: baseline;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-.results strong {
-  font-weight: 500;
-}
-.results .off {
-  color: var(--muted);
-}
-.results small {
-  padding-left: 10px;
-  color: var(--muted);
-  font-size: 13px;
 }
 .timeline > li {
   border-bottom: 1px solid var(--line);
 }
 .timeline > li > button {
-  display: grid;
-  grid-template-columns: 41px 34px 1fr auto auto auto;
-  gap: 10px;
-  width: calc(100% + 16px);
+  gap: inherit;
   height: 36px;
   margin: 0 -8px;
   text-align: left;
 }
-.timeline .method {
+:is(.timeline, .summary) .method {
   font-size: 12px;
 }
-.timeline strong {
+:is(.timeline, .summary) strong {
   font-weight: 500;
+}
+.timeline .address {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 .timeline code {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.timeline button > :nth-child(n + 4) {
+.timeline :is(.host, .env, .size, .time, time) {
+  color: var(--muted);
+}
+.timeline :is(.env, .size, .time, time) {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.timeline :is(.size, .time, time) {
+  text-align: right;
+}
+:is(.timeline, .summary) .env {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+@container (max-width: 560px) {
+  .timeline {
+    grid-template-columns: 34px minmax(0, 1fr) repeat(2, auto);
+  }
+  .timeline :is(.method, .host, .env, .size) {
+    display: none;
+  }
+}
+/* An entry of the history. One size, so that it stays in place from one to the next. */
+.entry {
+  width: min(860px, calc(100vw - 40px));
+}
+.entry > form {
+  display: flex;
+  flex-direction: column;
+  height: min(680px, calc(100vh - 90px));
+}
+.entry .summary {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 10px;
   color: var(--muted);
   font-size: 13px;
 }
-.details {
-  padding: 4px 0 12px;
+.entry .summary > :not(code) {
+  flex: none;
 }
-.details p {
-  padding: 4px 0;
+.entry .summary code {
+  flex: 1;
+  max-height: 66px;
+  overflow: auto;
+  color: var(--text);
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
 }
-.pane .details .editor {
-  height: auto;
+.entry .tabs {
+  flex: none;
+  margin: 4px 0;
+  padding: 0;
 }
-.details .cm-editor {
-  max-height: 320px;
+.entry .pane {
+  flex: 1;
+  outline: none;
+}
+.entry .pane .scroll {
+  padding-inline: 0;
+}
+.entry .editor {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+/* It has the focus only for the keys that scroll. */
+.entry .cm-scroller {
+  outline: none;
+}
+.entry .editor .cm-gutters {
+  background: var(--pop);
+}
+.entry footer > div {
+  display: flex;
+  flex: 1;
+  gap: 6px;
 }

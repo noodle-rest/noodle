@@ -43,6 +43,7 @@ export function appActions(app: AppState) {
     ask,
     saveOpen,
     busy,
+    cancel,
   } = app
   const variableRow = () =>
     inEditor && activePane === "request" ? selectedRow() : null
@@ -147,7 +148,7 @@ export function appActions(app: AppState) {
       variableRow()!.querySelector<HTMLElement>(".eye:enabled")?.click(),
     theme_picker: () => setPicker("themes"),
     help_toggle: () => setDialog("shortcuts"),
-    request_send: () => send(),
+    request_send: () => (busy ? cancel() : send()),
     request_save: () => save(),
     request_new: () => collection && setDialog("new-request"),
     folder_new: () => collection && setDialog("new-folder"),

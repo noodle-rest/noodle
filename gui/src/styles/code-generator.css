@@ -22,7 +22,7 @@
   background: var(--pop);
 }
 /* Close, at the top: last in the page, so that the language has the first focus. */
-.code footer > :last-child {
+:is(.code, .entry) footer > :last-child {
   position: absolute;
   top: 15px;
   right: 20px;

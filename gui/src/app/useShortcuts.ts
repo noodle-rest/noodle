@@ -69,6 +69,8 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
       return setDialog(null)
     }
     event.preventDefault()
+    // Holding the key would send and cancel in turns.
+    if (event.repeat && name === "request_send") return
     void run[name](target)
   }
   const keyDownRef = useRef(keyDown)

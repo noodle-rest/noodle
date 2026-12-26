@@ -1,3 +1,4 @@
+import { WandSparkles } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { BodyType, FormEntry, Request } from "../../../src/schema"
 import {
@@ -59,33 +60,6 @@ export function BodyTab({
   }
   return (
     <>
-      <div className="toolbar" tabIndex={-1} data-field="body">
-        <Select
-          look="quiet"
-          aria-label="Body type"
-          options={optionsOf(BODY_TYPES)}
-          value={type}
-          onChange={(bodyType) => edit({ bodyType })}
-        />
-        {formatError && (
-          <span className="error" role="alert">
-            The body is not valid JSON, so it was not formatted.
-          </span>
-        )}
-        {type === "json" && (
-          <button
-            className="btn quiet end"
-            data-action="format"
-            onClick={() => {
-              const edits = formatJsonCode(body)
-              if (edits) setBody(applyCodeEdits(body, edits))
-              else setFormatError(true)
-            }}
-          >
-            Format
-          </button>
-        )}
-      </div>
       {type === "json" || type === "xml" ? (
         <CodeEditor
           template
@@ -113,16 +87,16 @@ export function BodyTab({
           }
         />
       ) : type === "binary" ? (
-        <div className="settings">
+        <div className="settings table">
           <Setting
             field="filePath"
-            wide
             label="File"
             help="@/ stands for your home folder."
           >
             {(field) => (
-              <div {...field} role="group" className="field">
+              <div className="field">
                 <VarInput
+                  {...field}
                   paths
                   label="File"
                   placeholder="@/path/to/file"
@@ -137,9 +111,36 @@ export function BodyTab({
       ) : (
         <p className="empty">This request has no body.</p>
       )}
-      {type === "json" && problem && (
+      {/* Over the end of the body, and above a problem. */}
+      <div className="toolbar" tabIndex={-1} data-field="body">
+        <Select
+          look="quiet"
+          up
+          aria-label="Body type"
+          options={optionsOf(BODY_TYPES)}
+          value={type}
+          onChange={(bodyType) => edit({ bodyType })}
+        />
+        {type === "json" && (
+          <button
+            className="icon-button"
+            data-action="format"
+            aria-label="Format"
+            title="Format"
+            onClick={() => {
+              const edits = formatJsonCode(body)
+              if (edits) setBody(applyCodeEdits(body, edits))
+              else setFormatError(true)
+            }}
+          >
+            <WandSparkles size={13} />
+          </button>
+        )}
+      </div>
+      {type === "json" && (problem || formatError) && (
         <p className="error body-problem" role="status">
-          {problem}
+          {formatError && "Not formatted. "}
+          {problem ?? "The body is not valid JSON."}
         </p>
       )}
     </>

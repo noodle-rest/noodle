@@ -19,21 +19,26 @@ test("sends the unsaved request and shows the response", async ({
   await expect(
     app.response().getByRole("table", { name: "Received" }),
   ).toContainText("application/json")
+  for (const name of ["Received", "Sent"]) {
+    const table = app.response().getByRole("table", { name })
+    const count = await table.getByRole("row").count()
+    await expect(table.locator("caption")).toHaveText(`${name}${count}`)
+  }
   await tab("Network")
   await expect(
     app.response().getByRole("table", { name: "Events" }),
   ).toContainText("127.0.0.1")
+  await expect(app.response().getByLabel("1 passed")).toHaveText("1")
   await tab("Results")
   await expect(app.response().getByRole("listitem")).toContainText(
-    "Passedstatus equals 200",
+    "status equals 200",
   )
   await tab("Timeline")
   const entry = app.response().getByRole("button", { name: /\/draft/ })
   await expect(entry).toHaveCount(1)
   await entry.click()
-  await expect(app.response().getByLabel("Saved response body")).toContainText(
-    "/draft",
-  )
+  await expect(page.getByLabel("Saved response body")).toContainText("/draft")
+  await page.keyboard.press("Escape")
 
   // The history is on disk, so it survives a restart.
   await page.reload()
@@ -62,10 +67,10 @@ test("shows a failed assertion", async ({ app }) => {
   )
   await app.open("Ping")
   await app.button("Send").click()
-  await expect(app.response().getByLabel("Failed")).toBeVisible()
+  await expect(app.response().getByLabel("1 failed")).toHaveText("1")
   await app.response().getByRole("button", { name: "Results" }).click()
   await expect(app.response().getByRole("listitem")).toContainText(
-    "Failedstatus equals 404",
+    "status equals 404got 200",
   )
 })
 
@@ -79,6 +84,52 @@ test("cancels a request", async ({ app }) => {
   await app.url().fill("$base_url/fast")
   await app.button("Send again").click()
   await expect(app.response()).toContainText("200 OK")
+})
+
+test("cancels a request with the key that sends it", async ({ app, page }) => {
+  await app.open("Ping")
+  await app.url().fill("$base_url/slow")
+  await page.keyboard.press("Meta+Enter")
+  await expect(app.response()).toContainText("Waiting for the response")
+  await expect(app.button("Cancel")).toBeVisible()
+  await page.keyboard.press("Meta+Enter")
+  await expect(app.response()).toContainText("Request cancelled")
+})
+
+test("sends once while the key is held", async ({ app, page }) => {
+  await app.open("Ping")
+  await app.url().fill("$base_url/slow")
+  await page.keyboard.down("Meta")
+  await page.keyboard.down("Enter")
+  await expect(app.response()).toContainText("Waiting for the response")
+  await page.keyboard.down("Enter") // Playwright sends it as a repeat.
+  await page.keyboard.up("Enter")
+  await page.keyboard.up("Meta")
+  await expect(app.button("Cancel")).toBeVisible()
+  await expect(app.response()).toContainText("Waiting for the response")
+})
+
+test("shows the steps and events of a redirect", async ({ app, page }) => {
+  await app.open("Ping")
+  await app.url().fill("$base_url/moved")
+  await page.keyboard.press("Meta+Enter")
+  await expect(app.response().getByRole("status")).toContainText("200 OK")
+  await app.response().getByRole("button", { name: "Network" }).click()
+  const timing = app.response().getByRole("region", { name: "Timing" })
+  await expect(timing.getByRole("listitem")).toContainText([
+    "Earlier",
+    "Waiting",
+    "Download",
+  ])
+  const steps = await timing.getByRole("listitem").count()
+  await expect(timing.getByRole("heading")).toHaveText(`Timing${steps}`)
+  await expect(
+    app.response().getByRole("table", { name: "Summary" }),
+  ).toContainText(/Redirects302 in .* → 200 in /)
+  const events = app.response().getByRole("table", { name: "Events" })
+  await expect(events.locator("tbody")).toHaveCount(2)
+  await expect(events.locator("tbody").last()).toContainText("/ping")
+  await expect(events).not.toContainText("Proxy: direct")
 })
 
 test("explains why there is no response", async ({ app, page }) => {
@@ -112,4 +163,119 @@ test("copies the response body", async ({ app, page }) => {
   await page.keyboard.press("Meta+a")
   await page.keyboard.press("Meta+v")
   await expect(app.url()).toContainText('"path":"/ping"')
+})
+
+test("reads the history in a window", async ({ app, page }) => {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: POST\nurl: $base_url/ping\nbody_type: json\nbody: '{\"a\":1}'\nassert:\n  - expression: status\n    operator: equals\n    value: 201\n",
+  )
+  await app.open("Ping")
+  await app.response().getByRole("button", { name: "Timeline" }).click()
+  const rows = app.response().getByRole("listitem").getByRole("button")
+  for (const [index, path] of ["first", "second", "third"].entries()) {
+    await app.url().fill(`$base_url/${path}`)
+    await page.keyboard.press("Meta+Enter")
+    await expect(rows).toHaveCount(index + 1)
+  }
+  // The newest is first, and its failed check shows in spite of its status.
+  await expect(rows.first()).toContainText("/third")
+  await expect(rows.first().getByLabel("1 failed")).toBeVisible()
+
+  await rows.first().focus()
+  await page.keyboard.press("Enter")
+  const window = page.getByRole("dialog")
+  const body = window.getByLabel("Saved response body")
+  await expect(body).toContainText("/third")
+  await expect(window.getByRole("button", { name: "Newer" })).toBeDisabled()
+  await page.keyboard.press("ArrowDown")
+  await expect(body).toContainText("/second")
+  await window.getByRole("button", { name: "Older" }).click()
+  await expect(body).toContainText("/first")
+  await expect(window.getByRole("button", { name: "Older" })).toBeDisabled()
+  await page.keyboard.press("ArrowUp")
+  await expect(body).toContainText("/second")
+
+  // In a body, the arrows move its cursor.
+  await body.click()
+  await page.keyboard.press("ArrowUp")
+  await expect(body).toContainText("/second")
+
+  await window.getByRole("button", { name: "Request", exact: true }).click()
+  await expect(window.getByLabel("Saved request body")).toContainText('"a": 1')
+  await page.keyboard.press("ArrowRight")
+  await expect(window.getByRole("table", { name: "Received" })).toContainText(
+    "content-type",
+  )
+  await expect(window.getByRole("table", { name: "Sent" })).toContainText(
+    "Host",
+  )
+  await page.keyboard.press("ArrowRight")
+  await expect(window.getByRole("listitem")).toContainText(
+    "status equals 201got 200",
+  )
+  await page.keyboard.press("ArrowRight")
+  await expect(window.getByRole("table", { name: "Events" })).toBeVisible()
+
+  // The row of the last one is selected, not the one that opened the window.
+  await page.keyboard.press("Escape")
+  await expect(window).toHaveCount(0)
+  await expect(rows.nth(1)).toBeFocused()
+})
+
+test("shows what the scripts wrote, in the pane and in the history", async ({
+  app,
+  page,
+}) => {
+  await app.write(
+    "ping.yml",
+    'name: Ping\nmethod: GET\nurl: $base_url/ping\nscripts:\n  pre: console.log("hello from a script")\n',
+  )
+  await app.open("Ping")
+  await app.button("Send").click()
+  await app
+    .response()
+    .getByRole("button", { name: /^Results/ })
+    .click()
+  const scripts = page.getByRole("region", { name: "Scripts" })
+  await expect(scripts.getByLabel("Console")).toHaveText("hello from a script")
+  await app.response().getByRole("button", { name: "Timeline" }).click()
+  await app.response().getByRole("listitem").getByRole("button").click()
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Results/ })
+    .click()
+  await expect(scripts.getByLabel("Console")).toHaveText("hello from a script")
+})
+
+test("does not show a body that was not sent", async ({ app }) => {
+  // An older entry, saved with the body that the request still had.
+  await app.write(
+    ".timeline/ping.yml",
+    `- timestamp: 1767268800000
+  ok: true
+  request:
+    id: ping
+    name: Ping
+    method: POST
+    url: ${app.api}/ping
+    headers: []
+    params: []
+    bodyType: none
+    body: never sent
+  response:
+    status: 200
+    statusText: OK
+    headers: {}
+    body: "{}"
+    timeMs: 1
+    size: 2
+`,
+  )
+  await app.open("Ping")
+  await app.response().getByRole("button", { name: "Timeline" }).click()
+  await app.response().getByRole("listitem").getByRole("button").click()
+  const window = app.dialog(/2026/)
+  await window.getByRole("button", { name: "Request" }).click()
+  await expect(window).toContainText("The request has no body.")
 })

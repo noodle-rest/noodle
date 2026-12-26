@@ -3,6 +3,7 @@ description: Sends 6 Server-Sent Events, one every 300 ms. Even events are named
 method: GET
 url: $base_url/stream/sse?count=6&interval=300
 timeout: 10000
+body_type: none
 auth:
   type: none
 assert:

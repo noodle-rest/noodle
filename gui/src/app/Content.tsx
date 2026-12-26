@@ -15,6 +15,7 @@ export function Content({ app }: { app: AppState }) {
     collection,
     environment,
     environments,
+    environmentColor,
     inEditor,
     selectedId,
     key,
@@ -30,7 +31,7 @@ export function Content({ app }: { app: AppState }) {
     full,
     requestTab,
     responseTab,
-    withKey,
+    keyFor,
     busy,
   } = app
   return (
@@ -54,19 +55,14 @@ export function Content({ app }: { app: AppState }) {
             >
               <CodeXml />
             </button>
-            {busy ? (
-              <button className="send" onClick={cancel}>
-                Cancel
-              </button>
-            ) : (
-              <button
-                className="send primary"
-                title={withKey("Send", "request_send")}
-                onClick={() => void send()}
-              >
-                Send
-              </button>
-            )}
+            <button
+              className={busy ? "send" : "send primary"}
+              aria-label={busy ? "Cancel" : "Send"}
+              onClick={() => (busy ? cancel() : void send())}
+            >
+              {busy ? "Cancel" : "Send"}
+              {keyFor("request_send") && <kbd>{keyFor("request_send")}</kbd>}
+            </button>
           </UrlField>
           <Split layout={settings.layout} full={full}>
             <RequestPane
@@ -93,6 +89,7 @@ export function Content({ app }: { app: AppState }) {
               failure={current.failure}
               sending={current.sending}
               tab={responseTab}
+              environmentColor={environmentColor}
               onTab={(tab) =>
                 openTab(selectedId!, {
                   responseTab: tab.toLowerCase() as TabPrefs["responseTab"],

@@ -11,6 +11,8 @@ export type Pane = "sidebar" | "url" | "request" | "response"
 
 const TEXT =
   'textarea, .cm-content, input:not([type="checkbox"], [type="radio"])'
+/** A text of many lines, where Enter adds a line. */
+const LINES = "textarea, .lines .cm-content"
 const ROW = ".toolbar, .kv, .setting"
 /** The text of the bar at the top: an address, or the name of an environment. */
 const BAR_TEXT = ".cm-content, input"
@@ -39,9 +41,9 @@ export const isTyping = (target: Element) =>
 
 export function focusKind(target: Element): FocusKind {
   if (target.closest(".cm-panel")) return "search"
-  if (target.matches("textarea")) return "description"
+  if (target.matches(LINES)) return "description"
   if (isTyping(target)) return "text"
-  return target.closest(ROW) ? "row" : "none"
+  return target.closest(`${ROW}, ${ITEMS.response}`) ? "row" : "none"
 }
 
 const editor = (field: HTMLElement) =>
@@ -181,11 +183,11 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
     if (key === "Escape") finish(row, true)
     else if (key === "Enter") {
       // A line of a description, or one more tag.
-      if (target.matches("textarea")) return false
+      if (target.matches(LINES)) return false
       if (target.closest(".tags") && textOf(target)) return false
       finish(row, false)
     } else if (key !== "Tab") return false
-    else if (target.matches("textarea")) finish(row, false)
+    else if (target.matches(LINES)) finish(row, false)
     else if (!shiftKey || !typing) {
       const fields = [...fieldsOf(row), ...all(row, TYPE)]
       const at = fields.indexOf(target) + (shiftKey ? -1 : 1)
@@ -283,7 +285,7 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   // Only lists that can grow, and the history, go around.
   const around = at >= 0 && (key === "ArrowDown") !== next > at
   const wraps =
-    active === "response" || items[at]?.matches(".kv, [data-wraps] *")
+    active === "response" || items[at]?.matches(".kv, .toolbar, [data-wraps] *")
   if (around && key.startsWith("Arrow") && !wraps) next = at
   const item = items[next]!
   item.focus()

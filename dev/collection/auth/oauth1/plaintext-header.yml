@@ -3,6 +3,7 @@ description: Uses PLAINTEXT, which sends the secrets themselves as the signature
 method: GET
 url: $base_url/auth/oauth1
 timeout: 5000
+body_type: none
 auth:
   type: oauth1
   consumer_key: $oauth_consumer_key

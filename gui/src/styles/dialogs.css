@@ -15,8 +15,20 @@ dialog:focus-visible {
 dialog::backdrop {
   background: rgb(0 0 0 / 42%);
 }
-.shortcuts section + section {
-  margin-top: 16px;
+.shortcuts {
+  width: min(980px, calc(100vw - 40px));
+}
+.shortcuts .scroll {
+  max-height: calc(100vh - 170px);
+  overflow-y: auto;
+}
+.shortcuts .columns {
+  columns: 260px 3;
+  column-gap: 36px;
+}
+.shortcuts section {
+  padding-bottom: 16px;
+  break-inside: avoid;
 }
 .shortcuts h3 {
   margin: 0 0 4px;
@@ -31,18 +43,20 @@ dialog::backdrop {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  height: 28px;
+  gap: 10px;
+  min-height: 28px;
 }
 .shortcuts dd {
   display: flex;
-  gap: 12px;
+  flex: none;
+  gap: 8px;
   margin: 0;
   color: var(--muted);
   font-size: 13px;
 }
 .shortcuts dd kbd {
+  margin: 0;
   color: var(--text);
-  font-size: 13px;
 }
 .shortcuts footer {
   align-items: center;

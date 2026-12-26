@@ -3,6 +3,7 @@ description: The post script sets a cookie and then throws. The cookie must not 
 method: GET
 url: $base_url/cookies/echo
 timeout: 5000
+body_type: none
 auth:
   type: none
 scripts:

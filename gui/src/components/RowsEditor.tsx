@@ -33,6 +33,7 @@ export function RowsEditor({
   fixedNames,
   fileValues,
   body,
+  hidden,
   variables,
   reveal,
 }: {
@@ -46,6 +47,8 @@ export function RowsEditor({
   fileValues?: boolean
   /** The values are part of the body, which completes generated values too. */
   body?: boolean
+  /** The values are secrets; only their variables show. */
+  hidden?: boolean
   variables?: string[]
   /** The rows can be secrets; this reads the value of a stored one. */
   reveal?: (name: string) => Promise<string | void>
@@ -165,7 +168,7 @@ export function RowsEditor({
         const eyeLabel = `${isOpen ? "Hide" : "Reveal"} ${row.name}`
         return (
           <div
-            className={fixed ? "kv process" : "kv"}
+            className={isNew ? "kv new" : fixed ? "kv process" : "kv"}
             tabIndex={-1}
             key={index}
             // Whether the row is part of what gets saved.
@@ -175,19 +178,21 @@ export function RowsEditor({
                 setShown(undefined)
             }}
           >
-            <input
-              type="checkbox"
-              className="check"
-              aria-label={`Use ${row.name || nouns}`}
-              checked={row.enabled}
-              disabled={isNew || fixedNames}
-              onChange={(event) =>
-                change(index, { enabled: event.target.checked })
-              }
-            />
+            {!fixedNames && (
+              <input
+                type="checkbox"
+                className="check"
+                aria-label={`Use ${row.name || nouns}`}
+                checked={row.enabled}
+                disabled={isNew}
+                onChange={(event) =>
+                  change(index, { enabled: event.target.checked })
+                }
+              />
+            )}
             {hasPlainNames ? (
               <input
-                className="field mono"
+                className="field mono key"
                 aria-label="Name"
                 aria-invalid={duplicates.has(row.name) || isMissing(row)}
                 placeholder={nameHint}
@@ -196,7 +201,7 @@ export function RowsEditor({
                 onChange={({ target }) => change(index, { name: target.value })}
               />
             ) : (
-              <div className="field">
+              <div className="field key">
                 <VarInput
                   label="Name"
                   placeholder={nameHint}
@@ -249,6 +254,7 @@ export function RowsEditor({
                   variables={variables}
                   body={body && row.type !== "file" ? "text" : undefined}
                   paths={row.type === "file"}
+                  hidden={hidden}
                   onChange={(value) => change(index, { value })}
                 />
               </div>

@@ -6,10 +6,12 @@ import { test as base, expect, type Page } from "@playwright/test"
 
 const home = process.env.NOODLE_E2E_HOME!
 
-/** A server that answers with what it got; /slow never answers. */
+/** A server that answers with what it got; /slow never answers, and /moved redirects. */
 async function startApi() {
   const server = createServer(async (request, response) => {
     if (request.url === "/slow") return
+    if (request.url === "/moved")
+      return response.writeHead(302, { location: "/ping" }).end()
     let body = ""
     for await (const chunk of request) body += chunk
     response.setHeader("content-type", "application/json")

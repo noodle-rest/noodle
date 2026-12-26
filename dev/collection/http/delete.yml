@@ -3,6 +3,7 @@ description: Sends a DELETE request without a body.
 method: DELETE
 url: $base_url/echo
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

@@ -3,6 +3,7 @@ description: 'Turns auth off with `type: none`. Checks that no `Authorization` h
 method: GET
 url: $base_url/echo
 timeout: 5000
+body_type: none
 auth:
   type: none
 assert:

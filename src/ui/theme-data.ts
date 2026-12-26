@@ -814,7 +814,7 @@ export const THEMES: Theme[] = [
 export const DEFAULT_THEME_NAME = "noodle"
 export const DEFAULT_THEME_INDEX = THEMES.indexOf(noodleTheme)
 
-function relativeLuminance(hex: string): number {
+export function relativeLuminance(hex: string): number {
   const m = /^#?([0-9a-fA-F]{6})$/.exec(hex.trim())
   if (!m) return 0
   const r = parseInt(m[1]!.slice(0, 2), 16) / 255

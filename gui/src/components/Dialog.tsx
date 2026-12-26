@@ -26,7 +26,7 @@ export function Dialog({
   danger?: boolean
   /** A second action, between Cancel and the main one. */
   extra?: { label: string; run: () => void }
-  /** What single letters do, outside texts. */
+  /** What single keys do, outside texts. */
   keys?: Record<string, () => void>
   /** The dialog stays open and shows the message when this fails. */
   onConfirm?: (values: Record<string, string>) => Promise<void> | void
@@ -43,8 +43,6 @@ export function Dialog({
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     dialog.current!.showModal()
-    // Opening focuses Close, which scrolls a long text to its end.
-    if (!confirm) dialog.current!.scrollTop = 0
     return () => before?.focus()
   }, [])
   // Not while it works: the action would finish behind whatever came next.
@@ -68,7 +66,12 @@ export function Dialog({
         if (own !== dialog.current || event.altKey) return
         const key = event.key.toLowerCase()
         const withCtrl = event.ctrlKey || event.metaKey
-        if (!withCtrl && keys?.[key] && !isTyping(event.target as Element)) {
+        const target = event.target as Element
+        // In a text to read, the arrows move its own cursor.
+        const taken =
+          isTyping(target) ||
+          (key.startsWith("arrow") && target.closest(".cm-content"))
+        if (!withCtrl && keys?.[key] && !taken) {
           event.preventDefault()
           return event.repeat ? undefined : keys[key]()
         }

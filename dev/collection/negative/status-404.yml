@@ -3,5 +3,6 @@ description: Returns status 404.
 method: GET
 url: $base_url/status/404
 timeout: 5000
+body_type: none
 auth:
   type: none

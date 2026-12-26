@@ -10,7 +10,7 @@ export function Cookies({
   if (!sentCookies.length && !cookies.length)
     return <p className="empty">No cookies were sent or received.</p>
   return (
-    <div className="scroll" tabIndex={-1}>
+    <div className="scroll names" tabIndex={-1}>
       {cookies.length > 0 && (
         <HeaderTable
           title="Received"

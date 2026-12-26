@@ -2,6 +2,16 @@ import { ChevronDown, Folder, FolderOpen } from "lucide-react"
 import type { Method } from "../../../src/schema"
 import type { TreeItem } from "../backend/noodle"
 import { shortMethod } from "../components/Palette"
+import { allRequests } from "./tree"
+
+const UNSAVED = (
+  <span
+    className="dot"
+    role="img"
+    aria-label="Unsaved changes"
+    title="Unsaved changes"
+  />
+)
 
 export function RequestTree({
   items,
@@ -30,7 +40,7 @@ export function RequestTree({
               <button
                 className="row"
                 aria-current={item.id === selectedId}
-                title={item.id}
+                title={`${item.name}\n${item.id}`}
                 onClick={() => onSelect(item.id)}
                 onContextMenu={(event) => {
                   event.preventDefault()
@@ -43,14 +53,7 @@ export function RequestTree({
                   {shortMethod(method)}
                 </span>
                 <span className="name">{item.name}</span>
-                {unsaved?.dirty && (
-                  <span
-                    className="dot"
-                    role="img"
-                    aria-label="Unsaved changes"
-                    title="Unsaved changes"
-                  />
-                )}
+                {unsaved?.dirty && UNSAVED}
               </button>
             </li>
           )
@@ -61,11 +64,18 @@ export function RequestTree({
             <button
               className="row folder"
               aria-expanded={open}
+              title={item.name}
               onClick={() => onToggle(item.path)}
             >
               <ChevronDown size={14} />
               {open ? <FolderOpen /> : <Folder />}
               <span className="name">{item.name}</span>
+              {/* Those of an open folder show it themselves. */}
+              {!open &&
+                allRequests(item.children).some(
+                  ({ id }) => unsavedOf(id)?.dirty,
+                ) &&
+                UNSAVED}
             </button>
             {open && (
               <RequestTree {...tree} items={item.children} depth={depth + 1} />

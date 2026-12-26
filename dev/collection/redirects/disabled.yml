@@ -3,6 +3,7 @@ description: Turns off **Follow Redirects** and checks that the 302 itself is re
 method: GET
 url: $base_url/redirect/relative
 timeout: 5000
+body_type: none
 auth:
   type: none
 followRedirects: false

@@ -3,6 +3,7 @@ description: The pre script adds a header. A capture reads it from the response,
 method: GET
 url: $base_url/echo
 timeout: 5000
+body_type: none
 auth:
   type: none
 scripts:

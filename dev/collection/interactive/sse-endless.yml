@@ -3,5 +3,6 @@ description: Sends an event every 200 ms and never ends. Use it to try live rend
 method: GET
 url: $base_url/stream/sse?count=0&interval=200
 timeout: 0
+body_type: none
 auth:
   type: none
