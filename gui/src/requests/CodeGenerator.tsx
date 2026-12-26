@@ -34,6 +34,7 @@ export function CodeGenerator({
   const values = fill ? environment : undefined
   const fail = (error: Error) => {
     setCode("")
+    setReady(false)
     setError(error.message)
   }
 

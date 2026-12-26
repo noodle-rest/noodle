@@ -99,6 +99,20 @@ test("copies no code of the choices before", async ({ app, page }) => {
   await expect(dialog.getByRole("button", { name: "Copied" })).toBeHidden()
 })
 
+test("says when the code cannot be copied", async ({ app, page }) => {
+  await app.open("Ping")
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("No access"))
+  })
+  await app.button("Generate code").click()
+  const dialog = app.dialog("Generate code")
+  const copy = dialog.getByRole("button", { name: "Copy" })
+  await copy.click()
+  await expect(dialog.getByRole("alert")).toHaveText("No access")
+  // The message took the place of the code, so there is nothing to copy.
+  await expect(copy).toBeDisabled()
+})
+
 test("previews themes and saves only the chosen one", async ({ app, page }) => {
   const background = () =>
     page.evaluate(() => getComputedStyle(document.body).backgroundColor)
