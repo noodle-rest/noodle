@@ -48,6 +48,12 @@ th {
 /* Every group starts its values in the same column. */
 .network th {
   width: 90px;
+  padding-right: 0;
+  white-space: nowrap;
+}
+/* Like the names of the steps above it. */
+.network table:not(.events) th {
+  font-family: "Geist Variable", system-ui, sans-serif;
 }
 .network tr {
   border: 0;
@@ -56,52 +62,84 @@ th {
 .network :is(th, td) {
   padding-block: 3px;
 }
-.events .error td {
-  color: var(--error);
+.events td {
+  color: var(--muted);
 }
-.events .warning td {
-  color: var(--warning);
+.events .request td {
+  color: var(--text);
 }
-.events .success td {
+.events .s2 td {
   color: var(--success);
 }
-.events .primary td {
-  color: var(--primary);
+.events :is(.s4, .warning) td {
+  color: var(--warning);
 }
-.events .info td {
-  color: var(--info);
+.events :is(.s5, .error) td {
+  color: var(--error);
 }
-.network table:not(.events) td,
-.events .textMuted td {
+/* The next request, after a redirect. */
+.events tbody + tbody {
+  border-top: 1px solid var(--line);
+}
+.events tbody + tbody tr:first-child > * {
+  padding-top: 9px;
+}
+.events tbody:not(:last-child) tr:last-child > * {
+  padding-bottom: 9px;
+}
+.timing {
+  margin-bottom: 14px;
+}
+.timing .bar {
+  display: flex;
+  gap: 2px;
+  margin: 4px 0 8px;
+}
+.timing i {
+  flex: 0 0 3px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--step);
+}
+/* Shades of one color for opening the connection: no theme has six colors that differ. */
+[data-step="Earlier"] {
+  --step: color-mix(in srgb, var(--text) 30%, var(--background));
+}
+[data-step="DNS"] {
+  --step: color-mix(in srgb, var(--warning) 35%, white);
+}
+[data-step="Connect"] {
+  --step: var(--warning);
+}
+[data-step="TLS"] {
+  --step: color-mix(in srgb, var(--warning) 50%, var(--background));
+}
+[data-step="Waiting"] {
+  --step: var(--info);
+}
+[data-step="Download"] {
+  --step: var(--success);
+}
+.timing ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   color: var(--muted);
 }
-.waterfall {
-  margin-bottom: 16px;
+.timing li::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 2px;
+  background: var(--step);
 }
-.waterfall > div {
-  display: grid;
-  grid-template-columns: 90px 75px 1fr;
-  align-items: center;
-  height: 28px;
-}
-.waterfall span:first-child {
-  color: var(--muted);
-}
-/* The line that the bars are on. */
-.waterfall > div > div {
-  background: linear-gradient(var(--line-strong), var(--line-strong)) center /
-    100% 1px no-repeat;
-}
-.waterfall i {
-  display: block;
-  min-width: 2px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--info);
-}
-/* Two alternating colors differ in every theme; five do not. */
-.waterfall > :nth-child(even) i {
-  background: var(--success);
+.timing .mono {
+  color: var(--text);
 }
 /* All rows share the columns: outcome, check, and description. */
 .results {

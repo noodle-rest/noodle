@@ -8,6 +8,7 @@ import { HeaderTable, pairs } from "./HeaderTable"
 import { Network } from "./Network"
 import { ResponseBody } from "./ResponseBody"
 import { resultItems, Results } from "./Results"
+import { spaced } from "./units"
 import { Status } from "./Status"
 import { Timeline } from "./Timeline"
 
@@ -193,10 +194,6 @@ export function ResponsePane({
     </section>
   )
 }
-
-/** "31B" as "31 B": without the space, the B looks like an 8. */
-const spaced = (size: string) =>
-  size.replace(/(\d)([KM]?B)/g, "$1 $2").replace("→", " → ")
 
 // Without a response, these tabs explain why instead of showing their content.
 const NEEDS_RESPONSE: ResponseTab[] = ["Body", "Headers", "Cookies"]

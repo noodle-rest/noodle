@@ -1,14 +1,63 @@
 import type { ReactNode } from "react"
+import type { NetworkEvent } from "../../../src/schema"
 import {
+  formatCompression,
   formatPhase,
+  formatSize,
   networkEventColor,
-  responseMetricRows,
   timingWaterfall,
 } from "../../../src/ui/format"
 import type { SendResult } from "../backend/noodle"
 import { HeaderTable } from "./HeaderTable"
+import { statusClass } from "./Status"
+import { spaced } from "./units"
 
-const TRACK = 1000
+const time = (ms: number | undefined) => spaced(formatPhase(ms))
+
+/** What the bar and the line with the status do not say. */
+function factsOf({
+  timings,
+  transfer,
+}: NonNullable<SendResult["response"]>): { key: string; value: string }[] {
+  const facts = []
+  if (timings) facts.push({ key: "First byte", value: time(timings.ttfbMs) })
+  if (timings?.legs) {
+    const { legs } = timings
+    // Authentication can need more than one request too.
+    const isRedirect = legs
+      .slice(0, -1)
+      .every(({ status }) => status >= 300 && status < 400)
+    facts.push({
+      key: isRedirect ? "Redirects" : "Requests",
+      value: legs
+        .map(({ status, ttfbMs }) => `${status} in ${time(ttfbMs)}`)
+        .join(" → "),
+    })
+  }
+  if (transfer) {
+    const { wireBytes, decodedBytes, encoding, undecoded } = transfer
+    const compression = formatCompression(transfer)
+    const kind = compression
+      ? `${spaced(formatSize(decodedBytes))} decoded, ${compression}`
+      : undecoded
+        ? `unknown encoding "${encoding}", not decoded`
+        : "not compressed"
+    facts.push({
+      key: "Size",
+      value: `${spaced(formatSize(wireBytes))}, ${kind}`,
+    })
+  }
+  return facts
+}
+
+/** Only what needs attention has a color, and the result. */
+function eventClass(event: NetworkEvent, status?: number) {
+  if (event.type === "request") return "request"
+  if (event.type === "redirect") return
+  if (status !== undefined) return statusClass(status)
+  const color = networkEventColor(event)
+  return color === "error" || color === "warning" ? color : undefined
+}
 
 export function Network({
   result,
@@ -19,48 +68,74 @@ export function Network({
 }) {
   if (!result?.network?.length) return empty
   const { response, network } = result
-  const phases = response
-    ? timingWaterfall(response, TRACK).filter(({ ms }) => ms !== undefined)
-    : []
+  const steps = (response ? timingWaterfall(response, 0) : []).flatMap(
+    ({ label, ms }) =>
+      ms === undefined
+        ? []
+        : [{ label: label === "Wait" ? "Waiting" : label, ms }],
+  )
+  // The line with the status says when it was complete.
+  const events = network.filter(
+    ({ type, message }) => type !== "complete" && message !== "Proxy: direct",
+  )
+  const answer = events.findLast(({ type }) => type === "response")
   return (
     <div className="scroll network" tabIndex={-1}>
-      {response && (
-        <HeaderTable
-          title="Summary"
-          titleHidden
-          headers={responseMetricRows(response).map(({ label, value }) => ({
-            key: label,
-            value,
-          }))}
-        />
+      {steps.length > 0 && (
+        <section className="timing" aria-label="Timing">
+          <h3>Timing</h3>
+          <div className="bar" aria-hidden>
+            {steps.map((step) => (
+              <i
+                key={step.label}
+                data-step={step.label}
+                title={`${step.label} ${time(step.ms)}`}
+                style={{ flexGrow: step.ms }}
+              />
+            ))}
+          </div>
+          <ul>
+            {steps.map((step) => (
+              <li key={step.label} data-step={step.label}>
+                {step.label} <span className="mono">{time(step.ms)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-      {phases.length > 0 && (
-        <div className="waterfall">
-          {phases.map(({ label, ms, offset, width }) => (
-            <div key={label}>
-              <span>{label}</span>
-              <span className="mono">{formatPhase(ms)}</span>
-              <div>
-                <i
-                  style={{
-                    marginLeft: `${(offset / TRACK) * 100}%`,
-                    width: `${(width / TRACK) * 100}%`,
-                  }}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
+      {response && (
+        <HeaderTable title="Summary" titleHidden headers={factsOf(response)} />
       )}
       <table className="events" aria-label="Events">
-        <tbody>
-          {network.map((event, index) => (
-            <tr key={index} className={networkEventColor(event)}>
-              <th scope="row">{Math.round(event.timeMs)} ms</th>
-              <td>{event.message}</td>
-            </tr>
+        <caption>
+          Events<small>{events.length}</small>
+        </caption>
+        {/* A group for each request that a redirect leads to. */}
+        {events
+          .reduce<NetworkEvent[][]>(
+            (groups, event, index) => {
+              if (events[index - 1]?.type === "redirect") groups.push([])
+              groups.at(-1)!.push(event)
+              return groups
+            },
+            [[]],
+          )
+          .map((group, index) => (
+            <tbody key={index}>
+              {group.map((event, index) => (
+                <tr
+                  key={index}
+                  className={eventClass(
+                    event,
+                    event === answer ? response?.status : undefined,
+                  )}
+                >
+                  <th scope="row">{Math.round(event.timeMs)} ms</th>
+                  <td>{event.message}</td>
+                </tr>
+              ))}
+            </tbody>
           ))}
-        </tbody>
       </table>
     </div>
   )

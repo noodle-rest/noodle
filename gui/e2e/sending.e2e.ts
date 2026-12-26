@@ -109,6 +109,27 @@ test("sends once while the key is held", async ({ app, page }) => {
   await expect(app.response()).toContainText("Waiting for the response")
 })
 
+test("shows the steps and events of a redirect", async ({ app, page }) => {
+  await app.open("Ping")
+  await app.url().fill("$base_url/moved")
+  await page.keyboard.press("Meta+Enter")
+  await expect(app.response().getByRole("status")).toContainText("200 OK")
+  await app.response().getByRole("button", { name: "Network" }).click()
+  const timing = app.response().getByRole("region", { name: "Timing" })
+  await expect(timing.getByRole("listitem")).toContainText([
+    "Earlier",
+    "Waiting",
+    "Download",
+  ])
+  await expect(
+    app.response().getByRole("table", { name: "Summary" }),
+  ).toContainText(/Redirects302 in .* → 200 in /)
+  const events = app.response().getByRole("table", { name: "Events" })
+  await expect(events.locator("tbody")).toHaveCount(2)
+  await expect(events.locator("tbody").last()).toContainText("/ping")
+  await expect(events).not.toContainText("Proxy: direct")
+})
+
 test("explains why there is no response", async ({ app, page }) => {
   await app.write(".environments/down.env", "base_url=http://127.0.0.1:1\n")
   await app.write(
