@@ -143,7 +143,11 @@ describe("copyToClipboard", () => {
             )
           }
           expect(copied).toBe(true)
-          expect(read()).toBe(text)
+          // Another process can hold the clipboard, which then reads as empty.
+          let pasted = read()
+          for (let retry = 0; retry < 4 && pasted !== text; retry++)
+            pasted = read()
+          expect(pasted).toBe(text)
         }
       } finally {
         copyToClipboard(original, mockRenderer(false))
