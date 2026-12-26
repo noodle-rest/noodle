@@ -29,7 +29,7 @@ export function Menu({
   x,
   y,
   above,
-  minWidth,
+  minWidth = 0,
   items,
   onClose,
 }: {
@@ -39,6 +39,7 @@ export function Menu({
   y: number
   /** Where the menu ends instead when it does not fit below. */
   above?: number
+  /** Of the button that opens it, which can be small. */
   minWidth?: number
   items: MenuItem[]
   onClose: () => void
@@ -71,7 +72,7 @@ export function Menu({
       role={isList ? "listbox" : "menu"}
       aria-label={label}
       tabIndex={-1}
-      style={{ minWidth }}
+      style={{ minWidth: Math.max(170, minWidth) }}
       onClose={onClose}
       onMouseDown={(event) => {
         if (event.target !== menu.current) return

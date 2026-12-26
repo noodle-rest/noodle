@@ -2,7 +2,6 @@
   position: fixed;
   inset: 0 auto auto 0;
   width: max-content;
-  min-width: 170px;
   max-width: min(420px, 100vw - 16px);
   margin: 0;
   padding: 0;
