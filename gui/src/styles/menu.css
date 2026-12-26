@@ -1,0 +1,107 @@
+.menu {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: max-content;
+  min-width: 170px;
+  max-width: min(420px, 100vw - 16px);
+  margin: 0;
+  padding: 0;
+  background: var(--pop);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+  outline: none;
+}
+.menu > div {
+  max-height: min(320px, 100vh - 18px);
+  padding: 5px;
+  overflow-y: auto;
+}
+.menu::backdrop {
+  background: none;
+}
+.menu button {
+  display: flex;
+  width: 100%;
+}
+.menu button:hover:not(:focus) {
+  background: none;
+}
+.menu .name {
+  flex: 1;
+  text-align: left;
+}
+.menu svg {
+  color: var(--muted);
+}
+.menu .name ~ svg {
+  color: var(--primary);
+}
+/* The list of completions looks like a menu. */
+.completions.cm-tooltip-below {
+  margin-top: 10px;
+}
+.completions.cm-tooltip-above {
+  margin-top: -10px;
+}
+:root .cm-tooltip.completions.cm-tooltip-autocomplete {
+  background: var(--pop);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+}
+:root .cm-tooltip.completions.cm-tooltip-autocomplete > ul {
+  min-width: 170px;
+  max-width: min(420px, 100vw - 16px);
+  /* Ten rows, like the TUI. */
+  max-height: 290px;
+  padding: 5px;
+  font-size: 13px;
+  font-family: var(--mono);
+}
+:root .cm-tooltip.completions.cm-tooltip-autocomplete > ul > li {
+  padding: 0 8px;
+  border-radius: 5px;
+  line-height: 28px;
+}
+:root
+  .cm-tooltip.completions.cm-tooltip-autocomplete
+  > ul
+  > li:is(:hover, [aria-selected]) {
+  background: var(--hover);
+  color: var(--text);
+}
+:root .cm-tooltip.completions .cm-completionInfo {
+  max-width: 340px;
+  margin: 0 6px;
+  padding: 8px 12px;
+  background: var(--pop);
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.cm-completionInfo p {
+  margin: 0;
+}
+.cm-completionInfo p + p {
+  margin-top: 6px;
+  font-family: var(--mono);
+}
+.cm-completionInfo p:first-child {
+  color: var(--text);
+}
+:root .completions .cm-completionMatchedText {
+  color: var(--primary);
+  text-decoration: none;
+}
+:is(.menu, .pick) .method {
+  font-weight: 400;
+}
+.menu button:focus {
+  background: var(--hover);
+  outline: none;
+}

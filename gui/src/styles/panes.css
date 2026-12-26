@@ -1,0 +1,237 @@
+/* Panes */
+[data-pane] {
+  overflow: hidden;
+  background: var(--backgroundPanel);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+[data-active="sidebar"] [data-pane="sidebar"],
+[data-active="url"] [data-pane="url"],
+[data-active="request"] [data-pane="request"],
+[data-active="response"] [data-pane="response"] {
+  border-color: var(--active);
+}
+
+/* Keyboard: the selected row, and the letters of the jump mode. */
+[data-pane]:focus,
+.scroll:focus,
+:is(.kv, .setting, .toolbar):focus {
+  outline: none;
+}
+:is(.kv, .setting) {
+  position: relative;
+  isolation: isolate;
+}
+:is(.kv, .setting):focus::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -8px;
+  background: var(--hover);
+  border-radius: 6px;
+}
+.toolbar:focus > .pick {
+  background: var(--hover);
+  color: var(--text);
+}
+.timeline > li > button:focus-visible {
+  outline: none;
+  background: var(--hover);
+}
+/* In the sidebar only one row looks selected. */
+.row:focus-visible {
+  outline: none;
+  background: var(--selected);
+  color: var(--text);
+}
+nav:has(.folder:focus-visible) .row[aria-current="true"] {
+  background: none;
+}
+/* The letters sit on the line of the pane, which must not cut them off. */
+.jumping [data-pane] {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: visible;
+}
+.jumping [data-jump]::after {
+  content: attr(data-jump);
+  position: absolute;
+  z-index: 1;
+  top: -11px;
+  padding: 0 7px;
+  background: var(--secondary);
+  color: var(--background);
+  border-radius: 5px;
+  font: 600 14px/20px var(--mono);
+}
+.jumping [data-pane]::after {
+  left: 12px;
+}
+/* The tabs still cut off the letters of the ones that are scrolled away. */
+.jumping .tabs {
+  position: relative;
+  height: 56px;
+  margin-top: -12px;
+  padding-top: 12px;
+}
+.jumping .tabs button::after {
+  top: 1px;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.pane > * {
+  flex: none;
+}
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  padding: 0 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs button {
+  flex: none;
+  gap: 5px;
+}
+/* Tabs and sidebar rows share one look. */
+.tabs button,
+.row {
+  color: var(--muted);
+  font-weight: 500;
+}
+.tabs button:hover,
+.row:hover {
+  color: var(--text);
+}
+.tabs [aria-pressed="true"],
+.tabs [aria-pressed="true"]:hover,
+.row[aria-current="true"],
+.row[aria-current="true"]:hover {
+  background: var(--selected);
+  color: var(--text);
+}
+.filled {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.tabs small > span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.tabs small .lucide {
+  width: 13px;
+  height: 13px;
+}
+.tabs small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 38px;
+  padding: 0 10px 0 18px;
+}
+/* The tabs, and the result of the last send, which keeps its place while they scroll. */
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.head .tabs {
+  flex: 1;
+}
+/* The badges of the terminal app: the status last. What does not fit wraps out of sight, the status never. */
+.status:not(:empty) {
+  display: flex;
+  flex: none;
+  flex-flow: row-reverse wrap;
+  max-width: 70%;
+  height: 24px;
+  margin: 0 10px 0 14px;
+  border-radius: 5px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 24px;
+  white-space: nowrap;
+}
+[data-active="response"] .status {
+  color: var(--text);
+}
+.status > :is(span, strong) {
+  flex: none;
+  padding: 0 8px;
+  background: var(--selected);
+}
+.status > strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--muted);
+  color: var(--backgroundPanel);
+  font-weight: 500;
+}
+.status > .s2 {
+  background: var(--success);
+}
+.status > .s3 {
+  background: var(--info);
+}
+.status > :is(.s4, .s5) {
+  background: var(--error);
+}
+.toolbar {
+  padding-left: 9px;
+}
+.body-problem {
+  flex: none;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.toolbar .end {
+  margin-left: auto;
+}
+.toolbar .error {
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s2 {
+  color: var(--success);
+}
+.s3 {
+  color: var(--info);
+}
+.s4,
+.s5 {
+  color: var(--error);
+}
+
+.rows,
+.pane .settings,
+.pane .scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 18px 16px;
+}
+/* Without tabs above. */
+.pane > .rows:first-child {
+  padding-top: 6px;
+}

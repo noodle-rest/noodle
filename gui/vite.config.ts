@@ -2,7 +2,9 @@ import { fileURLToPath } from "node:url"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
-const stub = fileURLToPath(new URL("./src/hostStub.ts", import.meta.url))
+const stub = fileURLToPath(
+  new URL("./src/backend/hostStub.ts", import.meta.url),
+)
 
 export default defineConfig({
   plugins: [react()],

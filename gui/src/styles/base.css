@@ -1,0 +1,118 @@
+* {
+  box-sizing: border-box;
+  min-width: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+html {
+  color-scheme: dark;
+  /* Surfaces and lines are tints of the text, so every theme stays calm. */
+  --hover: color-mix(in srgb, var(--text) 6%, transparent);
+  --selected: color-mix(in srgb, var(--text) 10%, transparent);
+  --line: color-mix(in srgb, var(--text) 9%, transparent);
+  --line-strong: color-mix(in srgb, var(--text) 17%, transparent);
+  --line-input: color-mix(in srgb, var(--text) 11%, transparent);
+  --pop: color-mix(in srgb, var(--text) 5%, var(--background));
+  /* The muted color of several themes is too dark for small text. */
+  --muted: color-mix(in srgb, var(--textMuted) 65%, var(--text));
+  --active: color-mix(in srgb, var(--primary) 65%, var(--background));
+  --gap: 8px;
+  --mono:
+    "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+body {
+  background: var(--backgroundPanel);
+  color: var(--text);
+  font:
+    14px/21px "Geist Variable",
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 8px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+button:hover:enabled {
+  background: var(--hover);
+}
+button:disabled {
+  opacity: 0.45;
+}
+code,
+.mono,
+.method,
+.editor,
+table {
+  font-family: var(--mono);
+  font-size: 13.5px;
+}
+kbd {
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+}
+/* A label and its shortcut share a baseline. */
+.label {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: inherit;
+}
+.label kbd {
+  flex: none;
+  line-height: 1;
+}
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+::placeholder {
+  color: var(--muted);
+}
+.lucide {
+  flex: none;
+}
+.icon-button {
+  width: 30px;
+  flex: none;
+  justify-content: center;
+  padding: 0;
+  color: var(--muted);
+}
+.icon-button:hover:enabled {
+  color: var(--text);
+}
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}

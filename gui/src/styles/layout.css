@@ -1,0 +1,68 @@
+.app {
+  display: grid;
+  /* A small window keeps room for the request. */
+  grid-template: 46px 1fr 40px / min(var(--sidebar), 40vw) var(--gap) 1fr;
+  height: 100%;
+}
+
+main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-height: 0;
+  padding: 2px var(--gap) 2px 0;
+}
+
+/* Request and response */
+.split {
+  flex: 1;
+  display: grid;
+  min-height: 0;
+}
+.split.stacked {
+  grid-template-rows: var(--share) var(--gap) 1fr;
+}
+.split.side-by-side {
+  grid-template-columns: var(--share) var(--gap) 1fr;
+}
+/* One pane fills the space of both. */
+.split:is(.only-request, .only-response) {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.split.only-request > :not(:first-child),
+.split.only-response > :not(:last-child),
+.no-sidebar :is(aside, aside + .divider) {
+  display: none;
+}
+.no-sidebar main {
+  grid-column: 1 / -1;
+  padding-left: var(--gap);
+}
+.divider {
+  display: grid;
+  place-items: center;
+  cursor: row-resize;
+  touch-action: none;
+}
+.divider.vertical {
+  cursor: col-resize;
+}
+.divider:focus-visible {
+  outline: none;
+}
+.divider::before {
+  content: "";
+  width: 40px;
+  height: 2px;
+  border-radius: 1px;
+}
+.divider.vertical::before {
+  width: 2px;
+  height: 40px;
+}
+.divider:hover::before,
+.divider:active::before,
+.divider:focus-visible::before {
+  background: var(--primary);
+}

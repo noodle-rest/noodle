@@ -1,0 +1,85 @@
+/* Dialogs */
+dialog {
+  width: 460px;
+  padding: 20px;
+  background: var(--pop);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 50%);
+}
+/* A click on its empty space focuses the dialog itself. */
+dialog:focus-visible {
+  outline: none;
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 42%);
+}
+.shortcuts section + section {
+  margin-top: 16px;
+}
+.shortcuts h3 {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.shortcuts dl {
+  margin: 0;
+}
+.shortcuts dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 28px;
+}
+.shortcuts dd {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.shortcuts dd kbd {
+  color: var(--text);
+  font-size: 13px;
+}
+.shortcuts footer {
+  align-items: center;
+  justify-content: space-between;
+}
+dialog footer .btn {
+  flex: none;
+}
+.shortcuts .hint {
+  margin: 0;
+  padding: 0;
+}
+dialog h2 {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+dialog :is(label, .address) {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  align-items: center;
+  margin-bottom: 8px;
+}
+dialog .address {
+  grid-template-columns: 82px auto minmax(0, 1fr);
+}
+dialog .address .pick {
+  width: max-content;
+  min-width: 0;
+  margin-right: 6px;
+}
+dialog .error {
+  padding: 6px 0;
+}
+dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 18px;
+}

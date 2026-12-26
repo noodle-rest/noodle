@@ -57,7 +57,9 @@ export default mergeConfig(
   base,
   defineConfig({
     plugins: [noodleBridge()],
-    resolve: { alias: { "@tauri-apps/api/core": path("./src/webShell.ts") } },
+    resolve: {
+      alias: { "@tauri-apps/api/core": path("./src/backend/webShell.ts") },
+    },
     // The desktop app's dev server can run at the same time.
     cacheDir: "node_modules/.vite-web",
     // Without CORS, pages on other ports cannot read the token that Vite's
