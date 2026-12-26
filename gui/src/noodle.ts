@@ -11,6 +11,7 @@ type Result<K extends Method> = Awaited<ReturnType<ServeMethods[K]>>
 export type Collection = Result<"open">
 export type TreeItem = Collection["tree"][number]
 export type Settings = Result<"settings">
+export type TabPrefs = Collection["tabs"][string]
 export type {
   EnvironmentFile,
   OpenRequest,

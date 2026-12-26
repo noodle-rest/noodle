@@ -19,7 +19,7 @@ import {
   TagsField,
   optionsOf,
 } from "./controls"
-import { call } from "./noodle"
+import { call, type TabPrefs } from "./noodle"
 import { headersToRows, rowsToHeaders } from "./rows"
 import { RowsEditor } from "./RowsEditor"
 import { Tabs } from "./Tabs"
@@ -34,6 +34,15 @@ export const REQUEST_TABS = [
   "Settings",
 ] as const
 export type RequestTab = (typeof REQUEST_TABS)[number]
+/** The names of the tabs in the terminal app, which reopens them too. */
+export const REQUEST_TAB_KINDS: Record<RequestTab, TabPrefs["requestTab"]> = {
+  Headers: "headers",
+  Params: "params",
+  Path: "pathParams",
+  Body: "body",
+  Auth: "auth",
+  Settings: "settings",
+}
 export const REQUEST_JUMPS: Record<RequestTab, string> = {
   Headers: "h",
   Params: "p",

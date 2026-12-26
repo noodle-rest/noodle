@@ -62,8 +62,11 @@ import { listPathCompletions } from "../ui/path-completion/pathCompletion"
 import {
   loadExpandedFolders,
   loadLastRequest,
+  loadUIState,
   saveExpandedFolders,
   saveLastRequest,
+  saveUIState,
+  type TabPrefs,
 } from "../ui/tabs/uiState"
 import { getNoodleConfigDir, validateFilenameSegment } from "../userPath"
 import * as yaml from "../yaml"
@@ -454,6 +457,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
         tlsVerify: settings.tls?.verify ?? true,
         lastRequest: await loadLastRequest(root),
         expandedFolders: [...(await loadExpandedFolders(root))],
+        tabs: Object.fromEntries(await loadUIState(root)),
       }
     },
 
@@ -462,12 +466,16 @@ export function createServer(emit: (event: ServeEvent) => void) {
       dir: string
       lastRequest?: string
       expandedFolders?: string[]
+      /** The open tabs of these requests; the others keep theirs. */
+      tabs?: Record<string, TabPrefs>
     }) {
       const root = await requireCollectionRoot(params.dir)
       if (params.lastRequest !== undefined)
         await saveLastRequest(root, params.lastRequest)
       if (params.expandedFolders)
         await saveExpandedFolders(root, new Set(params.expandedFolders))
+      if (params.tabs)
+        await saveUIState(root, new Map(Object.entries(params.tabs)))
     },
 
     async environment({ dir, name }: { dir: string; name: string }) {

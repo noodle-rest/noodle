@@ -35,6 +35,7 @@ import {
   type OpenRequest,
   type SendResult,
   type Settings,
+  type TabPrefs,
   type TreeItem,
 } from "./noodle"
 import { searchEditor } from "./CodeEditor"
@@ -62,12 +63,13 @@ import { Palette, shortMethod, type PaletteItem } from "./Palette"
 import { isMac } from "./platform"
 import {
   AddressField,
+  REQUEST_TAB_KINDS,
+  REQUEST_TABS,
   RequestPane,
   UrlField,
   urlPatch,
-  type RequestTab,
 } from "./RequestPane"
-import { ResponsePane, type ResponseTab, type Sending } from "./ResponsePane"
+import { RESPONSE_TABS, ResponsePane, type Sending } from "./ResponsePane"
 import { Shortcuts } from "./Shortcuts"
 import { applyTheme, themeChoices } from "./theme"
 import { allRequests, ancestors, folderPaths, parentPath } from "./tree"
@@ -80,6 +82,7 @@ interface Open extends OpenRequest {
 }
 
 const NO_VARIABLES: string[] = []
+const DEFAULT_TABS: TabPrefs = { requestTab: "headers", responseTab: "body" }
 
 type DialogKind =
   | "new-request"
@@ -149,8 +152,16 @@ export function App({ initial }: { initial: Settings }) {
   const [focused, setFocused] = useState<FocusKind>("none")
   /** Shows a letter on each target, until one is pressed. */
   const [jumping, setJumping] = useState(false)
-  const [requestTab, setRequestTab] = useState<RequestTab>("Headers")
-  const [responseTab, setResponseTab] = useState<ResponseTab>("Body")
+  const [tabs, setTabs] = useState<Record<string, TabPrefs>>({})
+  const openTabs = tabs[selectedId ?? ""] ?? DEFAULT_TABS
+  // The terminal app has more tabs; they stay saved until another one opens.
+  const requestTab =
+    REQUEST_TABS.find(
+      (tab) => REQUEST_TAB_KINDS[tab] === openTabs.requestTab,
+    ) ?? "Headers"
+  const responseTab =
+    RESPONSE_TABS.find((tab) => tab.toLowerCase() === openTabs.responseTab) ??
+    "Body"
   /** The response whose body was copied last. */
   const [copied, setCopied] = useState<object>()
 
@@ -180,6 +191,21 @@ export function App({ initial }: { initial: Settings }) {
     )
   const edit = (patch: Partial<Request>) =>
     update(key, ({ draft }) => ({ draft: { ...draft, ...patch } }))
+
+  // In order, so that the last change wins.
+  const remembered = useRef(Promise.resolve())
+  const remember = (
+    change: Omit<Parameters<typeof call<"remember">>[1], "dir">,
+  ) => {
+    remembered.current = remembered.current
+      .then(() => call("remember", { dir, ...change }))
+      .catch(() => {})
+  }
+  const openTab = (id: string, change: Partial<TabPrefs>) => {
+    const next = { ...DEFAULT_TABS, ...tabs[id], ...change }
+    setTabs((all) => ({ ...all, [id]: next }))
+    remember({ tabs: { [id]: next } })
+  }
 
   const latest = useRef({ dir, selectedId, opened })
   latest.current = { dir, selectedId, opened }
@@ -247,6 +273,7 @@ export function App({ initial }: { initial: Settings }) {
       (loaded) => {
         if (latest.current.dir !== dir) return
         setExpanded(new Set(loaded.expandedFolders))
+        setTabs(loaded.tabs)
         const last = loaded.lastRequest
         if (last && allRequests(loaded.tree).some(({ id }) => id === last))
           select(last)
@@ -272,7 +299,7 @@ export function App({ initial }: { initial: Settings }) {
     setOpenError("")
     setNotice(undefined)
     setExpanded((all) => new Set([...all, ...ancestors(id)]))
-    void call("remember", { dir, lastRequest: id }).catch(() => {})
+    remember({ lastRequest: id })
     read(id).catch(
       (error) =>
         latest.current.selectedId === id && setOpenError(message(error)),
@@ -414,9 +441,10 @@ export function App({ initial }: { initial: Settings }) {
       },
     }))
     await reload()
+    if (id !== selectedId) openTab(id, openTabs)
     setSelectedId(id)
     setExpanded((all) => new Set([...all, ...ancestors(id)]))
-    void call("remember", { dir, lastRequest: id }).catch(() => {})
+    remember({ lastRequest: id })
     setNotice({ text: warning ?? `Saved ${file.request.name}` })
   }
 
@@ -424,6 +452,8 @@ export function App({ initial }: { initial: Settings }) {
     await call("remove", { dir, id: selectedId! })
     setSelectedId(null)
     forget(selectedId!)
+    // A new request with its name starts on the first tabs.
+    openTab(selectedId!, DEFAULT_TABS)
     await reload()
   }
 
@@ -703,7 +733,7 @@ export function App({ initial }: { initial: Settings }) {
     const next = new Set(expanded)
     if (!next.delete(path)) next.add(path)
     setExpanded(next)
-    void call("remember", { dir, expandedFolders: [...next] }).catch(() => {})
+    remember({ expandedFolders: [...next] })
   }
 
   // Errors stay until they are read.
@@ -1237,7 +1267,9 @@ export function App({ initial }: { initial: Settings }) {
                 environment={environment}
                 variables={variables}
                 tab={requestTab}
-                onTab={setRequestTab}
+                onTab={(tab) =>
+                  openTab(selectedId!, { requestTab: REQUEST_TAB_KINDS[tab] })
+                }
                 collectionTlsVerify={collection?.tlsVerify ?? true}
               />
               <ResponsePane
@@ -1248,7 +1280,11 @@ export function App({ initial }: { initial: Settings }) {
                 failure={current.failure}
                 sending={current.sending}
                 tab={responseTab}
-                onTab={setResponseTab}
+                onTab={(tab) =>
+                  openTab(selectedId!, {
+                    responseTab: tab.toLowerCase() as TabPrefs["responseTab"],
+                  })
+                }
                 onSend={() => void send()}
                 onEnvironment={() => setPicker("environments")}
               />

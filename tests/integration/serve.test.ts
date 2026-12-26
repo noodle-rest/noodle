@@ -129,6 +129,23 @@ describe("noodle serve", () => {
     })
   })
 
+  it("remembers the tabs of a request and keeps those of the others", async () => {
+    const ping = { requestTab: "assertions", responseTab: "timeline" } as const
+    const get = { requestTab: "body", responseTab: "body" } as const
+    await call("remember", { dir, tabs: { ping } })
+    await call("remember", { dir, tabs: { "users/get": get } })
+    expect((await call("open", { dir })).tabs).toEqual({
+      ping,
+      "users/get": get,
+    })
+    // The first tabs are not stored.
+    await call("remember", {
+      dir,
+      tabs: { ping: { requestTab: "headers", responseTab: "body" } },
+    })
+    expect((await call("open", { dir })).tabs).toEqual({ "users/get": get })
+  })
+
   it("lists the names of variables and no values", async () => {
     const environments = join(dir, ".environments")
     await writeFile(
