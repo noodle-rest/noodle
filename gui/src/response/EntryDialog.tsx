@@ -221,7 +221,7 @@ export function EntryDialog({
       />
       <div className="pane" ref={content} tabIndex={-1}>
         {tab === "Results" ? (
-          <Results items={results} />
+          <Results groups={results} />
         ) : tab === "Network" ? (
           <Network
             result={entry}

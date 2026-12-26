@@ -1,37 +1,81 @@
 import { expect, it } from "bun:test"
 import type { SendResult } from "../backend/noodle"
 import type { TimelineEntry } from "../../../src/schema"
-import { entryResults, resultItems } from "./Results"
+import { entryResults, resultGroups } from "./Results"
 
 type Execution = NonNullable<SendResult["execution"]>
 /** Only the fields that the list reads. */
-const items = (execution: unknown) => resultItems(execution as Execution)
+const groups = (execution: unknown) => resultGroups(execution as Execution)
+const items = (execution: unknown) =>
+  groups(execution).flatMap((group) => group.items)
 
 it("lists nothing without checks", () => {
-  expect(resultItems()).toEqual([])
+  expect(resultGroups()).toEqual([])
   expect(items({ assertions: { evaluated: true, results: [] } })).toEqual([])
 })
 
-it("tells apart what passed, failed, and never ran", () => {
-  const assertion = { expression: "status", operator: "equals", expected: 200 }
+it("puts what failed first, with the value that came back", () => {
+  const status = { expression: "status", operator: "equals", expected: 200 }
+  const missing = 'Expression "body.id" is missing'
   expect(
-    items({
+    groups({
       captures: { evaluated: false, results: [] },
       assertions: {
         evaluated: true,
         results: [
-          { ...assertion, passed: true, message: "not shown" },
-          { ...assertion, passed: false, message: "got 404" },
-          { expression: "body.id", operator: "exists", passed: true },
+          { ...status, actual: 200, passed: true, message: "not shown" },
+          { ...status, actual: "200", passed: false, message: "not shown" },
+          {
+            expression: "body.id",
+            operator: "exists",
+            passed: false,
+            message: missing,
+          },
         ],
       },
     }),
-  ).toEqual([
-    { name: "Captures" },
-    { passed: true, name: "status equals 200", detail: undefined },
-    { passed: false, name: "status equals 200", detail: "got 404" },
-    { passed: true, name: "body.id exists ", detail: undefined },
+  ).toMatchObject([
+    {
+      title: "Assertions",
+      items: [
+        { passed: false, name: "status", operand: "200", value: '"200"' },
+        { passed: false, name: "body.id", detail: "Not in the response" },
+        { passed: true, name: "status", value: "200", detail: undefined },
+      ],
+    },
+    { title: "Captures", items: [{ name: "Not run" }] },
   ])
+})
+
+it("says why an expression could not be checked", () => {
+  const match = { expression: "body.id", operator: "matches", expected: "(" }
+  const failed = (message: string) => ({ ...match, actual: "a", message })
+  const results = [
+    { ...failed("Invalid regular expression"), passed: false },
+    { ...failed("Regex did not match"), passed: false },
+  ]
+  expect(
+    items({ assertions: { evaluated: true, results } }).map((it) => it.detail),
+  ).toEqual(["Invalid regular expression", undefined])
+})
+
+it("shows what scripts and tests wrote, and the line of an error", () => {
+  const log = { level: "log", message: "hello" }
+  const error = { message: "x is not defined", line: 3 }
+  const script = { phase: "pre", scope: "folder", source: { scopeId: "users" } }
+  const [tests, scripts] = groups({
+    tests: { evaluated: true, results: [], logs: [log] },
+    scripts: {
+      evaluated: true,
+      results: [{ ...script, success: false, error, logs: [log] }],
+    },
+  })
+  expect(tests).toEqual({ title: "Tests", items: [], logs: [log] as never })
+  expect(scripts!.items[0]).toMatchObject({
+    name: "Before the request (users)",
+    detail: "x is not defined (line 3)",
+    logs: [log],
+  })
 })
 
 it("fails a script whose variables could not be saved", () => {
@@ -49,9 +93,9 @@ it("fails a script whose variables could not be saved", () => {
       },
     }).map(({ passed, detail }) => [passed, detail]),
   ).toEqual([
-    [true, undefined],
     [false, "vault is locked"],
     [undefined, "Cancelled"],
+    [true, undefined],
   ])
 })
 
@@ -68,16 +112,20 @@ it("shows the errors of test scripts once", () => {
 
 it("says that a check failed when the history does not save which one", () => {
   const passed = { expression: "status", operator: "equals", passed: true }
-  const entry = (fields: unknown) => entryResults(fields as TimelineEntry)
+  const failures = (fields: unknown) =>
+    entryResults(fields as TimelineEntry).flatMap(({ title, items }) =>
+      items.some((item) => item.passed === false) ? [title] : [],
+    )
   const assertions = { evaluated: true, results: [passed] }
-  expect(entry({ assertions })).toHaveLength(1)
-  expect(entry({ assertions, captureFailed: true }).at(-1)!.passed).toBe(false)
-  // A failure with a name is enough.
-  const failed = { ...passed, passed: false }
-  expect(
-    entry({
-      assertions: { evaluated: true, results: [failed] },
-      captureFailed: true,
-    }),
-  ).toHaveLength(1)
+  expect(failures({ assertions })).toEqual([])
+  expect(failures({ assertions, captureFailed: true })).toEqual(["Captures"])
+  const old = { assertions, ok: false, response: { status: 200 } }
+  expect(failures(old)).toEqual(["Not saved"])
+  // Another failure does not hide it.
+  const failed = { evaluated: true, results: [{ ...passed, passed: false }] }
+  expect(failures({ assertions: failed, captureFailed: true })).toEqual([
+    "Assertions",
+    "Captures",
+  ])
+  expect(failures({ ...old, assertions: failed })).toEqual(["Assertions"])
 })

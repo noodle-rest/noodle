@@ -31,7 +31,7 @@ test("sends the unsaved request and shows the response", async ({
   await expect(app.response().getByLabel("1 passed")).toHaveText("1")
   await tab("Results")
   await expect(app.response().getByRole("listitem")).toContainText(
-    "Passedstatus equals 200",
+    "status equals 200",
   )
   await tab("Timeline")
   const entry = app.response().getByRole("button", { name: /\/draft/ })
@@ -70,7 +70,7 @@ test("shows a failed assertion", async ({ app }) => {
   await expect(app.response().getByLabel("1 failed")).toHaveText("1")
   await app.response().getByRole("button", { name: "Results" }).click()
   await expect(app.response().getByRole("listitem")).toContainText(
-    "Failedstatus equals 404",
+    "status equals 404got 200",
   )
 })
 
@@ -211,7 +211,9 @@ test("reads the history in a window", async ({ app, page }) => {
     "Host",
   )
   await page.keyboard.press("ArrowRight")
-  await expect(window.getByRole("listitem")).toContainText("Failed")
+  await expect(window.getByRole("listitem")).toContainText(
+    "status equals 201got 200",
+  )
   await page.keyboard.press("ArrowRight")
   await expect(window.getByRole("table", { name: "Events" })).toBeVisible()
 
@@ -219,4 +221,29 @@ test("reads the history in a window", async ({ app, page }) => {
   await page.keyboard.press("Escape")
   await expect(window).toHaveCount(0)
   await expect(rows.nth(1)).toBeFocused()
+})
+
+test("shows what the scripts wrote, in the pane and in the history", async ({
+  app,
+  page,
+}) => {
+  await app.write(
+    "ping.yml",
+    'name: Ping\nmethod: GET\nurl: $base_url/ping\nscripts:\n  pre: console.log("hello from a script")\n',
+  )
+  await app.open("Ping")
+  await app.button("Send").click()
+  await app
+    .response()
+    .getByRole("button", { name: /^Results/ })
+    .click()
+  const scripts = page.getByRole("region", { name: "Scripts" })
+  await expect(scripts.getByLabel("Console")).toHaveText("hello from a script")
+  await app.response().getByRole("button", { name: "Timeline" }).click()
+  await app.response().getByRole("listitem").getByRole("button").click()
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Results/ })
+    .click()
+  await expect(scripts.getByLabel("Console")).toHaveText("hello from a script")
 })

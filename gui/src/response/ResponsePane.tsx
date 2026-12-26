@@ -7,7 +7,7 @@ import { Cookies } from "./Cookies"
 import { HeaderTable, pairs } from "./HeaderTable"
 import { Network } from "./Network"
 import { ResponseBody } from "./ResponseBody"
-import { resultItems, Results, resultsBadge } from "./Results"
+import { resultGroups, Results, resultsBadge } from "./Results"
 import { spaced } from "./units"
 import { Status } from "./Status"
 import { Timeline } from "./Timeline"
@@ -65,7 +65,7 @@ export function ResponsePane({
   const response = result?.response
   const error = failure ?? result?.error
   const cancelled = result?.status === "cancelled"
-  const results = resultItems(result?.execution)
+  const results = resultGroups(result?.execution)
   const showsText =
     tab === "Body" && !!response?.body && response.bodyKind !== "binary"
   const nothingYet = sending ? (
@@ -137,7 +137,7 @@ export function ResponsePane({
           environmentColor={environmentColor}
         />
       ) : tab === "Results" ? (
-        <Results items={results} />
+        <Results groups={results} />
       ) : tab === "Network" ? (
         <Network result={result} empty={nothingYet} />
       ) : !response ? (
