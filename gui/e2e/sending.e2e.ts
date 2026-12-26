@@ -5,6 +5,9 @@ test("sends the unsaved request and shows the response", async ({
   page,
 }) => {
   await app.open("Ping")
+  const badge = (name: string) =>
+    app.response().getByRole("button", { name }).locator("small")
+  await expect(badge("Timeline")).toHaveCount(0)
   await app.url().fill("$base_url/draft")
   await app.button("Send").click()
   await expect(app.response().getByRole("status")).toContainText("200 OK")
@@ -24,6 +27,14 @@ test("sends the unsaved request and shows the response", async ({
     const count = await table.getByRole("row").count()
     await expect(table.locator("caption")).toHaveText(`${name}${count}`)
   }
+  const received = app.response().getByRole("table", { name: "Received" })
+  await expect(badge("Headers")).toHaveText(
+    String(await received.getByRole("row").count()),
+  )
+  // Without opening the tab.
+  await expect(badge("Timeline")).toHaveText("1")
+  await app.button("Send").click()
+  await expect(badge("Timeline")).toHaveText("2")
   await tab("Network")
   await expect(
     app.response().getByRole("table", { name: "Events" }),
@@ -35,14 +46,14 @@ test("sends the unsaved request and shows the response", async ({
   )
   await tab("Timeline")
   const entry = app.response().getByRole("button", { name: /\/draft/ })
-  await expect(entry).toHaveCount(1)
-  await entry.click()
+  await expect(entry).toHaveCount(2)
+  await entry.first().click()
   await expect(page.getByLabel("Saved response body")).toContainText("/draft")
   await page.keyboard.press("Escape")
 
   // The history is on disk, so it survives a restart.
   await page.reload()
-  await expect(entry).toBeVisible()
+  await expect(entry).toHaveCount(2)
 })
 
 test("sends a JSON body with the keyboard", async ({ app, page }) => {
@@ -72,6 +83,21 @@ test("shows a failed assertion", async ({ app }) => {
   await expect(app.response().getByRole("listitem")).toContainText(
     "status equals 404got 200",
   )
+})
+
+test("keeps the numbers of the tabs during a send", async ({ app }) => {
+  await app.open("Ping")
+  await app.button("Send").click()
+  const badges = app.response().locator(".tabs small")
+  await expect(badges).toHaveCount(3)
+  const before = await badges.allTextContents()
+  await app.url().fill("$base_url/slow")
+  await app.button("Send").click()
+  await expect(app.button("Cancel")).toBeVisible()
+  expect(await badges.allTextContents()).toEqual(before)
+  await app.button("Cancel").click()
+  // Without a response: the history, and the check that did not run.
+  await expect(badges).toHaveText(["2", "1"])
 })
 
 test("cancels a request", async ({ app }) => {

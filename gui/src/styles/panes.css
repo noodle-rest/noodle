@@ -102,7 +102,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   gap: 5px;
   height: 26px;
 }
-/* It stays in view while the tabs scroll. */
+/* At the end of the line, and in view while the tabs scroll. */
 .tabs:has(.add) {
   scroll-padding-right: 40px;
 }
@@ -110,6 +110,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   position: sticky;
   right: 0;
   width: 26px;
+  margin-left: auto;
   padding: 0;
   justify-content: center;
   background: var(--background);

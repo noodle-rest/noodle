@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react"
+import { Plus, type LucideIcon } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal, flushSync } from "react-dom"
 import { enterPane, type Pane } from "../keyboard/navigation"
@@ -25,7 +25,7 @@ export function Tabs<T extends string>({
   /** The letters of the jump mode, for the tabs of a pane. */
   jumps?: Record<T, string>
   /** The tabs that show only when they hold something, for a menu that opens them. */
-  more?: { tabs: readonly T[]; jump: string }
+  more?: { tabs: readonly (readonly [T, LucideIcon])[]; jump: string }
 }) {
   const [menuAt, setMenuAt] = useState<DOMRect>()
   const list = useRef<HTMLDivElement>(null)
@@ -77,8 +77,9 @@ export function Tabs<T extends string>({
             label="Add a check or a script"
             x={menuAt.left}
             y={menuAt.bottom + 4}
-            items={more.tabs.map((tab) => ({
+            items={more.tabs.map(([tab, icon]) => ({
               label: tab,
+              icon,
               off: tabs.includes(tab),
               run: () => {
                 flushSync(() => onChange(tab))

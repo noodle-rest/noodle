@@ -1,3 +1,10 @@
+import {
+  CircleCheck,
+  FileInput,
+  FileOutput,
+  FlaskConical,
+  Variable,
+} from "lucide-react"
 import type { Request } from "../../../src/schema"
 import { scriptPhase } from "../../../src/scriptAuthoring"
 import { requestTabContent } from "../../../src/ui/requestTabContent"
@@ -27,7 +34,13 @@ export const REQUEST_TABS = [
 ] as const
 export type RequestTab = (typeof REQUEST_TABS)[number]
 /** These show only when they hold something, or once the + menu opened them. */
-const OPTIONAL_TABS = REQUEST_TABS.slice(5, -1)
+const OPTIONAL_TABS = [
+  ["Assert", CircleCheck],
+  ["Capture", Variable],
+  ["Pre Script", FileInput],
+  ["Post Script", FileOutput],
+  ["Tests", FlaskConical],
+] as const
 /** The names of the tabs in the terminal app, which reopens them too. */
 export const REQUEST_TAB_KINDS: Record<RequestTab, TabPrefs["requestTab"]> = {
   Headers: "headers",
