@@ -509,6 +509,21 @@ export function createServer(emit: (event: ServeEvent) => void) {
       return (await readEnvironment(root, name)).file
     },
 
+    /** What a variable stands for. A secret stays one: this does not read the vault. */
+    async variableValue(params: {
+      dir: string
+      environment: string
+      name: string
+    }): Promise<{ value: string } | { secret: true }> {
+      const root = await requireCollectionRoot(params.dir)
+      validateFilenameSegment(params.environment)
+      const loaded = await loadWithoutVault(root, params.environment)
+      if (secretNames(loaded).includes(params.name)) return { secret: true }
+      if (!Object.hasOwn(loaded.vars, params.name))
+        throw new Error(`"${params.name}" is not defined`)
+      return { value: loaded.vars[params.name]! }
+    },
+
     /** The value of one secret, for a person who asks to see it. */
     async revealSecret(params: { dir: string; name: string; secret: string }) {
       const root = await requireCollectionRoot(params.dir)

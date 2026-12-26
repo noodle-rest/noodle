@@ -1,4 +1,6 @@
-import type { Settings } from "../backend/noodle"
+import { useMemo } from "react"
+import { call, type Settings } from "../backend/noodle"
+import { VariableValues, type ReadVariable } from "../editor/variableValues"
 import { focusKind, noteFocus, type Pane } from "../keyboard/navigation"
 import { isMac } from "../platform"
 import { appActions } from "./actions"
@@ -31,6 +33,14 @@ export function App({ initial }: { initial: Settings }) {
     setDismissed,
     shownNotice,
   } = app
+  const { dir, environment } = app
+  const readVariable = useMemo<ReadVariable | undefined>(
+    () =>
+      environment
+        ? (name) => call("variableValue", { dir, environment, name })
+        : undefined,
+    [dir, environment],
+  )
   const actions = appActions(app)
   useShortcuts(app, actions)
 
@@ -52,45 +62,47 @@ export function App({ initial }: { initial: Settings }) {
   }
 
   return (
-    <div
-      className={`app ${isMac ? "mac" : ""} ${sidebarHidden ? "no-sidebar" : ""} ${jumping ? "jumping" : ""}`}
-      style={{ "--sidebar": `${sidebar}px` } as React.CSSProperties}
-      data-active={activePane}
-      onPointerDown={activate}
-      onFocus={activate}
-    >
-      <TitleBar app={app} />
-      <Sidebar app={app} />
-      <Divider
-        label="Resize the sidebar"
-        vertical
-        value={sidebar}
-        min={200}
-        max={480}
-        step={20}
-        onChange={setSidebar}
-        onReset={() => setSidebar(defaultSidebar())}
-        valueAt={({ clientX }) => clientX - 4}
-      />
-
-      <main
-        aria-label={current?.request.name ?? environments.current?.file.name}
+    <VariableValues value={readVariable}>
+      <div
+        className={`app ${isMac ? "mac" : ""} ${sidebarHidden ? "no-sidebar" : ""} ${jumping ? "jumping" : ""}`}
+        style={{ "--sidebar": `${sidebar}px` } as React.CSSProperties}
+        data-active={activePane}
+        onPointerDown={activate}
+        onFocus={activate}
       >
-        <Content app={app} />
-        {shownNotice && (
-          <Notice
-            {...shownNotice}
-            onDismiss={() =>
-              notice
-                ? setNotice(undefined)
-                : setDismissed(settings.keybindError)
-            }
-          />
-        )}
-      </main>
+        <TitleBar app={app} />
+        <Sidebar app={app} />
+        <Divider
+          label="Resize the sidebar"
+          vertical
+          value={sidebar}
+          min={200}
+          max={480}
+          step={20}
+          onChange={setSidebar}
+          onReset={() => setSidebar(defaultSidebar())}
+          valueAt={({ clientX }) => clientX - 4}
+        />
 
-      <StatusBar app={app} actions={actions} />
-      <Overlays app={app} />
-    </div>
+        <main
+          aria-label={current?.request.name ?? environments.current?.file.name}
+        >
+          <Content app={app} />
+          {shownNotice && (
+            <Notice
+              {...shownNotice}
+              onDismiss={() =>
+                notice
+                  ? setNotice(undefined)
+                  : setDismissed(settings.keybindError)
+              }
+            />
+          )}
+        </main>
+
+        <StatusBar app={app} actions={actions} />
+        <Overlays app={app} />
+      </div>
+    </VariableValues>
   )
 }

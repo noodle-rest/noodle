@@ -10,13 +10,14 @@ import { Compartment, EditorState } from "@codemirror/state"
 import { keymap } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 import { basicSetup, EditorView } from "codemirror"
-import { useEffect, useRef } from "react"
+import { useContext, useEffect, useRef } from "react"
 import { generatedCode } from "./generatedCode"
 import {
   completeVariables,
   markVariables,
   templateJson,
 } from "./variableSupport"
+import { VariableValues } from "./variableValues"
 
 // The token colors of the TUI, from codeEditorStyles.ts, except for strings.
 const colors = syntaxHighlighting(
@@ -75,6 +76,7 @@ export function CodeEditor({
   const support = useRef(new Compartment())
   const changed = useRef(onChange)
   changed.current = onChange
+  const readVariable = useContext(VariableValues)
   const readOnly = !onChange
 
   useEffect(() => {
@@ -114,10 +116,10 @@ export function CodeEditor({
     view.current!.dispatch({
       effects: support.current.reconfigure([
         markVariables(variables, body),
-        completeVariables(variables, body),
+        completeVariables(variables, body, false, undefined, readVariable),
       ]),
     })
-  }, [language, readOnly, label, template, variables])
+  }, [language, readOnly, label, template, variables, readVariable])
 
   useEffect(() => {
     const editor = view.current!

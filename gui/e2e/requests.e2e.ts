@@ -326,3 +326,34 @@ test("shows unsaved changes on a closed folder", async ({ app }) => {
   await app.row("users").click()
   await expect(app.unsaved("users")).toBeVisible()
 })
+
+test("shows what the parts of a URL stand for", async ({ app, page }) => {
+  await app.write(
+    "user.yml",
+    "name: User\nmethod: GET\nurl: $base_url/users/:id\npath_params:\n  - name: id\n    value: '42'\n",
+  )
+  await page.reload()
+  await app.open("User")
+  const value = page.locator(".value")
+  await app.url().locator(".part-variable").hover()
+  await expect(value).toHaveText(app.api)
+  await app.url().locator(".part-path").hover()
+  await expect(value).toHaveText("42")
+  // It can cover the tabs, so it must not take their clicks.
+  const box = (await value.boundingBox())!
+  const under = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x!, y!)?.className,
+    [box.x + box.width / 2, box.y + box.height / 2],
+  )
+  expect(under).not.toContain("value")
+  await page.mouse.move(5, 5)
+  await expect(value).toBeHidden()
+
+  // The keyboard asks for the list, which shows it too.
+  await app.url().click()
+  await page.keyboard.press("Home")
+  for (let at = 0; at < "$base_url".length; at++)
+    await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("Control+Space")
+  await expect(value).toHaveText(app.api)
+})

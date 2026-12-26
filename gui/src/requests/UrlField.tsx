@@ -53,6 +53,7 @@ export function UrlField({
         label="URL"
         placeholder="https://api.example.com/users"
         value={buildDisplayUrl(request.url, request.params) ?? ""}
+        pathParams={request.pathParams}
         variables={variables}
         onChange={(url) => edit(urlPatch(request, url))}
       />

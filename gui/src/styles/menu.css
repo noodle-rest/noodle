@@ -83,6 +83,28 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+/* What a variable stands for. */
+.value {
+  max-width: 340px;
+  max-height: 120px;
+  overflow: hidden;
+  font: 13px/20px var(--mono);
+  overflow-wrap: anywhere;
+}
+/* It can cover the tabs, which must still get the clicks. */
+:root .cm-tooltip.cm-tooltip-hover {
+  pointer-events: none;
+  margin-top: 6px;
+  padding: 5px 10px;
+  background: var(--pop);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
+}
+:root .value.note {
+  color: var(--muted);
+}
 .cm-completionInfo p {
   margin: 0;
 }

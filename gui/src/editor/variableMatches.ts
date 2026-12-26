@@ -12,6 +12,8 @@ export function variableMatches(
   cursor: number,
   variables: string[],
   body?: BodyCompletion,
+  /** Also for a finished name, when a person asks for the list. */
+  asked?: boolean,
 ) {
   const token = getVariableToken(text, cursor, body)
   if (!token) return null
@@ -21,7 +23,10 @@ export function variableMatches(
   )
   const typed = text.slice(token.start + 1, token.end)
   const complete =
-    cursor === token.end && !typed.endsWith(".") && names.includes(typed)
+    !asked &&
+    cursor === token.end &&
+    !typed.endsWith(".") &&
+    names.includes(typed)
   return names.length && !complete ? { token, names } : null
 }
 

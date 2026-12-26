@@ -18,6 +18,7 @@ import {
 } from "../../../src/ui/variable-completion/variableCompletion"
 import { call } from "../backend/noodle"
 import { variableMarks, variableMatches } from "./variableMatches"
+import { hoverValue, valueNode, type ReadVariable } from "./variableValues"
 
 /** Completes variables, and in bodies also `$random` and `$time`, by the rules of the TUI. */
 export function completeVariables(
@@ -26,13 +27,15 @@ export function completeVariables(
   paths?: boolean,
   /** Where the list goes: a modal hides everything outside it. */
   parent: HTMLElement = document.body,
+  readVariable?: ReadVariable,
 ): Extension {
   const complete = ({
     state,
     pos,
+    explicit,
   }: CompletionContext): CompletionResult | null => {
     const text = state.doc.toString()
-    const found = variableMatches(text, pos, variables, body)
+    const found = variableMatches(text, pos, variables, body, explicit)
     if (!found) return null
     const { token, names } = found
     const query = token.prefix.toLowerCase()
@@ -48,7 +51,12 @@ export function completeVariables(
         const item = variableCompletionItem(name, body)
         return {
           label: item.label,
-          info: "signature" in item ? () => details(item) : undefined,
+          info:
+            "signature" in item
+              ? () => details(item)
+              : readVariable && variables.includes(name)
+                ? () => readVariable(name).then(valueNode, () => null)
+                : undefined,
           apply: (view, completion, from, to) => {
             const next = replaceVariableToken(text, token, name, body)
             view.dispatch({
@@ -84,6 +92,16 @@ export function completeVariables(
       tooltipClass: () => "completions",
     }),
     tooltips({ parent }),
+    readVariable
+      ? hoverValue((text, at) => {
+          const mark = variableMarks(text, variables, body).find(
+            ({ start, end }) => start <= at && at < end,
+          )
+          if (!mark || mark.generated || mark.missing) return
+          const name = text.slice(mark.start + 1, mark.end)
+          return { ...mark, read: () => readVariable(name) }
+        })
+      : [],
     Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
     // Typing opens the list by itself; deleting does not.
     EditorView.updateListener.of(({ transactions, state, view }) => {

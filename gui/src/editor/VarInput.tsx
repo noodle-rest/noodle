@@ -10,7 +10,8 @@ import {
   placeholder as placeholderText,
 } from "@codemirror/view"
 import { EditorView, minimalSetup } from "codemirror"
-import { useEffect, useRef, useState } from "react"
+import { useContext, useEffect, useRef, useState } from "react"
+import type { ParamEntry } from "../../../src/schema"
 import { urlParts } from "./urlParts"
 import type { BodyCompletion } from "../../../src/ui/variable-completion/variableCompletion"
 import {
@@ -18,6 +19,7 @@ import {
   markVariables,
   variableMark,
 } from "./variableSupport"
+import { hoverValue, VariableValues } from "./variableValues"
 
 /** Marks a change that did not come from the person typing. */
 const synced = Annotation.define<boolean>()
@@ -64,6 +66,7 @@ export function VarInput({
   value,
   variables,
   url,
+  pathParams = [],
   body,
   paths,
   hidden,
@@ -78,6 +81,8 @@ export function VarInput({
   variables?: string[]
   /** Also marks path parameters and the query. */
   url?: boolean
+  /** Of the URL, to show their values. */
+  pathParams?: ParamEntry[]
   /** Part of a body, where `$random` and `$time` work too. */
   body?: BodyCompletion
   /** The value is a file, so `@/` paths complete too. */
@@ -100,6 +105,9 @@ export function VarInput({
   const typed = useRef(false)
   const changed = useRef(onChange)
   changed.current = onChange
+  const readVariable = useContext(VariableValues)
+  const params = useRef(pathParams)
+  params.current = pathParams
 
   useEffect(() => {
     view.current = new EditorView({
@@ -152,10 +160,28 @@ export function VarInput({
           body,
           paths,
           host.current!.closest("dialog") ?? undefined,
+          readVariable,
         ),
+        url
+          ? hoverValue((text, at) => {
+              let end = 0
+              const part = urlParts(text).find(
+                ({ text }) => at < (end += text.length),
+              )
+              if (part?.kind !== "path") return
+              const name = part.text.slice(1)
+              const value =
+                params.current.find((it) => it.name === name)?.value ?? ""
+              return {
+                start: end - part.text.length,
+                end,
+                read: async () => ({ value }),
+              }
+            })
+          : [],
       ]),
     })
-  }, [variables, url, body, paths, label, placeholder])
+  }, [variables, url, body, paths, label, placeholder, readVariable])
 
   return (
     <div
