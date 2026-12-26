@@ -268,7 +268,7 @@ textarea.field {
   color: color-mix(in srgb, var(--tone) 85%, var(--text));
 }
 /* A key, as a small badge in the color of its text. */
-:is(.btn, .statusbar, .find) kbd {
+:is(.btn, .statusbar, .keyed) kbd {
   min-width: 20px;
   margin-left: -4px;
   /* The space after the last letter counts as padding. */
@@ -284,7 +284,7 @@ textarea.field {
   text-align: center;
 }
 /* An action without a key. */
-.statusbar kbd:empty {
+:is(.statusbar, .keyed) kbd:empty {
   display: none;
 }
 /* Without a badge, because the button is as small as one. */

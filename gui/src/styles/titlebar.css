@@ -31,12 +31,12 @@
   background: none;
   border-color: color-mix(in srgb, var(--text) 22%, transparent);
 }
-.titlebar .find {
-  padding-right: 3px;
+/* An icon and its key. */
+.titlebar .keyed {
   color: var(--muted);
 }
-.titlebar .find kbd {
-  margin: 0;
+.titlebar .keyed kbd {
+  margin: 0 -5px 0 0;
   line-height: 18px;
 }
 /* Like Send. */
