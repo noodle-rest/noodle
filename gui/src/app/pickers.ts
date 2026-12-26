@@ -65,7 +65,12 @@ export function appPickers(app: AppState) {
         ...(current || inEditor
           ? [
               busy
-                ? { group: "Request", label: "Cancel request", run: cancel }
+                ? {
+                    group: "Request",
+                    label: "Cancel request",
+                    shortcut: keyFor("request_send"),
+                    run: cancel,
+                  }
                 : inEditor
                   ? {
                       group: "Environment",

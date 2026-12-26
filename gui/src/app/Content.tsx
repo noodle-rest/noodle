@@ -54,20 +54,14 @@ export function Content({ app }: { app: AppState }) {
             >
               <CodeXml />
             </button>
-            {busy ? (
-              <button className="send" onClick={cancel}>
-                Cancel
-              </button>
-            ) : (
-              <button
-                className="send primary"
-                aria-label="Send"
-                onClick={() => void send()}
-              >
-                Send
-                {keyFor("request_send") && <kbd>{keyFor("request_send")}</kbd>}
-              </button>
-            )}
+            <button
+              className={busy ? "send" : "send primary"}
+              aria-label={busy ? "Cancel" : "Send"}
+              onClick={() => (busy ? cancel() : void send())}
+            >
+              {busy ? "Cancel" : "Send"}
+              {keyFor("request_send") && <kbd>{keyFor("request_send")}</kbd>}
+            </button>
           </UrlField>
           <Split layout={settings.layout} full={full}>
             <RequestPane

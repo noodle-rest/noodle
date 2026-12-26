@@ -81,6 +81,29 @@ test("cancels a request", async ({ app }) => {
   await expect(app.response()).toContainText("200 OK")
 })
 
+test("cancels a request with the key that sends it", async ({ app, page }) => {
+  await app.open("Ping")
+  await app.url().fill("$base_url/slow")
+  await page.keyboard.press("Meta+Enter")
+  await expect(app.response()).toContainText("Waiting for the response")
+  await expect(app.button("Cancel")).toBeVisible()
+  await page.keyboard.press("Meta+Enter")
+  await expect(app.response()).toContainText("Request cancelled")
+})
+
+test("sends once while the key is held", async ({ app, page }) => {
+  await app.open("Ping")
+  await app.url().fill("$base_url/slow")
+  await page.keyboard.down("Meta")
+  await page.keyboard.down("Enter")
+  await expect(app.response()).toContainText("Waiting for the response")
+  await page.keyboard.down("Enter") // Playwright sends it as a repeat.
+  await page.keyboard.up("Enter")
+  await page.keyboard.up("Meta")
+  await expect(app.button("Cancel")).toBeVisible()
+  await expect(app.response()).toContainText("Waiting for the response")
+})
+
 test("explains why there is no response", async ({ app, page }) => {
   await app.write(".environments/down.env", "base_url=http://127.0.0.1:1\n")
   await app.write(

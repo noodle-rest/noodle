@@ -13,7 +13,7 @@ export const ACTIONS = {
   env_cycle: ["General", "Next environment", "ctrl+u"],
   theme_picker: ["General", "Change theme", "ctrl+t"],
   help_toggle: ["General", "Keyboard shortcuts", "f1"],
-  request_send: ["Request", "Send", "ctrl+return"],
+  request_send: ["Request", "Send, or cancel while it runs", "ctrl+return"],
   request_save: ["Request", "Save", "ctrl+s"],
   request_new: ["Request", "New request", "ctrl+n"],
   folder_new: ["Request", "New folder", "ctrl+alt+n"],
