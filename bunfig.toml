@@ -1,0 +1,3 @@
+[test]
+# gui/ has its own packages; run its tests with "cd gui && bun test src".
+root = "tests"
