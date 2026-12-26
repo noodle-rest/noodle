@@ -61,7 +61,9 @@ const completeScript =
     return {
       from,
       to,
-      validFor: /^[\w$]*$/,
+      // noodle left out what does not have the typed letters, so fewer need a new list.
+      validFor: (text) =>
+        text.startsWith(source.slice(from, pos)) && /^[\w$]*$/.test(text),
       options: items
         .filter(({ start }) => start === from)
         .map((item) => {
