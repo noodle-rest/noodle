@@ -31,10 +31,10 @@ ul {
   flex: 1;
 }
 .row .method {
-  width: 42px;
+  width: 34px;
   flex: none;
-  font-size: 12px;
-  letter-spacing: 1px;
+  font-size: 10px;
+  letter-spacing: 0.5px;
   font-weight: 400;
 }
 .row .dot {
