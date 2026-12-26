@@ -37,7 +37,7 @@ export function inOrder(
   return { ...file, rows: file.rows.toSorted((a, b) => at(a) - at(b)) }
 }
 
-/** The environments of a collection with their unsaved changes, which stay when the editor closes. */
+/** The environments of a collection with their unsaved changes. */
 export function useEnvironments({
   dir,
   names,
@@ -165,6 +165,16 @@ export function useEnvironments({
         }
       }),
     save,
+    /** Drops every change without reading the files again. */
+    revert: () =>
+      setAll((all) =>
+        Object.fromEntries(
+          Object.entries(all).map(([key, { file }]) => [
+            key,
+            { file, draft: file },
+          ]),
+        ),
+      ),
     discard: async () => show(await call("environment", { dir, name: name! })),
     create: async (color: string, name: string) => {
       const made = await call("createEnvironment", {
@@ -208,6 +218,7 @@ export type EnvironmentDialog =
   | "delete"
   | "discard"
   | "conflict"
+  | "leave"
 
 /** Saves, and asks what to do when the file changed meanwhile. */
 export const saveOrAsk = (
@@ -223,15 +234,18 @@ export const saveOrAsk = (
 export function EnvironmentList({
   environments,
   list,
+  onSelect,
   onMenu,
   onNew,
 }: {
   environments: Environments
   list: { name: string; color?: string }[]
+  /** Opens another environment, with its actions if there is a place for them. */
+  onSelect: (name: string, menuAt?: { x: number; y: number }) => void
   onMenu: (at: { x: number; y: number }) => void
   onNew: () => void
 }) {
-  const { name: open, current, isDirty, select } = environments
+  const { name: open, current, isDirty } = environments
   return (
     <ul style={{ "--depth": 0 } as React.CSSProperties}>
       {list.map(({ name, color }) => (
@@ -239,12 +253,13 @@ export function EnvironmentList({
           <button
             className="row"
             aria-current={name === open}
-            onClick={() => select(name)}
+            onClick={() => (name !== open || !current) && onSelect(name)}
             onContextMenu={(event) => {
               event.preventDefault()
+              const at = { x: event.clientX, y: event.clientY }
               // The actions work on the open environment.
-              if (name !== open) select(name)
-              onMenu({ x: event.clientX, y: event.clientY })
+              if (name === open) onMenu(at)
+              else onSelect(name, at)
             }}
           >
             <span
@@ -343,13 +358,18 @@ export function EnvironmentEditor({
 export function EnvironmentDialogs({
   environments,
   dialog,
+  onLeave,
   onClose,
 }: {
   environments: Environments
   dialog: EnvironmentDialog
+  /** Goes where the user was going, once the changes are discarded. */
+  onLeave: () => void
   onClose: () => void
 }) {
-  const { current, discard, create, duplicate, remove, save } = environments
+  const { current, discard, revert, create, duplicate, remove, save } =
+    environments
+  const leaves = useRef(false)
   const [copies, setCopies] = useState(false)
   const nameField = (value = "") => (
     <label>
@@ -412,14 +432,21 @@ export function EnvironmentDialogs({
         </p>
       </Dialog>
     )
-  if (dialog === "discard")
+  if (dialog === "discard" || dialog === "leave")
     return (
       <Dialog
         title="Discard unsaved changes?"
         confirm="Discard"
         danger
-        onClose={onClose}
-        onConfirm={discard}
+        onClose={() => {
+          onClose()
+          if (leaves.current) onLeave()
+        }}
+        onConfirm={() => {
+          if (dialog === "discard") return discard()
+          revert()
+          leaves.current = true
+        }}
       >
         <p>{name} goes back to its saved version.</p>
       </Dialog>

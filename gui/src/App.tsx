@@ -79,6 +79,8 @@ type DialogKind =
   | "delete"
   | "discard"
   | "conflict"
+  | "leave"
+  | "switch"
   | "quit"
   | "shortcuts"
   | "discard-all"
@@ -440,10 +442,36 @@ export function App({ initial }: { initial: Settings }) {
     if (!inEditor) flushSync(environments.open)
     if (!enterPane("sidebar")) enterPane("request")
   }
-  const closeEditor = () => {
-    flushSync(environments.close)
-    if (!enterPane("sidebar")) enterPane("url")
+  /** Where the user goes after the dialog about the unsaved changes. */
+  const leaving = useRef(() => {})
+  /** Everything that leaves the open environment goes through this. */
+  const leave = (next: () => void) => {
+    if (!environments.dirty) return next()
+    leaving.current = next
+    setDialog("leave")
   }
+  /** The collection to open once the unsaved changes are discarded. */
+  const [nextCollection, setNextCollection] = useState({ path: "", name: "" })
+  const switchCollection = (next: { path: string; name: string }) => {
+    if (next.path === dir) return
+    if (!hasUnsaved) return setDir(next.path)
+    setNextCollection(next)
+    setDialog("switch")
+  }
+  const discardRequests = () => {
+    for (const [target] of unsaved)
+      update(target, ({ request }) => ({ draft: request }))
+  }
+  const closeEditor = () =>
+    leave(() => {
+      flushSync(environments.close)
+      if (!enterPane("sidebar")) enterPane("url")
+    })
+  /** Opens a dialog; these two end in another environment. */
+  const ask = (dialog: DialogKind) =>
+    dialog === "new-environment" || dialog === "duplicate"
+      ? leave(() => setDialog(dialog))
+      : setDialog(dialog)
   /** In the menus, so that the mouse can also leave the editor. */
   const editorItem = inEditor
     ? { label: "Close environments", run: closeEditor }
@@ -500,7 +528,7 @@ export function App({ initial }: { initial: Settings }) {
     env_reveal: () => !!variableRow(),
     request_new: () => !inEditor,
     folder_new: () => !inEditor,
-    request_delete: (typing) => !typing,
+    request_delete: (typing) => !typing && !inEditor,
     response_query: () => !!bodyText,
     browse_delete: () => activePane === "request" && !!selectedRow(),
     browse_toggle_form_type: () =>
@@ -534,8 +562,8 @@ export function App({ initial }: { initial: Settings }) {
     },
     env_editor: openEditor,
     env_save: saveOpen,
-    env_new: () => setDialog("new-environment"),
-    env_clone: () => environments.current && setDialog("duplicate"),
+    env_new: () => ask("new-environment"),
+    env_clone: () => environments.current && ask("duplicate"),
     env_delete: () => environments.current && setDialog("delete"),
     env_secret: () => {
       const { rows } = environments.current!.draft
@@ -826,6 +854,17 @@ export function App({ initial }: { initial: Settings }) {
     },
   ]
 
+  const unsavedNames = (
+    <ul>
+      {unsaved.map(([target, open]) => (
+        <li key={target}>{open.request.name}</li>
+      ))}
+      {environments.unsaved.map((name) => (
+        <li key={`environment ${name}`}>{name} (environment)</li>
+      ))}
+    </ul>
+  )
+
   const pickers: Record<
     Picker,
     () => {
@@ -847,7 +886,7 @@ export function App({ initial }: { initial: Settings }) {
                       group: "Environment",
                       label: "New environment…",
                       shortcut: keyFor("env_new"),
-                      run: () => setDialog("new-environment"),
+                      run: () => ask("new-environment"),
                     }
                   : {
                       group: "Request",
@@ -869,7 +908,7 @@ export function App({ initial }: { initial: Settings }) {
                 .map(({ label, dialog, action }) => ({
                   label: `${label}…`,
                   shortcut: action && keyFor(action),
-                  run: () => setDialog(dialog),
+                  run: () => ask(dialog),
                 })),
             ]
           : []),
@@ -949,7 +988,7 @@ export function App({ initial }: { initial: Settings }) {
         keywords: request.id,
         method: request.method,
         active: request.id === selectedId,
-        run: () => select(request.id),
+        run: () => leave(() => select(request.id)),
       })),
     }),
     collections: () => ({
@@ -958,7 +997,7 @@ export function App({ initial }: { initial: Settings }) {
         label: name,
         detail: path,
         active: path === dir,
-        run: () => setDir(path),
+        run: () => switchCollection({ path, name }),
       })),
     }),
     environments: () => ({
@@ -1077,8 +1116,14 @@ export function App({ initial }: { initial: Settings }) {
             <EnvironmentList
               environments={environments}
               list={collection?.environments ?? []}
+              onSelect={(name, menuAt) =>
+                leave(() => {
+                  environments.select(name)
+                  if (menuAt) setMenuAt(menuAt)
+                })
+              }
               onMenu={setMenuAt}
-              onNew={() => setDialog("new-environment")}
+              onNew={() => ask("new-environment")}
             />
           ) : (
             <>
@@ -1209,7 +1254,7 @@ export function App({ initial }: { initial: Settings }) {
           items={openActions.map(({ label, dialog, off }) => ({
             label,
             off,
-            run: () => setDialog(dialog),
+            run: () => ask(dialog),
           }))}
           onClose={() => setMenuAt(null)}
         />
@@ -1220,10 +1265,14 @@ export function App({ initial }: { initial: Settings }) {
           dialog === "duplicate" ||
           dialog === "delete" ||
           dialog === "discard" ||
-          dialog === "conflict") && (
+          dialog === "conflict" ||
+          dialog === "leave") && (
           <EnvironmentDialogs
+            // One can follow another.
+            key={dialog}
             environments={environments}
             dialog={dialog}
+            onLeave={() => leaving.current()}
             onClose={close}
           />
         )}
@@ -1344,10 +1393,7 @@ export function App({ initial }: { initial: Settings }) {
           confirm="Discard"
           danger
           onClose={close}
-          onConfirm={async () => {
-            for (const [target] of unsaved)
-              update(target, ({ request }) => ({ draft: request }))
-          }}
+          onConfirm={discardRequests}
         >
           <p>These requests go back to their saved version:</p>
           <ul>
@@ -1366,14 +1412,23 @@ export function App({ initial }: { initial: Settings }) {
           onConfirm={quit}
         >
           <p>These have unsaved changes:</p>
-          <ul>
-            {unsaved.map(([target, open]) => (
-              <li key={target}>{open.request.name}</li>
-            ))}
-            {environments.unsaved.map((name) => (
-              <li key={`environment ${name}`}>{name} (environment)</li>
-            ))}
-          </ul>
+          {unsavedNames}
+        </Dialog>
+      )}
+      {dialog === "switch" && (
+        <Dialog
+          title={`Switch to ${nextCollection.name}?`}
+          confirm="Discard"
+          danger
+          onClose={close}
+          onConfirm={() => {
+            discardRequests()
+            environments.revert()
+            setDir(nextCollection.path)
+          }}
+        >
+          <p>This discards the unsaved changes of:</p>
+          {unsavedNames}
         </Dialog>
       )}
     </div>

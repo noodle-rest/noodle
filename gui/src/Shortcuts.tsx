@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { Dialog } from "./Dialog"
 import { FOLD_KEY } from "./footer"
 import { ACTIONS, actionNames, keyLabel, type Keys } from "./keys"
 import { isMac } from "./platform"
@@ -22,22 +22,18 @@ export function Shortcuts({
   keys: Keys
   onClose: () => void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null
-    dialog.current!.showModal()
-    // Opening focuses Close, which scrolls a small window to the end.
-    dialog.current!.scrollTop = 0
-    return () => before?.focus()
-  }, [])
   return (
-    <dialog
-      ref={dialog}
+    <Dialog
+      title="Keyboard shortcuts"
       className="shortcuts"
-      aria-label="Keyboard shortcuts"
       onClose={onClose}
+      note={
+        <p className="hint">
+          Change them in the terminal app, in Settings, Keyboard.
+          {isMac && " Ctrl there is ⌘ here."}
+        </p>
+      }
     >
-      <h2>Keyboard shortcuts</h2>
       {groups.map((group) => (
         <section key={group}>
           <h3>{group}</h3>
@@ -69,15 +65,6 @@ export function Shortcuts({
           </dl>
         </section>
       ))}
-      <footer>
-        <p className="hint">
-          Change them in the terminal app, in Settings, Keyboard.
-          {isMac && " Ctrl there is ⌘ here."}
-        </p>
-        <button className="btn" onClick={onClose}>
-          Close
-        </button>
-      </footer>
-    </dialog>
+    </Dialog>
   )
 }

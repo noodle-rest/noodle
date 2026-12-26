@@ -749,6 +749,17 @@ textarea.field {
   background: color-mix(in srgb, var(--tone) 14%, transparent);
   color: color-mix(in srgb, var(--tone) 85%, var(--text));
 }
+/* A key, as a small badge in the color of its button. */
+.btn kbd {
+  min-width: 18px;
+  margin-left: -4px;
+  padding: 0 4px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 4px;
+  color: inherit;
+  font: 500 11px/18px var(--mono);
+  text-align: center;
+}
 .btn.risk.risk {
   color: color-mix(in srgb, var(--error) 60%, var(--text));
 }
@@ -1488,13 +1499,16 @@ dialog::backdrop {
   color: var(--muted);
   font-size: 13px;
 }
-.shortcuts kbd {
+.shortcuts dd kbd {
   color: var(--text);
   font-size: 13px;
 }
 .shortcuts footer {
   align-items: center;
   justify-content: space-between;
+}
+dialog footer .btn {
+  flex: none;
 }
 .shortcuts .hint {
   margin: 0;

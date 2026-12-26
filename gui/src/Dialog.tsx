@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { keyLabel } from "./keys"
 
+/** Every modal of the app. */
 export function Dialog({
   title,
+  className,
+  note,
   confirm,
   danger,
   extra,
@@ -10,25 +14,50 @@ export function Dialog({
   children,
 }: {
   title: string
-  confirm: string
+  className?: string
+  /** A text beside the buttons. */
+  note?: ReactNode
+  /** The main action; without it, the modal only shows something. */
+  confirm?: string
+  /** A question instead of a form: its keys are Y and N, like in the terminal app. */
   danger?: boolean
   /** A second action, between Cancel and the main one. */
   extra?: { label: string; run: () => void }
   /** The dialog stays open and shows the message when this fails. */
-  onConfirm: (values: Record<string, string>) => Promise<void> | void
+  onConfirm?: (values: Record<string, string>) => Promise<void> | void
   onClose: () => void
   children?: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [no, yes] = danger ? ["N", "Y"] : ["Esc", keyLabel("ctrl+s")]
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     dialog.current!.showModal()
+    // Opening focuses Close, which scrolls a long text to its end.
+    if (!confirm) dialog.current!.scrollTop = 0
     return () => before?.focus()
   }, [])
   return (
-    <dialog ref={dialog} onClose={onClose} aria-label={title}>
+    <dialog
+      ref={dialog}
+      onClose={onClose}
+      className={className}
+      aria-label={title}
+      onKeyDown={(event) => {
+        // The list of a select is a dialog too, inside this one.
+        const own = (event.target as Element).closest("dialog")
+        if (own !== dialog.current || event.altKey) return
+        const key = event.key.toLowerCase()
+        const withCtrl = event.ctrlKey || event.metaKey
+        if (danger && !withCtrl && key === "n") return onClose()
+        if (danger ? withCtrl || key !== "y" : !withCtrl || key !== "s") return
+        event.preventDefault()
+        if (confirm && !busy && !event.repeat)
+          dialog.current!.querySelector("form")!.requestSubmit()
+      }}
+    >
       <form
         onSubmit={async (event) => {
           event.preventDefault()
@@ -38,7 +67,7 @@ export function Dialog({
           setBusy(true)
           setError("")
           try {
-            await onConfirm(values)
+            await onConfirm?.(values)
             onClose()
           } catch (e) {
             setError(e instanceof Error ? e.message : String(e))
@@ -54,8 +83,10 @@ export function Dialog({
           </p>
         )}
         <footer>
+          {note}
           <button type="button" className="btn" onClick={onClose}>
-            Cancel
+            <kbd>{no}</kbd>
+            {confirm ? "Cancel" : "Close"}
           </button>
           {extra && (
             <button
@@ -69,9 +100,15 @@ export function Dialog({
               {extra.label}
             </button>
           )}
-          <button className={danger ? "btn risk" : "btn main"} disabled={busy}>
-            {confirm}
-          </button>
+          {confirm && (
+            <button
+              className={danger ? "btn risk" : "btn main"}
+              disabled={busy}
+            >
+              <kbd>{yes}</kbd>
+              {confirm}
+            </button>
+          )}
         </footer>
       </form>
     </dialog>
