@@ -56,7 +56,10 @@ export function EntryDialog({
   const results = entryResults(entry)
   const source: SavedText | undefined =
     tab === "Request"
-      ? { ...request, body: requestBodyText(request) }
+      ? // Older entries can hold a body that was not sent.
+        request.bodyType === "none"
+        ? undefined
+        : { ...request, body: requestBodyText(request) }
       : tab === "Response"
         ? response
         : undefined

@@ -247,3 +247,35 @@ test("shows what the scripts wrote, in the pane and in the history", async ({
     .click()
   await expect(scripts.getByLabel("Console")).toHaveText("hello from a script")
 })
+
+test("does not show a body that was not sent", async ({ app }) => {
+  // An older entry, saved with the body that the request still had.
+  await app.write(
+    ".timeline/ping.yml",
+    `- timestamp: 1767268800000
+  ok: true
+  request:
+    id: ping
+    name: Ping
+    method: POST
+    url: ${app.api}/ping
+    headers: []
+    params: []
+    bodyType: none
+    body: never sent
+  response:
+    status: 200
+    statusText: OK
+    headers: {}
+    body: "{}"
+    timeMs: 1
+    size: 2
+`,
+  )
+  await app.open("Ping")
+  await app.response().getByRole("button", { name: "Timeline" }).click()
+  await app.response().getByRole("listitem").getByRole("button").click()
+  const window = app.dialog(/2026/)
+  await window.getByRole("button", { name: "Request" }).click()
+  await expect(window).toContainText("The request has no body.")
+})
