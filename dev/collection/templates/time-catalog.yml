@@ -3,13 +3,8 @@ description: Expands every `$time` helper and checks the ones with a fixed resul
 method: POST
 url: $base_url/echo
 timeout: 5000
-auth:
-  type: none
-assert:
-  - expression: status
-    operator: equals
-    value: 200
-body_type: json
+followRedirects: true
+maxRedirects: 5
 body: |-
   {
       "now": $time.now,
@@ -22,8 +17,12 @@ body: |-
       "subtract": $time.subtract("2026-01-01", 1, "days"),
       "diff": $time.diff("2026-01-02", "2026-01-01", "days")
   }
-tests: >-
-  test("time helpers expanded", () => { const body=noodle.response.json().json;
-  expect(body.fromUnix).toBe(1767225600000);
-  expect(body.parse).toBe(1767225600000); expect(body.format).toBe("2026-01-01")
-  })
+body_type: json
+assert:
+  - expression: status
+    operator: equals
+    value: 200
+tests: |2-
+  test("time helpers expanded", () => { const body = noodle.response.json().json; expect(body.fromUnix).toBe(1767225600000); expect(body.parse).toBe(1767225600000); expect(body.format).toBe("2026-01-01") })
+auth:
+  type: none

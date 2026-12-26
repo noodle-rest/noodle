@@ -3,9 +3,9 @@ description: Uses all 18 assertion operators, including the ones without a value
 method: GET
 url: $base_url/response/json
 timeout: 5000
+followRedirects: true
+maxRedirects: 5
 body_type: none
-auth:
-  type: none
 assert:
   - expression: status
     operator: equals
@@ -52,10 +52,7 @@ assert:
     operator: isNull
   - expression: body.string
     operator: notNull
-tests: >-
-  test("async test", async () => { await Promise.resolve();
-  expect(noodle.response.json()).toMatchSchema({type:"object",required:["string","number"],properties:{number:{type:"number"}}})
-  }); test("matcher coverage", () => { const body=noodle.response.json();
-  expect(body).toHaveProperty("string","Noodle");
-  expect(body.array).toHaveLength(2);
-  expect(body).toMatchObject({boolean:true}); expect(body.number).not.toBe(0) })
+tests: |2-
+  test("async test", async () => { await Promise.resolve(); expect(noodle.response.json()).toMatchSchema({ type: "object", required: ["string", "number"], properties: { number: { type: "number" } } }) }); test("matcher coverage", () => { const body = noodle.response.json(); expect(body).toHaveProperty("string", "Noodle"); expect(body.array).toHaveLength(2); expect(body).toMatchObject({ boolean: true }); expect(body.number).not.toBe(0) })
+auth:
+  type: none
