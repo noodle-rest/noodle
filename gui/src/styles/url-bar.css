@@ -2,8 +2,20 @@
   display: flex;
   flex: none;
   align-items: center;
-  height: 42px;
+  height: 36px;
   padding: 0 4px;
+}
+/* As small as the variables, but as easy to click as before. */
+.url :is(.pick, .send, .icon-button) {
+  position: relative;
+  height: 20px;
+  border-radius: 4px;
+  font-size: 13.5px;
+}
+.url :is(.pick, .send, .icon-button)::before {
+  content: "";
+  position: absolute;
+  inset: -7px -2px;
 }
 main > .pane {
   flex: 1;
@@ -23,11 +35,9 @@ main > .pane {
   outline: none;
 }
 .url .field.pick {
-  height: 26px;
   flex: none;
   margin-left: 3px;
   padding: 0 4px;
-  border-radius: 5px;
 }
 .url .field.pick.badge {
   margin-right: 3px;
@@ -44,9 +54,9 @@ main > .pane {
 }
 .var-input .cm-scroller {
   overflow-x: auto;
-  font-size: 14px;
+  font-size: inherit;
   font-family: inherit;
-  line-height: 40px;
+  line-height: 34px;
   scrollbar-width: none;
 }
 .var-input .cm-content {
@@ -76,7 +86,7 @@ main > .pane {
 }
 .part-variable,
 .part-path {
-  padding: 3px 4px;
+  padding: 1px 4px;
   border-radius: 4px;
   box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
 }
@@ -121,21 +131,15 @@ main > .pane {
 .part-query {
   color: var(--muted);
 }
-/* The height and text of a variable, with a bit more space. */
+/* The text of a variable, with a bit more space. */
 .send {
-  height: 26px;
   margin-right: 3px;
-  padding: 0 9px;
+  padding: 0 8px;
   flex: none;
-  justify-content: center;
   background: var(--selected);
-  border-radius: 5px;
   font-family: var(--mono);
 }
-/* As high as Send, beside it. */
 .url .icon-button {
-  width: 26px;
-  height: 26px;
+  width: 24px;
   margin-right: 8px;
-  border-radius: 5px;
 }

@@ -40,7 +40,7 @@ export function UrlField({
   return (
     <div className="url" data-pane="url" tabIndex={-1}>
       <Select
-        look="bare"
+        look="quiet"
         jump="m"
         aria-label="Method"
         options={METHODS}

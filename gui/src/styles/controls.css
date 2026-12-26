@@ -21,12 +21,7 @@
 .field > .var-input {
   margin: 0 0 0 -6px;
 }
-/* Lower than in the URL bar, so that they do not fill the field. */
-.field :is(.part-variable, .part-path) {
-  padding-block: 1px;
-}
 .field > .var-input .cm-scroller {
-  font-size: inherit;
   line-height: 30px;
 }
 /* A key, which has many lines. */
@@ -101,10 +96,10 @@
 .field.pick[aria-expanded="true"] {
   border-color: var(--primary);
 }
-.field.pick:is(.quiet, .bare, .badge) {
+.field.pick:is(.quiet, .badge) {
   min-width: 0;
 }
-.field.pick:is(.quiet, .bare, .badge):not(:focus-visible) {
+.field.pick:is(.quiet, .badge):not(:focus-visible) {
   border-color: transparent;
 }
 .field.pick.quiet {
@@ -113,7 +108,7 @@
 .field.pick.quiet:is(:hover, [aria-expanded="true"]) {
   color: var(--text);
 }
-.field.pick.bare:is(:hover, [aria-expanded="true"]) {
+.url .field.pick.quiet:is(:hover, [aria-expanded="true"]) {
   background: var(--hover);
 }
 dialog .field.pick {
@@ -273,7 +268,7 @@ textarea.field {
   color: color-mix(in srgb, var(--tone) 85%, var(--text));
 }
 /* A key, as a small badge in the color of its text. */
-:is(.btn, .send, .statusbar) kbd {
+:is(.btn, .statusbar) kbd {
   min-width: 20px;
   margin-left: -4px;
   /* The space after the last letter counts as padding. */
@@ -292,9 +287,14 @@ textarea.field {
 .statusbar kbd:empty {
   display: none;
 }
-/* After its label. */
+/* Without a badge, because the button is as small as one. */
 .send kbd {
-  margin: 0 -4px 0 0;
+  color: inherit;
+  font:
+    500 11px/16px system-ui,
+    sans-serif;
+  letter-spacing: 1px;
+  opacity: 0.7;
 }
 .btn.risk.risk {
   color: color-mix(in srgb, var(--error) 60%, var(--text));

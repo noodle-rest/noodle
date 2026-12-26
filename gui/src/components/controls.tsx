@@ -88,10 +88,10 @@ export function Select<T extends string>({
   "aria-describedby"?: string
   disabled?: boolean
   /**
-   * Quiet has no outline, for toolbars and tables. Bare has no arrow either.
+   * Quiet has no outline, for toolbars and tables.
    * Badge is a tint in the color of the option, instead of its dot.
    */
-  look?: "quiet" | "bare" | "badge"
+  look?: "quiet" | "badge"
   /** The letter of the jump mode. */
   jump?: string
   options: Option<T>[]
@@ -135,7 +135,7 @@ export function Select<T extends string>({
         <span className={`name ${option?.className ?? ""}`}>
           {option?.label ?? chosen}
         </span>
-        {look !== "bare" && <ChevronDown size={14} />}
+        <ChevronDown size={14} />
       </button>
       {name && <input type="hidden" name={name} value={chosen} />}
       {at &&
