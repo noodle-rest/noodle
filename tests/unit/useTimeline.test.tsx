@@ -1,5 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { scheduler } from "node:timers/promises"
@@ -46,6 +46,31 @@ async function waitForText(
 }
 
 describe("useTimeline", () => {
+  it("reports history that cannot be read, until it can", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "noodle-timeline-unreadable-"))
+    const path = join(dir, ".timeline", "request.yml")
+    await mkdir(join(dir, ".timeline"))
+    await writeFile(path, "not: [a list")
+    let timeline!: UseTimelineResult
+    function Harness() {
+      timeline = useTimeline(dir, "request")
+      return null
+    }
+    const render = await act(async () =>
+      testRender(<Harness />, { width: 10, height: 3 }),
+    )
+    try {
+      await waitForHookState(render, () => timeline.failed)
+      expect(timeline.entries).toEqual([])
+      await writeFile(path, "[]")
+      await act(async () => timeline.reload())
+      expect(timeline.failed).toBe(false)
+    } finally {
+      act(() => render.renderer.destroy())
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it("continues the history save queue after a rejected write", async () => {
     const dir = await mkdtemp(join(tmpdir(), "noodle-timeline-save-retry-"))
     const entry = {

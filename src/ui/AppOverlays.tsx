@@ -136,11 +136,7 @@ interface AppOverlaysProps {
   ) => Promise<string>
   onCopyTimelineHeaders: (headersText: string) => void
   onCopyTimelineBody: (body: string) => void
-  onExportTimelineBody: (
-    entry: TimelineEntry,
-    kind: "request" | "response",
-    body?: string,
-  ) => Promise<void>
+  onExportTimelineEntry: (entry: TimelineEntry) => void
 }
 
 export function AppOverlays({
@@ -205,7 +201,7 @@ export function AppOverlays({
   onLoadTimelineBody,
   onCopyTimelineHeaders,
   onCopyTimelineBody,
-  onExportTimelineBody,
+  onExportTimelineEntry,
 }: AppOverlaysProps) {
   const {
     activeOverlay,
@@ -700,7 +696,7 @@ export function AppOverlays({
           onLoadBody={(ref) => onLoadTimelineBody(detailEntry, ref)}
           onCopyHeaders={onCopyTimelineHeaders}
           onCopyBody={onCopyTimelineBody}
-          onExportBody={onExportTimelineBody}
+          onExport={onExportTimelineEntry}
         />
       )}
     </>

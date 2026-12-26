@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import type {
   Environment,
+  FormEntry,
   NetworkError,
   Request,
   Response,
@@ -13,6 +14,7 @@ import {
   redactScriptExecutionResult,
   redactTestExecution,
 } from "./executionResults"
+import { boundedDiagnosticText } from "./executionBounds"
 import { interpolatePathParams } from "./requests/send"
 import {
   responseByteSize,
@@ -22,7 +24,9 @@ import {
 import {
   environmentSecretValues,
   executionResultSecrets,
+  isSensitiveFormField,
   isSensitiveHeader,
+  MIN_COOKIE_SUBSTRING_LENGTH,
   redactKnownSecrets,
   redactResponseHeaders,
   redactSentHeaders,
@@ -76,10 +80,23 @@ export function buildTimelineEntry(
                 : `$${key}`,
           )
         : replaceVariableReferences(value, (key) => `$${key}`)
+  const formFields =
+    req.bodyType === "multipart" || req.bodyType === "urlencoded"
+      ? (req.formData ?? []).filter((field) => field.enabled)
+      : undefined
+  const hidesField = (field: FormEntry) =>
+    isSensitiveFormField(resolvePublicVars(field.name))
+  // The server can echo a hidden field. Very short values would hide other text.
+  const hiddenFieldValues = (formFields ?? [])
+    .filter((field) => field.type === "text" && hidesField(field))
+    .map((field) => resolvePublicVars(field.value))
+    .filter((value) => value.trim().length >= MIN_COOKIE_SUBSTRING_LENGTH)
   secretValues.push(
     ...requestSensitiveValues(req)
       .map(resolvePublicVars)
-      .filter((value) => variableReferences(value).length === 0),
+      // A prepared value holds no references, only literal dollar signs.
+      .filter((value) => prepared || variableReferences(value).length === 0),
+    ...hiddenFieldValues,
     ...(response ? responseSensitiveValues(response) : []),
   )
   const redact = (value: string) => redactKnownSecrets(value, secretValues)
@@ -250,6 +267,9 @@ export function buildTimelineEntry(
               result.execution,
             ),
         }),
+    ...(result.execution?.captures?.results.some(
+      (capture) => !capture.success,
+    ) && { captureFailed: true as const }),
     envName,
     scripts: result.execution?.scripts
       ? {
@@ -295,6 +315,19 @@ export function buildTimelineEntry(
           ? undefined
           : redact(resolvePublicVars(req.body)),
       bodyType: req.bodyType,
+      ...(formFields && {
+        formData: formFields.map((field) => ({
+          ...field,
+          name: boundedDiagnosticText(redact(resolvePublicVars(field.name))),
+          value: hidesField(field)
+            ? REDACTED
+            : boundedDiagnosticText(redact(resolvePublicVars(field.value))),
+        })),
+      }),
+      ...(req.bodyType === "binary" &&
+        req.filePath !== undefined && {
+          filePath: redact(resolvePublicVars(req.filePath)),
+        }),
       auth: redactAuth(req.auth),
     },
     response: response

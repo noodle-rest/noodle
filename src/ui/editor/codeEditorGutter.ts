@@ -54,3 +54,11 @@ export function syncCodeEditorGutter(
   )
   getGutter(lineNumber).width = FOLD_SIGN_WIDTH + numberWidth
 }
+
+/** Folds or unfolds the block whose sign is on this screen row. */
+export function toggleFoldAt(editor: CodeEditorRenderable, y: number): boolean {
+  const line = editor.lineInfo.lineSources[y - editor.y + editor.scrollY]
+  if (line === undefined || !editor.getFoldSigns().has(line)) return false
+  editor.toggleFold(line)
+  return true
+}

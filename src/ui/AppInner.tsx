@@ -2173,7 +2173,7 @@ export function AppInner({
     onLoadTimelineBody,
     onCopyTimelineHeaders,
     onCopyTimelineBody,
-    onExportTimelineBody,
+    onExportTimelineEntry,
   } = useTimelineActions(collectionDir, renderer)
 
   const commandPaletteCommands = useMemo(
@@ -2378,6 +2378,15 @@ export function AppInner({
             timelineEntries={timeline.entries}
             initialResponseTab={responseTab}
             onResponseTabChange={onResponseTabChange}
+            timelineEmptyText={
+              timelineMaxEntries === 0
+                ? "History is off. Set Timeline entries above 0 in Settings to record it."
+                : timeline.failed
+                  ? "The saved history of this request cannot be read."
+                  : timeline.loading
+                    ? "Loading..."
+                    : undefined
+            }
             onOpenTimelineEntry={(entry) =>
               overlays.setTimelineDetailEntry(entry)
             }
@@ -2623,7 +2632,7 @@ export function AppInner({
           onLoadTimelineBody={onLoadTimelineBody}
           onCopyTimelineHeaders={onCopyTimelineHeaders}
           onCopyTimelineBody={onCopyTimelineBody}
-          onExportTimelineBody={onExportTimelineBody}
+          onExportTimelineEntry={onExportTimelineEntry}
         />
       </box>
       <StatusBar

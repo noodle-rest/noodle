@@ -4,10 +4,9 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { loadTimeline, saveTimelineEntry } from "../src/filestore"
 import {
-  truncateUrl,
   entryMethod,
   entryStatus,
-  entryAssertionStatus,
+  entryResultsStatus,
   entryTiming,
   entrySize,
   entryIsError,
@@ -21,55 +20,6 @@ import { buildTimelineEntry } from "../src/timelineEntry"
 import type { Auth, Request, TimelineEntry } from "../src/schema"
 import { defaultOAuth1Auth, defaultOAuth2Auth } from "../src/auth/defaults"
 import type { ResponseExecutionResults } from "../src/executionResults"
-
-describe("truncateUrl", () => {
-  it("returns full URL when shorter than max", () => {
-    expect(truncateUrl("https://example.com", 60)).toBe("https://example.com")
-  })
-
-  it("returns full URL when exactly max", () => {
-    const url = "a".repeat(60)
-    expect(truncateUrl(url, 60)).toBe(url)
-  })
-
-  it("truncates with ... when longer than max", () => {
-    const url = "https://jsonplaceholder.typicode.com/posts/1/comments"
-    const result = truncateUrl(url, 30)
-    expect(result.endsWith("...")).toBe(true)
-    expect(result.length).toBe(30)
-  })
-
-  it("uses default max of 60", () => {
-    const short = "https://short.url"
-    const long = "https://" + "a".repeat(60) + ".com"
-    expect(truncateUrl(short)).toBe(short)
-    expect(truncateUrl(long).endsWith("...")).toBe(true)
-    expect(truncateUrl(long).length).toBe(60)
-  })
-
-  it("preserves URL scheme and beginning", () => {
-    const url = "https://jsonplaceholder.typicode.com/posts/1"
-    const result = truncateUrl(url, 30)
-    expect(result).toBe("https://jsonplaceholder.typ...")
-  })
-
-  it("handles small max gracefully", () => {
-    expect(truncateUrl("hello", 3)).toBe("...")
-    expect(truncateUrl("hello", 4)).toBe("h...")
-    expect(truncateUrl("hello", 5)).toBe("hello")
-    expect(truncateUrl("hello", 6)).toBe("hello")
-    expect(truncateUrl("hello", 10)).toBe("hello")
-  })
-
-  it("returns full URL when max equals 3 and URL is short", () => {
-    expect(truncateUrl("ab", 3)).toBe("ab")
-    expect(truncateUrl("abc", 3)).toBe("abc")
-  })
-
-  it("returns full URL when URL is empty", () => {
-    expect(truncateUrl("", 10)).toBe("")
-  })
-})
 
 describe("NTLM timeline security", () => {
   it("masks the challenge header", () => {
@@ -1017,7 +967,196 @@ describe("buildTimelineEntry", () => {
       execution: {},
     })
     expect(entry.assertions).toBeUndefined()
-    expect(entryAssertionStatus(entry)).toBeNull()
+    expect(entryResultsStatus(entry)).toBeNull()
+  })
+
+  it("saves enabled form fields and file paths without secrets", () => {
+    const base = {
+      id: "form",
+      name: "Form",
+      method: "POST" as const,
+      url: "https://example.com",
+      headers: {},
+      params: [],
+      timeout: 0,
+    }
+    const result = {
+      status: "done" as const,
+      response: {
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        body: "",
+        timeMs: 1,
+      },
+      execution: {},
+    }
+    const field = (name: string, value: string, enabled = true) => ({
+      name,
+      value,
+      enabled,
+      type: "text" as const,
+    })
+    const env = {
+      name: "prod",
+      vars: { CITY: "Oslo", KEY: "form-secret-value", FIELD: "password" },
+      secretVars: { KEY: "keychain" as const },
+    }
+    const form = buildTimelineEntry(
+      {
+        ...base,
+        bodyType: "urlencoded",
+        formData: [
+          field("city", "$CITY"),
+          field("note", "key $KEY"),
+          field("client_secret", "literal"),
+          field("$FIELD", "literal"),
+          field("off", "hidden", false),
+          field("long", "x".repeat(10_001)),
+        ],
+      },
+      result,
+      "prod",
+      env,
+    )
+    expect(
+      form.request.formData?.map(({ name, value }) => [name, value]),
+    ).toEqual([
+      ["city", "Oslo"],
+      ["note", "key [REDACTED]"],
+      ["client_secret", "[REDACTED]"],
+      ["password", "[REDACTED]"],
+      ["long", "[TRUNCATED]"],
+    ])
+    expect(form.request.filePath).toBeUndefined()
+    // A hidden value is also hidden where the form or the server repeats it.
+    const login = buildTimelineEntry(
+      {
+        ...base,
+        bodyType: "multipart",
+        formData: [
+          field("user[pwd]", "hunter22"),
+          field("repeat", "hunter22"),
+          field("pin", "1"),
+          field("shipping", "1 day"),
+        ],
+      },
+      { ...result, response: { ...result.response, body: "got hunter22 1" } },
+    )
+    expect(login.request.formData?.map(({ value }) => value)).toEqual([
+      "[REDACTED]",
+      "[REDACTED]",
+      "[REDACTED]",
+      "1 day",
+    ])
+    expect(login.response?.body).toBe("got [REDACTED] 1")
+    // Prepared values are literal, so a dollar sign is no variable.
+    const literal = buildTimelineEntry(
+      {
+        ...base,
+        bodyType: "urlencoded",
+        formData: [field("password", "pa$word"), field("repeat", "pa$word")],
+      },
+      result,
+      undefined,
+      undefined,
+      [],
+      true,
+    )
+    expect(JSON.stringify(literal)).not.toContain("pa$word")
+    // A send that fails before it is prepared resolves the values here.
+    const failed = buildTimelineEntry(
+      {
+        ...base,
+        bodyType: "urlencoded",
+        formData: [
+          field("pwd", "$P"),
+          field("repeat", "$P"),
+          field("pin", "$SHORT"),
+          field("city", "Canada"),
+        ],
+      },
+      { status: "error", error: new Error("Missing variable") },
+      "prod",
+      { name: "prod", vars: { P: "pa$word", SHORT: "   a" } },
+    )
+    expect(failed.request.formData?.map(({ value }) => value)).toEqual([
+      "[REDACTED]",
+      "[REDACTED]",
+      "[REDACTED]",
+      "Canada",
+    ])
+    const binary = buildTimelineEntry(
+      { ...base, bodyType: "binary", filePath: "./$CITY.bin", formData: [] },
+      result,
+      "prod",
+      env,
+    )
+    expect(binary.request.filePath).toBe("./Oslo.bin")
+    expect(binary.request.formData).toBeUndefined()
+  })
+
+  it("marks failed scripts, tests, and checks", () => {
+    const entry = (over: Partial<TimelineEntry>): TimelineEntry => ({
+      timestamp: 1,
+      request: {
+        id: "a",
+        name: "A",
+        method: "GET",
+        url: "https://example.com",
+        headers: {},
+        params: [],
+      },
+      response: {
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        timeMs: 1,
+        size: 0,
+      },
+      ...over,
+    })
+    const tests = (passed: boolean) => ({
+      evaluated: true,
+      logs: [],
+      results: [{ name: "a", passed, message: "", durationMs: 1 }],
+    })
+    expect(entryResultsStatus(entry({ ok: true }))).toBeNull()
+    expect(entryResultsStatus(entry({ ok: true, tests: tests(true) }))).toBe(
+      "success",
+    )
+    expect(entryResultsStatus(entry({ ok: false, tests: tests(false) }))).toBe(
+      "error",
+    )
+    // Older entries do not say that a capture failed.
+    expect(entryResultsStatus(entry({ ok: false }))).toBe("error")
+    const missing = {
+      variable: "TOKEN",
+      expression: "body.token",
+      success: false as const,
+      failureReason: "missing" as const,
+      message: "Not found",
+    }
+    const notFound = (results: (typeof missing)[]) =>
+      buildTimelineEntry(
+        { ...entry({}).request, method: "GET", timeout: 0 },
+        {
+          status: "done",
+          response: {
+            status: 404,
+            statusText: "Not Found",
+            headers: {},
+            body: "{}",
+            timeMs: 1,
+          },
+          execution: {
+            tests: tests(true),
+            captures: { evaluated: true, results },
+          },
+        },
+      )
+    expect(entryResultsStatus(notFound([missing]))).toBe("error")
+    expect(entryResultsStatus(notFound([]))).toBe("success")
   })
 
   it("persists redacted assertion results without capture runtime data", () => {
@@ -1089,7 +1228,7 @@ describe("buildTimelineEntry", () => {
     expect(entry.assertions?.results[0]?.expected).toBe("[REDACTED]")
     expect(entry.assertions?.results[0]?.actual).toBe("[REDACTED]")
     expect(entry.assertions?.results[0]?.message).toBe("Expected [REDACTED]")
-    expect(entryAssertionStatus(entry)).toBe("failed")
+    expect(entryResultsStatus(entry)).toBe("error")
     expect(JSON.stringify(entry)).not.toContain("captures")
     expect(JSON.stringify(entry)).not.toContain("timeline-assertion-secret")
   })
@@ -1160,13 +1299,13 @@ describe("buildTimelineEntry", () => {
         params: [],
       },
     }
-    expect(entryAssertionStatus(oldEntry)).toBeNull()
+    expect(entryResultsStatus(oldEntry)).toBeNull()
     expect(
-      entryAssertionStatus({
+      entryResultsStatus({
         ...oldEntry,
         assertions: { evaluated: false, results: [] },
       }),
-    ).toBe("not-evaluated")
+    ).toBe("warning")
   })
 
   it("redacts credentials and sensitive response data without mutating the response", () => {

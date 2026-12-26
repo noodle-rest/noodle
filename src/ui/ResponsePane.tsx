@@ -28,12 +28,12 @@ import type {
   TimelineEntry,
 } from "../schema"
 import {
-  EXECUTION_STATUS_SYMBOLS,
   bodyFiletype,
   formatHeaders,
   formatBody,
   formatCompression,
   formatSize,
+  EXECUTION_STATUS_SYMBOLS,
   formatTransferSize,
   statusColor,
 } from "./format"
@@ -45,6 +45,7 @@ import { CodeEditorRenderable } from "./editor/CodeEditor"
 import {
   RESERVED_FOLD_SIGN,
   syncCodeEditorGutter,
+  toggleFoldAt,
 } from "./editor/codeEditorGutter"
 import { Tips } from "./Tips"
 import { Frame } from "./Frame"
@@ -58,7 +59,6 @@ import {
 import { HeaderTable } from "./HeaderTable"
 import { TimelineTab } from "./timeline/TimelineTab"
 import { NetworkTab } from "./NetworkTab"
-import { executionStatus, type ExecutionStatus } from "../executionResults"
 import { Badge } from "./Badge"
 import type { ResponseTabKind } from "./tabs/uiState"
 import { CookieRow, cookieDetails, cookieNameWidth } from "./CookieRow"
@@ -83,6 +83,7 @@ import {
   type LargeValue,
 } from "./largeValue"
 import { STREAM_EVENT_LIMIT, STREAM_RETAIN_LIMIT } from "../executionBounds"
+import { executionStatus, type ExecutionStatus } from "../executionResults"
 import {
   parsedResponseContentType,
   responseByteSize,
@@ -143,12 +144,11 @@ export function ResponsePane({
   timelineTargetRef,
   initialTab,
   onTabChange,
+  timelineEmptyText,
   onOpenTimelineEntry,
   responseKey,
   responseQueryRef,
   responseBodyForCopyRef,
-  layout,
-  expanded,
   jumpMode = false,
   onQueryStateChange,
   overlayActive = false,
@@ -166,12 +166,11 @@ export function ResponsePane({
   timelineTargetRef?: RefObject<string | null>
   initialTab?: ResponseTabKind
   onTabChange?: (tab: ResponseTabKind) => void
+  timelineEmptyText?: string
   onOpenTimelineEntry?: (entry: TimelineEntry) => void
   responseKey?: string | null
   responseQueryRef?: RefObject<ResponseQueryController | null>
   responseBodyForCopyRef?: RefObject<string | null>
-  layout?: "stacked" | "side-by-side"
-  expanded?: "request" | "response" | null
   jumpMode?: boolean
   onQueryStateChange?: (state: ResponseQueryState) => void
   overlayActive?: boolean
@@ -191,8 +190,6 @@ export function ResponsePane({
   const keymap = useKeymap()
   const focusedRef = useRef(focused)
   focusedRef.current = focused
-  const isActiveRef = useRef(state.status !== "idle")
-  isActiveRef.current = state.status !== "idle"
 
   const [activeTab, setActiveTab] = useState<ResponseTabKind>(
     initialTab ?? "body",
@@ -380,7 +377,6 @@ export function ResponsePane({
 
   useKeyboard((key) => {
     if (!focusedRef.current) return
-    if (!isActiveRef.current) return
     if (keymap.getData("app.overlay") !== "none") return
     if (bodyView === "visual" ? visualSearchFocused : queryEditing) return
     if (!key.shift && key.name === "left") {
@@ -1161,8 +1157,7 @@ export function ResponsePane({
               focused={focused}
               onOpenEntry={onOpenTimelineEntry}
               onPaneFocus={onPaneFocus}
-              layout={layout}
-              expanded={expanded}
+              emptyText={timelineEmptyText}
             />
           ) : activeTab === "console" ? (
             <ScriptConsole
@@ -1350,16 +1345,7 @@ export function ResponsePane({
                           setQueryEditing(false)
                           return
                         }
-                        const displayLine =
-                          editor.lineInfo.lineSources[
-                            event.y - editor.y + editor.scrollY
-                          ]
-                        if (
-                          displayLine === undefined ||
-                          !editor.getFoldSigns().has(displayLine)
-                        )
-                          return
-                        editor.toggleFold(displayLine)
+                        if (!toggleFoldAt(editor, event.y)) return
                         event.preventDefault()
                         event.stopPropagation()
                       }}
