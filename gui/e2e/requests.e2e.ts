@@ -316,3 +316,13 @@ test("edits the extra parameters of OAuth 2.0", async ({ app, page }) => {
   await expect(row).toHaveCount(2)
   await expect(query).toHaveCount(2)
 })
+
+test("shows unsaved changes on a closed folder", async ({ app }) => {
+  await app.row("users").click()
+  await app.open("List users")
+  await app.url().fill("$base_url/draft")
+  await expect(app.unsaved("List users")).toBeVisible()
+  await expect(app.unsaved("users")).toBeHidden()
+  await app.row("users").click()
+  await expect(app.unsaved("users")).toBeVisible()
+})
