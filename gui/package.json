@@ -7,6 +7,7 @@
     "dev:web": "vite --config vite.web.config.ts",
     "build": "vite build",
     "typecheck": "bun ../node_modules/typescript/bin/tsc --noEmit",
+    "test:e2e": "playwright test",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -27,6 +28,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tauri-apps/cli": "^2.13.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

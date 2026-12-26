@@ -1,0 +1,161 @@
+import { writeFile } from "node:fs/promises"
+import { join } from "node:path"
+import { expect, test } from "./app"
+
+test("opens and closes the command palette", async ({ app, page }) => {
+  await app.open("Ping")
+  const palette = app.dialog("Search commands")
+  await app.url().click()
+  await page.keyboard.press("Meta+p")
+  await expect(palette).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(palette).toBeHidden()
+  await expect(app.url()).toBeFocused()
+
+  await app.request().getByRole("button", { name: "Headers" }).click()
+  await page
+    .getByRole("contentinfo")
+    .getByRole("button", { name: "commands" })
+    .click()
+  await expect(palette).toBeVisible()
+  await page.mouse.click(5, 300)
+  await expect(palette).toBeHidden()
+
+  await page.keyboard.press("Meta+p")
+  await page.keyboard.type("no such command")
+  await expect(palette).toContainText("Nothing matches")
+  await palette.getByRole("combobox").fill("generate")
+  await page.keyboard.press("Enter")
+  await expect(app.dialog("Generate code")).toBeVisible()
+})
+
+test("moves through a picker with the arrows", async ({ app, page }) => {
+  await page.keyboard.press("Meta+f")
+  const chosen = page.getByRole("option", { selected: true })
+  const first = await chosen.textContent()
+  await page.keyboard.press("ArrowDown")
+  await expect(chosen).not.toHaveText(first!)
+  await page.keyboard.press("ArrowUp")
+  await expect(chosen).toHaveText(first!)
+  await page.keyboard.press("ArrowUp") // Around, to the last one.
+  await expect(chosen).toContainText("Ping")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("main", { name: "Ping" })).toBeVisible()
+  await expect(app.url()).toBeVisible()
+})
+
+test("cancels a form with Escape and with the button", async ({
+  app,
+  page,
+}) => {
+  const form = app.dialog("New request")
+  for (const close of [
+    () => page.keyboard.press("Escape"),
+    () => form.getByRole("button", { name: "Cancel" }).click(),
+  ]) {
+    await page.keyboard.press("Meta+n")
+    await form.getByLabel("Name").fill("Never saved")
+    await close()
+    await expect(form).toBeHidden()
+  }
+  await expect(app.row("Never saved")).toBeHidden()
+})
+
+test("generates and copies client code", async ({ app, page }) => {
+  await app.open("Ping")
+  await app.button("Generate code").click()
+  const dialog = app.dialog("Generate code")
+  const code = dialog.getByLabel("Generated code")
+  await expect(code).toContainText("/ping")
+  await expect(code).not.toContainText(app.api)
+  await dialog.getByRole("button", { name: "Fill in variables" }).click()
+  await expect(code).toContainText(`${app.api}/ping`)
+  await page.keyboard.press("c")
+  await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible()
+})
+
+test("previews themes and saves only the chosen one", async ({ app, page }) => {
+  const background = () =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  const before = await background()
+  await page.keyboard.press("Meta+t")
+  await page.keyboard.type("dracula")
+  await expect.poll(background).not.toBe(before)
+  await page.keyboard.press("Escape")
+  await expect.poll(background).toBe(before)
+  expect(await app.config()).not.toContain("dracula")
+
+  await page.keyboard.press("Meta+t")
+  await page.keyboard.type("dracula")
+  await page.keyboard.press("Enter")
+  await expect.poll(app.config).toContain("theme: dracula")
+})
+
+test("hides the sidebar, expands a pane, and changes the layout", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  const sidebar = page.locator("aside")
+  await page.keyboard.press("Meta+b")
+  await expect(sidebar).toHaveAttribute("inert")
+  await page.getByRole("button", { name: "Sidebar", exact: true }).click()
+  await expect(sidebar).not.toHaveAttribute("inert")
+
+  await page.keyboard.press("g")
+  await page.keyboard.press("h")
+  await page.keyboard.press("F2")
+  await expect(page.locator('[data-pane="response"]')).toHaveAttribute("inert")
+  await page.keyboard.press("F2")
+  await expect(app.response()).not.toHaveAttribute("inert")
+
+  const isBeside = async () => {
+    const [request, response] = await Promise.all([
+      app.request().boundingBox(),
+      app.response().boundingBox(),
+    ])
+    return request!.y === response!.y
+  }
+  const before = await isBeside()
+  await page.keyboard.press("Meta+l")
+  await expect.poll(isBeside).toBe(!before)
+  await expect
+    .poll(app.config)
+    .toContain(`layout: ${before ? "stacked" : "side-by-side"}`)
+})
+
+test("reopens the last request on its tabs", async ({ app, page }) => {
+  await app.row("users").click()
+  await app.open("List users")
+  await app.request().getByRole("button", { name: "Params" }).click()
+  await app.response().getByRole("button", { name: "Timeline" }).click()
+  // The tabs are written last.
+  await expect
+    .poll(() => app.read(".noodle/ui-state.yml").catch(() => ""))
+    .toContain("timeline")
+  await page.reload()
+  await expect(page.getByRole("main", { name: "List users" })).toBeVisible()
+  for (const [pane, tab] of [
+    [app.request(), "Params"],
+    [app.response(), "Timeline"],
+  ] as const)
+    await expect(pane.getByRole("button", { name: tab })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+})
+
+test("uses the keys of keybinds.yml", async ({ app, page }) => {
+  const file = join(process.env.NOODLE_E2E_HOME!, ".config/noodle/keybinds.yml")
+  await writeFile(file, "help_toggle: ctrl+j\n")
+  try {
+    await page.reload()
+    await expect(app.row("Ping")).toBeVisible()
+    await page.keyboard.press("F1")
+    await expect(page.getByRole("dialog")).toBeHidden()
+    await page.keyboard.press("Meta+j")
+    await expect(app.dialog("Keyboard shortcuts")).toBeVisible()
+  } finally {
+    await writeFile(file, "")
+  }
+})
