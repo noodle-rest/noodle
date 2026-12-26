@@ -369,10 +369,11 @@ test("edits the settings with the mouse and the keyboard", async ({
   await expect(field("Timeout")).toHaveValue("")
   await expect(field("Timeout")).toHaveAttribute("placeholder", "No limit")
   // Beside the number too.
-  const box = (await app.request().locator("label.number").boundingBox())!
+  const timeout = app.request().locator('[data-field="timeout"] .number')
+  const box = (await timeout.boundingBox())!
   await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2)
   await page.keyboard.type("2500")
-  await expect(app.request().locator("label.number")).toContainText("ms")
+  await expect(timeout).toContainText("ms")
   await page.keyboard.press("Escape")
   await expect(field("Timeout")).toHaveValue("")
   await page.keyboard.press("Enter")

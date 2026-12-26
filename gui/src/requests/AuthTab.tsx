@@ -7,6 +7,7 @@ import {
 } from "../../../src/ui/authRows"
 import {
   Choice,
+  NumberField,
   Select,
   Setting,
   Switch,
@@ -39,13 +40,13 @@ export function AuthTab({
   onChange: (auth: Auth) => void
 }) {
   return (
-    <div className="settings">
+    <div className="settings table">
       <Setting
         field="auth"
         label="Type"
         help={
           auth.type === "inherit"
-            ? "Uses the authentication of its folder or collection."
+            ? "Uses the auth of its folder or collection."
             : undefined
         }
       >
@@ -66,6 +67,7 @@ export function AuthTab({
             <Parameters
               key={row.field}
               label={row.label}
+              help={row.description}
               field={row.field}
               auth={auth}
               variables={variables}
@@ -84,22 +86,18 @@ export function AuthTab({
             key={row.field}
             label={row.required ? `${row.label} *` : row.label}
             help={row.description}
-            wide={row.kind !== "select" && row.kind !== "boolean"}
           >
             {(field) =>
               row.kind === "boolean" ? (
                 <Switch {...field} checked={value === "true"} onChange={set} />
               ) : row.field === "client_assertion_lifetime" ? (
-                <div className="field number">
-                  <input
-                    {...field}
-                    type="number"
-                    min={1}
-                    value={value}
-                    onChange={(e) => set(e.target.value)}
-                  />
-                  <span>s</span>
-                </div>
+                <NumberField
+                  {...field}
+                  min={1}
+                  value={value}
+                  unit="s"
+                  onChange={(seconds) => set(String(seconds))}
+                />
               ) : row.kind !== "select" ? (
                 <div
                   {...field}
@@ -109,6 +107,7 @@ export function AuthTab({
                   <VarInput
                     key={String(isLong)}
                     label={row.label}
+                    placeholder={row.required ? "Required" : "Optional"}
                     value={value}
                     variables={variables}
                     multiline={isLong}
@@ -143,12 +142,14 @@ export function AuthTab({
 /** The extra parameters that go in one place of one OAuth 2.0 request. */
 function Parameters({
   label,
+  help,
   field,
   auth,
   variables,
   onChange,
 }: {
   label: string
+  help?: string
   /** Such as `additional_parameters.token.body`. */
   field: string
   auth: OAuth2Auth
@@ -163,7 +164,10 @@ function Parameters({
   const all = auth.additional_parameters[phase]
   return (
     <section className="group" aria-label={label}>
-      <h3>{label}</h3>
+      <div className="what">
+        <h3>{label}</h3>
+        <small>{help}</small>
+      </div>
       <RowsEditor
         hidden
         nouns="parameter"

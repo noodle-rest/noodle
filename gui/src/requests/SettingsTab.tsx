@@ -1,8 +1,12 @@
 import type { Request } from "../../../src/schema"
-import { Choice, Setting, Switch, TagsField } from "../components/controls"
+import {
+  Choice,
+  NumberField,
+  Setting,
+  Switch,
+  TagsField,
+} from "../components/controls"
 import type { Edit } from "./RequestPane"
-
-const wholeNumber = (text: string) => Math.max(0, Math.floor(Number(text) || 0))
 
 export function SettingsTab({
   request,
@@ -50,21 +54,14 @@ export function SettingsTab({
         help="Maximum time before the request is aborted"
       >
         {(field) => (
-          // A label, so that a click beside the number edits it too.
-          <label className="field number">
-            <input
-              {...field}
-              aria-labelledby={`${field.id}-label`}
-              type="number"
-              min={0}
-              placeholder="No limit"
-              value={request.timeout || ""}
-              onChange={(event) =>
-                edit({ timeout: wholeNumber(event.target.value) })
-              }
-            />
-            {request.timeout > 0 && <span>ms</span>}
-          </label>
+          <NumberField
+            {...field}
+            min={0}
+            placeholder="No limit"
+            value={request.timeout || ""}
+            unit={request.timeout > 0 ? "ms" : undefined}
+            onChange={(timeout) => edit({ timeout })}
+          />
         )}
       </Setting>
       <Setting
@@ -129,17 +126,12 @@ export function SettingsTab({
           help="Maximum number of redirects to follow"
         >
           {(field) => (
-            <div className="field number">
-              <input
-                {...field}
-                type="number"
-                min={0}
-                value={request.maxRedirects ?? 5}
-                onChange={(event) =>
-                  edit({ maxRedirects: wholeNumber(event.target.value) })
-                }
-              />
-            </div>
+            <NumberField
+              {...field}
+              min={0}
+              value={request.maxRedirects ?? 5}
+              onChange={(maxRedirects) => edit({ maxRedirects })}
+            />
           )}
         </Setting>
       )}

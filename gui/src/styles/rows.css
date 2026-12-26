@@ -12,12 +12,13 @@
   height: 28px;
 }
 .kv .field:not(.pick, :hover, :focus-within),
-.table .field:not(:hover, :focus-within),
+.table .field:not(:hover, :focus-within, [aria-expanded="true"]),
 .kv input.key:read-only:not(:focus),
 .kv.process .field:not(:focus-within) {
   border-color: transparent;
 }
-.kv .field > .var-input .cm-scroller {
+.kv .field > .var-input .cm-scroller,
+.table .field:not(.lines) > .var-input .cm-scroller {
   line-height: 26px;
 }
 /* The names are shorter than the values. */
@@ -83,7 +84,7 @@
   padding: 0;
   overflow: visible;
 }
-/* The next group starts with a line. */
+/* The group ends with a line. */
 .settings .kv.new {
   border: 0;
 }
@@ -95,7 +96,7 @@
 .settings.table {
   container-type: inline-size;
 }
-.table .setting {
+.table :is(.setting, .group) {
   display: grid;
   grid-template-columns: 36% 1fr;
   gap: 0;
@@ -110,12 +111,26 @@
 .table .what label {
   line-height: 28px;
 }
+.table .group {
+  padding: 0;
+}
+.table .group > .what {
+  padding: 3px 0;
+}
+.table .group > .rows {
+  margin-left: 9px;
+}
 .table .what:has(small) label {
   line-height: 20px;
 }
 .table .field {
   width: 100%;
   height: 28px;
+}
+/* As wide as its text, with the arrow after it. */
+.table .field.pick {
+  width: max-content;
+  min-width: 0;
 }
 .table :is(.choice, .switch) {
   justify-self: start;
@@ -125,7 +140,7 @@
 .table .switch {
   height: 18px;
 }
-.table textarea.field {
+.table :is(textarea.field, .field.lines) {
   height: auto;
   min-height: 28px;
   padding: 3px 9px;
@@ -151,6 +166,17 @@
 @container (max-width: 740px) {
   .table .what {
     display: contents;
+  }
+  .table .group > .rows,
+  .table h3 {
+    grid-column: 1 / -1;
+    margin-left: 0;
+  }
+  .table h3 {
+    margin-top: 6px;
+  }
+  .table .group small {
+    margin-bottom: 0;
   }
   .table .setting .what label {
     align-self: start;

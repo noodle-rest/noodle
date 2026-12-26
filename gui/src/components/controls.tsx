@@ -4,30 +4,24 @@ import { createPortal } from "react-dom"
 import { Menu } from "./Menu"
 import { addTags } from "./tags"
 
-/** A label with its control: beside it, or under it when `wide`. */
+/** A label with its control beside it. */
 export function Setting({
   label,
   help,
   warn,
-  wide,
   field,
   children,
 }: {
   label: string
   help?: string
   warn?: boolean
-  wide?: boolean
   /** The part of the request that it edits, for restoring it. */
   field?: string
   children: (field: { id: string; "aria-describedby"?: string }) => ReactNode
 }) {
   const id = useId()
   return (
-    <div
-      className={wide ? "setting wide" : "setting"}
-      tabIndex={-1}
-      data-field={field}
-    >
+    <div className="setting" tabIndex={-1} data-field={field}>
       <div className="what">
         <label id={`${id}-label`} htmlFor={id}>
           {label}
@@ -57,6 +51,33 @@ export function Switch({
       className="switch"
       onChange={(event) => onChange(event.target.checked)}
     />
+  )
+}
+
+/** A whole number, or 0 for an empty text; a click beside it edits it too. */
+export function NumberField({
+  id,
+  unit,
+  onChange,
+  ...props
+}: Omit<ComponentProps<"input">, "onChange"> & {
+  id: string
+  unit?: string
+  onChange: (value: number) => void
+}) {
+  return (
+    <label className="field number">
+      <input
+        {...props}
+        id={id}
+        aria-labelledby={`${id}-label`}
+        type="number"
+        onChange={({ target }) =>
+          onChange(Math.max(0, Math.floor(Number(target.value) || 0)))
+        }
+      />
+      {unit && <span>{unit}</span>}
+    </label>
   )
 }
 

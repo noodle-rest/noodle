@@ -113,10 +113,9 @@ export function BodyTab({
           }
         />
       ) : type === "binary" ? (
-        <div className="settings">
+        <div className="settings table">
           <Setting
             field="filePath"
-            wide
             label="File"
             help="@/ stands for your home folder."
           >
