@@ -1,0 +1,141 @@
+.url {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 42px;
+  padding: 0 4px;
+}
+main > .pane {
+  flex: 1;
+}
+.url .title {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  margin: 0 5px 0 8px;
+}
+.title input {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  outline: none;
+}
+.url .field.pick {
+  height: 26px;
+  flex: none;
+  margin-left: 3px;
+  padding: 0 4px;
+  border-radius: 5px;
+}
+.url .field.pick.badge {
+  margin-right: 3px;
+  padding: 0 9px;
+  font-family: var(--mono);
+}
+.var-input {
+  flex: 1;
+  min-width: 0;
+  margin: 0 5px 0 13px;
+}
+.var-input .cm-editor {
+  outline: none;
+}
+.var-input .cm-scroller {
+  overflow-x: auto;
+  font-size: 14px;
+  font-family: inherit;
+  line-height: 40px;
+  scrollbar-width: none;
+}
+.var-input .cm-content {
+  padding: 0;
+}
+.var-input .cm-line {
+  padding: 0 6px;
+}
+.var-input .cm-editor:not(.cm-focused) .cm-content {
+  max-width: 100%;
+  /* The editor keeps the width of a long line it has shown. */
+  min-width: 0 !important;
+}
+.var-input .cm-editor:not(.cm-focused) .cm-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.var-input .cm-placeholder {
+  color: var(--muted);
+}
+.var-input .cm-cursor {
+  border-color: var(--text);
+}
+.var-input .cm-content ::selection,
+.var-input .cm-editor .cm-selectionBackground {
+  background: color-mix(in srgb, var(--primary) 30%, transparent) !important;
+}
+.part-variable,
+.part-path {
+  padding: 3px 4px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
+}
+/* At the start, the text stays where the input has it. */
+.part-variable:first-child {
+  margin-left: -4px;
+}
+/* Variables, path parameters, badges, and Send share one look: a tint of their text. */
+.part-variable,
+.part-path,
+.field.pick.badge,
+.statusbar .main,
+.app .send.primary {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  color: var(--primary);
+  font-weight: 400;
+}
+.var-input .part-path {
+  color: var(--info);
+}
+/* $random and $time. */
+.part-variable.generated {
+  color: var(--accent);
+}
+/* Lower, so that badges on neighboring lines do not touch. */
+.editor .part-variable {
+  margin: 0;
+  padding-block: 0;
+}
+/* Not the color of the JSON value that a variable stands for. */
+.editor .part-variable span {
+  color: inherit;
+}
+:is(.var-input, .editor) .missing {
+  color: var(--error);
+}
+.field.pick.badge:is(:hover, [aria-expanded="true"]),
+.statusbar .main:hover,
+.app .send.primary:hover:enabled {
+  background: color-mix(in srgb, currentColor 24%, transparent);
+}
+.part-query {
+  color: var(--muted);
+}
+/* The height and text of a variable, with a bit more space. */
+.send {
+  height: 26px;
+  margin-right: 3px;
+  padding: 0 9px;
+  flex: none;
+  justify-content: center;
+  background: var(--selected);
+  border-radius: 5px;
+  font-family: var(--mono);
+}
+/* As high as Send, beside it. */
+.url .icon-button {
+  width: 26px;
+  height: 26px;
+  margin-right: 8px;
+  border-radius: 5px;
+}

@@ -1,0 +1,47 @@
+/* Status bar */
+.statusbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+  background: var(--backgroundPanel);
+}
+.statusbar div {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+}
+/* Send keeps its place on the right. */
+.statusbar div:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.statusbar div > * {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 30px;
+}
+.statusbar button:hover:not(.main) {
+  color: var(--text);
+}
+.statusbar .main {
+  height: 26px;
+  color: var(--primary);
+  line-height: 26px;
+}
+.statusbar .main kbd {
+  color: inherit;
+}
+.statusbar .s2 {
+  color: var(--success);
+}
+.statusbar kbd {
+  color: var(--text);
+}

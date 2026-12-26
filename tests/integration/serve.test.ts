@@ -188,6 +188,50 @@ describe("noodle serve", () => {
     )
   })
 
+  it("generates client code from a draft without showing secrets", async () => {
+    await writeFile(
+      join(dir, ".environments", "staging.env"),
+      "host=api.test\n# @secret token\ntoken=\n",
+    )
+    await writeFile(
+      join(dir, "users", "folder.yml"),
+      "headers:\n  X-Team: core\n",
+    )
+    const languages = await call("codeLanguages")
+    expect(languages[0]).toMatchObject({
+      key: "shell",
+      defaultClientId: "curl",
+    })
+    const { request } = await call("get", { dir, id: "users/get" })
+    const draft: Request = {
+      ...request,
+      url: "https://$host/draft",
+      auth: { type: "bearer", token: "$token" },
+    }
+    const generate = (change: object = {}) =>
+      call("generateCode", {
+        dir,
+        request: draft,
+        language: "shell",
+        library: "curl",
+        ...change,
+      })
+    const plain = await generate()
+    expect(plain).toContain("https://$host/draft")
+    expect(plain).toContain("X-Team: core")
+    const filled = await generate({ environment: "staging" })
+    expect(filled).toContain("https://api.test/draft")
+    expect(filled).toContain("Bearer $token")
+    expect(
+      await generate({ language: "python", library: "requests" }),
+    ).toContain("import requests")
+    await expect(generate({ library: "nope" })).rejects.toThrow("Unknown code")
+    const auth = { type: "ntlm", username: "", password: "" }
+    await expect(generate({ request: { ...draft, auth } })).rejects.toThrow(
+      /^NTLM requests are not supported/,
+    )
+  })
+
   it("sends the changed keys of keybinds.yml", async () => {
     const config = join(home, ".config", "noodle")
     expect(await call("settings")).toMatchObject({ keybinds: {} })

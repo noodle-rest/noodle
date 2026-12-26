@@ -1,0 +1,111 @@
+import { Channel, invoke } from "@tauri-apps/api/core"
+import type { ServeEvent, ServeMethods } from "../../../src/app/serve"
+
+// The only module that talks to noodle and the window; replacing the shell means
+// replacing this file.
+
+type Method = keyof ServeMethods
+type Params<K extends Method> = Parameters<ServeMethods[K]>[0]
+type Result<K extends Method> = Awaited<ReturnType<ServeMethods[K]>>
+
+export type Collection = Result<"open">
+export type TreeItem = Collection["tree"][number]
+export type Settings = Result<"settings">
+export type TabPrefs = Collection["tabs"][string]
+export type {
+  EnvironmentFile,
+  OpenRequest,
+  SendResult,
+} from "../../../src/app/serve"
+
+export class NoodleError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message)
+  }
+}
+
+interface Pending {
+  resolve: (result: unknown) => void
+  reject: (error: Error) => void
+  onProgress?: (progress: ServeEvent) => void
+}
+
+const pending = new Map<number, Pending>()
+let nextId = 0
+let connection: Promise<void> | undefined
+let quitRequested = () => {}
+
+function receive(line: string) {
+  let message
+  try {
+    message = JSON.parse(line)
+  } catch {
+    return // Not a protocol message.
+  }
+  if (message.event === "quit") return quitRequested()
+  if (message.event === "exit") {
+    connection = undefined
+    for (const { reject } of pending.values())
+      reject(new NoodleError("noodle stopped. Try again to restart it."))
+    pending.clear()
+    return
+  }
+  const call = pending.get(message.id)
+  if (message.event === "progress") return call?.onProgress?.(message)
+  pending.delete(message.id)
+  if (message.error)
+    call?.reject(new NoodleError(message.error.message, message.error.code))
+  else call?.resolve(message.result)
+}
+
+function connect(): Promise<void> {
+  const messages = new Channel<string>()
+  messages.onmessage = receive
+  return invoke<void>("connect", { messages }).catch((error) => {
+    connection = undefined
+    throw new NoodleError(String(error))
+  })
+}
+
+function start<K extends Method>(
+  method: K,
+  params: Params<K>,
+  onProgress?: Pending["onProgress"],
+): { id: number; result: Promise<Result<K>> } {
+  const id = ++nextId
+  const result = (async () => {
+    await (connection ??= connect())
+    return new Promise<unknown>((resolve, reject) => {
+      pending.set(id, {
+        resolve,
+        reject,
+        onProgress,
+      })
+      invoke("send", {
+        message: JSON.stringify({ id, method, params }),
+      }).catch((error) => {
+        pending.delete(id)
+        reject(new NoodleError(String(error)))
+      })
+    })
+  })()
+  return { id, result: result as Promise<Result<K>> }
+}
+
+export const call = <K extends Method>(method: K, params: Params<K>) =>
+  start(method, params).result
+
+export const sendRequest = (
+  params: Params<"send">,
+  onProgress: (progress: ServeEvent) => void,
+) => start("send", params, onProgress)
+
+export const setUnsaved = (unsaved: boolean) =>
+  void invoke("set_unsaved", { unsaved })
+export const quit = () => void invoke("quit")
+export function onQuitRequest(ask: () => void) {
+  quitRequested = ask
+}

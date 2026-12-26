@@ -8,6 +8,8 @@ import {
   saveConfig,
   type NoodleConfig,
 } from "../config"
+import { generateCode, getCodeTarget } from "../codegen"
+import { CODE_LANGUAGES } from "../codegen/targets"
 import { slugify } from "../converters/shared"
 import { env } from "../env"
 import {
@@ -652,6 +654,32 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const secrets = secretNames(loaded).map((name) => [name, "0"])
       const vars = { ...loaded.vars, ...Object.fromEntries(secrets) }
       return validateJsonContent(body, { ...loaded, vars }, true)
+    },
+
+    async codeLanguages() {
+      return CODE_LANGUAGES
+    },
+
+    /** The request as client code; secrets stay variables, also with an environment. */
+    async generateCode(params: {
+      dir: string
+      request: Request
+      language: string
+      library: string
+      /** Fills in the plain variables of this environment. */
+      environment?: string
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { request, language, library, environment } = params
+      const target = getCodeTarget(language, library)
+      if (!target) throw new Error(`Unknown code: ${language}, ${library}`)
+      return generateCode(
+        request,
+        target,
+        await filestore.loadCollection(root),
+        environment ? await loadWithoutVault(root, environment) : undefined,
+        !!environment,
+      ).code
     },
 
     /** Files and folders below the home folder that complete an `@/` path. */

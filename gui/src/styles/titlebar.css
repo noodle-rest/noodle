@@ -1,0 +1,42 @@
+/* Title bar */
+.titlebar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 10px;
+  background: var(--backgroundPanel);
+}
+/* Room for the window buttons, which macOS draws over the page. */
+.mac .titlebar {
+  padding-left: 84px;
+}
+.titlebar strong {
+  margin-left: 4px;
+  color: var(--primary);
+  font-weight: 600;
+}
+.titlebar button {
+  font-weight: 500;
+}
+.titlebar .space {
+  flex: 1;
+  align-self: stretch;
+}
+.version {
+  margin: 0 8px 0 10px;
+  letter-spacing: 1.5px;
+  font-kerning: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.slash {
+  color: var(--muted);
+  opacity: 0.6;
+}
+.titlebar .lucide-panel-left {
+  stroke-width: 1.25;
+}
+.titlebar .lucide-chevron-down {
+  color: var(--muted);
+}

@@ -1,0 +1,82 @@
+import { useEffect, useRef } from "react"
+import { flushSync } from "react-dom"
+import { actionNames, pressedKey } from "../keyboard/keys"
+import { isTyping, jumpTo, navigate, TYPE } from "../keyboard/navigation"
+import { isMac } from "../platform"
+import type { AppActions } from "./actions"
+import type { AppState } from "./useAppState"
+
+/** Handles every key of the window. */
+export function useShortcuts(app: AppState, { works, run }: AppActions) {
+  const {
+    inEditor,
+    notice,
+    setNotice,
+    dialog,
+    setDialog,
+    setSidebarHidden,
+    activePane,
+    jumping,
+    setJumping,
+    keys,
+    closeEditor,
+  } = app
+  const keyDown = (event: KeyboardEvent) => {
+    // AltGr types letters, such as the Polish ń, and also reports Ctrl and Alt.
+    if (!isMac && event.getModifierState("AltGraph")) return
+    const target = event.target as Element
+    const typing = isTyping(target)
+    const pressed = pressedKey(event, typing)
+    if (jumping && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault()
+      const letter = event.key.toLowerCase()
+      if (letter === "s") flushSync(() => setSidebarHidden(false))
+      if (
+        letter === "escape" ||
+        keys.jump_mode.includes(pressed!) ||
+        jumpTo(letter)
+      )
+        setJumping(false)
+      return
+    }
+    const matches = actionNames.filter(
+      (name) =>
+        keys[name].includes(pressed!) && (works[name]?.(typing) ?? true),
+    )
+    // A key of the selected row goes first: Ctrl+T also opens the themes.
+    const name = matches.find((name) => works[name]) ?? matches[0]
+    if (!name) {
+      if (document.querySelector("dialog[open]")) return
+      if (event.key === "Escape" && !typing && notice?.error)
+        setNotice(undefined)
+      else if (
+        event.key === "Escape" &&
+        !typing &&
+        !target.matches(TYPE) &&
+        inEditor
+      )
+        closeEditor()
+      else if (!navigate(event, activePane)) return
+      // Editors must not handle the key too.
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+    // Any dialog, palette, or menu, also the list of a Select.
+    if (document.querySelector("dialog[open]")) {
+      if (dialog !== "shortcuts" || name !== "help_toggle") return
+      event.preventDefault()
+      return setDialog(null)
+    }
+    event.preventDefault()
+    void run[name](target)
+  }
+  const keyDownRef = useRef(keyDown)
+  keyDownRef.current = keyDown
+  useEffect(() => {
+    // Capture, so that editors do not handle Send first.
+    const onKey = (event: KeyboardEvent) => keyDownRef.current(event)
+    window.addEventListener("keydown", onKey, true)
+    return () => window.removeEventListener("keydown", onKey, true)
+  }, [])
+}

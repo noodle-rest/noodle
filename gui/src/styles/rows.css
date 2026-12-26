@@ -1,0 +1,63 @@
+/* Like the rows of the settings, which use the same inputs. */
+.kv {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+}
+.kv .field:not(.pick) {
+  flex: 1;
+  min-width: 0;
+}
+.kv .pick {
+  width: 66px;
+  height: 26px;
+}
+.kv:has(> input[type="checkbox"]:not(:checked)) .field {
+  opacity: 0.5;
+}
+.kv > :is(:disabled, :has(:disabled)) {
+  visibility: hidden;
+}
+.kv [aria-invalid="true"] {
+  color: var(--error);
+}
+.kv .icon-button {
+  margin-right: -6px;
+  opacity: 0;
+}
+.secrets .eye {
+  width: 24px;
+  height: 24px;
+}
+.secrets .flip {
+  flex: none;
+  justify-content: center;
+  width: 32px; /* As high as the inputs. */
+  height: 32px;
+  padding: 0;
+  background: var(--hover);
+  color: var(--muted);
+}
+.secrets .flip:hover {
+  background: var(--selected);
+}
+.secrets .flip:focus-visible {
+  outline: 1px solid var(--primary);
+}
+.secrets .flip.secret {
+  color: var(--warning);
+}
+.kv.process,
+.kv > input:read-only,
+.kv.process input {
+  color: var(--muted);
+}
+.kv .eye,
+.kv:hover .icon-button,
+.kv .icon-button:focus-visible {
+  opacity: 1;
+}
+.rows .error {
+  padding: 8px 0;
+}

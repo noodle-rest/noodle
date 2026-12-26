@@ -1,0 +1,29 @@
+.code {
+  width: min(760px, calc(100vw - 40px));
+}
+.code .choices {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.code .choices .pick {
+  width: 170px;
+}
+/* One height, so that the dialog stays in place when the language changes. */
+.code :is(.editor, form > .error) {
+  height: min(380px, calc(100vh - 240px));
+}
+.code .editor {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.code .editor .cm-gutters {
+  background: var(--pop);
+}
+/* Close, at the top: last in the page, so that the language has the first focus. */
+.code footer > :last-child {
+  position: absolute;
+  top: 15px;
+  right: 20px;
+}

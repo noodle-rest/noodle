@@ -41,6 +41,15 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun test src
+      - run: bunx playwright install webkit
+      - run: bun run test:e2e
+      - name: Keep the traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: gui-e2e-traces
+          path: gui/test-results/
+          if-no-files-found: ignore
       - run: bun run build
       - name: Build the window and test that it starts noodle
         run: cargo test --locked

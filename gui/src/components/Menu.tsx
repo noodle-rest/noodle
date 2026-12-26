@@ -1,0 +1,156 @@
+import { Check, type LucideIcon } from "lucide-react"
+import { useLayoutEffect, useRef } from "react"
+import { flushSync } from "react-dom"
+import { menuTarget } from "../keyboard/menuKeys"
+import { useExit } from "./useExit"
+
+export interface MenuItem {
+  label: string
+  className?: string
+  /** A color shown before the label. */
+  dot?: string
+  icon?: LucideIcon
+  shortcut?: string
+  off?: boolean
+  /** Set on every item of a list to choose from. */
+  chosen?: boolean
+  run: () => void
+}
+
+/** What Tab reaches in a dialog. */
+const DIALOG_STOPS =
+  'button:enabled, input:enabled:not([type="hidden"]), .cm-content'
+const EDGE = 8
+
+/** A right-click menu, or the list of a Select. A modal dialog, because releasing the right button closes a popover on macOS. */
+export function Menu({
+  id,
+  label,
+  x,
+  y,
+  above,
+  minWidth,
+  items,
+  onClose,
+}: {
+  id?: string
+  label?: string
+  x: number
+  y: number
+  /** Where the menu ends instead when it does not fit below. */
+  above?: number
+  minWidth?: number
+  items: MenuItem[]
+  onClose: () => void
+}) {
+  const menu = useRef<HTMLDialogElement>(null)
+  useExit(menu)
+  const isList = items.some((item) => item.chosen !== undefined)
+
+  useLayoutEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    const element = menu.current!
+    element.showModal()
+    const { offsetWidth, offsetHeight, style } = element
+    const flip = above !== undefined && y + offsetHeight > innerHeight - EDGE
+    const top = flip ? above - offsetHeight : y
+    if (flip) style.transformOrigin = "bottom left"
+    style.left = `${Math.max(EDGE, Math.min(x, innerWidth - offsetWidth - EDGE))}px`
+    style.top = `${Math.max(EDGE, Math.min(top, innerHeight - offsetHeight - EDGE))}px`
+    const chosen = element.querySelector<HTMLElement>('[aria-selected="true"]')
+    ;(chosen ?? element).focus() // Not the first item, which would look chosen.
+    // The page takes the focus again only after the menu is gone.
+    return () => queueMicrotask(() => before?.focus())
+  }, [])
+
+  return (
+    <dialog
+      ref={menu}
+      id={id}
+      className="menu"
+      role={isList ? "listbox" : "menu"}
+      aria-label={label}
+      tabIndex={-1}
+      style={{ minWidth }}
+      onClose={onClose}
+      onMouseDown={(event) => {
+        if (event.target !== menu.current) return
+        event.preventDefault()
+        onClose()
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.metaKey || event.ctrlKey || event.altKey) return
+        // By hand: the browser may also close the dialog under this one.
+        if (event.key === "Escape") {
+          event.preventDefault()
+          return onClose()
+        }
+        if (event.key === "Tab") {
+          event.preventDefault()
+          const { key, shiftKey } = event
+          flushSync(onClose)
+          // The key goes on from where the menu opened, which has the focus then.
+          return queueMicrotask(() => {
+            const from = document.activeElement as HTMLElement
+            const stops = [
+              ...(from
+                .closest("dialog")
+                ?.querySelectorAll<HTMLElement>(DIALOG_STOPS) ?? []),
+            ]
+            // The app moves the focus only outside dialogs.
+            if (stops.length)
+              return stops
+                .at((stops.indexOf(from) + (shiftKey ? -1 : 1)) % stops.length)!
+                .focus()
+            from.dispatchEvent(
+              new KeyboardEvent("keydown", { key, shiftKey, bubbles: true }),
+            )
+          })
+        }
+        const buttons = [
+          ...menu.current!.querySelectorAll<HTMLElement>("button:enabled"),
+        ]
+        const next = menuTarget(
+          buttons.map((button) => button.textContent),
+          buttons.indexOf(document.activeElement as HTMLElement),
+          event.key,
+        )
+        if (next < 0) return
+        event.preventDefault()
+        buttons[next]?.focus()
+      }}
+    >
+      <div>
+        {items.map(({ icon: Icon, ...item }) => (
+          <button
+            key={item.label}
+            type="button"
+            role={isList ? "option" : "menuitem"}
+            aria-selected={item.chosen}
+            disabled={item.off}
+            onPointerMove={(event) =>
+              event.currentTarget.focus({ preventScroll: true })
+            }
+            onClick={() => {
+              onClose()
+              item.run()
+            }}
+          >
+            {item.dot && (
+              <span className="dot" style={{ background: item.dot }} />
+            )}
+            {Icon && <Icon size={14} />}
+            <span
+              className={item.className ? `name ${item.className}` : "name"}
+            >
+              {item.label}
+            </span>
+            {item.shortcut && <kbd>{item.shortcut}</kbd>}
+            {item.chosen && <Check size={14} />}
+          </button>
+        ))}
+      </div>
+    </dialog>
+  )
+}

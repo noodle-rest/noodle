@@ -1,0 +1,222 @@
+import type { PaletteItem } from "../components/Palette"
+import { allRequests, parentPath } from "../requests/tree"
+import { applyTheme, themeChoices } from "../theme"
+import { openActions } from "./actions"
+import type { AppState, Picker } from "./useAppState"
+
+/** The content of each list that the palette can show. */
+export function appPickers(app: AppState) {
+  const {
+    settings,
+    configure,
+    dir,
+    collection,
+    switchEnvironment,
+    environment,
+    inEditor,
+    selectedId,
+    select,
+    current,
+    send,
+    cancel,
+    setDialog,
+    setPicker,
+    sidebarHidden,
+    toggleSidebar,
+    activePane,
+    full,
+    canExpand,
+    toggleFull,
+    keyFor,
+    switchLayout,
+    openEditor,
+    closeEditor,
+    leave,
+    switchCollection,
+    ask,
+    saveOpen,
+    environmentColor,
+    dirty,
+    busy,
+  } = app
+  const { theme, layout, collections } = settings
+  const layoutLabel =
+    layout === "stacked" ? "Put the panes side by side" : "Stack the panes"
+  /** In the menus, so that the mouse can also leave the editor. */
+  const editorItem = inEditor
+    ? { label: "Close environments", run: closeEditor }
+    : {
+        label: "Edit environments",
+        shortcut: keyFor("env_editor"),
+        run: openEditor,
+      }
+  const pickers: Record<
+    Picker,
+    () => {
+      placeholder: string
+      hint?: string
+      items: PaletteItem[]
+      onHighlight?: (item: PaletteItem) => void
+    }
+  > = {
+    commands: () => ({
+      placeholder: "Search commands",
+      items: [
+        ...(current || inEditor
+          ? [
+              busy
+                ? { group: "Request", label: "Cancel request", run: cancel }
+                : inEditor
+                  ? {
+                      group: "Environment",
+                      label: "New environment",
+                      shortcut: keyFor("env_new"),
+                      run: () => ask("new-environment"),
+                    }
+                  : {
+                      group: "Request",
+                      label: "Send request",
+                      shortcut: keyFor("request_send"),
+                      run: () => void send(),
+                    },
+              ...(dirty
+                ? [
+                    {
+                      label: inEditor ? "Save environment" : "Save request",
+                      shortcut: keyFor(inEditor ? "env_save" : "request_save"),
+                      run: () => void saveOpen(),
+                    },
+                  ]
+                : []),
+              ...openActions(app)
+                .filter(({ off }) => !off)
+                .map(({ label, dialog, action }) => ({
+                  label,
+                  shortcut: action && keyFor(action),
+                  run: () => ask(dialog),
+                })),
+            ]
+          : []),
+        ...(collection && !inEditor
+          ? [
+              {
+                group: "Create",
+                label: "New request",
+                shortcut: keyFor("request_new"),
+                run: () => setDialog("new-request"),
+              },
+              {
+                label: "New folder",
+                shortcut: keyFor("folder_new"),
+                run: () => setDialog("new-folder"),
+              },
+            ]
+          : []),
+        ...(collection
+          ? [
+              {
+                group: "Go to",
+                label: "Find request",
+                shortcut: keyFor("request_find"),
+                run: () => setPicker("requests"),
+              },
+              {
+                label: "Switch environment",
+                shortcut: keyFor("env_picker"),
+                run: () => setPicker("environments"),
+              },
+              editorItem,
+            ]
+          : []),
+        {
+          ...(!collection && { group: "Go to" }),
+          label: "Switch collection",
+          shortcut: keyFor("collection_switcher"),
+          run: () => setPicker("collections"),
+        },
+        {
+          label: "Change theme",
+          shortcut: keyFor("theme_picker"),
+          run: () => setPicker("themes"),
+        },
+        {
+          label: layoutLabel,
+          shortcut: keyFor("layout_toggle"),
+          run: switchLayout,
+        },
+        {
+          label: sidebarHidden ? "Show the sidebar" : "Hide the sidebar",
+          shortcut: keyFor("sidebar_toggle"),
+          run: toggleSidebar,
+        },
+        ...(full || canExpand
+          ? [
+              {
+                label: full ? "Show both panes" : `Expand the ${activePane}`,
+                shortcut: keyFor("pane_expand"),
+                run: toggleFull,
+              },
+            ]
+          : []),
+        {
+          label: "Keyboard shortcuts",
+          shortcut: keyFor("help_toggle"),
+          run: () => setDialog("shortcuts"),
+        },
+      ],
+    }),
+    requests: () => ({
+      placeholder: "Find request",
+      items: allRequests(collection?.tree ?? []).map((request) => ({
+        label: request.name,
+        detail: parentPath(request.id) || "(root)",
+        keywords: `${request.id} ${request.url}`,
+        method: request.method,
+        active: request.id === selectedId,
+        run: () => leave(() => select(request.id)),
+      })),
+    }),
+    collections: () => ({
+      placeholder: "Switch collection",
+      stacked: true,
+      items: collections.map(({ path, name }) => ({
+        label: name,
+        detail: path,
+        active: path === dir,
+        run: () => switchCollection({ path, name }),
+      })),
+    }),
+    environments: () => ({
+      placeholder: "Switch environment",
+      hint: "Also changes the terminal app",
+      items: [
+        ...(collection?.environments ?? []).map(({ name }) => ({
+          label: name,
+          dot: environmentColor(name),
+          active: name === environment,
+          run: () => switchEnvironment(name),
+        })),
+        {
+          label: "No environment",
+          dot: environmentColor(),
+          active: !environment,
+          run: () => switchEnvironment(undefined),
+        },
+        editorItem,
+      ],
+    }),
+    themes: () => ({
+      placeholder: "Change theme",
+      hint: "Also changes the terminal app",
+      items: themeChoices.map(({ name, detail, swatches }) => ({
+        label: name,
+        detail,
+        swatches,
+        active: name === theme,
+        run: () => configure({ theme: name }),
+      })),
+      onHighlight: ({ label }) => applyTheme(label),
+    }),
+  }
+  return pickers
+}

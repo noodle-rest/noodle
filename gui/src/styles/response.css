@@ -1,0 +1,162 @@
+.scroll,
+.editor {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: auto;
+}
+table {
+  width: 100%;
+  margin-bottom: 16px;
+  border-collapse: collapse;
+}
+caption,
+h3 {
+  margin: 0;
+  padding: 6px 0;
+  color: var(--muted);
+  font:
+    13px/21px "Geist Variable",
+    system-ui,
+    sans-serif;
+  text-align: left;
+}
+tr {
+  border-bottom: 1px solid var(--line);
+}
+th,
+td {
+  padding: 7px 18px 7px 0;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+th {
+  width: 34%;
+  min-width: 90px;
+  max-width: 200px;
+  color: var(--muted);
+}
+/* Every group starts its values in the same column. */
+.network th {
+  width: 90px;
+}
+.network tr {
+  border: 0;
+}
+/* As high as the rows of the bars. */
+.network :is(th, td) {
+  padding-block: 3px;
+}
+.events .error td {
+  color: var(--error);
+}
+.events .warning td {
+  color: var(--warning);
+}
+.events .success td {
+  color: var(--success);
+}
+.events .primary td {
+  color: var(--primary);
+}
+.events .info td {
+  color: var(--info);
+}
+.network table:not(.events) td,
+.events .textMuted td {
+  color: var(--muted);
+}
+.waterfall {
+  margin-bottom: 16px;
+}
+.waterfall > div {
+  display: grid;
+  grid-template-columns: 90px 75px 1fr;
+  align-items: center;
+  height: 28px;
+}
+.waterfall span:first-child {
+  color: var(--muted);
+}
+/* The line that the bars are on. */
+.waterfall > div > div {
+  background: linear-gradient(var(--line-strong), var(--line-strong)) center /
+    100% 1px no-repeat;
+}
+.waterfall i {
+  display: block;
+  min-width: 2px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--info);
+}
+/* Two alternating colors differ in every theme; five do not. */
+.waterfall > :nth-child(even) i {
+  background: var(--success);
+}
+/* All rows share the columns: outcome, check, and description. */
+.results {
+  display: grid;
+  grid-template-columns: 60px fit-content(45%) 1fr;
+  align-content: start;
+  column-gap: 10px;
+}
+.results li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.results strong {
+  font-weight: 500;
+}
+.results .off {
+  color: var(--muted);
+}
+.results small {
+  padding-left: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.timeline > li {
+  border-bottom: 1px solid var(--line);
+}
+.timeline > li > button {
+  display: grid;
+  grid-template-columns: 41px 34px 1fr auto auto auto;
+  gap: 10px;
+  width: calc(100% + 16px);
+  height: 36px;
+  margin: 0 -8px;
+  text-align: left;
+}
+.timeline .method {
+  font-size: 12px;
+}
+.timeline strong {
+  font-weight: 500;
+}
+.timeline code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.timeline button > :nth-child(n + 4) {
+  color: var(--muted);
+  font-size: 13px;
+}
+.details {
+  padding: 4px 0 12px;
+}
+.details p {
+  padding: 4px 0;
+}
+.pane .details .editor {
+  height: auto;
+}
+.details .cm-editor {
+  max-height: 320px;
+}

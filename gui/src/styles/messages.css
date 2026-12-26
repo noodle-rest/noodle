@@ -1,0 +1,87 @@
+/* Messages */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 380px;
+  margin: auto;
+  padding: 16px;
+  color: var(--muted);
+  text-align: center;
+  text-wrap: pretty;
+}
+.empty strong {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.empty > .lucide-triangle-alert {
+  color: var(--error);
+}
+.empty .reason {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.empty .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--text);
+}
+.spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--text);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}
+.hint,
+.error,
+.warning {
+  margin: 0;
+  padding: 6px 18px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+nav .hint,
+nav .error {
+  padding: 6px 8px;
+}
+.error {
+  color: color-mix(in srgb, var(--error) 60%, var(--text));
+}
+.warning {
+  color: var(--warning);
+}
+.notice {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(460px, calc(100% - 28px));
+  padding: 6px 6px 6px 14px;
+  background: var(--pop);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  overflow-wrap: anywhere;
+}

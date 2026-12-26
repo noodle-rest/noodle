@@ -1,0 +1,96 @@
+/* Editor */
+.pane > .editor {
+  flex: 1;
+  min-height: 0;
+}
+.editor .cm-editor {
+  height: 100%;
+  outline: none;
+}
+.editor .cm-scroller {
+  font-family: inherit;
+  line-height: 22px;
+}
+.editor .cm-content {
+  padding: 4px 0 14px;
+}
+.editor .cm-gutters {
+  padding-left: 10px;
+  background: var(--backgroundPanel);
+  color: var(--muted);
+  border: 0;
+}
+.editor .cm-activeLine,
+.editor .cm-activeLineGutter {
+  background: transparent;
+}
+.editor .cm-focused .cm-activeLine,
+.editor .cm-focused .cm-activeLineGutter {
+  background: var(--hover);
+}
+.editor .cm-cursor {
+  border-color: var(--text);
+}
+.editor .cm-content ::selection,
+.editor .cm-editor .cm-selectionBackground {
+  background: color-mix(in srgb, var(--primary) 35%, transparent) !important;
+}
+.editor .cm-panels,
+.editor .cm-foldPlaceholder {
+  background: var(--pop);
+  color: var(--text);
+  border-color: var(--line);
+}
+.editor .cm-panels-top {
+  border-bottom: 1px solid var(--line);
+}
+:is(.pane, .code) .editor .cm-panel.cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 36px 6px 12px;
+  font:
+    13px/21px "Geist Variable",
+    system-ui,
+    sans-serif;
+}
+:is(.pane, .code) .editor .cm-panel.cm-search br {
+  display: none;
+}
+:is(.pane, .code) .editor .cm-panel.cm-search :is(.cm-textfield, .cm-button) {
+  height: 28px;
+  margin: 0;
+  padding: 0 8px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  font-size: 13px;
+}
+:is(.pane, .code) .editor .cm-panel.cm-search .cm-textfield {
+  border: 1px solid var(--line-input);
+}
+:is(.pane, .code) .editor .cm-panel.cm-search .cm-textfield:focus {
+  border-color: var(--primary);
+  outline: none;
+}
+:is(.pane, .code) .editor .cm-panel.cm-search .cm-button:hover {
+  background: var(--hover);
+}
+:is(.pane, .code) .editor .cm-panel.cm-search label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+:is(.pane, .code) .editor .cm-panel.cm-search [name="close"] {
+  inset: 6px 8px auto auto;
+  width: 28px;
+  height: 28px;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 18px;
+}
