@@ -508,6 +508,13 @@ main > .pane {
   border-radius: 5px;
   font-family: var(--mono);
 }
+/* As high as Send, beside it. */
+.url .icon-button {
+  width: 26px;
+  height: 26px;
+  margin-right: 8px;
+  border-radius: 5px;
+}
 /* Controls: an outline on the surface they sit on, never a fill; one height, one focus */
 .field {
   display: flex;
