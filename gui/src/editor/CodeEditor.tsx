@@ -18,11 +18,11 @@ import {
   templateJson,
 } from "./variableSupport"
 
-// The token colors of the TUI, from codeEditorStyles.ts.
+// The token colors of the TUI, from codeEditorStyles.ts, except for strings.
 const colors = syntaxHighlighting(
   HighlightStyle.define([
     { tag: [tags.propertyName, tags.tagName], color: "var(--secondary)" },
-    { tag: [tags.string, tags.attributeValue], color: "var(--success)" },
+    { tag: [tags.string, tags.attributeValue], color: "var(--accent)" },
     { tag: tags.keyword, color: "var(--secondary)" },
     { tag: tags.number, color: "var(--warning)" },
     {
