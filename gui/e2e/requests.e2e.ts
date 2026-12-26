@@ -248,3 +248,71 @@ test("says when the file of a request is gone", async ({ app, page }) => {
   await app.row("Ping").click()
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible()
 })
+
+test("completes a variable in a hidden auth field", async ({ app, page }) => {
+  await app.open("Ping")
+  const request = app.request()
+  await request.getByRole("button", { name: /^Auth/ }).click()
+  await app.choose("Type", "Bearer Token", request)
+  const token = request.getByRole("textbox", { name: "Token" })
+  await token.click()
+  await page.keyboard.type("abc$ba")
+  await page.getByRole("option", { name: "base_url" }).click()
+  await expect(token).toHaveText("abc$base_url")
+  // The secret text shows as dots, and the variable by its name.
+  const security = (element: Element) =>
+    getComputedStyle(element).getPropertyValue("-webkit-text-security")
+  expect(await token.evaluate(security)).toBe("disc")
+  const variable = token.locator(".part-variable")
+  expect(await variable.evaluate(security)).toBe("none")
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Ping")).toBeHidden()
+  expect(await app.read("ping.yml")).toContain("token: abc$base_url")
+})
+
+test("keeps the lines of a private key", async ({ app, page }) => {
+  await app.write(
+    "signed.yml",
+    "name: Signed\nmethod: GET\nurl: $base_url\nauth:\n  type: oauth1\n  signature_method: RSA-SHA256\n",
+  )
+  await page.reload()
+  await app.open("Signed")
+  await app.request().getByRole("button", { name: /^Auth/ }).click()
+  await app.request().getByRole("textbox", { name: "Private Key" }).click()
+  await page.keyboard.type("one")
+  await page.keyboard.press("Enter")
+  await page.keyboard.type("two")
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Signed")).toBeHidden()
+  expect(await app.read("signed.yml")).toMatch(/one\n\s*two|one\\ntwo/)
+})
+
+test("edits the extra parameters of OAuth 2.0", async ({ app, page }) => {
+  await app.open("Ping")
+  const request = app.request()
+  await request.getByRole("button", { name: /^Auth/ }).click()
+  await app.choose("Type", "OAuth 2.0", request)
+  const row = request
+    .getByRole("region", { name: "Token Body Parameters" })
+    .locator(".kv")
+  await row.last().getByLabel("Name").click()
+  await page.keyboard.type("resource")
+  await page.keyboard.press("Tab")
+  await page.keyboard.type("$base_url")
+  await expect(row.first().getByLabel("Value")).toHaveText("$base_url")
+  // The same name in another place stays apart.
+  const query = request
+    .getByRole("region", { name: "Token Query Parameters" })
+    .locator(".kv")
+  await query.last().getByLabel("Name").fill("resource")
+  await query.first().getByLabel("Value").fill("a b&c")
+  await row.first().getByRole("checkbox").uncheck()
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Ping")).toBeHidden()
+  const file = await app.read("ping.yml")
+  expect(file).toContain("value: $base_url")
+  expect(file).toContain("value: a b&c")
+  expect(file).toContain("enabled: false")
+  await expect(row).toHaveCount(2)
+  await expect(query).toHaveCount(2)
+})

@@ -1,5 +1,5 @@
 import { defaultAuth } from "../../../src/auth/defaults"
-import type { Auth } from "../../../src/schema"
+import type { Auth, OAuth2Auth } from "../../../src/schema"
 import {
   authFieldValue,
   getAuthRows,
@@ -12,6 +12,8 @@ import {
   Switch,
   optionsOf,
 } from "../components/controls"
+import { RowsEditor } from "../components/RowsEditor"
+import { VarInput } from "../editor/VarInput"
 
 const TYPES: Record<Auth["type"], string> = {
   none: "None",
@@ -28,10 +30,12 @@ const TYPES: Record<Auth["type"], string> = {
 export function AuthTab({
   auth,
   savedAuth,
+  variables,
   onChange,
 }: {
   auth: Auth
   savedAuth: Auth
+  variables?: string[]
   onChange: (auth: Auth) => void
 }) {
   return (
@@ -57,16 +61,24 @@ export function AuthTab({
         )}
       </Setting>
       {getAuthRows(auth).map((row) => {
+        if (auth.type === "oauth2" && row.kind === "parameters")
+          return (
+            <Parameters
+              key={row.field}
+              label={row.label}
+              field={row.field}
+              auth={auth}
+              variables={variables}
+              onChange={onChange}
+            />
+          )
         const value = authFieldValue(auth, row.field)
         const set = (next: string | boolean) =>
           onChange(updateAuthField(auth, row.field, next))
-        // A variable name is not secret, and hiding it hides mistakes.
-        const isHidden = row.isSecret && value && !value.startsWith("$")
-        // An input would drop the line breaks of a pasted key.
-        const isKey =
-          auth.type === "oauth1" &&
-          row.field === "private_key" &&
-          auth.private_key_type !== "file"
+        /** A key is a text or the path of a file; other fields have no such type. */
+        const keyType = authFieldValue(auth, `${row.field}_type`)
+        // One line would drop the line breaks of a pasted key.
+        const isLong = row.field === "private_key" && keyType !== "file"
         return (
           <Setting
             key={row.field}
@@ -77,25 +89,34 @@ export function AuthTab({
             {(field) =>
               row.kind === "boolean" ? (
                 <Switch {...field} checked={value === "true"} onChange={set} />
-              ) : isKey ? (
-                <textarea
-                  {...field}
-                  className={isHidden ? "field mono hidden-text" : "field mono"}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={value}
-                  onChange={(e) => set(e.target.value)}
-                />
+              ) : row.field === "client_assertion_lifetime" ? (
+                <div className="field number">
+                  <input
+                    {...field}
+                    type="number"
+                    min={1}
+                    value={value}
+                    onChange={(e) => set(e.target.value)}
+                  />
+                  <span>s</span>
+                </div>
               ) : row.kind !== "select" ? (
-                <input
+                <div
                   {...field}
-                  className="field mono"
-                  type={isHidden ? "password" : "text"}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={value}
-                  onChange={(e) => set(e.target.value)}
-                />
+                  role="group"
+                  className={isLong ? "field lines" : "field"}
+                >
+                  <VarInput
+                    key={String(isLong)}
+                    label={row.label}
+                    value={value}
+                    variables={variables}
+                    multiline={isLong}
+                    paths={keyType === "file"}
+                    hidden={row.isSecret && keyType !== "file"}
+                    onChange={set}
+                  />
+                </div>
               ) : row.items!.length <= 3 ? (
                 <Choice
                   {...field}
@@ -116,5 +137,58 @@ export function AuthTab({
         )
       })}
     </div>
+  )
+}
+
+/** The extra parameters that go in one place of one OAuth 2.0 request. */
+function Parameters({
+  label,
+  field,
+  auth,
+  variables,
+  onChange,
+}: {
+  label: string
+  /** Such as `additional_parameters.token.body`. */
+  field: string
+  auth: OAuth2Auth
+  variables?: string[]
+  onChange: (auth: Auth) => void
+}) {
+  const [, phase, placement] = field.split(".") as [
+    string,
+    keyof OAuth2Auth["additional_parameters"],
+    "query" | "header" | "body",
+  ]
+  const all = auth.additional_parameters[phase]
+  return (
+    <section className="group" aria-label={label}>
+      <h3>{label}</h3>
+      <RowsEditor
+        hidden
+        nouns="parameter"
+        variables={variables}
+        rows={all
+          .filter((row) => row.placement === placement)
+          .map(({ name, value, enabled }) => ({ name, value, enabled }))}
+        onChange={(rows) =>
+          onChange({
+            ...auth,
+            additional_parameters: {
+              ...auth.additional_parameters,
+              [phase]: [
+                ...all.filter((row) => row.placement !== placement),
+                ...rows.map(({ name, value, enabled }) => ({
+                  name,
+                  value,
+                  enabled,
+                  placement,
+                })),
+              ],
+            },
+          })
+        }
+      />
+    </section>
   )
 }

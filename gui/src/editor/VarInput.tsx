@@ -59,15 +59,17 @@ const markUrl = (variables?: string[]) =>
     )
   })
 
-/** A one-line input that shows variables as badges and completes their names. */
+/** An input that shows variables as badges and completes their names. */
 export function VarInput({
   value,
   variables,
   url,
   body,
   paths,
+  hidden,
+  multiline,
   label,
-  placeholder,
+  placeholder = "",
   jump,
   onChange,
 }: {
@@ -80,8 +82,12 @@ export function VarInput({
   body?: BodyCompletion
   /** The value is a file, so `@/` paths complete too. */
   paths?: boolean
+  /** A secret: shows dots, except for its variables. */
+  hidden?: boolean
+  /** Keeps line breaks, of a private key for example. Fixed for the life of the input. */
+  multiline?: boolean
   label: string
-  placeholder: string
+  placeholder?: string
   /** The letter of the jump mode. */
   jump?: string
   onChange: (value: string) => void
@@ -100,12 +106,12 @@ export function VarInput({
       parent: host.current!,
       doc: value,
       extensions: [
-        singleLine,
+        multiline ? [] : singleLine,
         minimalSetup,
         support.current.of([]),
         EditorView.contentAttributes.of({
           "aria-label": label,
-          "aria-multiline": "false",
+          "aria-multiline": String(!!multiline),
         }),
         EditorView.updateListener.of(({ docChanged, transactions, state }) => {
           if (!docChanged || transactions.some((tr) => tr.annotation(synced)))
@@ -153,7 +159,7 @@ export function VarInput({
 
   return (
     <div
-      className="var-input mono"
+      className={hidden ? "var-input mono hidden-text" : "var-input mono"}
       data-jump={jump}
       ref={host}
       onFocus={() => setFocused(true)}

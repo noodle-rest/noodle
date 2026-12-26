@@ -58,6 +58,11 @@
 .kv .icon-button:focus-visible {
   opacity: 1;
 }
+/* In a group of the settings, which has the space and scrolls. */
+.settings .rows {
+  padding: 0;
+  overflow: visible;
+}
 .rows .error {
   padding: 8px 0;
 }

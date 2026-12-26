@@ -29,9 +29,24 @@
   font-size: inherit;
   line-height: 30px;
 }
-/* Like a password field, which has only one line. */
+/* A key, which has many lines. */
+.field.lines {
+  align-items: start;
+  height: auto;
+  min-height: 84px;
+  max-height: 240px;
+  padding-block: 6px;
+  overflow-y: auto;
+}
+.field.lines > .var-input .cm-scroller {
+  line-height: 20px;
+}
+/* Like a password field; the name of a variable is no secret, and hiding it hides mistakes. */
 .hidden-text {
   -webkit-text-security: disc;
+}
+.hidden-text :is(.part-variable, .cm-placeholder) {
+  -webkit-text-security: none;
 }
 .field::placeholder {
   color: var(--muted);

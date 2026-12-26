@@ -33,6 +33,7 @@ export function RowsEditor({
   fixedNames,
   fileValues,
   body,
+  hidden,
   variables,
   reveal,
 }: {
@@ -46,6 +47,8 @@ export function RowsEditor({
   fileValues?: boolean
   /** The values are part of the body, which completes generated values too. */
   body?: boolean
+  /** The values are secrets; only their variables show. */
+  hidden?: boolean
   variables?: string[]
   /** The rows can be secrets; this reads the value of a stored one. */
   reveal?: (name: string) => Promise<string | void>
@@ -251,6 +254,7 @@ export function RowsEditor({
                   variables={variables}
                   body={body && row.type !== "file" ? "text" : undefined}
                   paths={row.type === "file"}
+                  hidden={hidden}
                   onChange={(value) => change(index, { value })}
                 />
               </div>
