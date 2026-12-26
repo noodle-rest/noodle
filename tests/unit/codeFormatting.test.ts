@@ -59,6 +59,19 @@ describe("code formatting", () => {
     }
   })
 
+  it("keeps the line that was just started at the end", async () => {
+    for (const [source, expected] of [
+      ["const a = 1;\n", "const a = 1;\n"],
+      ["const a=1\n\n  ", "const a = 1;\n"],
+      ["const a=1", "const a = 1;"],
+    ] as const) {
+      const edits = (await service.format(source, "pre"))!
+      const result = applyCodeEdits(source, edits)
+      expect(result).toBe(expected)
+      expect(formattedOffset(source.length, edits)).toBe(expected.length)
+    }
+  })
+
   it("does not supersede concurrent formatting requests", async () => {
     const sources = ["const a=1", "const b=2", "const c=3"]
     const edits = await Promise.all(

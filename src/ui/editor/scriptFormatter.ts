@@ -11,7 +11,9 @@ export async function formatScript(source: string): Promise<CodeEdit[] | null> {
       plugins: [babel, estree],
       embeddedLanguageFormatting: "off", // Texts stay as they are.
     })
-    return editsBetween(source, formatted.trimEnd())
+    // A line that was just started at the end stays, with the cursor on it.
+    const endsWithLine = /\n\s*$/.test(source)
+    return editsBetween(source, endsWithLine ? formatted : formatted.trimEnd())
   } catch (error) {
     if (error instanceof SyntaxError) return null
     throw error
