@@ -62,7 +62,7 @@ function parameterDocs(name: string, kind: Parameters): ParameterDoc[] {
     return [
       {
         name: "value",
-        text: "A whole number, 0 to 4294967295. The same number gives the same values.",
+        text: "A whole number, 0 to 4294967295. The same number gives the same values again, except dates that depend on the current time.",
       },
     ]
   if (kind === "pick")

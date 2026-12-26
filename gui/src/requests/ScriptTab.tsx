@@ -7,11 +7,10 @@ import {
   scriptText,
   withScript,
 } from "../../../src/scriptAuthoring"
-import { applyCodeEdits } from "../../../src/ui/editor/codeFormatting"
 import { call } from "../backend/noodle"
 import { optionsOf, Select, Setting } from "../components/controls"
 import { Dialog } from "../components/Dialog"
-import { CodeEditor } from "../editor/CodeEditor"
+import { CodeEditor, editCode } from "../editor/CodeEditor"
 import { scriptSupport } from "../editor/scriptSupport"
 import { completeScriptPath } from "../editor/variableSupport"
 import { PathInput } from "../editor/PathInput"
@@ -97,12 +96,12 @@ export function ScriptTab({
       latest.current = null
     }
   }, [request])
-  const format = async () => {
+  const format = async (pane: HTMLElement) => {
     const edits = await call("formatScript", { source: value, phase }).catch(
       () => null,
     )
     if (latest.current !== request) return // A newer draft stays as it is.
-    if (edits) setScript(applyCodeEdits(value, edits))
+    if (edits) editCode(pane, edits)
     else setFormatError(true)
   }
 
@@ -176,7 +175,9 @@ export function ScriptTab({
             data-action="format"
             aria-label="Format"
             title="Format"
-            onClick={() => void format()}
+            onClick={({ currentTarget }) =>
+              void format(currentTarget.closest<HTMLElement>(".pane")!)
+            }
           >
             <WandSparkles size={13} />
           </button>

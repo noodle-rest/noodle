@@ -187,7 +187,7 @@ Methods and properties are phase-specific. `expect` members belong to the matche
 | `test` | `test(name: string, callback: () => unknown): void \| Promise<void>` | tests | Run a named test and await its returned Promise. |
 | `expect` | `expect(actual: unknown): Matchers` | tests | Assert against a sandbox value. |
 | `expect.not` | `Matchers` | tests | Negate the matcher. |
-| `expect.toBe` | `toBe(expected: unknown): void` | tests | Passes when the value is exactly the expected one. |
+| `expect.toBe` | `toBe(expected?: unknown): void` | tests | Passes when the value is exactly the expected one. |
 | `expect.toEqual` | `toEqual(expected: unknown): void` | tests | Passes when both values have the same content. |
 | `expect.toBeTruthy` | `toBeTruthy(): void` | tests | Passes unless the value is false, 0, empty text, or missing. |
 | `expect.toBeFalsy` | `toBeFalsy(): void` | tests | Passes when the value is false, 0, empty text, or missing. |

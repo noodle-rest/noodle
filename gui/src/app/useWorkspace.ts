@@ -297,7 +297,7 @@ export function useWorkspace(
     select(id)
   }
 
-  /** Renames or moves the request too; `before` is how it was when the form opened. */
+  /** Renames or moves the request too; `before` is how it was when the form opened. Returns its key. */
   async function editRequest(values: Record<string, string>, before: Open) {
     const { request, draft, version } = before
     const method = values.method as Method
@@ -337,6 +337,7 @@ export function useWorkspace(
     setExpanded((all) => new Set([...all, ...ancestors(id)]))
     remember({ lastRequest: id })
     setNotice({ text: warning ?? `Saved ${file.request.name}` })
+    return keyOf(id)
   }
 
   async function createFolder(name: string, parent: string) {

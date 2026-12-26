@@ -38,7 +38,7 @@ readonly not: Matchers;
  * Passes when the value is exactly the expected one. @phases tests
  * @param expected The same text, number, or other value.
  */
-toBe(expected: unknown): void;
+toBe(expected?: unknown): void;
 /**
  * Passes when both values have the same content. @phases tests
  * @param expected An object, a list, or another value.
@@ -440,7 +440,7 @@ imageUrl(options?: { width?: number; height?: number }): string;
 imageDataUri(options?: { width?: number; height?: number }): string;
 /**
  * Reset this script's test-data sequence. @phases pre, post, tests
- * @param value A whole number, 0 to 4294967295. The same number gives the same values.
+ * @param value A whole number, 0 to 4294967295. The same number gives the same values again, except dates that depend on the current time.
  * @example noodle.random.seed(42)
  */
 seed(value: number): void;

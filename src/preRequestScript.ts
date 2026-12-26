@@ -549,7 +549,9 @@ const SCRIPT_API_WITHOUT_PARAMETERS: readonly ScriptApiDescriptor[] =
                               "toBeNull",
                             ].includes(member)
                           ? `${member}(): void`
-                          : `${member}(expected: unknown): void`,
+                          : member === "toBe"
+                            ? "toBe(expected?: unknown): void"
+                            : `${member}(expected: unknown): void`,
         description:
           member === "not"
             ? "Negate the matcher."

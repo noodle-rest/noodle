@@ -114,6 +114,13 @@ export function useAppState(initial: Settings) {
   useEffect(() => {
     if (isOpen) reveal(requestTab)
   }, [key, requestTab, isOpen])
+  /** A renamed request keeps its opened tabs. */
+  const editRequest = async (
+    ...form: Parameters<typeof workspace.editRequest>
+  ) => {
+    const renamed = await workspace.editRequest(...form)
+    setRevealed((all) => ({ ...all, [renamed]: all[key] ?? [] }))
+  }
   const openRequestTab = (tab: RequestTab) => {
     reveal(tab)
     openTab(selectedId!, { requestTab: REQUEST_TAB_KINDS[tab] })
@@ -223,6 +230,7 @@ export function useAppState(initial: Settings) {
 
   return {
     ...workspace,
+    editRequest,
     dialog,
     setDialog,
     close,

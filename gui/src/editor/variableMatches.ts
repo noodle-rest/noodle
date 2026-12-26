@@ -73,7 +73,9 @@ export function callAt(text: string, cursor: number, body: BodyCompletion) {
     return {
       name: text.slice(token.start + 1, token.nameEnd),
       start: token.nameEnd + 1,
-      active: commas(token.insideString ? typed.replaceAll('\\"', '"') : typed),
+      active: commas(
+        token.insideString ? typed.replace(/\\(.)/gs, "$1") : typed,
+      ),
     }
   }
   return null

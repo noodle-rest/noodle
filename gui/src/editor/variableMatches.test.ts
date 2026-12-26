@@ -49,6 +49,10 @@ it("finds the call and the argument with the cursor", () => {
   expect(at('{"a": $time.format("a,b", |)}')).toEqual(["time.format", 1])
   expect(at('$random.pick(["a","b"|])')).toEqual(["random.pick", 0])
   expect(at('{"a": "$time.format(\\"a,b\\", |)"}')).toEqual(["time.format", 1])
+  expect(at(String.raw`{"a": "$time.format(0, \"[a\\\",b|]\")"}`)).toEqual([
+    "time.format",
+    1,
+  ])
   expect(at('$time.add("2026-01-01", 1, |', "text")).toEqual(["time.add", 2])
   expect(at('{"a": "$random.price(", "b": $random.float(|)}')).toEqual([
     "random.float",

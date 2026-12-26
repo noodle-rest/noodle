@@ -12,6 +12,7 @@ import { keymap } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 import { basicSetup, EditorView } from "codemirror"
 import { useContext, useEffect, useRef } from "react"
+import type { CodeEdit } from "../../../src/ui/editor/codeFormatting"
 import { generatedCode } from "./generatedCode"
 import {
   completeVariables,
@@ -50,6 +51,18 @@ export function searchEditor(container: HTMLElement) {
   const editor = container.querySelector<HTMLElement>(".cm-editor")
   const view = editor && EditorView.findFromDOM(editor)
   if (view) openSearchPanel(view)
+}
+
+/** Changes the code of the editor inside the element. The cursor stays at its code. */
+export function editCode(container: HTMLElement, edits: CodeEdit[]) {
+  const editor = container.querySelector<HTMLElement>(".editor .cm-editor")
+  EditorView.findFromDOM(editor!)?.dispatch({
+    changes: edits.map(({ offset, length, content }) => ({
+      from: offset,
+      to: offset + length,
+      insert: content,
+    })),
+  })
 }
 
 // Response text is untrusted: it only ever becomes editor text, never markup.

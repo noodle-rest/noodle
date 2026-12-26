@@ -72,6 +72,17 @@ describe("code formatting", () => {
     }
   })
 
+  it("keeps the cursor in a short string whose quotes change", async () => {
+    const source = "const x=['a','b']"
+    const edits = (await service.format(source, "pre"))!
+    const result = applyCodeEdits(source, edits)
+    expect(result).toBe('const x = ["a", "b"];')
+    for (const letter of ["a", "b"])
+      expect(
+        result.slice(formattedOffset(source.indexOf(letter), edits)),
+      ).toStartWith(letter)
+  })
+
   it("does not supersede concurrent formatting requests", async () => {
     const sources = ["const a=1", "const b=2", "const c=3"]
     const edits = await Promise.all(

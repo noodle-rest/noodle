@@ -156,6 +156,10 @@ test("renames a request and keeps its other changes unsaved", async ({
 }) => {
   await app.open("Ping")
   await app.request().locator(".kv").last().getByLabel("Name").fill("X-Draft")
+  await app.request().getByRole("button", { name: "Add a check" }).click()
+  await page.getByRole("menuitem", { name: "Tests" }).click()
+  const tests = app.request().getByRole("button", { name: "Tests" })
+  await expect(tests).toHaveAttribute("aria-pressed", "true")
   await page.keyboard.press("Meta+e")
   const form = app.dialog("Edit request")
   await form.getByLabel("Name").fill("Health")
@@ -163,6 +167,8 @@ test("renames a request and keeps its other changes unsaved", async ({
   await expect(form).toBeHidden()
   await expect(app.row("Ping")).toBeHidden()
   await expect(app.unsaved("Health")).toBeVisible()
+  // Its opened tab too, although it is empty.
+  await expect(tests).toHaveAttribute("aria-pressed", "true")
   const file = await app.read("health.yml")
   expect(file).toContain("name: Health")
   expect(file).not.toContain("X-Draft")
@@ -349,7 +355,7 @@ test("explains the parameters of a function", async ({ app, page }) => {
   await page.keyboard.press("Backspace")
   await page.keyboard.press("Backspace")
   await expect(names.filter({ hasText: "request" })).not.toHaveCount(0)
-  for (const _ of "noodle.r") await page.keyboard.press("Backspace")
+  for (let at = 0; at < 8; at++) await page.keyboard.press("Backspace")
   await page.keyboard.type("noodle.time.form")
   await expect(list.locator("dt")).toHaveText(["value", "pattern", "timeZone"])
   await page.keyboard.press("Tab")
@@ -830,15 +836,26 @@ test("writes a script, and uses a file instead", async ({ app, page }) => {
   await page.getByRole("option", { name: "run", exact: true }).click()
   await page.keyboard.type(".set('a',1)")
   await expect(request.getByRole("status")).toBeHidden()
-  // What is typed while it formats stays. The check answers after the format.
-  await page.keyboard.press("Meta+Alt+f")
-  await page.keyboard.type(" + nope")
+  // What is typed while it formats stays: here, before noodle can answer.
+  await editor.evaluate((element) => {
+    const format = '[data-action="format"]'
+    document.querySelector<HTMLElement>(format)!.click()
+    ;(element as HTMLElement).focus()
+    document.execCommand("insertText", false, " + nope")
+  })
   await expect(request.getByRole("status")).toContainText("nope")
   await expect(editor).toHaveText("noodle.run.set('a',1) + nope")
   await editor.fill("noodle.run.set('a',1)")
   await expect(request.getByRole("status")).toBeHidden()
+  // The cursor stays at its code.
+  await page.keyboard.press("Home")
+  for (let at = 0; at < 10; at++) await page.keyboard.press("ArrowRight")
   await page.keyboard.press("Meta+Alt+f")
   await expect(editor).toHaveText('noodle.run.set("a", 1);')
+  await page.keyboard.type("1")
+  await expect(editor).toHaveText('noodle.run1.set("a", 1);')
+  await page.keyboard.press("Backspace")
+  await page.keyboard.press("Escape")
   await page.keyboard.press("Meta+s")
   await expect(app.unsaved("Ping")).toBeHidden()
   expect(await app.read("ping.yml")).toContain('noodle.run.set("a", 1);')

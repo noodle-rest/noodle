@@ -1,5 +1,5 @@
 import { FolderOpen } from "lucide-react"
-import { useRef, type ComponentProps } from "react"
+import { useRef, useState, type ComponentProps } from "react"
 import { pickFile } from "../backend/noodle"
 import { VarInput } from "./VarInput"
 
@@ -16,18 +16,26 @@ export function PathInput({
   // The request can be read again while the dialog is open.
   const latest = useRef(input)
   latest.current = input
+  const [error, setError] = useState("")
   const browse = async () => {
+    setError("")
     try {
       const path = await pickFile(dir)
-      if (path) latest.current.onChange(path)
+      const { value, onChange } = latest.current
+      // Another value can be that of another row, which took the place of this one.
+      if (path && value === input.value) onChange(path)
     } catch (error) {
-      if (!onError) throw error
-      onError((error as Error).message)
+      ;(onError ?? setError)((error as Error).message)
     }
   }
   return (
     <>
       <VarInput paths={!dir} {...input} />
+      {error && (
+        <span className="error" role="alert" title={error}>
+          {error}
+        </span>
+      )}
       <button
         className="icon-button browse"
         aria-label="Choose a file"

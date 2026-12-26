@@ -24,6 +24,13 @@
 .field > .var-input .cm-scroller {
   line-height: 30px;
 }
+.field > .error {
+  max-width: 60%;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .field > .browse {
   width: 24px;
   height: 24px;

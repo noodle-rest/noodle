@@ -1,14 +1,11 @@
 import { WandSparkles } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { BodyType, FormEntry, Request } from "../../../src/schema"
-import {
-  applyCodeEdits,
-  formatJsonCode,
-} from "../../../src/ui/editor/codeFormatting"
+import { formatJsonCode } from "../../../src/ui/editor/codeFormatting"
 import { call } from "../backend/noodle"
 import { Select, optionsOf, Setting } from "../components/controls"
 import { RowsEditor } from "../components/RowsEditor"
-import { CodeEditor } from "../editor/CodeEditor"
+import { CodeEditor, editCode } from "../editor/CodeEditor"
 import { PathInput } from "../editor/PathInput"
 import type { Edit } from "./RequestPane"
 
@@ -136,9 +133,9 @@ export function BodyTab({
             data-action="format"
             aria-label="Format"
             title="Format"
-            onClick={() => {
+            onClick={({ currentTarget }) => {
               const edits = formatJsonCode(body)
-              if (edits) setBody(applyCodeEdits(body, edits))
+              if (edits) editCode(currentTarget.closest(".pane")!, edits)
               else setFormatError(true)
             }}
           >

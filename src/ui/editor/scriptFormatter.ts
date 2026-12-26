@@ -26,6 +26,7 @@ function editsBetween(before: string, after: string): CodeEdit[] {
     Array.from(text.matchAll(/\S/g), ({ index }) => index)
   const [from, to] = [code(before), code(after)]
   const edits: CodeEdit[] = []
+  const plain = (char?: string) => (char === "'" ? '"' : char)
   let [start, begin] = [0, 0]
   /** Replaces what is between the last code that both have and this one. */
   const replace = (end: number, stop: number) => {
@@ -40,9 +41,11 @@ function editsBetween(before: string, after: string): CodeEdit[] {
         content: after.slice(begin, stop),
       })
   }
+  /** Whether both go on alike, also with other quotes or a semicolon at the end. */
   const same = (i: number, j: number) => {
-    for (let k = 0; k < 4; k++)
-      if (before[from[i + k]!] !== after[to[j + k]!]) return false
+    if (before[from[i]!] !== after[to[j]!]) return false
+    for (let k = 1; k < 4 && i + k < from.length; k++)
+      if (plain(before[from[i + k]!]) !== plain(after[to[j + k]!])) return false
     return true
   }
   /** Where both have the same code again, after a semicolon or a quote. */
