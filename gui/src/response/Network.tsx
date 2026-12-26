@@ -83,7 +83,9 @@ export function Network({
     <div className="scroll network" tabIndex={-1}>
       {steps.length > 0 && (
         <section className="timing" aria-label="Timing">
-          <h3>Timing</h3>
+          <h3>
+            Timing<small>{steps.length}</small>
+          </h3>
           <div className="bar" aria-hidden>
             {steps.map((step) => (
               <i

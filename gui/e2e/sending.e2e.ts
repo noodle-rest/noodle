@@ -28,6 +28,7 @@ test("sends the unsaved request and shows the response", async ({
   await expect(
     app.response().getByRole("table", { name: "Events" }),
   ).toContainText("127.0.0.1")
+  await expect(app.response().getByLabel("1 passed")).toHaveText("1")
   await tab("Results")
   await expect(app.response().getByRole("listitem")).toContainText(
     "Passedstatus equals 200",
@@ -67,7 +68,7 @@ test("shows a failed assertion", async ({ app }) => {
   )
   await app.open("Ping")
   await app.button("Send").click()
-  await expect(app.response().getByLabel("Failed")).toBeVisible()
+  await expect(app.response().getByLabel("1 failed")).toHaveText("1")
   await app.response().getByRole("button", { name: "Results" }).click()
   await expect(app.response().getByRole("listitem")).toContainText(
     "Failedstatus equals 404",
@@ -121,6 +122,8 @@ test("shows the steps and events of a redirect", async ({ app, page }) => {
     "Waiting",
     "Download",
   ])
+  const steps = await timing.getByRole("listitem").count()
+  await expect(timing.getByRole("heading")).toHaveText(`Timing${steps}`)
   await expect(
     app.response().getByRole("table", { name: "Summary" }),
   ).toContainText(/Redirects302 in .* → 200 in /)

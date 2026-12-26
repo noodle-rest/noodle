@@ -20,7 +20,7 @@ h3 {
     sans-serif;
   text-align: left;
 }
-caption small {
+:is(caption, h3) small {
   display: inline-block;
   margin-left: 6px;
 }

@@ -125,21 +125,12 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   border-radius: 50%;
   background: currentColor;
 }
-.tabs small > span {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.tabs small .lucide {
-  width: 11px;
-  height: 11px;
-}
 .tabs small {
   color: var(--muted);
 }
 /* A number or a result, unlike the dot. */
 .tabs small:not(:has(> .filled)),
-caption small {
+:is(caption, h3) small {
   min-width: 16px;
   padding: 0 4px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
@@ -148,6 +139,9 @@ caption small {
   font-variant-numeric: tabular-nums;
   line-height: 16px;
   text-align: center;
+}
+.tabs small:has(> .s2) {
+  color: var(--success);
 }
 .tabs small:has(> .s5) {
   color: var(--error);

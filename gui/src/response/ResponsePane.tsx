@@ -1,4 +1,4 @@
-import { Check, Minus, Send, TriangleAlert, X } from "lucide-react"
+import { Send, TriangleAlert } from "lucide-react"
 import { formatSize, formatTransferSize } from "../../../src/ui/format"
 import type { SendResult } from "../backend/noodle"
 import { Tabs } from "../components/Tabs"
@@ -64,8 +64,14 @@ export function ResponsePane({
   const error = failure ?? result?.error
   const cancelled = result?.status === "cancelled"
   const results = resultItems(result?.execution)
-  const failed = results.filter(({ passed }) => passed === false).length
-  const passed = results.filter((item) => item.passed).length
+  const count = (outcome?: boolean) =>
+    results.filter(({ passed }) => passed === outcome).length
+  const badge = {
+    success: { count: count(true), label: "passed", color: "s2" },
+    error: { count: count(false), label: "failed", color: "s5" },
+    warning: { count: count(), label: "not run", color: undefined },
+    none: undefined,
+  }[result?.executionStatus ?? "none"]
   const showsText =
     tab === "Body" && !!response?.body && response.bodyKind !== "binary"
   const nothingYet = sending ? (
@@ -93,24 +99,16 @@ export function ResponsePane({
           value={tab}
           onChange={onTab}
           badges={{
-            Results: {
-              success: (
-                <span>
-                  <Check aria-label="Passed" /> {passed}
-                </span>
-              ),
-              error: (
-                <span className="s5">
-                  <X aria-label="Failed" /> {failed}
-                </span>
-              ),
-              warning: (
-                <span>
-                  <Minus aria-label="Not run" /> {passed || ""}
-                </span>
-              ),
-              none: undefined,
-            }[result?.executionStatus ?? "none"],
+            Results: !!badge?.count && (
+              <span
+                className={badge.color}
+                role="img"
+                aria-label={`${badge.count} ${badge.label}`}
+                title={`${badge.count} ${badge.label}`}
+              >
+                {badge.count}
+              </span>
+            ),
           }}
         />
         <div className="status" role="status">
