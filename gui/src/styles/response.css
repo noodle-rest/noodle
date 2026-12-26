@@ -20,6 +20,10 @@ h3 {
     sans-serif;
   text-align: left;
 }
+caption small {
+  display: inline-block;
+  margin-left: 6px;
+}
 tr {
   border-bottom: 1px solid var(--line);
 }

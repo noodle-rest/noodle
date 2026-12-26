@@ -9,7 +9,12 @@ export function HeaderTable({
 }) {
   return (
     <table aria-label={title}>
-      {!titleHidden && <caption>{title}</caption>}
+      {!titleHidden && (
+        <caption>
+          {title}
+          {headers.length > 0 && <small>{headers.length}</small>}
+        </caption>
+      )}
       <tbody>
         {headers.map(({ key, value }, index) => (
           // Two cookies can have the same name.

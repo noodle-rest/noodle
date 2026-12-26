@@ -19,6 +19,11 @@ test("sends the unsaved request and shows the response", async ({
   await expect(
     app.response().getByRole("table", { name: "Received" }),
   ).toContainText("application/json")
+  for (const name of ["Received", "Sent"]) {
+    const table = app.response().getByRole("table", { name })
+    const count = await table.getByRole("row").count()
+    await expect(table.locator("caption")).toHaveText(`${name}${count}`)
+  }
   await tab("Network")
   await expect(
     app.response().getByRole("table", { name: "Events" }),
