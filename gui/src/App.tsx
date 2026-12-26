@@ -218,44 +218,26 @@ export function App({ initial }: { initial: Settings }) {
   // ── Settings shared with the TUI ────────────────────────────────────
   // Writes run in order, and a read that a write overtook is out of date.
   const writes = useRef({ count: 0, last: Promise.resolve() })
-  const store = (write: () => Promise<unknown>, undo: () => void) => {
+  const store = (write: () => Promise<unknown>) => {
     writes.current.count++
     writes.current.last = writes.current.last.then(write).then(
       () => {},
       (error) => {
-        undo()
         setNotice({ text: message(error), error: true })
+        // Shows what is saved, once the later writes are done too.
+        void refreshRef.current()
       },
     )
   }
   const configure = (change: Partial<Pick<Settings, "theme" | "layout">>) => {
     setSettings((all) => ({ ...all, ...change }))
-    store(
-      () => call("configure", change),
-      // Only what this change set, unless a newer one replaced it.
-      () =>
-        setSettings((all) => ({
-          ...all,
-          ...(all.theme === change.theme && { theme }),
-          ...(all.layout === change.layout && { layout }),
-        })),
-    )
+    store(() => call("configure", change))
   }
   const switchLayout = () =>
     configure({ layout: layout === "stacked" ? "side-by-side" : "stacked" })
   const switchEnvironment = (name?: string) => {
-    const show = (from?: string, to?: string) =>
-      latest.current.dir === dir &&
-      setCollection((open) =>
-        open?.environment === from
-          ? open && { ...open, environment: to }
-          : open,
-      )
-    show(environment, name)
-    store(
-      () => call("setEnvironment", { dir, environment: name }),
-      () => show(name, environment),
-    )
+    setCollection((open) => open && { ...open, environment: name })
+    store(() => call("setEnvironment", { dir, environment: name }))
   }
   // The theme picker previews themes; closing it brings the saved one back.
   useEffect(() => {
@@ -1481,10 +1463,9 @@ export function App({ initial }: { initial: Settings }) {
             // It may still be running, so only the changes go.
             run: () => {
               update(key, ({ request }) => ({ draft: request }))
-              read(selectedId!).catch((error) => {
-                forget(selectedId!)
-                setOpenError(message(error))
-              })
+              read(selectedId!).catch((error) =>
+                setNotice({ text: message(error), error: true }),
+              )
             },
           }}
         >

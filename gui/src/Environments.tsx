@@ -101,8 +101,9 @@ export function useEnvironments({
   async function read(name: string): Promise<void> {
     const before = saves.current
     const loaded = await call("environment", { dir, name })
-    // It may hold what the file had before a save.
-    if (before !== saves.current) return read(name)
+    // It may hold what the file had before a save, which can also rename it.
+    if (before !== saves.current)
+      return shown.current === keyOf(name) ? read(name) : undefined
     setAll((all) => {
       const open = all[keyOf(name)]
       if (open && isDirty(open)) return all
