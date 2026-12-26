@@ -30,7 +30,7 @@ export function Content({ app }: { app: AppState }) {
     full,
     requestTab,
     responseTab,
-    withKey,
+    keyFor,
     busy,
   } = app
   return (
@@ -61,10 +61,11 @@ export function Content({ app }: { app: AppState }) {
             ) : (
               <button
                 className="send primary"
-                title={withKey("Send", "request_send")}
+                aria-label="Send"
                 onClick={() => void send()}
               >
                 Send
+                {keyFor("request_send") && <kbd>{keyFor("request_send")}</kbd>}
               </button>
             )}
           </UrlField>
