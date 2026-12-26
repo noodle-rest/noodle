@@ -101,8 +101,8 @@ export function ScriptTab({
       () => null,
     )
     if (latest.current !== request) return // A newer draft stays as it is.
+    setFormatError(!edits)
     if (edits) editCode(pane, edits)
-    else setFormatError(true)
   }
 
   return (
