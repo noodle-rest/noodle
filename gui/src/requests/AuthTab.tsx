@@ -99,12 +99,9 @@ export function AuthTab({
                   onChange={(seconds) => set(String(seconds))}
                 />
               ) : row.kind !== "select" ? (
-                <div
-                  {...field}
-                  role="group"
-                  className={isLong ? "field lines" : "field"}
-                >
+                <div className={isLong ? "field lines" : "field"}>
                   <VarInput
+                    {...field}
                     key={String(isLong)}
                     label={row.label}
                     placeholder={row.required ? "Required" : "Optional"}

@@ -94,8 +94,9 @@ export function BodyTab({
             help="@/ stands for your home folder."
           >
             {(field) => (
-              <div {...field} role="group" className="field">
+              <div className="field">
                 <VarInput
+                  {...field}
                   paths
                   label="File"
                   placeholder="@/path/to/file"

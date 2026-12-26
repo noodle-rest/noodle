@@ -274,6 +274,25 @@ test("completes a variable in a hidden auth field", async ({ app, page }) => {
   expect(await app.read("ping.yml")).toContain("token: abc$base_url")
 })
 
+test("focuses a text with a click on its label", async ({ app, page }) => {
+  await app.open("Ping")
+  const request = app.request()
+  await request.getByRole("button", { name: /^Auth/ }).click()
+  await app.choose("Type", "OAuth 2.0", request)
+  await request.getByText("Client ID", { exact: false }).first().click()
+  await expect(
+    request.getByRole("textbox", { name: "Client ID" }),
+  ).toBeFocused()
+
+  await request.getByRole("button", { name: "Body" }).click()
+  await app.choose("Body type", "Binary", request)
+  await request.getByText("File", { exact: true }).click()
+  const file = request.getByRole("textbox", { name: "File" })
+  await expect(file).toBeFocused()
+  await page.keyboard.type("@/a.bin")
+  await expect(file).toHaveAccessibleDescription(/home folder/)
+})
+
 test("keeps the lines of a private key", async ({ app, page }) => {
   await app.write(
     "signed.yml",

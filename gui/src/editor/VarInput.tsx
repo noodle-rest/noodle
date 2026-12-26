@@ -63,6 +63,8 @@ const markUrl = (variables?: string[]) =>
 
 /** An input that shows variables as badges and completes their names. */
 export function VarInput({
+  id,
+  "aria-describedby": describedBy,
   value,
   variables,
   url,
@@ -76,6 +78,9 @@ export function VarInput({
   jump,
   onChange,
 }: {
+  /** Of the text itself, for its label. Fixed for the life of the input. */
+  id?: string
+  "aria-describedby"?: string
   value: string
   /** Names in the active environment; without them, no variable is marked as missing. */
   variables?: string[]
@@ -120,6 +125,8 @@ export function VarInput({
         EditorView.contentAttributes.of({
           "aria-label": label,
           "aria-multiline": String(!!multiline),
+          ...(id && { id }),
+          ...(describedBy && { "aria-describedby": describedBy }),
         }),
         EditorView.updateListener.of(({ docChanged, transactions, state }) => {
           if (!docChanged || transactions.some((tr) => tr.annotation(synced)))

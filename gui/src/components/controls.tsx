@@ -23,7 +23,12 @@ export function Setting({
   return (
     <div className="setting" tabIndex={-1} data-field={field}>
       <div className="what">
-        <label id={`${id}-label`} htmlFor={id}>
+        <label
+          id={`${id}-label`}
+          htmlFor={id}
+          // By hand for an editor, which is no form control.
+          onClick={() => document.getElementById(id)?.focus()}
+        >
           {label}
         </label>
         {help && (
