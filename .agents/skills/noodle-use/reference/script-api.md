@@ -187,23 +187,23 @@ Methods and properties are phase-specific. `expect` members belong to the matche
 | `test` | `test(name: string, callback: () => unknown): void \| Promise<void>` | tests | Run a named test and await its returned Promise. |
 | `expect` | `expect(actual: unknown): Matchers` | tests | Assert against a sandbox value. |
 | `expect.not` | `Matchers` | tests | Negate the matcher. |
-| `expect.toBe` | `toBe(expected?: unknown): void` | tests | Synchronous value assertion. |
-| `expect.toEqual` | `toEqual(expected?: unknown): void` | tests | Synchronous value assertion. |
-| `expect.toBeTruthy` | `toBeTruthy(expected?: unknown): void` | tests | Synchronous value assertion. |
-| `expect.toBeFalsy` | `toBeFalsy(expected?: unknown): void` | tests | Synchronous value assertion. |
-| `expect.toBeDefined` | `toBeDefined(expected?: unknown): void` | tests | Synchronous value assertion. |
-| `expect.toBeNull` | `toBeNull(expected?: unknown): void` | tests | Synchronous value assertion. |
-| `expect.toContain` | `toContain(expected?: unknown): void` | tests | Synchronous value assertion. |
-| `expect.toMatch` | `toMatch(expected: string \| RegExp): void` | tests | Synchronous value assertion. |
-| `expect.toBeGreaterThan` | `toBeGreaterThan(expected: number): void` | tests | Synchronous value assertion. |
-| `expect.toBeGreaterThanOrEqual` | `toBeGreaterThanOrEqual(expected: number): void` | tests | Synchronous value assertion. |
-| `expect.toBeLessThan` | `toBeLessThan(expected: number): void` | tests | Synchronous value assertion. |
-| `expect.toBeLessThanOrEqual` | `toBeLessThanOrEqual(expected: number): void` | tests | Synchronous value assertion. |
-| `expect.toMatchSchema` | `toMatchSchema(expected: boolean \| Record<string, JsonValue>): void` | tests | Synchronous value assertion. |
-| `expect.toHaveProperty` | `toHaveProperty(key: string, expected?: unknown): void` | tests | Synchronous value assertion. |
-| `expect.toHaveLength` | `toHaveLength(expected: number): void` | tests | Synchronous value assertion. |
-| `expect.toBeTypeOf` | `toBeTypeOf(expected: "undefined" \| "object" \| "boolean" \| "number" \| "bigint" \| "string" \| "symbol" \| "function"): void` | tests | Synchronous value assertion. |
-| `expect.toMatchObject` | `toMatchObject(expected: Record<string, JsonValue>): void` | tests | Synchronous value assertion. |
+| `expect.toBe` | `toBe(expected: unknown): void` | tests | Passes when the value is exactly the expected one. |
+| `expect.toEqual` | `toEqual(expected: unknown): void` | tests | Passes when both values have the same content. |
+| `expect.toBeTruthy` | `toBeTruthy(): void` | tests | Passes unless the value is false, 0, empty text, or missing. |
+| `expect.toBeFalsy` | `toBeFalsy(): void` | tests | Passes when the value is false, 0, empty text, or missing. |
+| `expect.toBeDefined` | `toBeDefined(): void` | tests | Passes when the value is not undefined. |
+| `expect.toBeNull` | `toBeNull(): void` | tests | Passes when the value is null. |
+| `expect.toContain` | `toContain(expected: unknown): void` | tests | Passes when a text or list contains the expected value. |
+| `expect.toMatch` | `toMatch(expected: string \| RegExp): void` | tests | Passes when a text matches the pattern. |
+| `expect.toBeGreaterThan` | `toBeGreaterThan(expected: number): void` | tests | Passes when the number is greater than the expected one. |
+| `expect.toBeGreaterThanOrEqual` | `toBeGreaterThanOrEqual(expected: number): void` | tests | Passes when the number is the expected one or greater. |
+| `expect.toBeLessThan` | `toBeLessThan(expected: number): void` | tests | Passes when the number is less than the expected one. |
+| `expect.toBeLessThanOrEqual` | `toBeLessThanOrEqual(expected: number): void` | tests | Passes when the number is the expected one or less. |
+| `expect.toMatchSchema` | `toMatchSchema(expected: boolean \| Record<string, JsonValue>): void` | tests | Passes when the value is valid for a JSON Schema. |
+| `expect.toHaveProperty` | `toHaveProperty(key: string, expected?: unknown): void` | tests | Passes when an object has the property, with the expected value if given. |
+| `expect.toHaveLength` | `toHaveLength(expected: number): void` | tests | Passes when a text or list has the expected length. |
+| `expect.toBeTypeOf` | `toBeTypeOf(expected: "undefined" \| "object" \| "boolean" \| "number" \| "bigint" \| "string" \| "symbol" \| "function"): void` | tests | Passes when typeof the value is the expected name. |
+| `expect.toMatchObject` | `toMatchObject(expected: Record<string, JsonValue>): void` | tests | Passes when an object contains the expected properties. |
 
 ## Fixed runtime limits
 

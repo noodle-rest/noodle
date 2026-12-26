@@ -2,6 +2,7 @@ import type { Environment } from "../../schema"
 import type { Highlight } from "@opentui/core"
 import { variableReferences } from "../../variableReference"
 import { scanBodyTemplate, previewBodyValue } from "../../bodyTemplate"
+import type { ParameterDoc } from "../../scriptParameters"
 import { RANDOM_GENERATORS } from "../../scriptRandom"
 import { TIME_METHODS } from "../../scriptTime"
 
@@ -22,7 +23,19 @@ export function bodyVariableNames(
   return [...names, "random.", "time."]
 }
 
-export function variableCompletionItem(name: string, body?: BodyCompletion) {
+export type VariableCompletionItem = {
+  key: string
+  label: string
+  description?: string
+  signature?: string
+  example?: string
+  params?: readonly ParameterDoc[]
+}
+
+export function variableCompletionItem(
+  name: string,
+  body?: BodyCompletion,
+): VariableCompletionItem {
   const time = body && TIME_METHODS.find((item) => `time.${item.name}` === name)
   if (time)
     return {
@@ -31,24 +44,12 @@ export function variableCompletionItem(name: string, body?: BodyCompletion) {
       description: time.description,
       signature: `$time.${time.signature}`,
       example: `$time.${time.example}`,
+      params: time.params,
     }
   const definition =
     body && name.startsWith("random.")
       ? bodyGenerators.find((item) => `random.${item.name}` === name)
       : undefined
-  const examples = {
-    none: "",
-    range: '{"min":18,"max":80}',
-    float: '{"min":0,"max":1,"fractionDigits":2}',
-    price: '{"min":1,"max":100,"fractionDigits":2}',
-    length: '{"length":12}',
-    count: '{"count":3}',
-    years: '{"years":1}',
-    days: '{"days":7}',
-    image: '{"width":640,"height":480}',
-    pick: '["admin","user"]',
-    seed: "42",
-  }
   return {
     key: name,
     label: `$${name}`,
@@ -56,7 +57,8 @@ export function variableCompletionItem(name: string, body?: BodyCompletion) {
       ? {
           description: definition.description,
           signature: `$random.${definition.signature}`,
-          example: `$${name}${definition.parameters === "none" ? "" : `(${examples[definition.parameters]})`}`,
+          example: `$random.${definition.example}`,
+          params: definition.params,
         }
       : {}),
   }

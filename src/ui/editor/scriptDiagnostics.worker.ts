@@ -27,7 +27,9 @@ self.onmessage = async ({ data }: MessageEvent<ScriptDiagnosticsRequest>) => {
                 data.context,
                 data.explicit,
               )
-            : checker.details(data.source, data.phase, data.cursor, data.key)
+            : data.kind === "signature"
+              ? checker.signature(data.source, data.phase, data.cursor)
+              : checker.details(data.source, data.phase, data.cursor, data.key)
     self.postMessage({ id: data.id, result })
   } catch {
     self.postMessage({ id: data.id, error: true })

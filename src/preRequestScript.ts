@@ -13,6 +13,7 @@ import { CookieValidationError, type CollectionCookieJar } from "./cookies"
 import type { SubstitutedRequest } from "./requests/substitute"
 import { withDefaultHttpsScheme } from "./requests/url"
 import { RunScope, secretRedactionValues } from "./runScope"
+import { SCRIPT_PARAMETERS, type ParameterDoc } from "./scriptParameters"
 import { createRandomHandlers, RANDOM_GENERATORS } from "./scriptRandom"
 import { createTimeHandlers, TIME_METHODS } from "./scriptTime"
 import {
@@ -60,6 +61,8 @@ export type ScriptApiDescriptor = Readonly<{
   kind: "global" | "property" | "method"
   signature: string
   description: string
+  params?: readonly ParameterDoc[]
+  example?: string
   writableIn?: readonly ScriptPhase[]
   phases: readonly ScriptPhase[]
 }>
@@ -111,27 +114,33 @@ const api = (
     ),
   })
 
-export const TEST_MATCHERS = Object.freeze([
-  "toBe",
-  "toEqual",
-  "toBeTruthy",
-  "toBeFalsy",
-  "toBeDefined",
-  "toBeNull",
-  "toContain",
-  "toMatch",
-  "toBeGreaterThan",
-  "toBeGreaterThanOrEqual",
-  "toBeLessThan",
-  "toBeLessThanOrEqual",
-  "toMatchSchema",
-  "toHaveProperty",
-  "toHaveLength",
-  "toBeTypeOf",
-  "toMatchObject",
-] as const)
+const MATCHER_DESCRIPTIONS = {
+  toBe: "Passes when the value is exactly the expected one.",
+  toEqual: "Passes when both values have the same content.",
+  toBeTruthy: "Passes unless the value is false, 0, empty text, or missing.",
+  toBeFalsy: "Passes when the value is false, 0, empty text, or missing.",
+  toBeDefined: "Passes when the value is not undefined.",
+  toBeNull: "Passes when the value is null.",
+  toContain: "Passes when a text or list contains the expected value.",
+  toMatch: "Passes when a text matches the pattern.",
+  toBeGreaterThan: "Passes when the number is greater than the expected one.",
+  toBeGreaterThanOrEqual:
+    "Passes when the number is the expected one or greater.",
+  toBeLessThan: "Passes when the number is less than the expected one.",
+  toBeLessThanOrEqual: "Passes when the number is the expected one or less.",
+  toMatchSchema: "Passes when the value is valid for a JSON Schema.",
+  toHaveProperty:
+    "Passes when an object has the property, with the expected value if given.",
+  toHaveLength: "Passes when a text or list has the expected length.",
+  toBeTypeOf: "Passes when typeof the value is the expected name.",
+  toMatchObject: "Passes when an object contains the expected properties.",
+} as const
+export type TestMatcher = keyof typeof MATCHER_DESCRIPTIONS
+export const TEST_MATCHERS = Object.freeze(
+  Object.keys(MATCHER_DESCRIPTIONS) as TestMatcher[],
+)
 
-export const SCRIPT_API_CONTRACT: readonly ScriptApiDescriptor[] =
+const SCRIPT_API_WITHOUT_PARAMETERS: readonly ScriptApiDescriptor[] =
   Object.freeze([
     api("noodle", "", "global", "noodle: Noodle", "Noodle scripting APIs."),
     api(
@@ -164,12 +173,22 @@ export const SCRIPT_API_CONTRACT: readonly ScriptApiDescriptor[] =
       "random: Random",
       "Bounded English test-data generators.",
     ),
-    ...RANDOM_GENERATORS.map(({ name, signature, description }) =>
-      api("random", name, "method", signature, description),
+    ...RANDOM_GENERATORS.map(
+      ({ name, signature, description, params, example }) => ({
+        ...api("random", name, "method", signature, description),
+        params,
+        ...(params.length && { example: `noodle.random.${example}` }),
+      }),
     ),
     api("time", "", "global", "time: Time", "Date and elapsed-time helpers."),
-    ...TIME_METHODS.map(({ name, signature, description }) =>
-      api("time", name, "method", signature, description),
+    ...TIME_METHODS.map(
+      ({ name, signature, description, params, example }) => ({
+        ...api("time", name, "method", signature, description),
+        params,
+        ...(params.length && {
+          example: `noodle.time.${example}${example.includes("(") ? "" : "()"}`,
+        }),
+      }),
     ),
     api("request", "", "global", "request: Request", "Prepared request."),
     api("request", "url", "property", "string", "Request URL.", undefined, [
@@ -497,7 +516,7 @@ export const SCRIPT_API_CONTRACT: readonly ScriptApiDescriptor[] =
         phases: Object.freeze(["tests"] as const),
       }),
     ),
-    ...["not", ...TEST_MATCHERS].map((member) =>
+    ...(["not", ...TEST_MATCHERS] as const).map((member) =>
       Object.freeze({
         global: "expect" as const,
         member,
@@ -523,15 +542,31 @@ export const SCRIPT_API_CONTRACT: readonly ScriptApiDescriptor[] =
                       ? "toMatchObject(expected: Record<string, JsonValue>): void"
                       : member === "toMatchSchema"
                         ? "toMatchSchema(expected: boolean | Record<string, JsonValue>): void"
-                        : `${member}(expected?: unknown): void`,
+                        : [
+                              "toBeTruthy",
+                              "toBeFalsy",
+                              "toBeDefined",
+                              "toBeNull",
+                            ].includes(member)
+                          ? `${member}(): void`
+                          : `${member}(expected: unknown): void`,
         description:
           member === "not"
             ? "Negate the matcher."
-            : "Synchronous value assertion.",
+            : MATCHER_DESCRIPTIONS[member],
         phases: Object.freeze(["tests"] as const),
       }),
     ),
   ])
+
+export const SCRIPT_API_CONTRACT: readonly ScriptApiDescriptor[] =
+  Object.freeze(
+    SCRIPT_API_WITHOUT_PARAMETERS.map((entry) => {
+      const { global, member } = entry
+      const params = SCRIPT_PARAMETERS[member ? `${global}.${member}` : global]
+      return Object.freeze(params ? { ...entry, params } : entry)
+    }),
+  )
 
 export type ScriptSource = {
   scope: "collection" | "folder" | "request"

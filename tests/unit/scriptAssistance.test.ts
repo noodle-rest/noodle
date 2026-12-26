@@ -86,6 +86,77 @@ describe("script language assistance", () => {
     expect(labels(source, "post")).toContain(expected)
   })
 
+  it("tells what can be called, and with what", () => {
+    const shape = (marked: string, label: string) => {
+      const items = assist(marked, "tests").items
+      const { kind, parameters } = items.find((item) => item.label === label)!
+      return { kind, parameters }
+    }
+    const called = (...parameters: string[]) => ({
+      kind: "function" as const,
+      parameters,
+    })
+    expect(shape("expect(1).|", "toBe")).toEqual(called("expected"))
+    expect(shape("expect(1).|", "toBeNull")).toEqual(called())
+    expect(shape("expect(1).|", "toHaveProperty")).toEqual(
+      called("key", "expected?"),
+    )
+    expect(shape("Math.|", "max")).toEqual(called("...values"))
+    expect(shape("const add = (a, b = 1) => a; ad|", "add")).toEqual(
+      called("a", "b?"),
+    )
+    expect(shape("noodle.|", "response").kind).toBe("value")
+    expect(shape("retur|", "return").kind).toBe("keyword")
+  })
+
+  it("explains every parameter of the Noodle API", () => {
+    const taken = ({ signature }: { signature: string }) =>
+      [
+        ...signature
+          .replace(/\{.*?\}/g, "")
+          .matchAll(/[(,] ?(?:\.{3})?(\w+)\??:/g),
+      ]
+        .map(([, name]) => name)
+        // The parameters of a callback are not those of the function.
+        .filter((name) => name !== undefined)
+    for (const entry of SCRIPT_API_CONTRACT) {
+      if (entry.kind === "property" || !entry.signature.includes("(")) continue
+      const explained = new Set(
+        (entry.params ?? []).map(({ name }) => name.split(".")[0]),
+      )
+      expect([entry.global, entry.member, ...explained]).toEqual([
+        entry.global,
+        entry.member,
+        ...taken(entry),
+      ])
+      for (const { text } of entry.params ?? [])
+        expect(text).not.toMatch(/undefined\b(?!")/)
+    }
+  })
+
+  it("gives the instructions of a function in its call and its details", () => {
+    const pattern = {
+      name: "pattern",
+      text: expect.stringContaining("YYYY"),
+    }
+    const call = assist('noodle.time.format("2026-01-01", |)').signatureHelp!
+    expect(call).toMatchObject({ start: 19, activeParameter: 1 })
+    expect(call.params).toContainEqual(pattern)
+    const details = checker.details("noodle.time.", "pre", 12, "format")
+    expect(details.params).toContainEqual(pattern)
+    expect(details.example).toStartWith("noodle.time.format(")
+    // Also for JavaScript, and for the shorthand of a Noodle function.
+    expect(
+      checker
+        .details("JSON.", "pre", 5, "stringify")
+        .params?.map((it) => it.name),
+    ).toEqual(["value", "replacer", "space"])
+    expect(
+      assist("runReq|").items.find((it) => it.label === "noodle.runRequest")
+        ?.params,
+    ).toHaveLength(1)
+  })
+
   it("handles multiline matchers, shadows, and exact-name dismissal", () => {
     expect(labels("expect(\n  1\n).not.|", "tests")).toContain("toBe")
     expect(labels("const noodle = { custom: true }; noodle.|")).toEqual([
