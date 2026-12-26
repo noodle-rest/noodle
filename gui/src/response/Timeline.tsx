@@ -69,7 +69,7 @@ export function Timeline({
                 {shortMethod(entry.request.method)}
               </span>
               <strong
-                className={entryIsError(entry) ? "s4" : statusClass(status)}
+                className={entryIsError(entry) ? "s5" : statusClass(status)}
               >
                 {entryIsError(entry) ? "ERR" : (status ?? "---")}
               </strong>

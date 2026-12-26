@@ -1,7 +1,7 @@
 /* Panes */
 [data-pane] {
   overflow: hidden;
-  background: var(--backgroundPanel);
+  background: var(--background);
   border: 1px solid var(--line);
   border-radius: 9px;
 }
@@ -183,7 +183,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   overflow: hidden;
   text-overflow: ellipsis;
   background: var(--muted);
-  color: var(--backgroundPanel);
+  color: var(--background);
   font-weight: 500;
 }
 .status > .s2 {
@@ -192,7 +192,10 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .status > .s3 {
   background: var(--info);
 }
-.status > :is(.s4, .s5) {
+.status > .s4 {
+  background: var(--warning);
+}
+.status > .s5 {
   background: var(--error);
 }
 .toolbar {
@@ -218,7 +221,9 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
 .s3 {
   color: var(--info);
 }
-.s4,
+.s4 {
+  color: var(--warning);
+}
 .s5 {
   color: var(--error);
 }

@@ -66,7 +66,7 @@ export function Results({ items }: { items: ResultItem[] }) {
     <ul className="scroll results" tabIndex={-1}>
       {items.map(({ passed, name, detail }, index) => (
         <li key={index}>
-          <strong className={passed ? "s2" : passed === false ? "s4" : "off"}>
+          <strong className={passed ? "s2" : passed === false ? "s5" : "off"}>
             {passed ? "Passed" : passed === false ? "Failed" : "Not run"}
           </strong>
           <span>{name}</span>

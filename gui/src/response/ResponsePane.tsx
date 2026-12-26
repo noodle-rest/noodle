@@ -99,7 +99,7 @@ export function ResponsePane({
                 </span>
               ),
               error: (
-                <span className="s4">
+                <span className="s5">
                   <X aria-label="Failed" /> {failed}
                 </span>
               ),

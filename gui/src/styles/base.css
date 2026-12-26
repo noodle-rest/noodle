@@ -27,7 +27,7 @@ html {
     "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 body {
-  background: var(--backgroundPanel);
+  background: var(--background);
   color: var(--text);
   font:
     14px/21px "Geist Variable",

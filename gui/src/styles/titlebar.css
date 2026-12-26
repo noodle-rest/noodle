@@ -5,7 +5,7 @@
   align-items: center;
   gap: 2px;
   padding: 0 10px;
-  background: var(--backgroundPanel);
+  background: var(--background);
 }
 /* Room for the window buttons, which macOS draws over the page. */
 .mac .titlebar {

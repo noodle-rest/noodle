@@ -5,7 +5,7 @@
   align-items: center;
   gap: 2px;
   padding: 0 8px;
-  background: var(--backgroundPanel);
+  background: var(--background);
 }
 .statusbar div {
   display: flex;
