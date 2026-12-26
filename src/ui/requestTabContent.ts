@@ -9,8 +9,10 @@ export function requestTabContent(
     headers: Object.values(request.headers).some((entry) => entry.enabled),
     params: request.params.some((entry) => entry.enabled),
     pathParams: !!request.pathParams?.some((entry) => entry.enabled),
-    body: !!request.body || !!request.formData?.length || !!request.filePath,
-    auth: request.auth?.type !== undefined && request.auth.type !== "inherit",
+    body:
+      request.bodyType !== "none" &&
+      (!!request.body || !!request.formData?.length || !!request.filePath),
+    auth: !["inherit", "none"].includes(request.auth?.type ?? "inherit"),
     assertions: !!request.assertions?.length,
     captures: Object.keys(request.captures ?? {}).length > 0,
     preScript: !!request.scripts?.pre?.trim(),
