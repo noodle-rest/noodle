@@ -43,8 +43,6 @@ export function Dialog({
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
     dialog.current!.showModal()
-    // Opening focuses Close, which scrolls a long text to its end.
-    if (!confirm) dialog.current!.scrollTop = 0
     return () => before?.focus()
   }, [])
   // Not while it works: the action would finish behind whatever came next.

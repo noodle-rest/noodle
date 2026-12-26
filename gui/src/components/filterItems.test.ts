@@ -1,5 +1,5 @@
 import { expect, it } from "bun:test"
-import { filterItems } from "./filterItems"
+import { filterItems, matchParts } from "./filterItems"
 
 it("matches every word and puts label matches first", () => {
   const items = [
@@ -14,4 +14,18 @@ it("matches every word and puts label matches first", () => {
   expect(labels("auth/")).toEqual(["Log out"])
   expect(labels("nothing")).toEqual([])
   expect(labels("  ")).toHaveLength(3)
+})
+
+it("tells which part of a text matches", () => {
+  expect(matchParts("Edit request", "REQ")).toEqual(["Edit ", "req", "uest"])
+  expect(matchParts("/users/:id", "id use")).toEqual([
+    "/",
+    "use",
+    "rs/:",
+    "id",
+    "",
+  ])
+  expect(matchParts("a.b", ".")).toEqual(["a", ".", "b"])
+  expect(matchParts("users", "u user")).toEqual(["", "user", "s"])
+  expect(matchParts("Ping", " ")).toEqual(["Ping"])
 })

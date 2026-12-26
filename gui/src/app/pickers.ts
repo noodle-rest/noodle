@@ -50,6 +50,11 @@ export function appPickers(app: AppState) {
         shortcut: keyFor("env_editor"),
         run: openEditor,
       }
+  const fromHome = (path: string) =>
+    path.startsWith(settings.home) &&
+    /^[/\\]/.test(path.slice(settings.home.length))
+      ? `~${path.slice(settings.home.length)}`
+      : path
   const pickers: Record<
     Picker,
     () => {
@@ -97,7 +102,10 @@ export function appPickers(app: AppState) {
               ...openActions(app)
                 .filter(({ off }) => !off)
                 .map(({ label, dialog, action }) => ({
-                  label,
+                  // The menus say it with their place.
+                  label: /^(Edit|Duplicate|Delete)$/.test(label)
+                    ? `${label} ${inEditor ? "environment" : "request"}`
+                    : label,
                   shortcut: action && keyFor(action),
                   run: () => ask(dialog),
                 })),
@@ -175,7 +183,9 @@ export function appPickers(app: AppState) {
       placeholder: "Find request",
       items: allRequests(collection?.tree ?? []).map((request) => ({
         label: request.name,
-        detail: parentPath(request.id) || "(root)",
+        // The start is the same in most of them.
+        address: request.url.replace(/^(\$\w+|\w+:\/\/[^/?#]+)(?=[/?#])/, ""),
+        detail: parentPath(request.id),
         keywords: `${request.id} ${request.url}`,
         method: request.method,
         active: request.id === selectedId,
@@ -187,7 +197,7 @@ export function appPickers(app: AppState) {
       stacked: true,
       items: collections.map(({ path, name }) => ({
         label: name,
-        detail: path,
+        detail: fromHome(path),
         active: path === dir,
         run: () => switchCollection({ path, name }),
       })),
@@ -208,7 +218,7 @@ export function appPickers(app: AppState) {
           active: !environment,
           run: () => switchEnvironment(undefined),
         },
-        editorItem,
+        { ...editorItem, apart: true },
       ],
     }),
     themes: () => ({

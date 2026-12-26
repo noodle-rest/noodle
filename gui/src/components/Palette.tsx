@@ -1,15 +1,19 @@
 import { Check, Search } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
-import { filterItems } from "./filterItems"
+import { filterItems, matchParts } from "./filterItems"
 import { useExit } from "./useExit"
 
 export interface PaletteItem {
   label: string
+  /** An address after the label. */
+  address?: string
   detail?: string
   /** Text that also finds the item but is not shown. */
   keywords?: string
   /** Starts a group with this title. */
   group?: string
+  /** Starts after a line. */
+  apart?: boolean
   shortcut?: string
   method?: string
   /** A color shown before the label. */
@@ -36,7 +40,7 @@ export function Palette({
   placeholder: string
   items: PaletteItem[]
   hint?: string
-  /** Shows the details below the labels. */
+  /** Shows the details, which are paths, below the labels. */
   stacked?: boolean
   onHighlight?: (item: PaletteItem) => void
   onClose: () => void
@@ -56,6 +60,10 @@ export function Palette({
   // The items can change while the palette is open.
   const at = Math.min(chosen, Math.max(0, shown.length - 1))
   const marks = items.some((item) => item.active)
+  const found = (text = "") =>
+    matchParts(text, query).map((part, index) =>
+      index % 2 ? <mark key={index}>{part}</mark> : part,
+    )
 
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null
@@ -82,7 +90,8 @@ export function Palette({
   return (
     <dialog
       ref={dialog}
-      className="palette"
+      // What a picker previews keeps its real colors behind it.
+      className={onHighlight ? "palette previews" : "palette"}
       aria-label={placeholder}
       // By hand: the browser would hide it at once.
       onCancel={(event) => {
@@ -133,16 +142,9 @@ export function Palette({
         ref={list}
       >
         {shown.map((item, index) => {
-          const mark = marks && (
-            <span
-              className="palette-mark"
-              {...(item.active && { role: "img", "aria-label": "Current" })}
-            >
-              {item.active && <Check />}
-            </span>
-          )
           return (
             <div key={index} role="presentation">
+              {item.apart && !query.trim() && <hr />}
               {item.group && !query.trim() && (
                 <div className="palette-group" role="presentation">
                   {item.group}
@@ -157,7 +159,11 @@ export function Palette({
                 onMouseMove={() => highlight(index)}
                 onClick={() => run(item)}
               >
-                {item.swatches && mark}
+                {marks && (
+                  <span className="palette-mark">
+                    {item.active && <Check role="img" aria-label="Current" />}
+                  </span>
+                )}
                 {item.dot && (
                   <span className="dot" style={{ background: item.dot }} />
                 )}
@@ -166,8 +172,11 @@ export function Palette({
                     {shortMethod(item.method)}
                   </span>
                 )}
-                <span className="palette-label">{item.label}</span>
-                <span className="palette-detail">{item.detail}</span>
+                <span className="palette-label">{found(item.label)}</span>
+                {item.address && <code>{found(item.address)}</code>}
+                <span className="palette-detail">
+                  <bdi>{found(item.detail)}</bdi>
+                </span>
                 {item.swatches && (
                   <span className="swatches" aria-hidden>
                     {item.swatches.map((color, i) => (
@@ -176,7 +185,6 @@ export function Palette({
                   </span>
                 )}
                 {item.shortcut && <kbd>{item.shortcut}</kbd>}
-                {!item.swatches && mark}
               </div>
             </div>
           )

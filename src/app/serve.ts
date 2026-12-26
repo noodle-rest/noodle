@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { access, readFile } from "node:fs/promises"
+import { homedir } from "node:os"
 import { basename, join } from "node:path"
 import pkg from "../../package.json" with { type: "json" }
 import {
@@ -424,6 +425,8 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const { theme, layout, collections } = loadConfig(getNoodleConfigDir())
       return {
         version: pkg.version,
+        /** Shortens the paths that people read. */
+        home: homedir(),
         theme,
         layout,
         ...(await changedKeybinds()),
