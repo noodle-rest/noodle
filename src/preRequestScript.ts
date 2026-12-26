@@ -592,14 +592,7 @@ export type ScriptPersistenceOutcome = {
   error?: ScriptExecutionError
 }
 
-export function scriptExecutionSucceeded(
-  result: ScriptExecutionResult,
-): boolean {
-  return (
-    result.success &&
-    !result.persistence?.some((outcome) => outcome.status === "failed")
-  )
-}
+export { scriptExecutionSucceeded } from "./executionStatus"
 
 export type PreRequestScriptResult = {
   request: SubstitutedRequest

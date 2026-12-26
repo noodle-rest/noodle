@@ -1,5 +1,4 @@
 import type { Auth, OAuth2AdditionalParameter } from "../schema"
-import type { SelectItem } from "./Select"
 
 export interface AuthFieldDef {
   row: number
@@ -7,12 +6,12 @@ export interface AuthFieldDef {
   field: string
   kind: "text" | "select" | "boolean" | "parameters"
   isSecret: boolean
-  items?: SelectItem[]
+  items?: { id: string; label: string }[]
   description?: string
   required?: boolean
 }
 
-const select = (values: readonly string[]): SelectItem[] =>
+const select = (values: readonly string[]): AuthFieldDef["items"] =>
   values.map((value) => ({
     id: value,
     label: value

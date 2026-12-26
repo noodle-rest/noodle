@@ -1,0 +1,860 @@
+import { createHash } from "node:crypto"
+import { access, readFile } from "node:fs/promises"
+import { basename, join } from "node:path"
+import pkg from "../../package.json" with { type: "json" }
+import {
+  CONFIG_FILE_NAME,
+  loadConfig,
+  saveConfig,
+  type NoodleConfig,
+} from "../config"
+import { slugify } from "../converters/shared"
+import { env } from "../env"
+import {
+  cloneEnvironmentWithSecrets,
+  deleteEnvironmentWithSecrets,
+  environmentDraft,
+  newVarId,
+  saveEnvironmentDraft,
+} from "../env/edit"
+import { listEnvironmentsWithColors } from "../env/listWithColors"
+import { STREAM_RETAIN_LIMIT } from "../executionBounds"
+import { executionStatus, type ExecutionStatus } from "../executionResults"
+import { acquireFileLock } from "../fileLock"
+import {
+  DEFAULT_TIMELINE_MAX_ENTRIES,
+  deleteRequest,
+  filestore,
+  flushTimelines,
+  loadSettings,
+  loadTimeline,
+  loadTimelineBody,
+  moveTimeline,
+  renameTimelineEnvironment,
+  saveFolder,
+  saveRequest,
+  saveSettings,
+  saveTimelineEntry,
+} from "../filestore"
+import { lang } from "../lang"
+import { takeSystemProxyFromEnv } from "../proxy"
+import { validateId, validateRequestBasename } from "../requestId"
+import { executeRequestLifecycle } from "../requestLifecycle"
+import { responseByteSize, responseContentType } from "../responseBody"
+import { RunScope } from "../runScope"
+import { loadAppProxyCredentials } from "../secrets"
+import type {
+  Environment,
+  NetworkEvent,
+  Request,
+  Response,
+  SecretStatus,
+  TimelineBodyRef,
+} from "../schema"
+import { createScriptSourceResolver } from "../scriptSourceResolver"
+import { buildTimelineEntry } from "../timelineEntry"
+import { validateJsonContent } from "../ui/editor/jsonValidation"
+import {
+  keybindOverrides,
+  parseOverrides,
+  type KeybindOverrides,
+} from "../ui/keybind"
+import { KEYBINDS_FILE_NAME } from "../ui/keybindConfig"
+import { listPathCompletions } from "../ui/path-completion/pathCompletion"
+import {
+  loadExpandedFolders,
+  loadLastRequest,
+  loadUIState,
+  saveExpandedFolders,
+  saveLastRequest,
+  saveUIState,
+  type TabPrefs,
+} from "../ui/tabs/uiState"
+import { getNoodleConfigDir, validateFilenameSegment } from "../userPath"
+import * as yaml from "../yaml"
+import {
+  closeCookieJar,
+  collectionTree,
+  cookieJarFor,
+  environmentFor,
+  errorMessage,
+  persistResponseCaptures,
+  persistScriptChanges,
+  proxyPolicyFor,
+  requireCollectionRoot,
+  tlsPolicyFor,
+} from "./services"
+
+const PROGRESS_MS = 200
+
+export type ServeEvent = {
+  event: "progress"
+  id: number
+  status: number
+  bytes: number
+}
+
+export interface SendResult {
+  status: "done" | "cancelled" | "error"
+  error?: string
+  // Unredacted, like the TUI: the peer is the user's own app.
+  response?: Omit<Response, "bodyBytes"> & { size: number; contentType: string }
+  network?: NetworkEvent[]
+  execution: Awaited<ReturnType<typeof executeRequestLifecycle>>["execution"]
+  /** One mark for all checks and scripts, or null without any. */
+  executionStatus: ExecutionStatus | null
+  warnings: string[]
+}
+
+export interface OpenRequest {
+  request: Request
+  // Identifies the file content, so a save can detect a change on disk.
+  version: string
+}
+
+export interface EnvironmentRow {
+  name: string
+  /** Empty for a stored secret: its value leaves noodle only through revealSecret. */
+  value: string
+  enabled: boolean
+  type: "text" | "secret"
+  /** The name in the file, for a row that comes from it. */
+  origin?: string
+  /** Where the value of a secret in the file comes from. */
+  status?: SecretStatus
+}
+
+export interface EnvironmentFile {
+  name: string
+  color?: string
+  rows: EnvironmentRow[]
+  version: string
+}
+
+class ServeError extends Error {
+  constructor(
+    message: string,
+    readonly code: "conflict",
+  ) {
+    super(message)
+  }
+}
+
+const requestPath = (root: string, id: string) => {
+  validateId(id)
+  validateRequestBasename(id)
+  return join(root, `${id}.yml`)
+}
+
+/** The keys that differ from the terminal app's defaults, or why they cannot be read. */
+async function changedKeybinds(): Promise<{
+  keybinds: KeybindOverrides
+  keybindError?: string
+}> {
+  const file = join(getNoodleConfigDir(), KEYBINDS_FILE_NAME)
+  try {
+    const saved = (await exists(file))
+      ? yaml.load(await readFile(file, "utf8"))
+      : {}
+    const names = (saved ?? {}) as Record<string, unknown>
+    return { keybinds: keybindOverrides(parseOverrides(names)) }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    return { keybinds: {}, keybindError: `${KEYBINDS_FILE_NAME}: ${reason}` }
+  }
+}
+
+// The disk lists them in another order after each save.
+const byName = (a: string, b: string) => a.localeCompare(b)
+
+const environmentsIn = (root: string) => join(root, ".environments")
+
+const loadWithoutVault = (root: string, name: string) =>
+  env.loadEnvironment(environmentsIn(root), name, {
+    resolveSecrets: false,
+  })
+
+const secretNames = ({ secretVars = {} }: Environment) =>
+  Object.keys(secretVars).filter((name) => secretVars[name] !== "disabled")
+
+/** Names only; undefined for a file that cannot be read. */
+async function variableNames(root: string, name: string) {
+  const loaded = await loadWithoutVault(root, name).catch(() => undefined)
+  return loaded && [...Object.keys(loaded.vars), ...secretNames(loaded)]
+}
+
+/** The environment, with secret values that must not leave noodle, and its file. */
+async function readEnvironment(
+  root: string,
+  name: string,
+  options?: { resolveSecrets: boolean },
+) {
+  const dir = environmentsIn(root)
+  validateFilenameSegment(name)
+  // First, so that a change while the vault answers shows as a conflict later.
+  const text = await readFile(join(dir, `${name}.env`), "utf8")
+  const loaded = environmentDraft(await env.loadEnvironment(dir, name, options))
+  const file: EnvironmentFile = {
+    name,
+    color: loaded.draft.color,
+    rows: loaded.draft.varRows.map((row) => ({
+      name: row.key,
+      value: row.secret ? "" : row.value,
+      enabled: row.enabled,
+      type: row.secret ? "secret" : "text",
+      origin: row.key,
+      status: row.secretStatus,
+    })),
+    version: createHash("sha256").update(text).digest("hex"),
+  }
+  return { ...loaded, file }
+}
+
+async function readRequest(root: string, id: string): Promise<OpenRequest> {
+  const text = await readFile(requestPath(root, id), "utf8")
+  return {
+    request: lang.parseRequest(id, text),
+    version: createHash("sha256").update(text).digest("hex"),
+  }
+}
+
+/** Two windows must not both find the same version and then both write. */
+async function withRequestLock<T>(root: string, change: () => Promise<T>) {
+  const lock = await acquireFileLock(join(root, ".noodle", "requests"), {
+    lockTimeoutMs: 5000,
+    minBackoffMs: 10,
+    maxBackoffMs: 50,
+    recoverDeadOwner: true,
+  })
+  try {
+    return await change()
+  } finally {
+    await lock.release()
+  }
+}
+
+async function assertUnchanged(root: string, id: string, version?: string) {
+  if (version === undefined) return
+  const current = await readRequest(root, id).catch(() => null)
+  if (current?.version !== version)
+    throw new ServeError(
+      "The request changed on disk. Save or discard your changes first.",
+      "conflict",
+    )
+}
+
+async function assertNotHook(root: string, id: string) {
+  const { hooks } = await loadSettings(root)
+  for (const [stage, hook] of Object.entries(hooks ?? {}))
+    if (hook === id)
+      throw new Error(
+        `Unassign the ${stage} hook in the collection settings first`,
+      )
+}
+
+function childPath(parent: string, name: string): string {
+  const base = slugify(name)
+  if (!base) throw new Error("Enter a name with letters or numbers")
+  const path = parent ? `${parent}/${base}` : base
+  validateId(path)
+  return path
+}
+
+async function saveNew(root: string, request: Request) {
+  await saveRequest(root, request, { overwrite: false }).catch((error) => {
+    if (error.cause?.code !== "EEXIST") throw error
+    throw new Error(`"${request.id}" already exists`, { cause: error })
+  })
+}
+
+async function assertNewEnvironment(dir: string, name: string) {
+  if (!name) throw new Error("Environment name is required")
+  if ((await env.listEnvironments(dir)).includes(name))
+    throw new Error(`An environment named "${name}" already exists`)
+}
+
+// "requests.send: ..." names the function, which means nothing in a window.
+const plainMessage = (error: unknown) =>
+  errorMessage(error).replace(/^[a-z]+\.[a-zA-Z]+: /, "")
+
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  )
+
+export function createServer(emit: (event: ServeEvent) => void) {
+  const systemProxy = takeSystemProxyFromEnv()
+  const sends = new Map<number, AbortController>()
+
+  async function send(
+    params: { dir: string; request: Request; environment?: string },
+    id: number,
+  ): Promise<SendResult> {
+    const { request } = params
+    const controller = new AbortController()
+    sends.set(id, controller)
+    const sentAt = Date.now()
+    const warnings: string[] = []
+    let cookieAccess: Awaited<ReturnType<typeof cookieJarFor>> | undefined
+    try {
+      const root = await requireCollectionRoot(params.dir)
+      validateId(request.id)
+      const collection = await filestore.loadCollection(root)
+      const settings = await loadSettings(root)
+      const environment = await environmentFor(root, params.environment)
+      const proxyPolicy = await proxyPolicyFor(
+        root,
+        settings,
+        false,
+        systemProxy,
+      )
+      const tlsPolicy = await tlsPolicyFor(root, settings, false)
+      cookieAccess = await cookieJarFor(root, settings, getNoodleConfigDir())
+      const runScope = new RunScope()
+      let reportedAt = 0
+      const lifecycle = await executeRequestLifecycle({
+        request,
+        runScope,
+        environment,
+        collection,
+        requestPath: request.id,
+        scriptSources: createScriptSourceResolver(root, true),
+        consoleTiming: true,
+        persistScriptChanges: (intents) =>
+          persistScriptChanges(intents, environment?.name, root),
+        persistCaptures: (prepared, rawCaptures, execution) =>
+          persistResponseCaptures(
+            prepared,
+            rawCaptures,
+            execution,
+            environment?.name,
+            root,
+          ),
+        transport: {
+          signal: controller.signal,
+          proxyPolicy,
+          tlsPolicy,
+          cookies: cookieAccess.jar,
+          collectionDir: root,
+          oauthMode: "interactive",
+          maxStreamBytes: STREAM_RETAIN_LIMIT,
+          onBodyProgress: ({ status, bytes }) => {
+            if (Date.now() - reportedAt < PROGRESS_MS) return
+            reportedAt = Date.now()
+            emit({ event: "progress", id, status, bytes })
+          },
+        },
+      })
+      const response =
+        lifecycle.status === "error" ? undefined : lifecycle.response
+      const { execution } = lifecycle
+      const historyLimit =
+        settings.timelineMaxEntries ?? DEFAULT_TIMELINE_MAX_ENTRIES
+      const save = async () => {
+        if (historyLimit === 0) return
+        // The proxy in use is covered by the lifecycle; the global one may differ.
+        const appProxy = await loadAppProxyCredentials(
+          loadConfig(getNoodleConfigDir()).proxy,
+        )
+        // shortcut: history is locked only inside this process, so two apps that send
+        // the same request at the same moment can lose its history; use acquireFileLock.
+        await saveTimelineEntry(
+          root,
+          request.id,
+          buildTimelineEntry(
+            lifecycle.request,
+            lifecycle.status === "done"
+              ? { status: "done", response: lifecycle.response, execution }
+              : {
+                  status: lifecycle.status,
+                  error: lifecycle.error,
+                  response,
+                  execution,
+                },
+            environment?.name,
+            environment,
+            [
+              ...Object.values(appProxy).filter(Boolean),
+              ...lifecycle.secretValues,
+              ...runScope.secretValues(),
+            ],
+            lifecycle.prepared !== undefined,
+          ),
+          historyLimit,
+          sentAt,
+        )
+      }
+      await save().catch(() => warnings.push("Failed to save request history"))
+      return {
+        status: lifecycle.status,
+        ...(lifecycle.status !== "done" && {
+          error: plainMessage(lifecycle.error),
+        }),
+        ...(response && {
+          response: {
+            ...response,
+            size: responseByteSize(response),
+            contentType: responseContentType(response.headers),
+          },
+        }),
+        network:
+          response?.network ??
+          (lifecycle.status !== "done"
+            ? (lifecycle.error as { network?: NetworkEvent[] }).network
+            : undefined),
+        execution,
+        executionStatus: executionStatus(execution),
+        warnings,
+      }
+    } finally {
+      // Closing writes the jar, so its warnings are complete only afterwards.
+      await closeCookieJar(cookieAccess?.jar)
+      warnings.push(
+        ...(cookieAccess?.jar?.warnings ?? cookieAccess?.warnings ?? []),
+      )
+      sends.delete(id)
+    }
+  }
+
+  const methods = {
+    async settings() {
+      const { theme, layout, collections } = loadConfig(getNoodleConfigDir())
+      return {
+        version: pkg.version,
+        theme,
+        layout,
+        ...(await changedKeybinds()),
+        collections: await Promise.all(
+          collections.map(async (path) => ({
+            path,
+            name:
+              (await loadSettings(path).catch(() => null))?.name ??
+              basename(path),
+          })),
+        ),
+      }
+    },
+
+    // shortcut: a running TUI keeps its own copy of the config, and its next change
+    // replaces this one; watch the file when themes are shared live.
+    async configure(change: Partial<Pick<NoodleConfig, "theme" | "layout">>) {
+      const dir = getNoodleConfigDir()
+      const file = join(dir, CONFIG_FILE_NAME)
+      // loadConfig reads a broken file as empty, and saving that would lose it.
+      if (await exists(file)) {
+        const saved = yaml.load(await readFile(file, "utf8"))
+        if (!saved || typeof saved !== "object")
+          throw new Error(`${CONFIG_FILE_NAME} could not be read`)
+      }
+      const { theme, layout } = change
+      saveConfig(dir, {
+        ...loadConfig(dir),
+        ...(theme && { theme }),
+        ...(layout && { layout }),
+      })
+    },
+
+    async setEnvironment(params: { dir: string; environment?: string }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { environment } = params
+      await environmentFor(root, environment)
+      await saveSettings(root, { ...(await loadSettings(root)), environment })
+    },
+
+    async open({ dir }: { dir: string }) {
+      const root = await requireCollectionRoot(dir)
+      // Loading can upgrade the collection, so the settings are read after it.
+      const collection = await filestore.loadCollection(root)
+      const settings = await loadSettings(root)
+      return {
+        tree: collectionTree(collection.items),
+        environments: await Promise.all(
+          (await listEnvironmentsWithColors(environmentsIn(root)))
+            .toSorted((a, b) => byName(a.name, b.name))
+            .map(async (item) => ({
+              ...item,
+              variables: await variableNames(root, item.name),
+            })),
+        ),
+        environment: settings.environment,
+        tlsVerify: settings.tls?.verify ?? true,
+        lastRequest: await loadLastRequest(root),
+        expandedFolders: [...(await loadExpandedFolders(root))],
+        tabs: Object.fromEntries(await loadUIState(root)),
+      }
+    },
+
+    // The TUI reads the same state, so either app reopens where the other left.
+    async remember(params: {
+      dir: string
+      lastRequest?: string
+      expandedFolders?: string[]
+      /** The open tabs of these requests; the others keep theirs. */
+      tabs?: Record<string, TabPrefs>
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      if (params.lastRequest !== undefined)
+        await saveLastRequest(root, params.lastRequest)
+      if (params.expandedFolders)
+        await saveExpandedFolders(root, new Set(params.expandedFolders))
+      if (params.tabs)
+        await saveUIState(root, new Map(Object.entries(params.tabs)))
+    },
+
+    async environment({ dir, name }: { dir: string; name: string }) {
+      const root = await requireCollectionRoot(dir)
+      return (await readEnvironment(root, name)).file
+    },
+
+    /** The value of one secret, for a person who asks to see it. */
+    async revealSecret(params: { dir: string; name: string; secret: string }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { draft } = await readEnvironment(root, params.name)
+      const row = draft.varRows.find(({ key }) => key === params.secret)
+      if (!row?.secret || !row.value)
+        throw new Error(`"${params.secret}" has no stored value`)
+      return row.value
+    },
+
+    // Without a version, the save replaces whatever is on disk.
+    async saveEnvironment(params: {
+      dir: string
+      name: string
+      draft: Pick<EnvironmentFile, "name" | "color" | "rows">
+      version?: string
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const dir = environmentsIn(root)
+      const { version } = params
+      const from = params.name
+      validateFilenameSegment(from)
+      const to = params.draft.name.trim()
+      if (!to) throw new Error("Environment name is required")
+      let warning: string | undefined
+      const saved = await env.withEnvironmentLock(dir, async () => {
+        const read = (await exists(join(dir, `${from}.env`)))
+          ? await readEnvironment(root, from)
+          : null
+        if (version !== undefined && read?.file.version !== version)
+          throw new ServeError("The environment changed on disk.", "conflict")
+        const original = read?.original ?? null
+        if (to !== from) await assertNewEnvironment(dir, to)
+        const varRows = params.draft.rows.map((row) => {
+          const key = row.name.trim()
+          if (!key) throw new Error("Enter a name for each variable")
+          const before = original?.varRows.find((it) => it.key === row.origin)
+          // Only the app knows which values it did not see: this row can have
+          // become a secret on disk since then.
+          const unseen = !!row.status && !row.value
+          if (unseen && !before)
+            throw new Error(`Enter the value of "${key}", which is gone`)
+          const value = unseen ? before!.value : row.value
+          const status = before?.secretStatus ?? "missing"
+          return {
+            id: before?.id ?? newVarId(),
+            key,
+            value,
+            enabled: row.enabled,
+            secret: row.type === "secret",
+            secretStatus: !row.enabled
+              ? ("disabled" as const)
+              : status === "disabled"
+                ? ("missing" as const)
+                : status,
+            valueChanged: before?.secret && value !== before.value,
+          }
+        })
+        await saveEnvironmentDraft(
+          dir,
+          { name: to, color: params.draft.color, varRows },
+          original,
+        )
+        return readEnvironment(root, to).catch(() => {
+          // The save is done, so this must not look like a failed one.
+          warning = `Saved ${to}, but its stored secrets could not be read`
+          return readEnvironment(root, to, { resolveSecrets: false })
+        })
+      })
+      if (to !== from) {
+        // The rename is done, so a failure here must not look like a failed save.
+        const activate = async () => {
+          const settings = await loadSettings(root)
+          if (settings.environment === from)
+            await saveSettings(root, { ...settings, environment: to })
+        }
+        await activate().catch(() => {
+          warning = `Renamed ${from} to ${to}, but the settings could not be updated`
+        })
+        await renameTimelineEnvironment(root, from, to).catch(() => {
+          warning = `Renamed ${from} to ${to}, but some saved history still has the old name`
+        })
+      }
+      return { ...saved.file, warning }
+    },
+
+    async createEnvironment(params: {
+      dir: string
+      name: string
+      color?: string
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const dir = environmentsIn(root)
+      const name = params.name.trim()
+      await assertNewEnvironment(dir, name)
+      const { color } = params
+      await env.saveEnvironment(
+        dir,
+        { name, vars: {}, color },
+        { mode: "create" },
+      )
+      return { name }
+    },
+
+    async cloneEnvironment(params: {
+      dir: string
+      source: string
+      name: string
+      copySecrets: boolean
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const dir = environmentsIn(root)
+      const name = params.name.trim()
+      await assertNewEnvironment(dir, name)
+      const { source, copySecrets } = params
+      await cloneEnvironmentWithSecrets(dir, source, name, copySecrets)
+      return { name }
+    },
+
+    async deleteEnvironment({ dir, name }: { dir: string; name: string }) {
+      const root = await requireCollectionRoot(dir)
+      const environments = environmentsIn(root)
+      await deleteEnvironmentWithSecrets(environments, name)
+      const settings = await loadSettings(root)
+      if (settings.environment !== name) return
+      const [environment] = (await env.listEnvironments(environments)).toSorted(
+        byName,
+      )
+      await saveSettings(root, { ...settings, environment })
+    },
+
+    /** Why a JSON body would not be valid when sent; the values stay in noodle. */
+    async bodyProblem(params: {
+      dir: string
+      environment?: string
+      body: string
+    }) {
+      const { dir, environment, body } = params
+      if (!environment) return validateJsonContent(body, null, true)
+      const root = await requireCollectionRoot(dir)
+      const loaded = await loadWithoutVault(root, environment)
+      // A secret counts as a value that fits, because only the vault knows it.
+      const secrets = secretNames(loaded).map((name) => [name, "0"])
+      const vars = { ...loaded.vars, ...Object.fromEntries(secrets) }
+      return validateJsonContent(body, { ...loaded, vars }, true)
+    },
+
+    /** Files and folders below the home folder that complete an `@/` path. */
+    async paths({ value }: { value: string }) {
+      return listPathCompletions(value, { kind: "file" })
+    },
+
+    async get({ dir, id }: { dir: string; id: string }) {
+      return readRequest(await requireCollectionRoot(dir), id)
+    },
+
+    // Without a version, the save replaces whatever is on disk.
+    async save(params: { dir: string; request: Request; version?: string }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { request, version } = params
+      validateId(request.id)
+      // Reject a draft that Noodle could not read back.
+      lang.parseRequest(request.id, lang.serializeRequest(request))
+      return withRequestLock(root, async () => {
+        await assertUnchanged(root, request.id, version)
+        await saveRequest(root, request)
+        return readRequest(root, request.id)
+      })
+    },
+
+    async create(params: {
+      dir: string
+      folder: string
+      name: string
+      request: Partial<Omit<Request, "id" | "name">>
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const request: Request = {
+        method: "GET",
+        url: "",
+        timeout: 0,
+        followRedirects: true,
+        maxRedirects: 5,
+        headers: {},
+        params: [],
+        pathParams: [],
+        auth: { type: "inherit" },
+        bodyType: "none",
+        body: "",
+        ...params.request,
+        id: childPath(params.folder, params.name),
+        name: params.name.trim(),
+      }
+      lang.parseRequest(request.id, lang.serializeRequest(request))
+      await saveNew(root, request)
+      return { id: request.id }
+    },
+
+    async createFolder(params: { dir: string; parent: string; name: string }) {
+      const root = await requireCollectionRoot(params.dir)
+      const path = childPath(params.parent, params.name)
+      // Saving over a folder would drop its headers, auth, and scripts.
+      if (await exists(join(root, path)))
+        throw new Error(`"${path}" already exists`)
+      await saveFolder(root, {
+        id: path.slice(path.lastIndexOf("/") + 1),
+        name: params.name.trim(),
+        path,
+        children: [],
+      })
+      return { path }
+    },
+
+    // The version belongs to an open draft, which would hide a change on disk.
+    async rename(params: {
+      dir: string
+      id: string
+      name: string
+      /** Where the request goes; without it, the request stays in its folder. */
+      folder?: string
+      request?: Partial<
+        Pick<Request, "method" | "url" | "params" | "pathParams">
+      >
+      version?: string
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { id } = params
+      return withRequestLock(root, async () => {
+        await assertUnchanged(root, id, params.version)
+        const { request } = await readRequest(root, id)
+        const slash = id.lastIndexOf("/")
+        const { folder = slash < 0 ? "" : id.slice(0, slash) } = params
+        const newId = childPath(folder, params.name)
+        const renamed = {
+          ...request,
+          ...params.request,
+          id: newId,
+          name: params.name.trim(),
+        }
+        lang.parseRequest(newId, lang.serializeRequest(renamed))
+        if (newId === id) {
+          await saveRequest(root, renamed)
+          return { id }
+        }
+        await assertNotHook(root, id)
+        await saveNew(root, renamed)
+        await deleteRequest(root, id)
+        return moveTimeline(root, id, newId).then(
+          () => ({ id: newId }),
+          () => ({ id: newId, warning: "Its history could not be moved" }),
+        )
+      })
+    },
+
+    async remove({ dir, id }: { dir: string; id: string }) {
+      const root = await requireCollectionRoot(dir)
+      requestPath(root, id)
+      await withRequestLock(root, async () => {
+        await assertNotHook(root, id)
+        await deleteRequest(root, id)
+      })
+    },
+
+    async timeline({ dir, id }: { dir: string; id: string }) {
+      validateId(id)
+      return loadTimeline(await requireCollectionRoot(dir), id)
+    },
+
+    async timelineBody(params: {
+      dir: string
+      id: string
+      ref: TimelineBodyRef
+    }) {
+      validateId(params.id)
+      return loadTimelineBody(
+        await requireCollectionRoot(params.dir),
+        params.id,
+        params.ref,
+      )
+    },
+
+    send,
+
+    async cancel({ id }: { id: number }) {
+      sends.get(id)?.abort()
+    },
+  }
+
+  return {
+    methods,
+    close() {
+      for (const controller of sends.values()) controller.abort()
+    },
+  }
+}
+
+export type ServeMethods = ReturnType<typeof createServer>["methods"]
+
+/** One JSON message per line: `{ id, method, params }` in, `{ id, result | error }` out. */
+export async function runServe(): Promise<void> {
+  // Ctrl+C in the terminal of the app also reaches this process. The app then
+  // closes stdin, which stops it without cutting off a save.
+  for (const signal of ["SIGINT", "SIGHUP"]) process.on(signal, () => {})
+  // Stdout carries only protocol messages.
+  console.log = console.error
+  const write = (message: object) =>
+    void process.stdout.write(`${JSON.stringify(message)}\n`)
+  const server = createServer(write)
+  const running = new Set<Promise<void>>()
+
+  const handle = async (line: string) => {
+    let id: number | null = null
+    try {
+      const message = JSON.parse(line)
+      id = message.id
+      if (!Object.hasOwn(server.methods, message.method))
+        throw new Error(`Unknown method: ${message.method}`)
+      const method = server.methods[message.method as keyof ServeMethods] as (
+        params: unknown,
+        id: unknown,
+      ) => Promise<unknown>
+      write({ id, result: (await method(message.params ?? {}, id)) ?? null })
+    } catch (error) {
+      write({
+        id,
+        error: {
+          message: plainMessage(error),
+          ...(error instanceof ServeError && { code: error.code }),
+        },
+      })
+    }
+  }
+
+  const decoder = new TextDecoder()
+  let pending = ""
+  for await (const chunk of Bun.stdin.stream()) {
+    const lines = decoder.decode(chunk, { stream: true }).split("\n")
+    lines[0] = pending + lines[0]
+    pending = lines.pop()!
+    for (const line of lines) {
+      if (!line.trim()) continue
+      const task = handle(line).finally(() => running.delete(task))
+      running.add(task)
+    }
+  }
+  // The app is gone: stop its requests, but finish saving their history.
+  server.close()
+  await Promise.all(running)
+  await flushTimelines()
+  process.exit(0)
+}

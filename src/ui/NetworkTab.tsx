@@ -2,25 +2,15 @@ import type { NetworkEvent, Response } from "../schema"
 import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core"
 import { useRef, useState, type RefObject } from "react"
 import { useTheme } from "./theme"
-import { formatPhase, responseMetricRows, timingWaterfall } from "./format"
+import {
+  formatPhase,
+  networkEventColor,
+  responseMetricRows,
+  timingWaterfall,
+} from "./format"
 
 // Every group starts its values in the same column.
 const LABEL_WIDTH = 11
-
-function eventColor(event: NetworkEvent, theme: ReturnType<typeof useTheme>) {
-  if (event.type === "error") return theme.error
-  if (
-    event.type === "redirect" ||
-    event.message?.startsWith("TLS verification disabled") ||
-    (event.type === "tls" && event.message?.endsWith("not verified"))
-  )
-    return theme.warning
-  if (event.type === "response" || event.type === "complete")
-    return theme.success
-  if (event.type === "request") return theme.primary
-  if (event.type === "proxy" || event.type === "auth") return theme.info
-  return theme.textMuted
-}
 
 export function NetworkTab({
   events,
@@ -60,7 +50,7 @@ export function NetworkTab({
       >
         {`${Math.round(event.timeMs)}ms`}
       </text>
-      <text fg={eventColor(event, theme)}>{event.message}</text>
+      <text fg={theme[networkEventColor(event)]}>{event.message}</text>
     </box>
   ))
 

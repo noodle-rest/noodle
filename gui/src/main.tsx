@@ -1,0 +1,26 @@
+import { LucideProvider } from "lucide-react"
+import { createRoot } from "react-dom/client"
+import "@fontsource-variable/geist"
+import "@fontsource-variable/geist-mono"
+import { App } from "./App"
+import { call } from "./noodle"
+import "./styles.css"
+import { applyTheme } from "./theme"
+
+const root = createRoot(document.getElementById("root")!)
+try {
+  const settings = await call("settings", undefined)
+  applyTheme(settings.theme)
+  root.render(
+    <LucideProvider size={16}>
+      <App initial={settings} />
+    </LucideProvider>,
+  )
+} catch (error) {
+  applyTheme(null)
+  root.render(
+    <p className="error" role="alert">
+      {error instanceof Error ? error.message : String(error)}
+    </p>,
+  )
+}

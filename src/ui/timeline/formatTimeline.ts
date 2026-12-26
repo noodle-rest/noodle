@@ -1,6 +1,6 @@
 import type { TimelineEntry, Method } from "../../schema"
 import { REDACTED } from "../../secrets/redact"
-import { executionStatus, type ExecutionStatus } from "../../executionResults"
+import { executionStatus, type ExecutionStatus } from "../../executionStatus"
 import { formatTransferSize } from "../format"
 
 /** Entries from before IDs were saved are found by their time. */

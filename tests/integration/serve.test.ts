@@ -1,0 +1,522 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test"
+import { existsSync } from "node:fs"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type { ServeMethods } from "../../src/app/serve"
+import type { Request } from "../../src/schema"
+
+let home: string
+let dir: string
+let http: ReturnType<typeof Bun.serve>
+let child: Bun.Subprocess<"pipe", "pipe", "inherit">
+let entered: PromiseWithResolvers<void>
+let nextId: number
+let waiting: Map<number, PromiseWithResolvers<unknown>>
+
+function call<K extends keyof ServeMethods>(
+  method: K,
+  params?: Parameters<ServeMethods[K]>[0],
+  id = ++nextId,
+): ReturnType<ServeMethods[K]> {
+  const answer = Promise.withResolvers<unknown>()
+  waiting.set(id, answer)
+  child.stdin.write(`${JSON.stringify({ id, method, params })}\n`)
+  child.stdin.flush()
+  return answer.promise as ReturnType<ServeMethods[K]>
+}
+
+async function readAnswers(stdout: ReadableStream<Uint8Array>) {
+  let pending = ""
+  const decoder = new TextDecoder()
+  for await (const chunk of stdout) {
+    const lines = (pending + decoder.decode(chunk, { stream: true })).split(
+      "\n",
+    )
+    pending = lines.pop()!
+    for (const line of lines) {
+      const { id, event, result, error } = JSON.parse(line)
+      if (event) continue
+      if (error)
+        waiting
+          .get(id)!
+          .reject(Object.assign(new Error(error.message), { code: error.code }))
+      else waiting.get(id)!.resolve(result)
+    }
+  }
+}
+
+const requestFile = (id: string) => join(dir, `${id}.yml`)
+
+beforeEach(async () => {
+  home = await mkdtemp(join(tmpdir(), "noodle-serve-home-"))
+  dir = join(home, "collection")
+  await mkdir(join(dir, "users"), { recursive: true })
+  await mkdir(join(dir, ".environments"))
+  entered = Promise.withResolvers()
+  http = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(request) {
+      const { pathname } = new URL(request.url)
+      if (pathname === "/slow") {
+        entered.resolve()
+        await new Promise((resolve) =>
+          request.signal.addEventListener("abort", resolve),
+        )
+      }
+      if (pathname === "/image")
+        return new Response(new Uint8Array([137, 80, 0, 1]), {
+          headers: { "content-type": "image/png" },
+        })
+      return Response.json({
+        path: pathname,
+        body: await request.text(),
+        token: request.headers.get("authorization"),
+      })
+    },
+  })
+  await writeFile(
+    join(dir, "settings.yml"),
+    "schema_version: 2\nenvironment: local\ncookies:\n  enabled: false\nhooks:\n  setup: users/get\n",
+  )
+  await writeFile(
+    join(dir, ".environments", "local.env"),
+    `base_url=http://127.0.0.1:${http.port}\n`,
+  )
+  await writeFile(
+    requestFile("users/get"),
+    "name: Get user\nmethod: GET\nurl: $base_url/user\nauth:\n  type: bearer\n  token: serve-secret-token\n",
+  )
+  await writeFile(
+    requestFile("ping"),
+    "name: Ping\nmethod: GET\nurl: $base_url/ping\n",
+  )
+  nextId = 0
+  waiting = new Map()
+  child = Bun.spawn([process.execPath, "src/app/cli.ts", "serve"], {
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "inherit",
+    env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: "1" },
+  })
+  void readAnswers(child.stdout)
+})
+
+afterEach(async () => {
+  child.stdin.end()
+  expect(await child.exited).toBe(0)
+  http.stop(true)
+  await rm(home, { recursive: true, force: true })
+})
+
+describe("noodle serve", () => {
+  it("opens a collection and remembers the last request", async () => {
+    await call("remember", {
+      dir,
+      lastRequest: "ping",
+      expandedFolders: ["users"],
+    })
+    expect(await call("open", { dir })).toMatchObject({
+      tree: [
+        { type: "folder", path: "users", children: [{ id: "users/get" }] },
+        { type: "request", id: "ping" },
+      ],
+      environments: [{ name: "local" }],
+      environment: "local",
+      lastRequest: "ping",
+      expandedFolders: ["users"],
+    })
+  })
+
+  it("remembers the tabs of a request and keeps those of the others", async () => {
+    const ping = { requestTab: "assertions", responseTab: "timeline" } as const
+    const get = { requestTab: "body", responseTab: "body" } as const
+    await call("remember", { dir, tabs: { ping } })
+    await call("remember", { dir, tabs: { "users/get": get } })
+    expect((await call("open", { dir })).tabs).toEqual({
+      ping,
+      "users/get": get,
+    })
+    // The first tabs are not stored.
+    await call("remember", {
+      dir,
+      tabs: { ping: { requestTab: "headers", responseTab: "body" } },
+    })
+    expect((await call("open", { dir })).tabs).toEqual({ "users/get": get })
+  })
+
+  it("lists the names of variables and no values", async () => {
+    const environments = join(dir, ".environments")
+    await writeFile(
+      join(environments, "staging.env"),
+      "url=hidden\n#old=1\n# @secret token\ntoken=\n# @secret unused\n#unused=\n",
+    )
+    await writeFile(join(environments, "broken.env"), "no value\n")
+    const opened = await call("open", { dir })
+    expect(
+      opened.environments.toSorted((a: { name: string }, b: { name: string }) =>
+        a.name.localeCompare(b.name),
+      ),
+    ).toEqual([
+      { name: "broken", variables: undefined },
+      { name: "local", variables: ["base_url"] },
+      { name: "staging", variables: ["url", "token"] },
+    ])
+  })
+
+  it("explains why a JSON body is not valid without showing values", async () => {
+    await writeFile(
+      join(dir, ".environments", "staging.env"),
+      "count=7\nlabel=hidden\n# @secret token\ntoken=\n",
+    )
+    const problem = (body: string, environment?: string) =>
+      call("bodyProblem", { dir, environment, body })
+    expect(
+      await problem(
+        '{"a": $count, "b": "$label", "c": $token, "d": $random.uuid}',
+        "staging",
+      ),
+    ).toBeNull()
+    expect(await problem("", "staging")).toBeNull()
+    expect(await problem('{"a": 1,}', "staging")).toContain("line 1, column")
+    const unquoted = await problem('{"a": $label}', "staging")
+    expect(unquoted).toContain("in value of $label")
+    expect(unquoted).not.toContain("hidden")
+    expect(await problem('{"a": $count}')).toContain(
+      'unresolved variable "count"',
+    )
+  })
+
+  it("sends the changed keys of keybinds.yml", async () => {
+    const config = join(home, ".config", "noodle")
+    expect(await call("settings")).toMatchObject({ keybinds: {} })
+    await mkdir(config, { recursive: true })
+    const save = (text: string) => writeFile(join(config, "keybinds.yml"), text)
+    await save("layout_toggle: f6\nrequest_save: ctrl+s\nrequest_send: f9\n")
+    expect((await call("settings")).keybinds).toEqual({ layout_toggle: "f6" })
+    await save("")
+    expect(await call("settings")).toMatchObject({ keybinds: {} })
+    await save("nope: f6\n")
+    expect(await call("settings")).toMatchObject({
+      keybinds: {},
+      keybindError: "keybinds.yml: Unknown keybinding: nope",
+    })
+  })
+
+  it("completes paths below the home folder", async () => {
+    await mkdir(join(home, "uploads"))
+    await writeFile(join(home, "uploads", "photo.png"), "")
+    expect(await call("paths", { value: "@/upl" })).toEqual([
+      { name: "uploads", type: "directory", value: "@/uploads/" },
+    ])
+    expect(await call("paths", { value: "@/uploads/PHO" })).toEqual([
+      { name: "photo.png", type: "file", value: "@/uploads/photo.png" },
+    ])
+    expect(await call("paths", { value: "@/../" })).toEqual([])
+  })
+
+  it("shares the theme, layout, and environment with the TUI", async () => {
+    const config = join(home, ".config", "noodle", "config.yml")
+    await mkdir(join(home, ".config", "noodle"), { recursive: true })
+    await writeFile(
+      config,
+      `confirm_undo_all: false\ncollections:\n  - ${JSON.stringify(dir)}\n`,
+    )
+    await call("configure", { theme: "nord" })
+    await call("configure", { layout: "side-by-side" })
+    expect(await call("settings")).toMatchObject({
+      theme: "nord",
+      layout: "side-by-side",
+      collections: [{ path: dir, name: "collection" }],
+    })
+    expect(await readFile(config, "utf8")).toContain("confirm_undo_all: false")
+
+    for (const broken of ["collections: [", ""]) {
+      await writeFile(config, broken)
+      await expect(call("configure", { theme: "dracula" })).rejects.toThrow()
+      expect(await readFile(config, "utf8")).toBe(broken)
+    }
+
+    await call("setEnvironment", { dir })
+    expect((await call("open", { dir })).environment).toBeUndefined()
+    await call("setEnvironment", { dir, environment: "local" })
+    expect((await call("open", { dir })).environment).toBe("local")
+    await expect(
+      call("setEnvironment", { dir, environment: "missing" }),
+    ).rejects.toThrow()
+    const settings = await readFile(requestFile("settings"), "utf8")
+    expect(settings).toContain("environment: local")
+    expect(settings).toContain("setup: users/get")
+  })
+
+  it("saves a draft and refuses to overwrite a change on disk", async () => {
+    const { request, version } = await call("get", { dir, id: "ping" })
+    const saved = await call("save", {
+      dir,
+      version,
+      request: { ...request, method: "POST", bodyType: "json", body: "{}" },
+    })
+    expect(saved.request).toMatchObject({ method: "POST", body: "{}" })
+
+    await writeFile(requestFile("ping"), "name: Other\nmethod: GET\nurl: /x\n")
+    const stale = { dir, version: saved.version, request: saved.request }
+    await expect(call("save", stale)).rejects.toMatchObject({
+      code: "conflict",
+    })
+    expect((await call("get", { dir, id: "ping" })).request.name).toBe("Other")
+
+    await call("save", { dir, request: saved.request })
+    expect((await call("get", { dir, id: "ping" })).request.name).toBe("Ping")
+  })
+
+  it("lets only one of two changes to the same version win", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    for (const other of ["save", "rename"]) {
+      const { version } = await call("save", { dir, request })
+      const save = (url: string) =>
+        call("save", { dir, version, request: { ...request, url } })
+      const results = await Promise.allSettled([
+        save("/a"),
+        other === "save"
+          ? save("/b")
+          : call("rename", { dir, id: "ping", name: "Pong", version }),
+      ])
+      const failed = results.filter(({ status }) => status === "rejected")
+      expect(failed).toHaveLength(1)
+      expect(failed[0]).toMatchObject({ reason: { code: "conflict" } })
+    }
+  })
+
+  it("rejects invalid drafts and paths outside the collection", async () => {
+    const { request, version } = await call("get", { dir, id: "ping" })
+    const before = await readFile(requestFile("ping"), "utf8")
+    const save = (change: object) =>
+      call("save", {
+        dir,
+        version,
+        request: { ...request, ...change } as Request,
+      })
+    await expect(save({ auth: { type: "bogus" } })).rejects.toThrow()
+    await expect(save({ id: "../outside" })).rejects.toThrow(
+      "invalid request id",
+    )
+    for (const method of ["get", "timeline", "remove"] as const)
+      await expect(call(method, { dir, id: "../outside" })).rejects.toThrow(
+        "invalid request id",
+      )
+    await expect(call("get", { dir: home, id: "ping" })).rejects.toThrow(
+      "not a collection root",
+    )
+    await expect(call("constructor" as "settings")).rejects.toThrow(
+      "Unknown method",
+    )
+    expect(await readFile(requestFile("ping"), "utf8")).toBe(before)
+  })
+
+  it("marks checks that passed, failed, or never ran", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    const mark = async (url: string, value: number) =>
+      (
+        await call("send", {
+          dir,
+          environment: "local",
+          request: {
+            ...request,
+            url,
+            assertions: [{ expression: "status", operator: "equals", value }],
+          },
+        })
+      ).executionStatus
+    expect(await mark("$base_url/ping", 200)).toBe("success")
+    expect(await mark("$base_url/ping", 201)).toBe("error")
+    expect(await mark("http://127.0.0.1:1/", 200)).toBe("warning")
+    const plain = await call("send", { dir, environment: "local", request })
+    expect(plain.executionStatus).toBeNull()
+  })
+
+  it("sends an unsaved draft and records redacted history", async () => {
+    const { request } = await call("get", { dir, id: "users/get" })
+    const result = await call("send", {
+      dir,
+      environment: "local",
+      request: {
+        ...request,
+        method: "POST",
+        url: "$base_url/draft",
+        bodyType: "json",
+        body: '{"draft":true}',
+      },
+    })
+    expect(result).toMatchObject({ status: "done", warnings: [] })
+    expect(result.response).toMatchObject({ status: 200, bodyKind: "text" })
+    expect(JSON.parse(result.response!.body)).toEqual({
+      path: "/draft",
+      body: '{"draft":true}',
+      token: "Bearer serve-secret-token",
+    })
+    expect(await readFile(requestFile("users/get"), "utf8")).not.toContain(
+      "draft",
+    )
+    const [entry] = await call("timeline", {
+      dir,
+      id: "users/get",
+    })
+    expect(entry).toMatchObject({
+      ok: true,
+      envName: "local",
+      request: { method: "POST" },
+    })
+    expect(JSON.stringify(entry)).not.toContain("serve-secret-token")
+  })
+
+  it("reports binary bodies and failed connections", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    const send = (url: string) =>
+      call("send", { dir, environment: "local", request: { ...request, url } })
+    expect((await send("$base_url/image")).response).toMatchObject({
+      bodyKind: "binary",
+      body: "",
+      size: 4,
+      contentType: "image/png",
+    })
+    const failed = await send("http://127.0.0.1:1/")
+    expect(failed.status).toBe("error")
+    expect(failed.error).toContain("connection refused")
+    expect(await call("timeline", { dir, id: "ping" })).toHaveLength(2)
+  })
+
+  it("cancels a request", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    const sent = call(
+      "send",
+      {
+        dir,
+        environment: "local",
+        request: { ...request, url: "$base_url/slow" },
+      },
+      100,
+    )
+    await entered.promise
+    await call("cancel", { id: 100 })
+    expect(await sent).toMatchObject({ status: "cancelled" })
+  })
+
+  // Windows ends a process that gets a signal.
+  it.skipIf(process.platform === "win32")(
+    "saves the history of running requests after Ctrl+C",
+    async () => {
+      const { request } = await call("get", { dir, id: "ping" })
+      const sent = call("send", {
+        dir,
+        environment: "local",
+        request: { ...request, url: "$base_url/slow" },
+      })
+      await entered.promise
+      child.kill("SIGINT")
+      child.stdin.end()
+      expect(await child.exited).toBe(0)
+      expect(await sent).toMatchObject({ status: "cancelled" })
+      expect(
+        await readFile(join(dir, ".timeline", "ping.yml"), "utf8"),
+      ).toContain("cancelled: true")
+    },
+  )
+
+  it("creates, renames, and deletes requests with their history", async () => {
+    const created = await call("create", {
+      dir,
+      folder: "users",
+      name: "List users",
+      request: { method: "GET", url: "$base_url/users" },
+    })
+    expect(created).toEqual({ id: "users/list-users" })
+    await expect(
+      call("create", { dir, folder: "users", name: "Get", request: {} }),
+    ).rejects.toThrow('"users/get" already exists')
+    const { request } = await call("get", { dir, ...created })
+    await call("send", { dir, request, environment: "local" })
+
+    const renamed = await call("rename", { dir, ...created, name: "All users" })
+    expect(renamed).toEqual({ id: "users/all-users" })
+    expect(existsSync(requestFile("users/list-users"))).toBe(false)
+    expect(await call("timeline", { dir, ...renamed })).toHaveLength(1)
+
+    await call("remove", { dir, ...renamed })
+    expect(existsSync(requestFile("users/all-users"))).toBe(false)
+  })
+
+  it("edits the method and URL of a request and moves it", async () => {
+    const { version } = await call("get", { dir, id: "ping" })
+    const edited = {
+      name: "Ping",
+      folder: "users",
+      request: { method: "POST" as const, url: "$base_url/new", params: [] },
+    }
+    expect(
+      await call("rename", { dir, id: "ping", version, ...edited }),
+    ).toEqual({ id: "users/ping" })
+    expect(existsSync(requestFile("ping"))).toBe(false)
+    const { request } = await call("get", { dir, id: "users/ping" })
+    expect(request).toMatchObject({ method: "POST", url: "$base_url/new" })
+
+    // A failed edit changes nothing.
+    const id = "users/ping"
+    await expect(
+      call("rename", { dir, id, ...edited, name: "Get" }),
+    ).rejects.toThrow('"users/get" already exists')
+    expect((await call("get", { dir, id })).request).toEqual(request)
+
+    // Without a folder it stays where it is.
+    expect(await call("rename", { dir, id, name: "Pong" })).toEqual({
+      id: "users/pong",
+    })
+  })
+
+  it("refuses to rename a draft over a change on disk", async () => {
+    const { version } = await call("get", { dir, id: "ping" })
+    await writeFile(requestFile("ping"), "name: Other\nmethod: GET\nurl: /x\n")
+    const rename = { dir, id: "ping", name: "Pong" }
+    await expect(call("rename", { ...rename, version })).rejects.toMatchObject({
+      code: "conflict",
+    })
+    expect(existsSync(requestFile("ping"))).toBe(true)
+    expect(await call("rename", rename)).toEqual({ id: "pong" })
+  })
+
+  it("never deletes collection or folder settings", async () => {
+    await writeFile(join(dir, "users", "folder.yml"), "name: Users\n")
+    for (const id of ["settings", "users/folder"])
+      await expect(call("remove", { dir, id })).rejects.toThrow("reserved")
+    expect(existsSync(requestFile("settings"))).toBe(true)
+    expect(existsSync(requestFile("users/folder"))).toBe(true)
+  })
+
+  it("saves no history when the limit is zero", async () => {
+    const settings = await readFile(requestFile("settings"), "utf8")
+    await writeFile(
+      requestFile("settings"),
+      `${settings}timeline_max_entries: 0\n`,
+    )
+    const { request } = await call("get", { dir, id: "ping" })
+    const result = await call("send", { dir, request, environment: "local" })
+    expect(result.status).toBe("done")
+    expect(existsSync(join(dir, ".timeline"))).toBe(false)
+  })
+
+  it("keeps hook requests and existing folders", async () => {
+    await expect(call("remove", { dir, id: "users/get" })).rejects.toThrow(
+      "setup hook",
+    )
+    await expect(
+      call("rename", { dir, id: "users/get", name: "Other" }),
+    ).rejects.toThrow("setup hook")
+    expect(existsSync(requestFile("users/get"))).toBe(true)
+    await expect(
+      call("createFolder", { dir, parent: "", name: "Users" }),
+    ).rejects.toThrow("already exists")
+    expect(
+      await call("createFolder", { dir, parent: "users", name: "Admins" }),
+    ).toEqual({ path: "users/admins" })
+  })
+})

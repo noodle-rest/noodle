@@ -6,6 +6,7 @@ import exportCommand from "./commands/export"
 import importCommand from "./commands/import"
 import updateCommand from "./commands/update"
 import agentCommand from "./commands/agent"
+import serveCommand from "./commands/serve"
 import { emitCommand } from "./commandResult"
 import { getUserArgsStart, invalidCliArgument } from "./argv"
 import {
@@ -43,6 +44,7 @@ const main = defineCommand({
     export: exportCommand,
     update: updateCommand,
     agent: agentCommand,
+    serve: serveCommand,
     workspace,
     collection,
     request,

@@ -1,0 +1,195 @@
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::Mutex;
+
+use tauri::ipc::Channel;
+use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
+
+// shortcut: runs noodle from this checkout with the bun on PATH; bundle a noodle
+// binary before the app is distributed.
+const CLI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/app/cli.ts");
+
+/// The running `noodle serve`. It stops when its stdin closes.
+struct Noodle {
+    stdin: ChildStdin,
+    messages: Channel<String>,
+}
+
+#[derive(Default)]
+struct Session {
+    noodle: Option<Noodle>,
+    unsaved: bool,
+}
+
+type Shared = Mutex<Session>;
+
+fn start_noodle() -> Result<Child, String> {
+    Command::new("bun")
+        .args([CLI, "serve"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Could not start noodle: {e}"))
+}
+
+/// Starts noodle and relays every line it writes. Replaces a previous process.
+#[tauri::command]
+fn connect(session: State<Shared>, messages: Channel<String>) -> Result<(), String> {
+    let mut child = start_noodle()?;
+    let stdout = child.stdout.take().unwrap();
+    session.lock().unwrap().noodle = Some(Noodle {
+        stdin: child.stdin.take().unwrap(),
+        messages: messages.clone(),
+    });
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if messages.send(line).is_err() {
+                break;
+            }
+        }
+        let _ = messages.send(r#"{"event":"exit"}"#.into());
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn send(session: State<Shared>, message: &str) -> Result<(), String> {
+    let mut session = session.lock().unwrap();
+    let noodle = session.noodle.as_mut().ok_or("noodle is not running")?;
+    writeln!(noodle.stdin, "{message}").map_err(|e| format!("Could not reach noodle: {e}"))
+}
+
+#[tauri::command]
+fn set_unsaved(session: State<Shared>, unsaved: bool) {
+    session.lock().unwrap().unsaved = unsaved;
+}
+
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
+/// Returns whether the interface must first ask about unsaved changes.
+fn must_ask(app: &AppHandle) -> bool {
+    let session = app.state::<Shared>();
+    let session = session.lock().unwrap();
+    session.unsaved
+        && session
+            .noodle
+            .as_ref()
+            .is_some_and(|noodle| noodle.messages.send(r#"{"event":"quit"}"#.into()).is_ok())
+}
+
+/// Quit in the Dock and logging out ask only the delegate, and Tauri has no event for it.
+#[cfg(target_os = "macos")]
+fn ask_before_terminating(app: &AppHandle) {
+    use objc2::ffi::class_addMethod;
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::{class, msg_send, sel};
+    use std::sync::OnceLock;
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+    extern "C-unwind" fn should_terminate(_: &AnyObject, _: Sel, _: *const AnyObject) -> usize {
+        // NSTerminateCancel is 0 and NSTerminateNow is 1.
+        usize::from(!APP.get().is_some_and(must_ask))
+    }
+    let _ = APP.set(app.clone());
+    // SAFETY: runs on the main thread after Tauri set its delegate, and the function has
+    // the signature of applicationShouldTerminate:, which "Q@:@" describes.
+    unsafe {
+        let ns_app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let delegate: *mut AnyObject = msg_send![ns_app, delegate];
+        let class: *mut AnyClass = msg_send![delegate, class];
+        let answer: extern "C-unwind" fn(&AnyObject, Sel, *const AnyObject) -> usize =
+            should_terminate;
+        class_addMethod(
+            class,
+            sel!(applicationShouldTerminate:),
+            std::mem::transmute::<_, Imp>(answer),
+            c"Q@:@".as_ptr(),
+        );
+    }
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(Shared::default())
+        .invoke_handler(tauri::generate_handler![connect, send, set_unsaved, quit])
+        // The default Quit item ends the app without asking about unsaved changes.
+        .menu(|app| {
+            let quit = MenuItemBuilder::with_id("quit", "Quit Noodle")
+                .accelerator("CmdOrCtrl+Q")
+                .build(app)?;
+            let noodle = SubmenuBuilder::new(app, "Noodle")
+                .about(None)
+                .separator()
+                .hide()
+                .hide_others()
+                .show_all()
+                .separator()
+                .item(&quit)
+                .build()?;
+            let edit = SubmenuBuilder::new(app, "Edit")
+                .undo()
+                .redo()
+                .separator()
+                .cut()
+                .copy()
+                .paste()
+                .select_all()
+                .build()?;
+            let window = SubmenuBuilder::new(app, "Window")
+                .minimize()
+                .close_window()
+                .build()?;
+            MenuBuilder::new(app)
+                .items(&[&noodle, &edit, &window])
+                .build()
+        })
+        .setup(|_app| {
+            #[cfg(target_os = "macos")]
+            ask_before_terminating(_app.handle());
+            Ok(())
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == "quit" && !must_ask(app) {
+                app.exit(0);
+            }
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && must_ask(window.app_handle())
+            {
+                api.prevent_close();
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("could not start the Noodle window")
+        .run(|app, event| {
+            // Closing stdin lets noodle cancel requests and finish saving history.
+            if let RunEvent::Exit = event {
+                app.state::<Shared>().lock().unwrap().noodle = None;
+            }
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn talks_to_noodle_and_stops_it() {
+        let mut child = start_noodle().unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        writeln!(stdin, r#"{{"id":1,"method":"settings"}}"#).unwrap();
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        assert!(line.starts_with(r#"{"id":1,"result":{"version":"#), "{line}");
+        drop(stdin);
+        assert!(child.wait().unwrap().success());
+    }
+}

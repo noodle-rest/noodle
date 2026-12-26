@@ -9,5 +9,6 @@
     "types": ["bun-types"],
     "strict": true,
     "skipLibCheck": true
-  }
+  },
+  "exclude": ["node_modules", "gui"]
 }

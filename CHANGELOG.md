@@ -26,6 +26,9 @@ All notable changes to Noodle are documented in this file.
 - Keep a request's history when you rename or move it in the TUI, including large bodies and a send that is still running. If the history cannot be moved, the rename still succeeds and Noodle shows a warning.
 - Keep the saved results of an environment when you rename it in Noodle, including a send that is still running, so its **Activity** stays complete. If some history cannot be updated, the rename still succeeds and Noodle shows a warning.
 - Count requests in subfolders in a folder's **Activity** tab, and show their path, such as `payments/Refund`. The tab no longer stays on "Loading...", updates after each send, and marks a history file it cannot read instead of hiding all stats.
+- Keep the stored values of secrets when you save an environment after swapping the names of two secrets, renaming a secret that is off or its environment, or removing a secret and adding another with the same name. Noodle deleted them from the credential vault before.
+- Copy the stored value of a secret with its environment also when a process variable has the same name.
+- Keep `+` and encoded characters such as `%2B` in query parameters when you edit the URL of a request. A `+` became a space before.
 - Switch the environment with `Ctrl+U` while the folder pane is focused.
 - Move through the **Activity** tab with Up/Down, PageUp/PageDown, and Home/End.
 - Mark the number of results in the **Activity** tab with a `+`, such as `50+`, when a request has reached the history limit, since older results are no longer counted. Columns no longer run together in narrow panes.
