@@ -235,6 +235,8 @@ describe("CLI integration", () => {
     expect(out).toContain("export")
     expect(out).toContain("update")
     expect(out).toContain("agent")
+    // The backend of the desktop app, not a command for people.
+    expect(out).not.toContain("serve")
   })
 
   it("shows default command flags with noodle --help", () => {

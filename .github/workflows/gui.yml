@@ -1,0 +1,47 @@
+name: Desktop app
+
+# Apart from ci.yml, because a release needs every job of that workflow to pass.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gui-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # shortcut: macOS only, where the app is used; add Linux and Windows before it is distributed.
+  gui:
+    runs-on: macos-15
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: gui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-gui-bun-${{ hashFiles('bun.lock', 'gui/bun.lock') }}
+          restore-keys: ${{ runner.os }}-gui-bun-
+      - name: Install the packages of noodle, which the app shares
+        run: bun install --frozen-lockfile
+        working-directory: .
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test src
+      - run: bun run build
+      - name: Build the window and test that it starts noodle
+        run: cargo test --locked
+        working-directory: gui/src-tauri
