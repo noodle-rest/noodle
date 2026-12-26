@@ -14,7 +14,7 @@ import { Dialog } from "../components/Dialog"
 import { CodeEditor } from "../editor/CodeEditor"
 import { scriptSupport } from "../editor/scriptSupport"
 import { completeScriptPath } from "../editor/variableSupport"
-import { VarInput } from "../editor/VarInput"
+import { PathInput } from "../editor/PathInput"
 import type { Edit } from "./RequestPane"
 
 const SOURCES = optionsOf({ inline: "Inline", external: "External file" })
@@ -47,9 +47,12 @@ export function ScriptTab({
   const [asking, setAsking] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [formatError, setFormatError] = useState(false)
+  /** Why the chosen file cannot be used. */
+  const [pathError, setPathError] = useState<string | null>(null)
 
   const setScript = (text: string) => {
     setFormatError(false)
+    setPathError(null)
     setChosen(source)
     const { scripts, tests } = request
     edit(withScript({ scripts, tests }, phase, text))
@@ -122,8 +125,10 @@ export function ScriptTab({
           >
             {(field) => (
               <div className="field">
-                <VarInput
+                <PathInput
                   {...field}
+                  dir={dir}
+                  onError={setPathError}
                   label="File"
                   placeholder="./scripts/example.js"
                   value={value}
@@ -143,14 +148,14 @@ export function ScriptTab({
       )}
       {/* Over the end of the script, so that a problem does not move it. */}
       <div className="toolbar" tabIndex={-1} data-field={id}>
-        {(problem || formatError) && (
+        {(pathError || problem || formatError) && (
           <p
             className="error body-problem"
             role="status"
-            title={problem ?? undefined}
+            title={pathError ?? problem ?? undefined}
           >
             {formatError && "Not formatted. "}
-            {problem ?? "The script is not valid."}
+            {pathError ?? problem ?? "The script is not valid."}
           </p>
         )}
         <Select

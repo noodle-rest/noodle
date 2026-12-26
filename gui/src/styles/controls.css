@@ -24,6 +24,14 @@
 .field > .var-input .cm-scroller {
   line-height: 30px;
 }
+.field > .browse {
+  width: 24px;
+  height: 24px;
+  margin-right: -5px;
+}
+.field > .browse:focus-visible {
+  outline: 1px solid var(--primary);
+}
 /* A key, which has many lines. */
 .field.lines {
   align-items: start;

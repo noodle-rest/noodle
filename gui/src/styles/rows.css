@@ -100,7 +100,7 @@
 .kv input.key:read-only {
   color: var(--muted);
 }
-.kv .eye,
+.kv :is(.eye, .browse),
 .kv:hover .icon-button,
 .kv .icon-button:focus-visible {
   opacity: 1;

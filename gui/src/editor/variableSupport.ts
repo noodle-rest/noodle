@@ -1,6 +1,7 @@
 import {
   acceptCompletion,
   autocompletion,
+  insertCompletionText,
   pickedCompletion,
   startCompletion,
   type CompletionContext,
@@ -130,7 +131,7 @@ export function completeVariables(
     EditorView.updateListener.of(({ transactions, state, view }) => {
       if (
         transactions.some((change) => change.isUserEvent("delete")) &&
-        ((paths && state.doc.toString().startsWith("@")) ||
+        ((paths && state.doc.length && isPath(state.doc.toString())) ||
           variableMatches(
             state.doc.toString(),
             state.selection.main.head,
@@ -157,40 +158,55 @@ export const completionList = (parent: HTMLElement): Extension => [
   Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
 ]
 
-/** Completes an `@/` path with the files and folders of the home folder. */
-const completePath: CompletionSource = ({ state }) => {
-  const value = state.doc.toString()
-  return value.startsWith("@") ? pathCompletions(value, value) : null
+/** An absolute path or `@/` stays; other text is a name in the home folder. A `$` is a variable. */
+const isPath = (value: string) => !/^[$.]/.test(value)
+
+/** Completes a path with the files and folders of the computer. */
+const completePath: CompletionSource = ({ state, pos, explicit }) => {
+  const typed = state.doc.toString()
+  if (!isPath(typed) || (!typed && !explicit)) return null
+  return pathCompletions(
+    typed,
+    pos,
+    /^(@|\/|[a-z]:[\\/])/i.test(typed) ? typed : `@/${typed}`,
+  )
 }
 
 /** Completes the path of a script with the files of the collection. */
 export const completeScriptPath =
   (dir: string): CompletionSource =>
-  ({ state, explicit }) => {
+  ({ state, pos, explicit }) => {
     const typed = state.doc.toString()
     if (!typed && !explicit) return null
-    return pathCompletions(typed, typed.replace(/^\.?\/?/, "./"), dir)
+    return pathCompletions(typed, pos, typed.replace(/^\.?\/?/, "./"), dir)
   }
 
 /** The files and folders for a path, in place of the typed text. */
 async function pathCompletions(
   typed: string,
+  pos: number,
   value: string,
   dir?: string,
 ): Promise<CompletionResult | null> {
   const items = await call("paths", { value, dir }).catch(() => [])
   const query = value.slice(Math.max(1, value.lastIndexOf("/") + 1))
   return {
-    from: 0,
+    // The list goes here. At the start of a long path, it would be out of view.
+    from: Math.min(pos, typed.lastIndexOf("/") + 1),
     to: typed.length,
     filter: false,
     getMatch: ({ label }) => {
       const at = label.toLowerCase().indexOf(query.toLowerCase())
       return query && at >= 0 ? [at, at + query.length] : []
     },
-    options: items.map(({ name, type, value }) => ({
+    options: items.map(({ name, type, value }): Row => ({
       label: type === "directory" ? `${name}/` : name,
-      apply: value,
+      kind: type,
+      apply: (view, completion) =>
+        view.dispatch({
+          ...insertCompletionText(view.state, value, 0, typed.length),
+          annotations: pickedCompletion.of(completion),
+        }),
     })),
   }
 }

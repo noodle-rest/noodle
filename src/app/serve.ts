@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
-import { access, readFile } from "node:fs/promises"
+import { access, readFile, realpath } from "node:fs/promises"
 import { homedir } from "node:os"
-import { basename, join } from "node:path"
+import { basename, isAbsolute, join, parse, relative, sep } from "node:path"
 import pkg from "../../package.json" with { type: "json" }
 import {
   CONFIG_FILE_NAME,
@@ -77,7 +77,11 @@ import {
   saveUIState,
   type TabPrefs,
 } from "../ui/tabs/uiState"
-import { getNoodleConfigDir, validateFilenameSegment } from "../userPath"
+import {
+  collapseUserPath,
+  getNoodleConfigDir,
+  validateFilenameSegment,
+} from "../userPath"
 import * as yaml from "../yaml"
 import {
   closeCookieJar,
@@ -93,6 +97,9 @@ import {
 } from "./services"
 
 const PROGRESS_MS = 200
+
+/** A `$` in the name of a file is not a variable. */
+const literalPath = (path: string) => path.replaceAll("$", "$$$$")
 
 export type ServeEvent = {
   event: "progress"
@@ -778,16 +785,46 @@ export function createServer(emit: (event: ServeEvent) => void) {
     },
 
     /**
-     * Files and folders that complete a path: `@/` below the home folder, or with
-     * a collection, `./` to one of its scripts.
+     * Files and folders that complete a path: an absolute one or `@/` below the
+     * home folder, or with a collection, `./` to one of its scripts.
      */
     async paths({ value, dir }: { value: string; dir?: string }) {
-      if (dir === undefined) return listPathCompletions(value, { kind: "file" })
-      return listPathCompletions(value, {
-        kind: "file",
-        relativeRoot: await requireCollectionRoot(dir),
-        fileExtension: ".js",
-      })
+      if (dir !== undefined)
+        return listPathCompletions(value, {
+          kind: "file",
+          relativeRoot: await requireCollectionRoot(dir),
+          fileExtension: ".js",
+        })
+      const path = value.replaceAll("$$", "$")
+      const { root } = parse(path)
+      const items = root
+        ? await listPathCompletions(`@/${path.slice(root.length)}`, {
+            kind: "file",
+            root,
+          })
+        : await listPathCompletions(path, { kind: "file" })
+      return items.map((item) => ({
+        ...item,
+        value: literalPath(root ? root + item.value.slice(2) : item.value),
+      }))
+    },
+
+    /**
+     * The path of a chosen file as a request stores it: `@/` below the home
+     * folder, or with a collection, `./` for one of its scripts.
+     */
+    async shortPath({ path, dir }: { path: string; dir?: string }) {
+      if (dir === undefined) return literalPath(collapseUserPath(path))
+      const root = await realpath(await requireCollectionRoot(dir))
+      const inside = relative(root, await realpath(path))
+      const source = `./${inside.split(sep).join("/")}`
+      if (
+        isAbsolute(inside) ||
+        inside.startsWith(`..${sep}`) ||
+        !isExternalScriptSource(source)
+      )
+        throw new Error("Choose a .js file in the folder of the collection.")
+      return source
     },
 
     async get({ dir, id }: { dir: string; id: string }) {

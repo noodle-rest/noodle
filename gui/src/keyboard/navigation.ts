@@ -68,8 +68,9 @@ function setText(field: HTMLElement, text: string) {
   field.dispatchEvent(new Event("input", { bubbles: true }))
 }
 
-/** The type of a variable, or the list of a check: also a stop of Tab in its row. */
-export const TYPE = ".secrets .flip:enabled, .choices .pick:enabled"
+/** The type of a variable, the list of a check, or the button of a file: also a stop of Tab in its row. */
+export const TYPE =
+  ".secrets .flip:enabled, .choices .pick:enabled, .browse:enabled"
 
 const isEditable = (field: Element) => !field.matches(":disabled, :read-only")
 const fieldsOf = (row: Element) => all(row, TEXT).filter(isEditable)

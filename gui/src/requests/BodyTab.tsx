@@ -9,7 +9,7 @@ import { call } from "../backend/noodle"
 import { Select, optionsOf, Setting } from "../components/controls"
 import { RowsEditor } from "../components/RowsEditor"
 import { CodeEditor } from "../editor/CodeEditor"
-import { VarInput } from "../editor/VarInput"
+import { PathInput } from "../editor/PathInput"
 import type { Edit } from "./RequestPane"
 
 const BODY_TYPES: Record<BodyType, string> = {
@@ -95,9 +95,8 @@ export function BodyTab({
           >
             {(field) => (
               <div className="field">
-                <VarInput
+                <PathInput
                   {...field}
-                  paths
                   label="File"
                   placeholder="@/path/to/file"
                   value={request.filePath ?? ""}

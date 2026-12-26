@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { existsSync } from "node:fs"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import type { ServeMethods } from "../../src/app/serve"
 import type { Request } from "../../src/schema"
 
@@ -245,6 +245,18 @@ describe("noodle serve", () => {
     expect(await paths("./scri")).toEqual(["./scripts/"])
     expect(await paths("./scripts/")).toEqual(["./scripts/good.js"])
     expect(await paths("./../")).toEqual([])
+
+    const short = (path: string) => call("shortPath", { path, dir })
+    expect(await short(join(dir, "scripts", "good.js"))).toBe(
+      "./scripts/good.js",
+    )
+    await writeFile(join(home, "outside.js"), "")
+    await writeFile(join(dir, "scripts", "module.mjs"), "")
+    for (const path of [
+      join(home, "outside.js"),
+      join(dir, "scripts", "module.mjs"),
+    ])
+      await expect(short(path)).rejects.toThrow("Choose a .js file")
   }, 20_000)
 
   it("generates client code from a draft without showing secrets", async () => {
@@ -317,6 +329,24 @@ describe("noodle serve", () => {
       { name: "photo.png", type: "file", value: "@/uploads/photo.png" },
     ])
     expect(await call("paths", { value: "@/../" })).toEqual([])
+
+    const photo = join(home, "uploads", "photo.png")
+    expect(await call("paths", { value: photo.slice(0, -5) })).toEqual([
+      { name: "photo.png", type: "file", value: photo },
+    ])
+    expect(await call("shortPath", { path: photo })).toBe("@/uploads/photo.png")
+    // Not a variable, which would send another file.
+    const cost = join(home, "uploads", "cost-$ENV.pdf")
+    await writeFile(cost, "")
+    expect(await call("shortPath", { path: cost })).toBe(
+      "@/uploads/cost-$$ENV.pdf",
+    )
+    expect(await call("paths", { value: "@/uploads/cost-$$E" })).toMatchObject([
+      { name: "cost-$ENV.pdf", value: "@/uploads/cost-$$ENV.pdf" },
+    ])
+    expect(await call("shortPath", { path: resolve("/other/a.png") })).toBe(
+      resolve("/other/a.png"),
+    )
   })
 
   it("shares the theme, layout, and environment with the TUI", async () => {

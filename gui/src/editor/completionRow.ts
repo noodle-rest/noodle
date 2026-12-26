@@ -4,7 +4,14 @@ import type { ScriptInstructions } from "../../../src/ui/editor/scriptCompletion
 
 /** A completion with an icon in its row, and its details beside the list. */
 export type Row = Completion & {
-  kind?: "function" | "value" | "keyword" | "random" | "time"
+  kind?:
+    | "function"
+    | "value"
+    | "keyword"
+    | "random"
+    | "time"
+    | "file"
+    | "directory"
 }
 
 // Drawn here: the page must not load images, also not from its styles.
@@ -17,6 +24,9 @@ const ICONS = {
     '<rect width="18" height="18" x="3" y="3" rx="2"/><path stroke-width="3" d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01"/>',
   time: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   keyword: "",
+  file: '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l6 6v12a2 2 0 0 1-2 2z"/><path d="M14 2v6h6"/>',
+  directory:
+    '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>',
 }
 
 /** The parts of a row before its name (50). */
@@ -27,6 +37,7 @@ export const rowParts = [
       if (!kind) return null
       const icon = document.createElement("span")
       icon.className = "icon"
+      icon.dataset.kind = kind
       icon.ariaHidden = "true"
       icon.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[kind]}</svg>`
       return icon

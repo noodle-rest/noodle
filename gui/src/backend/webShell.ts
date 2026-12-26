@@ -25,4 +25,6 @@ export async function invoke(command: string, args: Args = {}) {
     hot.send("noodle:connect")
   } else if (command === "send") hot.send("noodle:send", args.message)
   else if (command === "set_unsaved") unsaved = args.unsaved!
+  // A page cannot learn the path of a file that is chosen in a browser.
+  else if (command === "pick_file") return prompt("Path of the file")
 }

@@ -443,6 +443,75 @@ test("focuses a text with a click on its label", async ({ app, page }) => {
   await expect(file).toHaveAccessibleDescription(/home folder/)
 })
 
+test("completes and chooses the path of a file", async ({ app, page }) => {
+  await app.write("upload.bin", "data")
+  await app.write("scripts/team.js", "noodle.run.set('a', 1)")
+  await app.open("Ping")
+  const request = app.request()
+  const path = request.getByRole("textbox", { name: "File" })
+  const button = request.getByRole("button", { name: "Choose a file" })
+  const list = page.locator(".completions")
+  // The browser asks for a text in place of the dialog of the system.
+  const choose = (file: string | null) =>
+    page.once("dialog", (dialog) =>
+      file === null ? dialog.dismiss() : dialog.accept(file),
+    )
+
+  await request.getByRole("button", { name: "Body" }).click()
+  await app.choose("Body type", "Binary", request)
+  await path.click()
+  await page.keyboard.press("Control+Space")
+  await expect(list.locator('[data-kind="directory"]').first()).toBeVisible()
+  await page.keyboard.press("Escape")
+  // An absolute path, and a name without a folder.
+  await page.keyboard.type(`${app.dir}/upl`)
+  await expect(list.locator('li:has([data-kind="file"])')).toHaveText(
+    "upload.bin",
+  )
+  // Also in view when the path is longer than its field.
+  await expect(list).toBeInViewport()
+  await page.keyboard.press("Tab")
+  await expect(path).toHaveText(`${app.dir}/upload.bin`)
+  await path.fill("")
+  await page.keyboard.type("test-")
+  await list.getByRole("option").first().click()
+  await expect(path).toHaveText(/^@\/test-.+\/$/)
+  await page.keyboard.press("Escape")
+
+  // With the keyboard, and then with the mouse.
+  choose(`${app.dir}/upload.bin`)
+  await page.keyboard.press("Tab")
+  await expect(button).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(path).toHaveText(/^@\/test-.+\/shop\/upload\.bin$/)
+  choose(null)
+  await button.click()
+  await expect(path).toHaveText(/upload\.bin$/)
+
+  await app.choose("Body type", "Multipart Form", request)
+  await request.getByRole("textbox", { name: "Name" }).first().fill("photo")
+  await request.getByRole("combobox", { name: "Type" }).first().click()
+  await page.getByRole("option", { name: "File", exact: true }).click()
+  choose("/other/photo.png")
+  await button.click()
+  await expect(
+    request.getByRole("textbox", { name: "Value" }).first(),
+  ).toHaveText("/other/photo.png")
+
+  await request.getByRole("button", { name: "Add a check" }).click()
+  await page.getByRole("menuitem", { name: "Pre Script" }).click()
+  await app.choose("Script source", "External file", request)
+  choose(`${app.dir}/../blog/settings.yml`)
+  await button.click()
+  await expect(request.getByRole("status")).toContainText(
+    "Choose a .js file in the folder of the collection.",
+  )
+  choose(`${app.dir}/scripts/team.js`)
+  await button.click()
+  await expect(path).toHaveText("./scripts/team.js")
+  await expect(request.getByRole("status")).toBeHidden()
+})
+
 test("keeps the lines of a private key", async ({ app, page }) => {
   await app.write(
     "signed.yml",
@@ -458,6 +527,14 @@ test("keeps the lines of a private key", async ({ app, page }) => {
   await page.keyboard.press("Meta+s")
   await expect(app.unsaved("Signed")).toBeHidden()
   expect(await app.read("signed.yml")).toMatch(/one\n\s*two|one\\ntwo/)
+
+  // Or from a file.
+  await app.request().getByRole("radio", { name: "file" }).click()
+  page.once("dialog", (dialog) => dialog.accept("/keys/private.pem"))
+  await app.request().getByRole("button", { name: "Choose a file" }).click()
+  await expect(
+    app.request().getByRole("textbox", { name: "Private Key" }),
+  ).toHaveText("/keys/private.pem")
 })
 
 test("edits the extra parameters of OAuth 2.0", async ({ app, page }) => {

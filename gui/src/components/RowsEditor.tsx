@@ -3,6 +3,7 @@ import type { CompletionSource } from "@codemirror/autocomplete"
 import { Fragment, useRef, useState } from "react"
 import { optionsOf, Select, type Option } from "./controls"
 import { duplicateNames, type Row } from "./rows"
+import { PathInput } from "../editor/PathInput"
 import { VarInput } from "../editor/VarInput"
 
 const VALUE_TYPES = optionsOf({ text: "Text", file: "File" })
@@ -287,17 +288,26 @@ export function RowsEditor({
                 <span className="no-value" />
               ) : (
                 <div className="field">
-                  <VarInput
-                    label={labels.value}
-                    placeholder={valueHint}
-                    value={row.value}
-                    variables={variables}
-                    body={body && row.type !== "file" ? "text" : undefined}
-                    paths={row.type === "file"}
-                    hidden={hidden}
-                    complete={complete.value}
-                    onChange={(value) => change(index, { value })}
-                  />
+                  {row.type === "file" ? (
+                    <PathInput
+                      label={labels.value}
+                      placeholder={valueHint}
+                      value={row.value}
+                      variables={variables}
+                      onChange={(value) => change(index, { value })}
+                    />
+                  ) : (
+                    <VarInput
+                      label={labels.value}
+                      placeholder={valueHint}
+                      value={row.value}
+                      variables={variables}
+                      body={body ? "text" : undefined}
+                      hidden={hidden}
+                      complete={complete.value}
+                      onChange={(value) => change(index, { value })}
+                    />
+                  )}
                 </div>
               )}
               {choices?.last && choiceList}

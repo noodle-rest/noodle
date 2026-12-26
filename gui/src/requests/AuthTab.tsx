@@ -14,6 +14,7 @@ import {
   optionsOf,
 } from "../components/controls"
 import { RowsEditor } from "../components/RowsEditor"
+import { PathInput } from "../editor/PathInput"
 import { VarInput } from "../editor/VarInput"
 
 const TYPES: Record<Auth["type"], string> = {
@@ -81,6 +82,7 @@ export function AuthTab({
         const keyType = authFieldValue(auth, `${row.field}_type`)
         // One line would drop the line breaks of a pasted key.
         const isLong = row.field === "private_key" && keyType !== "file"
+        const Input = keyType === "file" ? PathInput : VarInput
         return (
           <Setting
             key={row.field}
@@ -100,7 +102,7 @@ export function AuthTab({
                 />
               ) : row.kind !== "select" ? (
                 <div className={isLong ? "field lines" : "field"}>
-                  <VarInput
+                  <Input
                     {...field}
                     key={String(isLong)}
                     label={row.label}
@@ -108,7 +110,6 @@ export function AuthTab({
                     value={value}
                     variables={variables}
                     multiline={isLong}
-                    paths={keyType === "file"}
                     hidden={row.isSecret && keyType !== "file"}
                     onChange={set}
                   />

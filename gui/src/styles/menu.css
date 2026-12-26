@@ -52,19 +52,27 @@
   box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
 }
 /* The details have their own column. The box keeps its size while the selection moves. */
-.completions.cm-tooltip-autocomplete:has(.icon) {
+.completions.cm-tooltip-autocomplete:not(
+    :has([data-kind="file"], [data-kind="directory"])
+  ):has(.icon) {
   display: flex;
   width: 620px;
 }
 /* So the details do not decide the height, and what does not fit scrolls. */
-.completions:has(.icon):has(li ~ li) {
+.completions:not(:has([data-kind="file"], [data-kind="directory"])):has(
+    .icon
+  ):has(li ~ li) {
   min-height: 214px;
 }
 :root .completions:has(li ~ li) > .cm-completionInfo.cm-completionInfo {
   max-height: none;
   contain: size;
 }
-:root .completions.cm-tooltip-autocomplete:has(.icon) > ul {
+:root
+  .completions.cm-tooltip-autocomplete:not(
+    :has([data-kind="file"], [data-kind="directory"])
+  ):has(.icon)
+  > ul {
   flex: none;
   width: 250px;
   min-width: 0;

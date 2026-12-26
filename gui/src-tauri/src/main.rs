@@ -1,10 +1,12 @@
 use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 
 use tauri::ipc::Channel;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindow, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
 
 // shortcut: runs noodle from this checkout with the bun on PATH; bundle a noodle
 // binary before the app is distributed.
@@ -66,6 +68,23 @@ fn set_unsaved(session: State<Shared>, unsaved: bool) {
     session.lock().unwrap().unsaved = unsaved;
 }
 
+/// Asks for a file with the dialog of the system. None when the user cancels it.
+#[tauri::command(async)]
+fn pick_file(
+    window: WebviewWindow,
+    folder: Option<PathBuf>,
+    extension: Option<&str>,
+) -> Option<PathBuf> {
+    let mut dialog = window.dialog().file().set_parent(&window);
+    if let Some(folder) = folder {
+        dialog = dialog.set_directory(folder);
+    }
+    if let Some(extension) = extension {
+        dialog = dialog.add_filter(extension, &[extension]);
+    }
+    dialog.blocking_pick_file()?.into_path().ok()
+}
+
 #[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
@@ -115,8 +134,15 @@ fn ask_before_terminating(app: &AppHandle) {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(Shared::default())
-        .invoke_handler(tauri::generate_handler![connect, send, set_unsaved, quit])
+        .invoke_handler(tauri::generate_handler![
+            connect,
+            send,
+            set_unsaved,
+            pick_file,
+            quit
+        ])
         // The default Quit item ends the app without asking about unsaved changes.
         .menu(|app| {
             let quit = MenuItemBuilder::with_id("quit", "Quit Noodle")

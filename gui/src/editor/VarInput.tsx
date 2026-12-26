@@ -92,7 +92,7 @@ export function VarInput({
   pathParams?: ParamEntry[]
   /** Part of a body, where `$random` and `$time` work too. */
   body?: BodyCompletion
-  /** The value is a file, so `@/` paths complete too. */
+  /** The value is a file, so paths complete too. */
   paths?: boolean
   /** Completes something else than a variable. Must keep its identity. */
   complete?: CompletionSource
