@@ -1,6 +1,7 @@
 import type {
   BodyType,
   KvEntry,
+  NetworkEvent,
   Response,
   ResponseTimings,
   ResponseTransfer,
@@ -160,6 +161,21 @@ export function timingWaterfall(
     elapsed += ms
     return { label, ms, offset, width: clamp(column(ms), 1, track - offset) }
   })
+}
+
+/** The theme color of an event in the Network tab. */
+export function networkEventColor({ type, message }: NetworkEvent) {
+  if (type === "error") return "error"
+  if (
+    type === "redirect" ||
+    message?.startsWith("TLS verification disabled") ||
+    (type === "tls" && message?.endsWith("not verified"))
+  )
+    return "warning"
+  if (type === "response" || type === "complete") return "success"
+  if (type === "request") return "primary"
+  if (type === "proxy" || type === "auth") return "info"
+  return "textMuted"
 }
 
 export function statusColor(status: number, theme: Theme): string {

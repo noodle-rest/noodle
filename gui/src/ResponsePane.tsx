@@ -7,6 +7,7 @@ import {
   formatPhase,
   formatSize,
   formatTransferSize,
+  networkEventColor,
   responseMetricRows,
   timingWaterfall,
 } from "../../src/ui/format"
@@ -81,14 +82,16 @@ function Body({
 
 function HeaderTable({
   title,
+  titleHidden,
   headers,
 }: {
   title: string
+  titleHidden?: boolean
   headers: { key: string; value: string }[]
 }) {
   return (
-    <table>
-      <caption>{title}</caption>
+    <table aria-label={title}>
+      {!titleHidden && <caption>{title}</caption>}
       <tbody>
         {headers.map(({ key, value }) => (
           <tr key={key}>
@@ -366,40 +369,39 @@ function Network({ result, empty }: { result?: SendResult; empty: ReactNode }) {
     ? timingWaterfall(response, TRACK).filter(({ ms }) => ms !== undefined)
     : []
   return (
-    <div className="scroll" tabIndex={-1}>
-      {phases.length > 0 && (
-        <div className="waterfall">
-          {phases.map(({ label, ms, offset, width }) => (
-            <div key={label}>
-              <span>{label}</span>
-              <div>
-                <i
-                  className={label === "Wait" ? "wait" : ""}
-                  style={{
-                    marginLeft: `${(offset / TRACK) * 100}%`,
-                    width: `${(width / TRACK) * 100}%`,
-                  }}
-                />
-              </div>
-              <span className="mono">{formatPhase(ms)}</span>
-            </div>
-          ))}
-        </div>
-      )}
+    <div className="scroll network" tabIndex={-1}>
       {response && (
         <HeaderTable
           title="Summary"
+          titleHidden
           headers={responseMetricRows(response).map(({ label, value }) => ({
             key: label,
             value,
           }))}
         />
       )}
-      <table className="events">
-        <caption>Events</caption>
+      {phases.length > 0 && (
+        <div className="waterfall">
+          {phases.map(({ label, ms, offset, width }) => (
+            <div key={label}>
+              <span>{label}</span>
+              <span className="mono">{formatPhase(ms)}</span>
+              <div>
+                <i
+                  style={{
+                    marginLeft: `${(offset / TRACK) * 100}%`,
+                    width: `${(width / TRACK) * 100}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <table className="events" aria-label="Events">
         <tbody>
           {network.map((event, index) => (
-            <tr key={index} className={event.type === "error" ? "failed" : ""}>
+            <tr key={index} className={networkEventColor(event)}>
               <th scope="row">{Math.round(event.timeMs)} ms</th>
               <td>{event.message}</td>
             </tr>

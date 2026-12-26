@@ -1264,38 +1264,63 @@ th {
   max-width: 200px;
   color: var(--muted);
 }
-.events th {
-  width: 83px;
+/* Every group starts its values in the same column. */
+.network th {
+  width: 90px;
 }
-.failed td {
+.network tr {
+  border: 0;
+}
+/* As high as the rows of the bars. */
+.network :is(th, td) {
+  padding-block: 3px;
+}
+.events .error td {
   color: var(--error);
 }
+.events .warning td {
+  color: var(--warning);
+}
+.events .success td {
+  color: var(--success);
+}
+.events .primary td {
+  color: var(--primary);
+}
+.events .info td {
+  color: var(--info);
+}
+.network table:not(.events) td,
+.events .textMuted td {
+  color: var(--muted);
+}
 .waterfall {
-  margin-bottom: 10px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
 }
 .waterfall > div {
   display: grid;
-  grid-template-columns: 86px 1fr 75px;
+  grid-template-columns: 90px 75px 1fr;
   align-items: center;
   height: 28px;
 }
 .waterfall span:first-child {
   color: var(--muted);
 }
-.waterfall .mono {
-  text-align: right;
+/* The line that the bars are on. */
+.waterfall > div > div {
+  background: linear-gradient(var(--line-strong), var(--line-strong)) center /
+    100% 1px no-repeat;
 }
 .waterfall i {
   display: block;
   min-width: 2px;
   height: 6px;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--text) 38%, transparent);
+  background: var(--info);
 }
-.waterfall .wait {
-  background: var(--primary);
+/* Two alternating colors differ in every theme; five do not. */
+.waterfall > :nth-child(even) i {
+  background: var(--success);
 }
 .results li {
   display: grid;
