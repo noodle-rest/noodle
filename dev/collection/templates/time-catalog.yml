@@ -23,6 +23,11 @@ assert:
     operator: equals
     value: 200
 tests: |2-
-  test("time helpers expanded", () => { const body = noodle.response.json().json; expect(body.fromUnix).toBe(1767225600000); expect(body.parse).toBe(1767225600000); expect(body.format).toBe("2026-01-01") })
+  test("time helpers expanded", () => {
+    const body = noodle.response.json().json;
+    expect(body.fromUnix).toBe(1767225600000);
+    expect(body.parse).toBe(1767225600000);
+    expect(body.format).toBe("2026-01-01");
+  });
 auth:
   type: none
