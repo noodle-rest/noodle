@@ -357,3 +357,38 @@ test("shows what the parts of a URL stand for", async ({ app, page }) => {
   await page.keyboard.press("Control+Space")
   await expect(value).toHaveText(app.api)
 })
+
+test("edits the settings with the mouse and the keyboard", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  const field = (name: string) =>
+    app.request().getByLabel(name, { exact: true })
+  await app.request().getByRole("button", { name: "Settings" }).click()
+  await expect(field("Timeout")).toHaveValue("")
+  await expect(field("Timeout")).toHaveAttribute("placeholder", "No limit")
+  // Beside the number too.
+  const box = (await app.request().locator("label.number").boundingBox())!
+  await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2)
+  await page.keyboard.type("2500")
+  await expect(app.request().locator("label.number")).toContainText("ms")
+  await page.keyboard.press("Escape")
+  await expect(field("Timeout")).toHaveValue("")
+  await page.keyboard.press("Enter")
+  await page.keyboard.type("300")
+  await page.keyboard.press("Enter")
+
+  // The limit only counts when redirects are followed.
+  await field("Max redirects").fill("2")
+  await field("Follow redirects").click()
+  await expect(field("Max redirects")).toBeHidden()
+  await field("Follow redirects").click()
+  await expect(field("Max redirects")).toHaveValue("2")
+
+  await page.keyboard.press("Meta+s")
+  await expect(page.getByRole("status")).toContainText(["Saved Ping"])
+  const file = await app.read("ping.yml")
+  expect(file).toContain("timeout: 300")
+  expect(file).toContain("maxRedirects: 2")
+})

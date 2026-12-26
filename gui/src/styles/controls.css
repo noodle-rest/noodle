@@ -361,9 +361,6 @@ textarea.field {
 .setting.wide > .field {
   margin-top: 6px;
 }
-.setting.off > .what {
-  opacity: 0.45;
-}
 @media (prefers-reduced-motion: reduce) {
   .switch,
   .switch::before {

@@ -10,7 +10,6 @@ export function Setting({
   help,
   warn,
   wide,
-  off,
   field,
   children,
 }: {
@@ -18,7 +17,6 @@ export function Setting({
   help?: string
   warn?: boolean
   wide?: boolean
-  off?: boolean
   /** The part of the request that it edits, for restoring it. */
   field?: string
   children: (field: { id: string; "aria-describedby"?: string }) => ReactNode
@@ -26,7 +24,7 @@ export function Setting({
   const id = useId()
   return (
     <div
-      className={`setting${wide ? " wide" : ""}${off ? " off" : ""}`}
+      className={wide ? "setting wide" : "setting"}
       tabIndex={-1}
       data-field={field}
     >
