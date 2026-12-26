@@ -28,6 +28,7 @@ import type {
   TimelineEntry,
 } from "../schema"
 import {
+  EXECUTION_STATUS_SYMBOLS,
   bodyFiletype,
   formatHeaders,
   formatBody,
@@ -57,6 +58,7 @@ import {
 import { HeaderTable } from "./HeaderTable"
 import { TimelineTab } from "./timeline/TimelineTab"
 import { NetworkTab } from "./NetworkTab"
+import { executionStatus, type ExecutionStatus } from "../executionResults"
 import { Badge } from "./Badge"
 import type { ResponseTabKind } from "./tabs/uiState"
 import { CookieRow, cookieDetails, cookieNameWidth } from "./CookieRow"
@@ -81,7 +83,6 @@ import {
   type LargeValue,
 } from "./largeValue"
 import { STREAM_EVENT_LIMIT, STREAM_RETAIN_LIMIT } from "../executionBounds"
-import { scriptExecutionSucceeded } from "../preRequestScript"
 import {
   parsedResponseContentType,
   responseByteSize,
@@ -96,7 +97,6 @@ const sameScope = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((value, index) => value === b[index])
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 const AUTO_RENDER_LIMIT = 5 * 1024 * 1024
-const RESULTS_SYMBOLS = { success: "✓", error: "✗", warning: "–" } as const
 const TAB_DEFS: TabDef[] = [
   { id: "body", label: "Body" },
   { id: "headers", label: "Headers" },
@@ -107,41 +107,10 @@ const TAB_DEFS: TabDef[] = [
   { id: "console", label: "Console" },
 ]
 
-function responseResultsStatus(
-  state: SendState,
-): keyof typeof RESULTS_SYMBOLS | null {
-  if (state.status !== "done" && state.status !== "error") return null
-  const tests = state.execution?.tests
-  const scripts = state.execution?.scripts
-  const assertions = state.execution?.assertions
-  const captures = state.execution?.captures
-  if (!scripts && !assertions && !captures && !tests) return null
-  if (
-    (tests?.evaluated &&
-      (tests.error ||
-        tests.errors?.length ||
-        tests.results.some((result) => !result.passed))) ||
-    (scripts?.evaluated &&
-      scripts.results.some(
-        (result) => !result.cancelled && !scriptExecutionSucceeded(result),
-      )) ||
-    (assertions?.evaluated &&
-      assertions.results.some((result) => !result.passed)) ||
-    (captures?.evaluated && captures.results.some((result) => !result.success))
-  ) {
-    return "error"
-  }
-  if (
-    tests?.cancelled ||
-    scripts?.results.some((result) => result.cancelled) ||
-    tests?.evaluated === false ||
-    scripts?.evaluated === false ||
-    assertions?.evaluated === false ||
-    captures?.evaluated === false
-  ) {
-    return "warning"
-  }
-  return "success"
+function responseResultsStatus(state: SendState): ExecutionStatus | null {
+  return state.status === "done" || state.status === "error"
+    ? executionStatus(state.execution)
+    : null
 }
 
 export function hasResponseResults(state: SendState): boolean {
@@ -241,7 +210,7 @@ export function ResponsePane({
         indicator:
           tab.id === "results" && resultsStatus
             ? {
-                symbol: RESULTS_SYMBOLS[resultsStatus],
+                symbol: EXECUTION_STATUS_SYMBOLS[resultsStatus],
               }
             : undefined,
         jumpHint: jumpMode

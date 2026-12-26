@@ -178,6 +178,12 @@ export function networkEventColor({ type, message }: NetworkEvent) {
   return "textMuted"
 }
 
+export const EXECUTION_STATUS_SYMBOLS = {
+  success: "✓",
+  error: "✗",
+  warning: "–",
+} as const
+
 export function statusColor(status: number, theme: Theme): string {
   if (status >= 200 && status <= 299) return theme.success
   if (status >= 300 && status <= 399) return theme.info

@@ -19,6 +19,7 @@ import {
 } from "../env/edit"
 import { listEnvironmentsWithColors } from "../env/listWithColors"
 import { STREAM_RETAIN_LIMIT } from "../executionBounds"
+import { executionStatus, type ExecutionStatus } from "../executionResults"
 import {
   DEFAULT_TIMELINE_MAX_ENTRIES,
   deleteRequest,
@@ -99,6 +100,8 @@ export interface SendResult {
   response?: Omit<Response, "bodyBytes"> & { size: number; contentType: string }
   network?: NetworkEvent[]
   execution: Awaited<ReturnType<typeof executeRequestLifecycle>>["execution"]
+  /** One mark for all checks and scripts, or null without any. */
+  executionStatus: ExecutionStatus | null
   warnings: string[]
 }
 
@@ -381,6 +384,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
             ? (lifecycle.error as { network?: NetworkEvent[] }).network
             : undefined),
         execution,
+        executionStatus: executionStatus(execution),
         warnings,
       }
     } finally {

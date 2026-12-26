@@ -1,4 +1,4 @@
-import { Send, TriangleAlert } from "lucide-react"
+import { Check, Minus, Send, TriangleAlert, X } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { formatJson } from "../../src/lang/formatJson"
 import type { TimelineBodyRef, TimelineEntry } from "../../src/schema"
@@ -135,7 +135,8 @@ export function ResponsePane({
   const error = failure ?? result?.error
   const cancelled = result?.status === "cancelled"
   const results = resultItems(result?.execution)
-  const failed = results.filter(({ passed }) => !passed).length
+  const failed = results.filter(({ passed }) => passed === false).length
+  const passed = results.filter((item) => item.passed).length
   const showsText =
     tab === "Body" && !!response?.body && response.bodyKind !== "binary"
   const nothingYet = sending ? (
@@ -162,11 +163,24 @@ export function ResponsePane({
           value={tab}
           onChange={onTab}
           badges={{
-            Results: failed ? (
-              <span className="s4">{failed} failed</span>
-            ) : (
-              results.length || undefined
-            ),
+            Results: {
+              success: (
+                <span>
+                  <Check aria-label="Passed" /> {passed}
+                </span>
+              ),
+              error: (
+                <span className="s4">
+                  <X aria-label="Failed" /> {failed}
+                </span>
+              ),
+              warning: (
+                <span>
+                  <Minus aria-label="Not run" /> {passed || ""}
+                </span>
+              ),
+              none: undefined,
+            }[result?.executionStatus ?? "none"],
           }}
         />
         <div className="status" role="status">
@@ -310,37 +324,59 @@ function Cookies({
   )
 }
 
-function resultItems(execution?: SendResult["execution"]) {
+interface ResultItem {
+  /** Without a value, it was cancelled or never ran. */
+  passed?: boolean
+  name: string
+  detail?: string
+}
+
+function resultItems(execution: SendResult["execution"] = {}): ResultItem[] {
+  const { scripts, captures, assertions, tests } = execution
+  const notRun = (group: { evaluated: boolean } | undefined, name: string) =>
+    group?.evaluated === false ? [{ name }] : []
   return [
-    ...(execution?.scripts?.results ?? []).map((script) => ({
-      passed: script.success,
-      name: `${script.phase === "pre" ? "Pre" : "Post"} script (${script.scope})`,
-      detail: script.error?.message,
-    })),
-    ...(execution?.captures?.results ?? []).map((capture) => ({
+    ...notRun(scripts, "Scripts"),
+    ...(scripts?.results ?? []).map((script) => {
+      const unsaved = script.persistence?.find(
+        ({ status }) => status === "failed",
+      )
+      return {
+        passed: script.cancelled ? undefined : script.success && !unsaved,
+        name: `${script.phase === "pre" ? "Pre" : "Post"} script (${script.scope})`,
+        detail: script.cancelled
+          ? "Cancelled"
+          : (script.error ?? unsaved?.error)?.message,
+      }
+    }),
+    ...notRun(captures, "Captures"),
+    ...(captures?.results ?? []).map((capture) => ({
       passed: capture.success,
       name: `Capture ${capture.variable} from ${capture.expression}`,
       detail: capture.success ? undefined : capture.message,
     })),
-    ...(execution?.assertions?.results ?? []).map((assertion) => ({
+    ...notRun(assertions, "Assertions"),
+    ...(assertions?.results ?? []).map((assertion) => ({
       passed: assertion.passed,
       name: `${assertion.expression} ${assertion.operator} ${assertion.expected === undefined ? "" : JSON.stringify(assertion.expected)}`,
       detail: assertion.passed ? undefined : assertion.message,
     })),
-    ...(execution?.tests?.results ?? []).map((test) => ({
+    ...notRun(tests, "Tests"),
+    ...(tests?.results ?? []).map((test) => ({
       passed: test.passed,
       name: test.name,
       detail: test.passed ? undefined : test.message,
     })),
-    ...(execution?.tests?.errors ?? []).map((error) => ({
+    ...(tests?.errors ?? []).map((error) => ({
       passed: false,
       name: "Test script",
       detail: error.message,
     })),
+    ...(tests?.cancelled ? [{ name: "Tests", detail: "Cancelled" }] : []),
   ]
 }
 
-function Results({ items }: { items: ReturnType<typeof resultItems> }) {
+function Results({ items }: { items: ResultItem[] }) {
   if (!items.length)
     return (
       <p className="empty">
@@ -351,8 +387,8 @@ function Results({ items }: { items: ReturnType<typeof resultItems> }) {
     <ul className="scroll results" tabIndex={-1}>
       {items.map(({ passed, name, detail }, index) => (
         <li key={index}>
-          <strong className={passed ? "s2" : "s4"}>
-            {passed ? "Passed" : "Failed"}
+          <strong className={passed ? "s2" : passed === false ? "s4" : "off"}>
+            {passed ? "Passed" : passed === false ? "Failed" : "Not run"}
           </strong>
           <span>{name}</span>
           {detail && <small>{detail}</small>}

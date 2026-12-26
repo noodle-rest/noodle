@@ -296,6 +296,27 @@ describe("noodle serve", () => {
     expect(await readFile(requestFile("ping"), "utf8")).toBe(before)
   })
 
+  it("marks checks that passed, failed, or never ran", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    const mark = async (url: string, value: number) =>
+      (
+        await call("send", {
+          dir,
+          environment: "local",
+          request: {
+            ...request,
+            url,
+            assertions: [{ expression: "status", operator: "equals", value }],
+          },
+        })
+      ).executionStatus
+    expect(await mark("$base_url/ping", 200)).toBe("success")
+    expect(await mark("$base_url/ping", 201)).toBe("error")
+    expect(await mark("http://127.0.0.1:1/", 200)).toBe("warning")
+    const plain = await call("send", { dir, environment: "local", request })
+    expect(plain.executionStatus).toBeNull()
+  })
+
   it("sends an unsaved draft and records redacted history", async () => {
     const { request } = await call("get", { dir, id: "users/get" })
     const result = await call("send", {

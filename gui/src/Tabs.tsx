@@ -40,7 +40,7 @@ export function Tabs<T extends string>({
           }}
         >
           {tab}
-          {badges[tab] !== undefined && <small>{badges[tab]}</small>}
+          {!!badges[tab] && <small>{badges[tab]}</small>}
         </button>
       ))}
     </div>

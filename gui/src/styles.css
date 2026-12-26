@@ -1060,6 +1060,22 @@ nav:has(.folder:focus-visible) .row[aria-current="true"] {
   background: var(--selected);
   color: var(--text);
 }
+.filled {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.tabs small > span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.tabs small .lucide {
+  width: 13px;
+  height: 13px;
+}
 .tabs small {
   color: var(--muted);
   font-size: 12px;
@@ -1322,10 +1338,18 @@ th {
 .waterfall > :nth-child(even) i {
   background: var(--success);
 }
+/* All rows share the columns: outcome, check, and description. */
+.results {
+  display: grid;
+  grid-template-columns: 60px fit-content(45%) 1fr;
+  align-content: start;
+  column-gap: 10px;
+}
 .results li {
   display: grid;
-  grid-template-columns: 60px 1fr;
-  gap: 0 10px;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: baseline;
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
@@ -1333,8 +1357,11 @@ th {
 .results strong {
   font-weight: 500;
 }
+.results .off {
+  color: var(--muted);
+}
 .results small {
-  grid-column: 2;
+  padding-left: 10px;
   color: var(--muted);
   font-size: 13px;
 }

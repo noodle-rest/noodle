@@ -8,6 +8,7 @@ import type {
 } from "../hooks/useFolderEditBrowse"
 import type { Focus, UrlBarSubFocus } from "./focus"
 import { FIELD_ORDER, FOLDER_FIELD_ORDER, type FieldKind } from "./editMode"
+import { requestTabContent } from "./requestTabContent"
 import type { ResponseTabKind } from "./tabs/uiState"
 import type { Folder, Request } from "../schema"
 import { scriptPhase, scriptText } from "../scriptAuthoring"
@@ -309,51 +310,29 @@ export function getVisibleFolderTabs(
   })
 }
 
+const REQUEST_TAB_LABELS = {
+  headers: "Headers",
+  params: "Params",
+  pathParams: "Path",
+  body: "Body",
+  auth: "Auth",
+  assertions: "Assert",
+  captures: "Capture",
+  preScript: "Pre Script",
+  postScript: "Post Script",
+  tests: "Tests",
+  settings: "Settings",
+}
+
 export function computeRequestTabLabels(
   request: Request | null,
 ): Record<string, string> {
-  if (!request)
-    return {
-      headers: "Headers",
-      params: "Params",
-      pathParams: "Path",
-      body: "Body",
-      auth: "Auth",
-      assertions: "Assert",
-      captures: "Capture",
-      preScript: "Pre Script",
-      postScript: "Post Script",
-      tests: "Tests",
-      settings: "Settings",
-    }
-  const headerActive = Object.values(request.headers).some((e) => e.enabled)
-  const paramActive = request.params.some((e) => e.enabled)
-  const pathParamActive = (request.pathParams ?? []).some((e) => e.enabled)
-  const hasBody =
-    (request.body !== undefined && request.body !== "") ||
-    (request.formData !== undefined && request.formData.length > 0) ||
-    (request.filePath !== undefined && request.filePath !== "")
-  const hasAuth =
-    request.auth?.type !== undefined && request.auth.type !== "inherit"
-  const hasAssertions = (request.assertions?.length ?? 0) > 0
-  const hasCaptures = Object.keys(request.captures ?? {}).length > 0
-  const hasSettings =
-    request.timeout > 0 || !!request.tags?.length || !!request.description
-  return {
-    headers: headerActive ? "Headers \u2022" : "Headers",
-    params: paramActive ? "Params \u2022" : "Params",
-    pathParams: pathParamActive ? "Path \u2022" : "Path",
-    body: hasBody ? "Body \u2022" : "Body",
-    auth: hasAuth ? "Auth \u2022" : "Auth",
-    assertions: hasAssertions ? "Assert \u2022" : "Assert",
-    captures: hasCaptures ? "Capture \u2022" : "Capture",
-    preScript: request.scripts?.pre?.trim()
-      ? "Pre Script \u2022"
-      : "Pre Script",
-    postScript: request.scripts?.post?.trim()
-      ? "Post Script \u2022"
-      : "Post Script",
-    tests: request.tests?.trim() ? "Tests \u2022" : "Tests",
-    settings: hasSettings ? "Settings \u2022" : "Settings",
-  }
+  if (!request) return REQUEST_TAB_LABELS
+  const content: Record<string, boolean> = requestTabContent(request)
+  return Object.fromEntries(
+    Object.entries(REQUEST_TAB_LABELS).map(([tab, label]) => [
+      tab,
+      content[tab] ? `${label} \u2022` : label,
+    ]),
+  )
 }

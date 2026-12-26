@@ -4,6 +4,7 @@ import {
   applyCodeEdits,
   formatJsonCode,
 } from "../../src/ui/editor/codeFormatting"
+import { requestTabContent } from "../../src/ui/requestTabContent"
 import {
   buildDisplayUrl,
   syncParamsWithUrl,
@@ -150,6 +151,9 @@ export function AddressField({
   )
 }
 
+/** Marks a tab that holds something. */
+const Filled = () => <i className="filled" role="img" aria-label="Not empty" />
+
 export function RequestPane({
   request,
   saved,
@@ -178,6 +182,7 @@ export function RequestPane({
     request.pathParams ?? [],
     request.url,
   )
+  const content = requestTabContent(request)
   return (
     <section
       className="pane"
@@ -194,6 +199,9 @@ export function RequestPane({
           Headers: enabled(Object.values(request.headers)),
           Params: enabled(request.params),
           Path: pathParams.length || undefined,
+          Body: content.body && <Filled />,
+          Auth: content.auth && <Filled />,
+          Settings: content.settings && <Filled />,
         }}
       />
       {tab === "Headers" ? (
