@@ -74,6 +74,31 @@ test("generates and copies client code", async ({ app, page }) => {
   await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible()
 })
 
+test("copies no code of the choices before", async ({ app, page }) => {
+  let answers = Promise.resolve()
+  await page.routeWebSocket(/localhost/, (socket) => {
+    socket.connectToServer().onMessage(async (message) => {
+      await answers
+      socket.send(message)
+    })
+  })
+  await page.reload()
+  await app.open("Ping")
+  await app.button("Generate code").click()
+  const dialog = app.dialog("Generate code")
+  const copy = dialog.getByRole("button", { name: "Copy" })
+  await expect(copy).toBeEnabled()
+
+  let answer = () => {}
+  answers = new Promise((resolve) => (answer = resolve))
+  await dialog.getByRole("button", { name: "Fill in variables" }).click()
+  await expect(copy).toBeDisabled()
+  await page.keyboard.press("c")
+  answer()
+  await expect(copy).toBeEnabled()
+  await expect(dialog.getByRole("button", { name: "Copied" })).toBeHidden()
+})
+
 test("previews themes and saves only the chosen one", async ({ app, page }) => {
   const background = () =>
     page.evaluate(() => getComputedStyle(document.body).backgroundColor)

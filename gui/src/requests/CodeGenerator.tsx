@@ -24,6 +24,8 @@ export function CodeGenerator({
   const [chosen, setChosen] = useState({ language: "", library: "" })
   const [fill, setFill] = useState(false)
   const [code, setCode] = useState("")
+  /** Whether the code is that of the choices, not of the ones before. */
+  const [ready, setReady] = useState(false)
   const [error, setError] = useState("")
   /** The code that was copied last. */
   const [copied, setCopied] = useState<string>()
@@ -49,6 +51,7 @@ export function CodeGenerator({
   useEffect(() => {
     if (!language) return
     let current = true
+    setReady(false)
     call("generateCode", {
       dir,
       request,
@@ -59,6 +62,7 @@ export function CodeGenerator({
       (text) => {
         if (!current) return
         setCode(text)
+        setReady(!!text)
         setError("")
       },
       (e: Error) => current && fail(e),
@@ -69,7 +73,7 @@ export function CodeGenerator({
   }, [dir, request, language, library, values])
 
   const copy = () => {
-    if (code)
+    if (ready)
       navigator.clipboard.writeText(code).then(() => setCopied(code), fail)
   }
   const toggle = () => environment && setFill(!fill)
@@ -100,7 +104,7 @@ export function CodeGenerator({
           <button
             type="button"
             className="btn main"
-            disabled={!code}
+            disabled={!ready}
             onClick={copy}
           >
             <kbd>C</kbd>
