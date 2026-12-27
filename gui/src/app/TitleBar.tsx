@@ -1,4 +1,4 @@
-import { ChevronDown, PanelLeft, Search } from "lucide-react"
+import { PanelLeft, Search } from "lucide-react"
 import type { AppState } from "./useAppState"
 
 export function TitleBar({ app }: { app: AppState }) {
@@ -34,17 +34,19 @@ export function TitleBar({ app }: { app: AppState }) {
           <kbd>{keyFor("sidebar_toggle")}</kbd>
         </button>
         <button
+          className="outline keyed"
           aria-haspopup="dialog"
+          aria-label={`Collection: ${collectionName}`}
           title={withKey("Switch collection", "collection_switcher")}
           onClick={() => setPicker("collections")}
         >
           <span className="name">{collectionName}</span>
-          <ChevronDown size={14} />
+          <kbd>{keyFor("collection_switcher")}</kbd>
         </button>
       </div>
       <div data-tauri-drag-region>
         <button
-          className="outline"
+          className="outline keyed"
           aria-haspopup="dialog"
           aria-label={`Environment: ${environment ?? "none"}`}
           title={withKey("Switch environment", "env_picker")}
@@ -56,6 +58,7 @@ export function TitleBar({ app }: { app: AppState }) {
             style={{ background: environmentColor(environment) }}
           />
           <span className="name">{environment ?? "No environment"}</span>
+          <kbd>{keyFor("env_picker")}</kbd>
         </button>
         {collection && (
           <button

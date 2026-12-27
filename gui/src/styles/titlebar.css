@@ -32,7 +32,7 @@
   background: none;
   border-color: color-mix(in srgb, var(--text) 22%, transparent);
 }
-/* An icon and its key. */
+/* An icon or a name, and its key. */
 :is(.titlebar, footer) .keyed {
   color: var(--muted);
 }
@@ -42,7 +42,4 @@
 }
 .titlebar .lucide-panel-left {
   stroke-width: 1.25;
-}
-.titlebar .lucide-chevron-down {
-  color: var(--muted);
 }
