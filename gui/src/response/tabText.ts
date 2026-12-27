@@ -22,12 +22,13 @@ export function tabText(
 ): TabText | undefined {
   switch (tab) {
     case "Headers": {
-      if (!response || !Object.keys(response.headers).length) return
+      if (!response) return
       const { headers, sentHeaders = {} } = response
       const groups = [
         { title: "Received", headers: pairs(headers) },
         { title: "Sent", headers: pairs(sentHeaders) },
       ]
+      if (!groups.some((group) => group.headers.length)) return
       return { what: "headers", text: () => tableText(groups) }
     }
     case "Network":

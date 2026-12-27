@@ -6,6 +6,7 @@ const report = (more: Partial<ServeEvent>): ServeEvent => ({
   event: "progress",
   id: 1,
   bytes: 0,
+  size: 0,
   events: [],
   truncated: false,
   ...more,
@@ -23,11 +24,11 @@ it("joins the parts of a response", () => {
   expect(started.response).toMatchObject({ ...head, body: "", size: 0 })
   const first = receive(
     started,
-    report({ bytes: 9, text: "data: 1\n\n", events: [event("1")] }),
+    report({ bytes: 9, size: 9, text: "data: 1\n\n", events: [event("1")] }),
   )
   const second = receive(
     first,
-    report({ bytes: 18, text: "data: 2\n\n", events: [event("2")] }),
+    report({ bytes: 18, size: 18, text: "data: 2\n\n", events: [event("2")] }),
   )
   expect(second.response).toMatchObject({
     body: "data: 1\n\ndata: 2\n\n",
@@ -44,10 +45,14 @@ it("keeps the size of what is shown after the limit", () => {
     report({
       head: { status: 200, statusText: "", headers: {}, contentType: "" },
       bytes: 10,
+      size: 10,
       truncated: true,
     }),
   )
-  const later = receive(response, report({ bytes: 50, truncated: true }))
+  const later = receive(
+    response,
+    report({ bytes: 50, size: 10, truncated: true }),
+  )
   expect(later.bytes).toBe(50)
   expect(later.response).toMatchObject({ size: 10, bodyTruncated: true })
 })

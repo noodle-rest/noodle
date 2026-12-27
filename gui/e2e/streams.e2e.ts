@@ -206,6 +206,36 @@ test("filters the events of a stream", async ({ app, page }) => {
   await expect(row).toHaveCount(5)
 })
 
+test("selects a row in view when the filter hides the selected one", async ({
+  app,
+  page,
+}) => {
+  await start(app, "events")
+  app.push(event(0, "status") + events(1, 60))
+  const row = app.response().getByRole("treeitem")
+  const list = app.response().getByRole("tree")
+  await list.focus()
+  await page.keyboard.press("Home")
+  // Open rows are higher, so later rows are further down.
+  for (let n = 5; n >= 0; n--) {
+    await row.nth(n).locator("code").first().click()
+    await expect(row.nth(n).getByLabel("Message")).toBeVisible()
+  }
+  await list.focus()
+  await page.keyboard.press("/")
+  await page.keyboard.type("tick")
+  await page.keyboard.press("Enter")
+  await expect(app.response()).toContainText("60 of 61 events")
+  await row
+    .filter({ hasText: '{"n":7}' })
+    .evaluate((element) => element.scrollIntoView({ block: "start" }))
+  await list.focus()
+  await page.keyboard.press("ArrowDown")
+  await expect(list.locator('[aria-selected="true"]')).toHaveText(
+    /\{"n":[67]\}/,
+  )
+})
+
 test("lists the lines of NDJSON, and marks the invalid ones", async ({
   app,
 }) => {

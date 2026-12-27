@@ -138,6 +138,8 @@ export type ServeEvent = {
   > & { contentType: string }
   /** The size of all that arrived. */
   bytes: number
+  /** The size of what is kept of it. */
+  size: number
   /** New text; undefined for a binary body, and until its kind is known. */
   text?: string
   /** New events of an event stream. */
@@ -406,6 +408,8 @@ export function createServer(emit: (event: ServeEvent) => void) {
     let network: NetworkEvent[] = []
     const readLive = createLiveBody()
     let textLength = 0
+    let size = 0
+    let isCut = false
     let unsent: ServeEvent | undefined
     let reportTimer: ReturnType<typeof setTimeout> | undefined
     // What arrives during the wait is reported after it, so that a stream that
@@ -422,6 +426,8 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const { text, events } = readLive(progress)
       const { status, statusText, headers, bytes, truncated } = progress
       const isFirst = progress.chunks === 0
+      if (!isCut) size = Math.min(bytes, STREAM_RETAIN_LIMIT)
+      isCut = truncated
       unsent ??= {
         event: "progress",
         id,
@@ -438,10 +444,12 @@ export function createServer(emit: (event: ServeEvent) => void) {
           },
         }),
         bytes,
+        size,
         events: [],
         truncated,
       }
       unsent.bytes = bytes
+      unsent.size = size
       unsent.truncated = truncated
       if (text !== undefined) unsent.text = (unsent.text ?? "") + text
       for (const event of events) unsent.events.push(event)

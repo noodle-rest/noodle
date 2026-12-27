@@ -35,6 +35,8 @@ it("writes headers and cookies as they are shown", () => {
   expect(tabText("Cookies", shown, {})!.text()).toBe(
     "Received\nid=a=b; Path=/; HttpOnly\n\nSent\nid=old",
   )
+  const onlySent = response({ headers: {}, sentHeaders: { Accept: "*/*" } })
+  expect(tabText("Headers", onlySent, {})!.text()).toBe("Sent\nAccept: */*")
 })
 
 it("writes the network events, also before the response is complete", () => {

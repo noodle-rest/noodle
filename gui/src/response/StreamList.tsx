@@ -162,7 +162,7 @@ export function StreamList({
     if (!step) return
     event.preventDefault()
     // Without a selected row, from the ones in view: the last, or the first.
-    const first = Math.ceil(view.top / ROW) - 1
+    const first = rowAt(list.current!.scrollTop, open) - 1
     const start = at >= 0 ? at : follows ? count : first
     select(Math.min(count - 1, Math.max(0, start + step)))
     if (key === "End") setFollows(true)
