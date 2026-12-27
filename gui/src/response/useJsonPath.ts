@@ -44,11 +44,15 @@ export function useJsonPath(
   const [typed, setTyped] = useState<{ of?: object; path?: string }>({})
   /** Another response starts without a filter. */
   const path = headers && typed.of === headers ? typed.path : undefined
-  const [wanted, setWanted] = useState("")
+  const [paused, setPaused] = useState<{ of?: object; path?: string }>({})
   useEffect(() => {
-    const timer = setTimeout(() => setWanted(path?.trim() ?? ""), PAUSE_MS)
+    const timer = setTimeout(
+      () => setPaused({ of: headers, path: path?.trim() }),
+      PAUSE_MS,
+    )
     return () => clearTimeout(timer)
-  }, [path])
+  }, [path, headers])
+  const wanted = paused.of === headers ? paused.path : undefined
   const isOpen = path !== undefined
   const parsed = useMemo(
     () => (isOpen ? parseForQuery(body, headers!, isPart) : undefined),

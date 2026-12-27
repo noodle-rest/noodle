@@ -6,7 +6,10 @@ async function receive(app: App, path: string) {
   await app.open("Ping")
   await app.url().fill(`$base_url${path}`)
   await app.button("Send").click()
-  await expect(app.response().getByRole("status")).toContainText("200 OK")
+  const status = app.response().getByRole("status")
+  await expect(status).toContainText("200 OK")
+  // Its status shows before all of it arrived.
+  await expect(status).not.toContainText("Receiving")
 }
 const rows = (app: App) => app.response().getByRole("treeitem")
 const row = (app: App, name: string) =>

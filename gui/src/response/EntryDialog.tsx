@@ -98,10 +98,8 @@ export function EntryDialog({
   ].filter(({ headers }) => headers.length)
 
   // Without any, still an object of its own: the filter and the open rows go by it.
-  const savedHeaders = useMemo<Record<string, string>>(
-    () => (tab === "Response" && response?.headers) || {},
-    [tab, request, response],
-  )
+  const noHeaders = useMemo<Record<string, string>>(() => ({}), [request])
+  const savedHeaders = (tab === "Response" && response?.headers) || noHeaders
   const { text = "" } = saved
   const formatted = useMemo(
     () => formatBody(text, savedHeaders),

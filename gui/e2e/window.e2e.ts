@@ -346,3 +346,21 @@ test("hides a pane by dragging its divider past the limit", async ({
     await expect.poll(() => size(request)).not.toEqual(both)
   }
 })
+
+test("types nothing in the URL after the focus left it", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  await app.url().fill("$base_url/ping")
+  await app.response().getByRole("button", { name: "Headers" }).click()
+  await page.keyboard.press("x")
+  await expect(app.url()).toHaveText("$base_url/ping")
+  // The cursor is where it was once the URL has the focus again.
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("g")
+  await page.keyboard.press("u")
+  await expect(app.url()).toBeFocused()
+  await page.keyboard.type("2")
+  await expect(app.url()).toHaveText("$base_url/ping2")
+})
