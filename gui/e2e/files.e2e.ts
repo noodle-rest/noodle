@@ -85,19 +85,19 @@ test("shows a large picture only when asked", async ({ app, page }) => {
   await expect(picture(app)).toHaveCount(0)
   // More than what can be copied.
   await expect(app.button("Copy as base64")).toHaveCount(0)
-  await app.button("Show preview").click()
+  await app.button("Show response preview").click()
   await expect.poll(() => isDrawn(app)).toBe(true)
   await page.keyboard.press("m")
   await expect(picture(app)).toHaveCount(0)
 })
 
-test("switches an SVG between its picture and its source, and saves it", async ({
+test("switches an SVG between its picture and its raw text, and saves it", async ({
   app,
   page,
 }) => {
   await receive(app, "/drawing")
   await expect.poll(() => isDrawn(app)).toBe(true)
-  await app.button("Show source").click()
+  await app.button("Show raw response").click()
   const source = app.response().getByLabel("Response body")
   await expect(source).toContainText("<circle")
   await page.keyboard.press("m")
@@ -125,6 +125,10 @@ test("keeps the shortcuts while a PDF has the focus", async ({ app, page }) => {
   // The pane of the document is the active one.
   const active = page.locator(".app")
   await expect(active).toHaveAttribute("data-active", "response")
+  // The buttons are over the document.
+  await app.button("Copy details").click()
+  await expect(app.button("Copied")).toBeVisible()
+  await frame.click()
 
   await page.keyboard.press("Meta+p")
   await expect(page.getByRole("dialog")).toContainText("Save response file")
@@ -174,4 +178,48 @@ test("types in a form of a PDF", async ({ app, page }) => {
   await expect(
     app.response().getByRole("button", { name: "Headers" }),
   ).toHaveAttribute("aria-pressed", "true")
+})
+
+test("keeps every button in view in a narrow pane", async ({ app, page }) => {
+  await page.setViewportSize({ width: 760, height: 480 })
+  await receive(app, "/drawing")
+  page.once("dialog", (dialog) => dialog.accept(`${app.dir}/drawing.svg`))
+  await app.button("Save").click()
+  await app.button("Dismiss").click()
+  await page.keyboard.press("Meta+l")
+  for (const name of ["Show raw response", "Copy body", "Open", "Save"])
+    await expect(app.button(name)).toBeInViewport({ ratio: 1 })
+  await app.button("Show raw response").click()
+  await expect(app.button("Show response preview")).toBeVisible()
+})
+
+test("switches JSON and XML between formatted and raw", async ({
+  app,
+  page,
+}) => {
+  const lines = app.response().locator(".cm-line")
+  await receive(app, "/compact.json")
+  await expect(lines).toHaveCount(6)
+  await app.button("Show raw response").click()
+  await expect(lines).toHaveText(['{"a":1.0,"b":[2]}'])
+  // The choice stays for the next response.
+  await receive(app, "/compact.xml")
+  await expect(lines).toHaveText(["<a><b>1</b><c/></a>"])
+  await app
+    .response()
+    .getByRole("button", { name: "Body", exact: true })
+    .click()
+  await page.keyboard.press("m")
+  await expect(lines).toHaveText(["<a>", "  <b>1</b>", "  <c/>", "</a>"])
+  // Copies what the server sent.
+  await app.button("Copy body").click()
+  await expect(app.button("Copied")).toBeVisible()
+  expect(await pasted(app, page)).toContain("<a><b>1</b><c/></a>")
+  // Saves it too, also from the formatted view.
+  const path = join(app.dir, "saved.xml")
+  await receive(app, "/compact.xml")
+  answer(page, path)
+  await app.button("Save").click()
+  await expect(app.button("Open")).toBeVisible()
+  expect(await readFile(path, "utf8")).toBe("<a><b>1</b><c/></a>")
 })

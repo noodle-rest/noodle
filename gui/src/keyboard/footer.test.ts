@@ -66,9 +66,10 @@ it("shows what the focused place can do", () => {
     "preview, fold, filter, copy",
   )
   const file = { complete: true, saved: false }
+  expect(left({ ...response, file })).toBe("fold, filter, copy, save file")
   const drawing = { ...file, isText: true }
-  expect(left({ pane: "response", otherView: "source", file: drawing })).toBe(
-    "source, save file, copy, copy details",
+  expect(left({ pane: "response", otherView: "raw", file: drawing })).toBe(
+    "raw, save file, copy, copy details",
   )
   expect(left({ pane: "response", file })).toBe(
     "save file, copy base64, copy details",

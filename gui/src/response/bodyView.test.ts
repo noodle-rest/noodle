@@ -7,31 +7,53 @@ const response = (more: object) =>
 const file = { preview: "pdf" }
 
 it("shows a small file, and a large one only when asked", () => {
-  expect(bodyView(response({ file }))).toEqual({
-    kind: "pdf",
-    shown: true,
-    canSwitch: false,
-  })
+  const small = { kind: "pdf", preview: true, text: "" } as const
+  expect(bodyView(response({ file }))).toEqual(small)
   const large = response({ file, size: PREVIEW_LIMIT + 1 })
-  expect(bodyView(large)).toMatchObject({ shown: false, canSwitch: true })
-  expect(bodyView(large, true).shown).toBe(true)
+  expect(bodyView(large)).toMatchObject({ preview: false, other: "preview" })
+  expect(bodyView(large, undefined, true)).toMatchObject({
+    preview: true,
+    other: "hide preview",
+  })
   // Hiding a large file does not hide the small one that comes next.
-  expect(bodyView(response({ file }), false).shown).toBe(true)
+  expect(bodyView(response({ file }), undefined, false)).toEqual(small)
 })
 
-it("switches an SVG between its picture and its text", () => {
+it("switches an SVG between its picture and its raw text", () => {
   const svg = response({ file: { preview: "image" }, body: "<svg/>" })
-  expect(bodyView(svg)).toEqual({ kind: "image", shown: true, canSwitch: true })
-  expect(bodyView(svg, false).shown).toBe(false)
+  expect(bodyView(svg)).toMatchObject({ preview: true, other: "raw" })
+  expect(bodyView(svg, "formatted", false)).toMatchObject({
+    preview: false,
+    text: "<svg/>",
+    other: "preview",
+  })
 })
 
-it("has no preview for text, unknown files, and no response", () => {
+it("switches a text between formatted and raw", () => {
+  const json = response({ body: "[1]" })
+  const formatted = "[\n  1\n]"
+  expect(bodyView(json, formatted)).toEqual({
+    preview: false,
+    text: formatted,
+    other: "raw",
+  })
+  expect(bodyView(json, formatted, false)).toEqual({
+    preview: false,
+    text: "[1]",
+    other: "formatted",
+  })
+})
+
+it("has nothing to switch for other text, unknown files, and no response", () => {
+  expect(bodyView(undefined)).toEqual({ preview: false })
   for (const other of [
-    undefined,
-    response({ contentType: "application/json", body: "{}" }),
+    { body: "hello" },
     // Only a part of an SVG.
-    response({ file: {}, body: "<svg>" }),
-    response({ file: {} }),
+    { file: {}, body: "<svg>" },
+    { file: {} },
   ])
-    expect(bodyView(other)).toEqual({ shown: false, canSwitch: false })
+    expect(bodyView(response(other))).toEqual({
+      preview: false,
+      text: response(other)!.body,
+    })
 })

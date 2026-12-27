@@ -1,9 +1,7 @@
-import { formatJson } from "../../../src/lang/formatJson"
-import { bodyFiletype } from "../../../src/ui/format"
-import { CodeEditor } from "../editor/CodeEditor"
+import { clearOfControls, CodeEditor } from "../editor/CodeEditor"
+import { bodyLanguage } from "./formatBody"
 
-const FORMAT_LIMIT = 5 * 1024 * 1024
-
+/** The text of a body, with the colors of its language. */
 export function ResponseBody({
   text,
   headers,
@@ -13,20 +11,12 @@ export function ResponseBody({
   headers: Record<string, string>
   label?: string
 }) {
-  const isJson = /^\s*[[{]/.test(text)
   return (
     <CodeEditor
       label={label}
-      value={isJson && text.length <= FORMAT_LIMIT ? formatJson(text) : text}
-      language={
-        text.length > FORMAT_LIMIT
-          ? undefined
-          : isJson
-            ? "json"
-            : bodyFiletype(headers) === "xml"
-              ? "xml"
-              : undefined
-      }
+      value={text}
+      language={bodyLanguage(text, headers)}
+      extension={clearOfControls}
     />
   )
 }

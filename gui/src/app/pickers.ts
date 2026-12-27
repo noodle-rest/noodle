@@ -1,6 +1,7 @@
 import type { PaletteItem } from "../components/Palette"
 import { allRequests, parentPath } from "../requests/tree"
 import { applyTheme, themeChoices } from "../theme"
+import { SWITCH_LABELS } from "../response/bodyView"
 import { openActions } from "./actions"
 import type { AppState, Picker } from "./useAppState"
 
@@ -39,7 +40,7 @@ export function appPickers(app: AppState) {
     dirty,
     busy,
     response,
-    fileActions,
+    responseActions,
   } = app
   const { theme, layout, collections } = settings
   const layoutLabel =
@@ -57,7 +58,7 @@ export function appPickers(app: AppState) {
     /^[/\\]/.test(path.slice(settings.home.length))
       ? `~${path.slice(settings.home.length)}`
       : path
-  const { view, saved, run } = fileActions
+  const { view, saved, run } = responseActions
   const file = response?.file
   const responseItems: PaletteItem[] = [
     ...(file?.complete
@@ -89,7 +90,7 @@ export function appPickers(app: AppState) {
           },
         ]
       : []),
-    ...(file
+    ...(file?.details
       ? [
           {
             label: "Copy response details",
@@ -98,12 +99,10 @@ export function appPickers(app: AppState) {
           },
         ]
       : []),
-    ...(view.canSwitch
+    ...(view.other
       ? [
           {
-            label: view.shown
-              ? "Hide response preview"
-              : "Show response preview",
+            label: SWITCH_LABELS[view.other],
             shortcut: keyFor("response_body_view"),
             run: run.switchView,
           },

@@ -116,7 +116,7 @@ export async function pickFile(dir?: string): Promise<string | null> {
   })
   return path && call("shortPath", { path, dir })
 }
-/** Asks where to save the binary body of a request. Returns its path, or null without a choice. */
+/** Asks where to save the response of a request. Returns its path, or null without a choice. */
 export async function saveResponse(
   request: { dir: string; id: string },
   name: string,

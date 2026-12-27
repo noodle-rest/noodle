@@ -5,7 +5,8 @@ import type { SendResult } from "../backend/noodle"
 import { Tabs } from "../components/Tabs"
 import { keyLabel } from "../keyboard/keys"
 import { Cookies } from "./Cookies"
-import { FileBody, type FileActions } from "./FileBody"
+import { BodyActions, type ResponseActions } from "./BodyActions"
+import { FileBody } from "./FileBody"
 import { HeaderTable, pairs } from "./HeaderTable"
 import { Network } from "./Network"
 import { ResponseBody } from "./ResponseBody"
@@ -46,7 +47,7 @@ export function ResponsePane({
   failure,
   sending,
   tab,
-  fileActions,
+  responseActions,
   environmentColor,
   onTab,
   onSend,
@@ -60,7 +61,7 @@ export function ResponsePane({
   failure?: string
   sending?: Sending
   tab: ResponseTab
-  fileActions: FileActions
+  responseActions: ResponseActions
   environmentColor: (name?: string) => string
   onTab: (tab: ResponseTab) => void
   onSend: () => void
@@ -180,10 +181,23 @@ export function ResponsePane({
         </div>
       ) : tab === "Cookies" ? (
         <Cookies response={response} />
-      ) : response.file ? (
-        <FileBody dir={dir} id={id} response={response} actions={fileActions} />
-      ) : response.body ? (
-        <ResponseBody text={response.body} headers={response.headers} />
+      ) : response.file || response.body ? (
+        <>
+          {response.file?.details ? (
+            <FileBody
+              dir={dir}
+              id={id}
+              response={response}
+              view={responseActions.view}
+            />
+          ) : (
+            <ResponseBody
+              text={responseActions.view.text!}
+              headers={response.headers}
+            />
+          )}
+          <BodyActions response={response} actions={responseActions} />
+        </>
       ) : (
         <p className="empty">The response has no body.</p>
       )}

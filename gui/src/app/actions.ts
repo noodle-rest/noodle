@@ -45,7 +45,7 @@ export function appActions(app: AppState) {
     searchPane,
     response,
     inBody,
-    fileActions,
+    responseActions,
     openEditor,
     ask,
     saveOpen,
@@ -104,10 +104,10 @@ export function appActions(app: AppState) {
     request_edit_overlay: () => !inEditor,
     request_delete: (typing) => !typing && !inEditor,
     response_query: () => !!bodyText,
-    response_body_view: () => inBody && fileActions.view.canSwitch,
+    response_body_view: () => inBody && !!responseActions.view.other,
     response_save_file: () => !!response?.file?.complete,
-    response_open_file: () => !!fileActions.saved,
-    response_copy_metadata: () => !!response?.file,
+    response_open_file: () => !!responseActions.saved,
+    response_copy_metadata: () => !!response?.file?.details,
     browse_delete: () => activePane === "request" && !!selectedRow(),
     browse_toggle_form_type: () =>
       !!current &&
@@ -172,11 +172,11 @@ export function appActions(app: AppState) {
     // Only a JSON body and a script have this button.
     editor_format: () =>
       document.querySelector<HTMLElement>('[data-action="format"]')?.click(),
-    response_copy_body: fileActions.run.copy,
-    response_body_view: fileActions.run.switchView,
-    response_save_file: fileActions.run.save,
-    response_open_file: fileActions.run.open,
-    response_copy_metadata: fileActions.run.copyDetails,
+    response_copy_body: responseActions.run.copy,
+    response_body_view: responseActions.run.switchView,
+    response_save_file: responseActions.run.save,
+    response_open_file: responseActions.run.open,
+    response_copy_metadata: responseActions.run.copyDetails,
     response_query: searchPane,
     browse_delete: () => revertRow(selectedRow()!),
     browse_toggle_form_type: () => {

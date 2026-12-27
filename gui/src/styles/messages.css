@@ -85,3 +85,7 @@ nav .error {
   box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
   overflow-wrap: anywhere;
 }
+/* Above the buttons of a file, such as Open after Save. */
+:has([data-pane="response"] > .toolbar) > .notice {
+  bottom: 56px;
+}

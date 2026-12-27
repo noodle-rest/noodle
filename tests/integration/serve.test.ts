@@ -597,10 +597,15 @@ describe("noodle serve", () => {
     const svg = (await send("$base_url/svg")).response!
     expect(svg.body).toBe("<svg/>")
     expect(svg.file).toMatchObject({ preview: "image", name: "Ping.svg" })
-    expect((await send("$base_url/ping")).response!.file).toBeUndefined()
-    await expect(call("responseBytes", { dir, id: "pong" })).rejects.toThrow(
-      "no longer here",
-    )
+    // Other text is only saved, as the bytes that came.
+    const text = (await send("$base_url/ping")).response!
+    expect(text.file).toEqual({
+      name: expect.stringMatching(/^Ping\.\w+$/),
+      complete: true,
+    })
+    const copy = join(home, "ping.txt")
+    await call("saveResponse", { dir, id: "pong", path: copy })
+    expect(await readFile(copy, "utf8")).toBe(text.body)
   })
 
   it("does not show or save a part of a binary body", async () => {

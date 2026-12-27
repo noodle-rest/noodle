@@ -126,14 +126,14 @@ export type ServeEvent = {
   bytes: number
 }
 
-/** A binary body, or an SVG. Its bytes stay in noodle until the request is sent again. */
+/** A body that can be saved. Its bytes stay in noodle until the request is sent again. */
 export interface ResponseFile {
   /** What to call it when it is saved. */
   name: string
   /** How a window can show it. */
   preview?: "image" | "pdf"
-  /** Its status, type, size, and name as text. */
-  details: string
+  /** Its status, type, size, and name as text. Only for a binary body or an SVG, not for other text. */
+  details?: string
   /** Whether all of it arrived; a part is not shown or saved. */
   complete: boolean
   /** Why it cannot be copied as base64. */
@@ -336,7 +336,7 @@ const exists = (path: string) =>
 export function createServer(emit: (event: ServeEvent) => void) {
   const systemProxy = takeSystemProxyFromEnv()
   const sends = new Map<number, AbortController>()
-  /** The last file of each request, and where it was saved. */
+  /** The last body of each request, and where it was saved. */
   const bodies = new Map<string, { bytes: Uint8Array; saved?: string }>()
   const bodyKey = (root: string, id: string) => `${root}\n${id}`
   const bodyOf = async ({ dir, id }: { dir: string; id: string }) => {
@@ -346,7 +346,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
     return body
   }
 
-  /** Keeps the bytes of a file, and says what can be done with them. */
+  /** Keeps the bytes of a body, and says what can be done with them. */
   function keepBody(
     root: string,
     request: Request,
@@ -355,13 +355,15 @@ export function createServer(emit: (event: ServeEvent) => void) {
   ): ResponseFile | undefined {
     const { bodyBytes: bytes, bodyKind, headers } = response
     const isText = bodyKind !== "binary"
-    // An SVG is a picture too; other texts only show as they are.
-    if (isText && responseContentType(headers) !== "image/svg+xml") return
     if (!bytes?.length) return
     const complete = !cancelled && !response.bodyTruncated
     if (complete) bodies.set(bodyKey(root, request.id), { bytes })
+    const name = suggestedResponseFilename(response, request.name)
+    // An SVG is a picture too; other texts only show as they are.
+    if (isText && responseContentType(headers) !== "image/svg+xml")
+      return { name, complete }
     return {
-      name: suggestedResponseFilename(response, request.name),
+      name,
       preview: complete ? responsePreview(bytes, headers) : undefined,
       details: responseMetadataText(response, request.name),
       complete,
@@ -1037,7 +1039,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
 
     send,
 
-    /** The last file of a request, as base64. */
+    /** The last body of a request, as base64. */
     async responseBytes(params: { dir: string; id: string }) {
       return Buffer.from((await bodyOf(params)).bytes).toString("base64")
     },

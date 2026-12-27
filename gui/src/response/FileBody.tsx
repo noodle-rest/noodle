@@ -1,69 +1,27 @@
-import {
-  Check,
-  ClipboardList,
-  Copy,
-  Download,
-  ExternalLink,
-  File,
-} from "lucide-react"
+import { File } from "lucide-react"
 import { useEffect, useState } from "react"
 import { formatSize } from "../../../src/ui/format"
 import { call, type SendResult } from "../backend/noodle"
-import type { ActionName } from "../keyboard/keys"
 import type { BodyView } from "./bodyView"
 import { ResponseBody } from "./ResponseBody"
 import { spaced } from "./units"
 
 type Response = NonNullable<SendResult["response"]>
 
-export interface FileActions {
-  view: BodyView
-  /** Where the file was saved. */
-  saved?: string
-  /** What was copied last from this response. */
-  copied?: ActionName
-  run: Record<
-    "save" | "open" | "copy" | "copyDetails" | "switchView",
-    () => void
-  >
-  keyFor: (name: ActionName) => string | undefined
-  withKey: (label: string, name: ActionName) => string
-}
-
 /** A body that is not only text: a picture, a document, or an unknown file. */
 export function FileBody({
   dir,
   id,
   response,
-  actions: { view, saved, copied, run, keyFor, withKey },
+  view,
 }: {
   dir: string
   id: string
   response: Response
-  actions: FileActions
+  view: BodyView
 }) {
-  const { contentType, body: text } = response
+  const { contentType } = response
   const file = response.file!
-  const switchLabel = !view.shown
-    ? "Show preview"
-    : text
-      ? "Show source"
-      : "Hide preview"
-  const copyButton = (
-    name: ActionName,
-    label: string,
-    Icon: typeof Copy,
-    onClick: () => void,
-  ) => (
-    <button
-      className="icon-button"
-      aria-label={copied === name ? "Copied" : label}
-      title={copied === name ? "Copied" : withKey(label, name)}
-      onClick={onClick}
-    >
-      {copied === name ? <Check size={14} /> : <Icon size={14} />}
-    </button>
-  )
   return (
     <>
       <div className="file-bar">
@@ -71,58 +29,11 @@ export function FileBody({
           {file.name}
         </span>
         <small>{contentType}</small>
-        <div>
-          {view.canSwitch && (
-            <button
-              className="btn"
-              aria-label={switchLabel}
-              onClick={run.switchView}
-            >
-              {keyFor("response_body_view") && (
-                <kbd>{keyFor("response_body_view")}</kbd>
-              )}
-              {switchLabel}
-            </button>
-          )}
-          {!file.copyError &&
-            copyButton(
-              "response_copy_body",
-              text ? "Copy body" : "Copy as base64",
-              Copy,
-              run.copy,
-            )}
-          {copyButton(
-            "response_copy_metadata",
-            "Copy details",
-            ClipboardList,
-            run.copyDetails,
-          )}
-          {saved && (
-            <button
-              className="btn"
-              title={withKey(`Open ${saved}`, "response_open_file")}
-              onClick={run.open}
-            >
-              <ExternalLink size={14} />
-              Open
-            </button>
-          )}
-          {file.complete && (
-            <button
-              className="btn"
-              title={withKey("Save to a file", "response_save_file")}
-              onClick={run.save}
-            >
-              <Download size={14} />
-              Save
-            </button>
-          )}
-        </div>
       </div>
-      {view.shown ? (
+      {view.preview ? (
         <Preview dir={dir} id={id} response={response} kind={view.kind!} />
-      ) : text ? (
-        <ResponseBody text={text} headers={response.headers} />
+      ) : view.text ? (
+        <ResponseBody text={view.text} headers={response.headers} />
       ) : (
         <div className="empty">
           <File size={22} />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import {
   call,
@@ -20,7 +20,8 @@ import {
   type RequestTab,
 } from "../requests/RequestPane"
 import { bodyView } from "../response/bodyView"
-import type { FileActions } from "../response/FileBody"
+import { formatBody } from "../response/formatBody"
+import type { ResponseActions } from "../response/BodyActions"
 import { RESPONSE_TABS } from "../response/ResponsePane"
 import { applyTheme } from "../theme"
 import { isDirty, message, useWorkspace } from "./useWorkspace"
@@ -144,7 +145,7 @@ export function useAppState(initial: Settings) {
   }>()
   /** The response that was saved last, and where. */
   const [lastSave, setLastSave] = useState<{ response: object; path: string }>()
-  /** For each request, whether its preview was chosen or its source. */
+  /** For each request, whether its preview or formatted text was chosen, or its raw text. */
   const [previews, setPreviews] = useState<Record<string, boolean>>({})
 
   /** The request as it was when its Edit dialog opened, for the version. */
@@ -178,12 +179,19 @@ export function useAppState(initial: Settings) {
   const activePane = current || environments.current ? pane : "sidebar"
   const response = current?.result?.response
   const file = response?.file
-  const view = bodyView(response, previews[key])
+  const formatted = useMemo(
+    () =>
+      response?.body && !response.file?.details
+        ? formatBody(response.body, response.headers)
+        : undefined,
+    [response],
+  )
+  const view = bodyView(response, formatted, previews[key])
   /** Whether the keys work on the body. */
   const inBody = activePane === "response" && responseTab === "Body"
   // The response text, while its pane is the active one and shows it.
   const bodyText =
-    inBody && !view.shown && response?.bodyKind !== "binary"
+    inBody && !view.preview && response?.bodyKind !== "binary"
       ? response?.body
       : undefined
   const searchPane = () =>
@@ -217,7 +225,7 @@ export function useAppState(initial: Settings) {
     setLastCopy({ response, what: "response_copy_body" })
   }
   const copyDetails = async () => {
-    if (!file) return
+    if (!file?.details) return
     await navigator.clipboard.writeText(file.details)
     setLastCopy({ response: response!, what: "response_copy_metadata" })
   }
@@ -232,9 +240,13 @@ export function useAppState(initial: Settings) {
     if (savedFile) await call("openResponse", { dir, id: selectedId! })
   }
   const switchView = () => {
-    if (view.canSwitch) setPreviews((all) => ({ ...all, [key]: !view.shown }))
+    if (view.other)
+      setPreviews((all) => ({
+        ...all,
+        [key]: view.other === "preview" || view.other === "formatted",
+      }))
   }
-  const fileActions: FileActions = {
+  const responseActions: ResponseActions = {
     view,
     saved: savedFile,
     copied,
@@ -245,7 +257,6 @@ export function useAppState(initial: Settings) {
       copyDetails: () => report(copyDetails()),
       switchView,
     },
-    keyFor,
     withKey,
   }
   const toggleSidebar = () => {
@@ -328,7 +339,7 @@ export function useAppState(initial: Settings) {
     requestTab,
     openRequestTab,
     responseTab,
-    fileActions,
+    responseActions,
     inBody,
     setDismissed,
     shownNotice,

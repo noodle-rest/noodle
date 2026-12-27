@@ -352,10 +352,10 @@ th {
 /* A picture, a document, or an unknown file. */
 .file-bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  padding: 0 10px 8px 18px;
+  align-items: baseline;
+  gap: 10px;
+  padding: 2px 18px 8px;
+  white-space: nowrap;
 }
 .file-bar > .name {
   overflow: hidden;
@@ -364,12 +364,6 @@ th {
 }
 .file-bar > small {
   color: var(--muted);
-}
-.file-bar > div {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
 }
 .pane > .preview {
   flex: 1;
@@ -381,7 +375,8 @@ div.preview {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 18px 16px;
+  /* Clear of the buttons. */
+  padding: 4px 18px var(--body-controls);
 }
 .preview > img {
   max-width: 100%;

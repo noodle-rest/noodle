@@ -35,7 +35,7 @@ export function Content({ app }: { app: AppState }) {
     requestTab,
     openRequestTab,
     responseTab,
-    fileActions,
+    responseActions,
     keyFor,
     busy,
   } = app
@@ -100,7 +100,7 @@ export function Content({ app }: { app: AppState }) {
               failure={current.failure}
               sending={current.sending}
               tab={responseTab}
-              fileActions={fileActions}
+              responseActions={responseActions}
               environmentColor={environmentColor}
               onTab={(tab) =>
                 openTab(selectedId!, {

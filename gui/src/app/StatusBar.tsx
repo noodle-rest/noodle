@@ -20,7 +20,7 @@ export function StatusBar({
     focused,
     jumping,
     requestTab,
-    fileActions: { view, saved, copied },
+    responseActions: { view, saved, copied },
     inBody,
     keyFor,
     response,
@@ -41,13 +41,7 @@ export function StatusBar({
       inBody && response?.file
         ? { ...response.file, saved: !!saved, isText: !!response.body }
         : undefined,
-    otherView: !(inBody && view.canSwitch)
-      ? undefined
-      : !view.shown
-        ? "preview"
-        : response?.body
-          ? "source"
-          : "hide preview",
+    otherView: inBody ? view.other : undefined,
     overlay: !!(picker || dialog || menuAt),
     jumping,
   })
