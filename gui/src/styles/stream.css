@@ -191,15 +191,4 @@
   margin-right: 7px;
   background: var(--primary);
   border-radius: 50%;
-  animation: live 1.2s ease-in-out infinite alternate;
-}
-@keyframes live {
-  to {
-    opacity: 0.35;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .live {
-    animation: none;
-  }
 }

@@ -67,6 +67,11 @@ beforeEach(() => {
         return new Response(stream("data: x\n\n".repeat(100_005)), {
           headers: { "Content-Type": "text/event-stream" },
         })
+      if (path === "/wide-id")
+        return new Response(
+          stream(`id: ${"€".repeat(1000)}\n${"data: x\n\n".repeat(100)}`),
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
       if (path === "/long-id")
         return new Response(
           stream(`id: ${"x".repeat(1000)}\n${"data: x\n\n".repeat(100)}`),
@@ -226,6 +231,11 @@ describe("incremental body reading", () => {
     expect(response.events).toHaveLength(9)
     expect(live.reduce((sum, count) => sum + count)).toBe(9)
     expect(response.bodyTruncated).toBe(true)
+    // Bytes, not characters: each € has three.
+    const wide = await sendPrepared(transportRequest("/wide-id"), {
+      maxStreamBytes: 10_000,
+    })
+    expect(wide.events).toHaveLength(3)
   })
 
   it("keeps the response shape for buffered callers", async () => {

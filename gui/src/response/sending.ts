@@ -1,5 +1,4 @@
 import type { ServeEvent } from "../../../src/app/serve"
-import { STREAM_RETAIN_LIMIT } from "../../../src/executionBounds"
 import type { SendResult } from "../backend/noodle"
 
 /** A request on its way, with what already arrived of its response. */
@@ -13,7 +12,7 @@ export interface Sending {
 /** Adds what a report brings, so that a response shows before it is complete. */
 export function receive(
   { id, response }: Sending,
-  { head, bytes, text, events, truncated }: ServeEvent,
+  { head, bytes, size, text, events, truncated }: ServeEvent,
 ): Sending {
   const before = response ?? (head && { ...head, body: "", timeMs: 0, size: 0 })
   if (!before) return { id, bytes }
@@ -26,9 +25,7 @@ export function receive(
       events: events.length
         ? [...(before.events ?? []), ...events]
         : before.events,
-      size: before.bodyTruncated
-        ? before.size
-        : Math.min(bytes, STREAM_RETAIN_LIMIT),
+      size,
       bodyTruncated: truncated,
     },
   }

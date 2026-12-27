@@ -910,12 +910,21 @@ export async function sendPrepared(
   const eventCap = cap === Infinity ? Infinity : STREAM_EVENT_LIMIT
   // Every event repeats the last id, so a long one makes events far larger
   // than their bytes once they are written out as JSON.
-  let eventsLength = 0
+  let eventsBytes = 0
+  let lastId = ""
+  let lastIdBytes = 0
   /** Keeps the events that fit; false once a cap is reached. */
   const retainEvents = (added: SseEvent[]) => {
     for (const event of added) {
-      eventsLength += event.event.length + event.id.length + event.data.length
-      if (eventsLength > cap) return false
+      if (event.id !== lastId) {
+        lastId = event.id
+        lastIdBytes = Buffer.byteLength(lastId)
+      }
+      eventsBytes +=
+        Buffer.byteLength(event.event) +
+        lastIdBytes +
+        Buffer.byteLength(event.data)
+      if (eventsBytes > cap) return false
       events.push(event)
       if (events.length >= eventCap) return false
     }

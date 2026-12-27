@@ -708,6 +708,42 @@ describe("noodle serve", () => {
     })
   })
 
+  it("reports the size of what is kept after the limit of a stream", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    const sizes: { size: number; text: number }[] = []
+    let text = 0
+    let bytes = 0
+    const total = Promise.withResolvers<void>()
+    const chunks = ["data: 1\n\n".repeat(100_001), ": later\n".repeat(2000)]
+    const expected = chunks.join("").length
+    onReport = (report) => {
+      text += report.text?.length ?? 0
+      sizes.push({ size: report.size, text })
+      bytes = report.bytes
+      if (bytes === expected) total.resolve()
+    }
+    const sent = call(
+      "send",
+      {
+        dir,
+        environment: "local",
+        request: { ...request, url: "$base_url/events" },
+      },
+      100,
+    )
+    await progressed.promise
+    for (const chunk of chunks)
+      streamed.enqueue(new TextEncoder().encode(chunk))
+    await total.promise
+    expect(sizes.filter(({ size, text }) => size !== text)).toEqual([])
+    await call("cancel", { id: 100 })
+    expect((await sent).response).toMatchObject({
+      size: text,
+      bodyTruncated: true,
+    })
+    expect(text).toBeLessThan(expected)
+  })
+
   it("reports no text of a binary body", async () => {
     const { request } = await call("get", { dir, id: "ping" })
     const reported = Promise.withResolvers<ServeEvent>()
