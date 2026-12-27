@@ -11,6 +11,10 @@ const home = (process.env.NOODLE_E2E_HOME ??= mkdtempSync(
 
 const PORT = 1422 // `bun run gui:web` can run at the same time.
 
+// The machines of the workflow can be many times slower, such as with a large
+// body. What never appears still fails.
+const WAIT = process.env.CI ? 20_000 : 5000
+
 export default defineConfig({
   testDir: "e2e",
   // Not *.test.ts or *.spec.ts, which `bun test` would run.
@@ -20,15 +24,13 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: "list",
-  // The machines of the workflow can be five times slower, such as with a large
-  // picture. What never appears still fails.
   timeout: process.env.CI ? 90_000 : 30_000,
-  expect: { timeout: process.env.CI ? 20_000 : 5000 },
+  expect: { timeout: WAIT },
   use: {
     ...devices["Desktop Safari"], // The engine of the window on macOS.
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
-    actionTimeout: 5000, // Everything is local, so a missing button fails soon.
+    actionTimeout: WAIT, // Everything is local, so a missing button fails soon.
   },
   webServer: {
     // Vite allows one server per project, unless it is told otherwise.
