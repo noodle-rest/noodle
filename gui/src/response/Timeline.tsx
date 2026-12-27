@@ -13,6 +13,7 @@ import {
 } from "../../../src/ui/timeline/formatTimeline"
 import { call } from "../backend/noodle"
 import { shortMethod } from "../components/Palette"
+import type { ResponseActions } from "./BodyActions"
 import { EntryDialog } from "./EntryDialog"
 import { entryResults, resultsBadge } from "./Results"
 import { EntryStatus } from "./Status"
@@ -51,11 +52,13 @@ export function Timeline({
   id,
   history: { entries, error },
   environmentColor,
+  withKey,
 }: {
   dir: string
   id: string
   history: History
   environmentColor: (name?: string) => string
+  withKey: ResponseActions["withKey"]
 }) {
   const [open, setOpen] = useState<string | null>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -94,6 +97,7 @@ export function Timeline({
           id={id}
           entry={entries[at]}
           environmentColor={environmentColor}
+          withKey={withKey}
           onNewer={move(-1)}
           onOlder={move(1)}
           onClose={() => {

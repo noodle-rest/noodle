@@ -8,16 +8,18 @@ import {
   Eye,
   EyeOff,
   List,
+  Search,
   WandSparkles,
 } from "lucide-react"
 import type { ReactNode } from "react"
-import type { SendResult } from "../backend/noodle"
 import type { ActionName } from "../keyboard/keys"
-import { SWITCH_LABELS, type BodyView } from "./bodyView"
+import { SWITCH_LABELS, type BodyView, type ShownResponse } from "./bodyView"
 import type { TabText } from "./tabText"
 
 export interface ResponseActions {
   view: BodyView
+  /** Whether the body is that of a request, in the history. */
+  isRequest?: boolean
   /** Where the file was saved. */
   saved?: string
   /** What the open tab shows, except for the body. */
@@ -51,7 +53,10 @@ const actionButton =
   ({ copied, withKey }: ResponseActions): ActionButton =>
   (name, label, Icon, onClick, title = label) => (
     <button
+      // In the form of a dialog, it would submit.
+      type="button"
       className="icon-button"
+      data-action={name}
       aria-label={copied === name ? "Copied" : label}
       title={copied === name ? "Copied" : withKey(title, name)}
       onClick={onClick}
@@ -80,10 +85,13 @@ export function TabActions({ actions }: { actions: ResponseActions }) {
 export function BodyActions({
   response,
   actions,
+  onSearch,
   children,
 }: {
-  response: NonNullable<SendResult["response"]>
+  response: ShownResponse
   actions: ResponseActions
+  /** For a button that searches the text, where no footer has one. */
+  onSearch?: () => void
   /** What this kind of body has before them. */
   children?: ReactNode
 }) {
@@ -93,10 +101,13 @@ export function BodyActions({
   return (
     <div className="toolbar">
       {children}
+      {onSearch && button("response_query", "Search body", Search, onSearch)}
       {view.other &&
         button(
           "response_body_view",
-          SWITCH_LABELS[view.other],
+          actions.isRequest
+            ? SWITCH_LABELS[view.other].replace("response", "request")
+            : SWITCH_LABELS[view.other],
           SWITCH_ICONS[view.other],
           run.switchView,
         )}

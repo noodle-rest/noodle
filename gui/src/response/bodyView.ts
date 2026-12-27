@@ -17,8 +17,15 @@ export interface BodyView {
   other?: "raw" | "formatted" | "list" | "preview" | "hide preview"
 }
 
+type Response = NonNullable<SendResult["response"]>
+/** What the views of a body need; the history does not save the rest. */
+export type ShownResponse = Pick<
+  Response,
+  "body" | "headers" | "events" | "file"
+>
+
 export function bodyView(
-  response: SendResult["response"],
+  response: (ShownResponse & Pick<Response, "size">) | undefined,
   /** The formatted text, when it differs from the body. */
   formatted?: string,
   /** Whether the user chose the preview, the list, or the formatted text of this request. */

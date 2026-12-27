@@ -161,6 +161,7 @@ export function ResponsePane({
           id={id}
           history={history}
           environmentColor={environmentColor}
+          withKey={responseActions.withKey}
         />
       ) : tab === "Results" ? (
         <Results groups={results} />

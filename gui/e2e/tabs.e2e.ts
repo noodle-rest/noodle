@@ -70,3 +70,41 @@ test("has no buttons on an empty tab", async ({ app }) => {
   await expect(app.response().getByRole("listitem")).toHaveCount(1)
   await expect(app.response().locator(".toolbar")).toHaveCount(0)
 })
+
+test("has the same controls in an entry of the timeline", async ({
+  app,
+  page,
+}) => {
+  await openTab(app, "Timeline")
+  await app.response().getByRole("listitem").getByRole("button").click()
+  const entry = page.getByRole("dialog")
+  const button = (name: string | RegExp) => entry.getByRole("button", { name })
+  const body = entry.getByLabel("Saved response body")
+  await expect(body).toContainText('"path": "/ping"')
+  await button("Show raw response").click()
+  await expect(body).toContainText('"path":"/ping"')
+  await page.keyboard.press("m")
+  await expect(body).toContainText('"path": "/ping"')
+
+  await button("Search body").click()
+  await page.keyboard.type("path")
+  await page.keyboard.press("Enter")
+  await page.keyboard.press("Escape")
+  await expect(entry.locator(".cm-panel")).toHaveCount(0)
+  await expect(body).toBeVisible()
+
+  await expect(button(/^Headers/).locator("small")).toHaveText(/^\d+$/)
+  for (const [tab, name] of [
+    ["Headers", "Copy headers"],
+    ["Results", "Copy results"],
+    ["Network", "Copy network details"],
+  ] as const) {
+    await button(new RegExp(`^${tab}`)).click()
+    await expect(button(name)).toBeVisible()
+    await page.keyboard.press("Meta+Alt+b")
+    await expect(button("Copied")).toBeVisible()
+  }
+  await page.keyboard.press("Escape")
+  await expect(entry).toHaveCount(0)
+  expect(await pasted(app, page)).toContain("Events")
+})

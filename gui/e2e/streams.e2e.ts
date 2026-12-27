@@ -224,3 +224,54 @@ test("lists the lines of NDJSON, and marks the invalid ones", async ({
   await row.nth(2).getByText('{"id":3}').click()
   await expect(row.nth(2).getByLabel("Message")).toContainText('"id": 3')
 })
+
+test("shows a stream of the timeline as a list", async ({ app, page }) => {
+  await app.open("Ping")
+  await app.url().fill("$base_url/stream/events")
+  await app.button("Send").click()
+  await expect(app.response()).toContainText("200 OK")
+  app.push('event: price\ndata: {"id":7}\n\ndata: second\n\n')
+  app.endStream()
+  await expect(app.response()).toContainText("Closed")
+  await app
+    .response()
+    .getByRole("button", { name: /^Timeline/ })
+    .click()
+  await app.response().getByRole("listitem").getByRole("button").click()
+
+  const entry = page.getByRole("dialog")
+  const rows = entry.getByRole("treeitem")
+  await expect(rows).toHaveCount(2)
+  // The history does not save when an event came, so its number shows.
+  await expect(rows.first()).toContainText(/^1price\{"id":7\}/)
+
+  // The arrows show other entries, or move in the list once Tab enters it.
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("ArrowDown")
+  await expect(rows.first()).toHaveAttribute("aria-selected", "true")
+
+  // Enter and Escape in the filter do not close the window.
+  await page.keyboard.press("/")
+  await page.keyboard.type("second")
+  await expect(rows).toHaveCount(1)
+  await page.keyboard.press("Enter")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await expect(rows.getByLabel("Message")).toContainText("second")
+  await entry.getByRole("textbox", { name: "Filter events" }).click()
+  await page.keyboard.press("Escape")
+  await expect(rows).toHaveCount(2)
+
+  await page.keyboard.press("m")
+  const raw = entry.getByLabel("Saved response body")
+  await expect(raw).toContainText("event: price")
+  await entry.getByRole("button", { name: "Copy body" }).click()
+  await expect(entry.getByRole("button", { name: "Copied" })).toBeVisible()
+  await entry.getByRole("button", { name: "Show response as a list" }).click()
+  await expect(rows).toHaveCount(2)
+  // The keys of the window still work after the switch.
+  await page.keyboard.press("ArrowRight")
+  await expect(entry).toContainText("The request has no body.")
+  await page.keyboard.press("Escape")
+  await expect(entry).toHaveCount(0)
+})

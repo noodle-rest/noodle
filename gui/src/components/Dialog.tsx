@@ -67,10 +67,11 @@ export function Dialog({
         const key = event.key.toLowerCase()
         const withCtrl = event.ctrlKey || event.metaKey
         const target = event.target as Element
-        // In a text to read, the arrows move its own cursor.
+        // In a text to read, the arrows move its own cursor, and in a list its rows.
         const taken =
           isTyping(target) ||
-          (key.startsWith("arrow") && target.closest(".cm-content"))
+          (key.startsWith("arrow") && target.closest(".cm-content")) ||
+          (/^arrow(up|down)$/.test(key) && target.closest(".stream-list"))
         if (!withCtrl && keys?.[key] && !taken) {
           event.preventDefault()
           return event.repeat ? undefined : keys[key]()

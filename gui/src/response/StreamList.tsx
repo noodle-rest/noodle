@@ -13,8 +13,8 @@ import {
 import { STREAM_EVENT_LIMIT } from "../../../src/executionBounds"
 import { isNdjsonResponse } from "../../../src/ndjson"
 import { formatSize } from "../../../src/ui/format"
-import type { SendResult } from "../backend/noodle"
 import { BodyActions, type ResponseActions } from "./BodyActions"
+import type { ShownResponse } from "./bodyView"
 import { bodyLanguage, formatBody } from "./formatBody"
 import { ResponseBody } from "./ResponseBody"
 import {
@@ -46,7 +46,7 @@ export function StreamList({
   live,
   complete,
 }: {
-  response: NonNullable<SendResult["response"]>
+  response: ShownResponse
   actions: ResponseActions
   /** More can arrive. */
   live: boolean
@@ -223,7 +223,8 @@ export function StreamList({
           aria-activedescendant={
             selected === undefined ? undefined : `message-${selected}`
           }
-          tabIndex={-1}
+          // For the Tab key in a dialog; the panes handle that key themselves.
+          tabIndex={0}
           onScroll={onScroll}
           onKeyDown={onKeyDown}
         >
@@ -237,6 +238,7 @@ export function StreamList({
                     key={message}
                     id={`message-${message}`}
                     message={messages[message]!}
+                    number={message + 1}
                     row={row}
                     count={count}
                     isSelected={message === selected}
@@ -264,7 +266,11 @@ export function StreamList({
       </div>
       <BodyActions response={response} actions={actions}>
         {unseen > 0 && (
-          <button className="unseen" onClick={() => setFollows(true)}>
+          <button
+            type="button"
+            className="unseen"
+            onClick={() => setFollows(true)}
+          >
             <ArrowDown size={12} />
             {counted(unseen, `new ${word}`)}
           </button>
@@ -273,7 +279,7 @@ export function StreamList({
           <div className="filter">
             <Search size={12} />
             <input
-              data-action="filter"
+              data-action="response_query"
               aria-label={`Filter ${word}s`}
               placeholder={`Filter ${word}s`}
               autoFocus
@@ -282,10 +288,12 @@ export function StreamList({
                 setFilter(event.target.value)
                 if (!follows) list.current!.scrollTo(0, 0)
               }}
-              onKeyDown={({ key }) => {
-                if (key === "Escape") closeFilter()
-                else if (key === "Enter" || key === "ArrowDown")
-                  list.current!.focus()
+              onKeyDown={(event) => {
+                if (!/^(Escape|Enter|ArrowDown)$/.test(event.key)) return
+                // In a dialog, the first two would close it.
+                event.preventDefault()
+                if (event.key === "Escape") closeFilter()
+                else list.current!.focus()
               }}
             />
             <span>
@@ -293,6 +301,7 @@ export function StreamList({
               {counted(messages.length, word)}
             </span>
             <button
+              type="button"
               className="icon-button"
               aria-label="Close filter"
               title="Close filter  Esc"
@@ -304,8 +313,9 @@ export function StreamList({
         ) : (
           messages.length > 0 && (
             <button
+              type="button"
               className="count"
-              data-action="filter"
+              data-action="response_query"
               aria-label={`Filter ${counted(messages.length, word)}`}
               title={actions.withKey(`Filter ${word}s`, "response_query")}
               onClick={() => setFilter("")}
@@ -357,6 +367,7 @@ function oneLine(data: string): ReactNode {
 function Row({
   id,
   message,
+  number,
   row,
   count,
   isSelected,
@@ -366,6 +377,8 @@ function Row({
 }: {
   id: string
   message: Message
+  /** Its place among all messages, from 1. */
+  number: number
   row: number
   count: number
   isSelected: boolean
@@ -392,7 +405,10 @@ function Row({
         <span className="at">
           {isLine
             ? message.line
-            : message.timeMs !== undefined && elapsed(message.timeMs)}
+            : // The history does not save the time.
+              message.timeMs === undefined
+              ? number
+              : elapsed(message.timeMs)}
         </span>
         {!isLine && (
           <span className="event" title={name}>

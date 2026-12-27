@@ -331,7 +331,14 @@ th {
 .entry .pane .scroll {
   padding-inline: 0;
 }
-.entry .editor {
+.entry .stream-list {
+  padding-inline: 0;
+}
+.entry .toolbar > .filter {
+  background: var(--pop);
+}
+/* Not the text of an open event. */
+.entry .pane > .editor {
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;

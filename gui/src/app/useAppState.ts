@@ -209,7 +209,9 @@ export function useAppState(initial: Settings) {
     const root = document.querySelector<HTMLElement>(
       `[data-pane="${activePane}"]`,
     )!
-    const filter = root.querySelector<HTMLElement>('[data-action="filter"]')
+    const filter = root.querySelector<HTMLElement>(
+      '[data-action="response_query"]',
+    )
     if (!filter) return searchEditor(root)
     // The button opens the field, which then takes the focus.
     filter.click()
