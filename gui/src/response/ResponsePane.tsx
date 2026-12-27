@@ -78,6 +78,8 @@ export function ResponsePane({
     badges.current = {
       Headers: response && Object.keys(response.headers).length,
       Timeline: history.entries?.length,
+      Cookies:
+        (response?.cookies?.length ?? 0) + (response?.sentCookies?.length ?? 0),
       Results: resultsBadge(results, result?.executionStatus),
     }
   const showsText =

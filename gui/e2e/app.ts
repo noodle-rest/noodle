@@ -73,7 +73,7 @@ const STREAMS: Record<string, string> = {
   "/stream/json": "application/json",
 }
 
-/** A server that answers with what it got, or with one of the files; /slow never answers, /moved redirects, and /stream/ stays open for `push`. */
+/** A server that answers with what it got, or with one of the files; /slow never answers, /moved redirects, /cookies sets two, and /stream/ stays open for `push`. */
 async function startApi() {
   let stream: ServerResponse | undefined
   const server = createServer(async (request, response) => {
@@ -90,6 +90,8 @@ async function startApi() {
       response.setHeader("content-type", file.type)
       return response.end(file.body)
     }
+    if (request.url === "/cookies")
+      response.setHeader("set-cookie", ["id=1; Path=/", "theme=dark"])
     let body = ""
     for await (const chunk of request) body += chunk
     response.setHeader("content-type", "application/json")

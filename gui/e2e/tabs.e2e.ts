@@ -44,9 +44,26 @@ test("copies the open tab with the keyboard", async ({ app, page }) => {
   expect(await pasted(app, page)).toContain("✓ status equals 200: 200")
 })
 
+test("counts and copies the cookies of both directions", async ({
+  app,
+  page,
+}) => {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: GET\nurl: $base_url/cookies\nheaders:\n  Cookie: old=1\n",
+  )
+  await app.open("Ping")
+  await app.button("Send").click()
+  await expect(tab(app, "Cookies").locator("small")).toHaveText("3")
+  await tab(app, "Cookies").click()
+  await app.button("Copy cookies").click()
+  expect(await pasted(app, page)).toContain("theme=dark")
+})
+
 test("has no buttons on an empty tab", async ({ app }) => {
   await openTab(app, "Cookies")
   await expect(app.response()).toContainText("No cookies were sent")
+  await expect(tab(app, "Cookies").locator("small")).toHaveCount(0)
   await expect(app.response().locator(".toolbar")).toHaveCount(0)
   // The entries of the timeline have buttons of their own.
   await tab(app, "Timeline").click()
