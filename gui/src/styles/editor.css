@@ -15,10 +15,36 @@
   padding: 4px 0 14px;
 }
 .editor .cm-gutters {
-  padding-left: 10px;
+  padding-left: 13px;
   background: var(--background);
   color: var(--muted);
   border: 0;
+}
+.editor .cm-lineNumbers .cm-gutterElement {
+  text-align: left;
+}
+/* Drawn, because the arrows of the font are not in the middle of the line. */
+.editor .cm-foldGutter .cm-gutterElement {
+  width: 16px;
+}
+.editor .cm-foldGutter span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0;
+  font-size: 0;
+}
+.editor .cm-foldGutter span::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.editor .cm-foldGutter [title="Unfold line"]::before {
+  transform: translateX(-1px) rotate(-45deg);
 }
 .editor .cm-activeLine,
 .editor .cm-activeLineGutter {
