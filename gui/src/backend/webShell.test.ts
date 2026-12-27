@@ -58,7 +58,8 @@ test("relays noodle to its own page only", async () => {
     process.env.HOME = realHome
     await rm(home, { recursive: true, force: true })
   }
-})
+  // It starts Vite and noodle, which can take long on a machine of the workflow.
+}, 30_000)
 
 test("refuses to listen beyond this computer", async () => {
   await expect(start({ host: true })).rejects.toThrow("only runs on localhost")
