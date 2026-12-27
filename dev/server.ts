@@ -25,7 +25,6 @@ const assets = join(import.meta.dir, "../assets")
 /** Files to preview, save, and open. */
 const samples: Record<string, { file: string; type: string }> = {
   "/image/png": { file: join(assets, "noodle.png"), type: "image/png" },
-  "/image/logo": { file: join(assets, "logo.png"), type: "image/png" },
   "/image/svg": { file: join(files, "noodle.svg"), type: "image/svg+xml" },
   "/document/pdf": { file: join(files, "noodle.pdf"), type: "application/pdf" },
   "/download": {
