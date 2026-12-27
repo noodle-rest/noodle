@@ -251,6 +251,7 @@ export function useWorkspace(
 
   async function send() {
     if (!current || current.sending) return
+    const start = Date.now()
     const { id, result } = sendRequest(
       {
         dir,
@@ -258,13 +259,13 @@ export function useWorkspace(
         ...(environment && { environment }),
       },
       (progress) =>
-        update(key, ({ sending = { id } }) => ({
+        update(key, ({ sending = { id, start } }) => ({
           sending: receive(sending, progress),
         })),
     )
     setNotice(undefined)
     update(key, () => ({
-      sending: { id },
+      sending: { id, start },
       result: undefined,
       failure: undefined,
     }))

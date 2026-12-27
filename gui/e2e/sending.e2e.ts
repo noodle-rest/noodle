@@ -122,6 +122,29 @@ test("cancels a request with the key that sends it", async ({ app, page }) => {
   await expect(app.response()).toContainText("Request cancelled")
 })
 
+test("shows how long a request already takes", async ({ app }) => {
+  await app.open("Ping")
+  const status = app.response().getByRole("status")
+  const seconds = async () =>
+    parseFloat((await status.locator("time").textContent())!)
+  await app.button("Send").click()
+  await expect(status).toContainText("200 OK")
+  await app.url().fill("$base_url/slow")
+  await app.button("Send").click()
+  await expect(status).toContainText("Sending")
+  await expect(status).toContainText(/last time \d+ ms/)
+  await expect.poll(seconds).toBeGreaterThan(0.3)
+  await app.button("Cancel").click()
+  await expect(status).not.toContainText("Sending")
+
+  await app.url().fill("$base_url/stream/events")
+  await app.button("Send").click()
+  await expect(status).toContainText("Receiving")
+  await expect.poll(seconds).toBeGreaterThan(0.1)
+  await app.button("Cancel").click()
+  await expect(status).toContainText("Cancelled")
+})
+
 test("sends once while the key is held", async ({ app, page }) => {
   await app.open("Ping")
   await app.url().fill("$base_url/slow")

@@ -1,5 +1,5 @@
 import { Send, TriangleAlert } from "lucide-react"
-import { useRef, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { STREAM_EVENT_LIMIT } from "../../../src/executionBounds"
 import { responseContentType } from "../../../src/responseBody"
 import { formatSize, formatTransferSize } from "../../../src/ui/format"
@@ -74,6 +74,10 @@ export function ResponsePane({
   const cancelled = result?.status === "cancelled"
   const results = resultGroups(result?.execution)
   const history = useHistory(dir, id, result, tab === "Timeline")
+  /** To see whether this one takes longer. */
+  const last = history.entries?.find(
+    (entry) => entry.response && !entry.cancelled,
+  )?.response
   // They stay during a send and change together after it, so the tabs do not move.
   const badges = useRef<Partial<Record<ResponseTab, ReactNode>>>({})
   if (!sending && history.sent === result)
@@ -118,7 +122,16 @@ export function ResponsePane({
               <Status code={partial.status} text={partial.statusText} />
               <span>
                 <i className="live" />
-                Receiving {spaced(formatSize(sending.bytes ?? 0))}
+                Receiving {spaced(formatSize(sending.bytes ?? 0))}{" "}
+                <span>in</span> <Clock start={sending.start} />
+              </span>
+            </>
+          ) : sending ? (
+            <>
+              <strong>Sending</strong>
+              <span>
+                <Clock start={sending.start} />
+                {last && <span> · last time {elapsed(last.timeMs)}</span>}
               </span>
             </>
           ) : response ? (
@@ -243,6 +256,23 @@ export function ResponsePane({
 
 // Without a response, these tabs explain why instead of showing their content.
 const NEEDS_RESPONSE: ResponseTab[] = ["Body", "Headers", "Cookies"]
+
+/** How long a request already takes. A screen reader would read every change. */
+function Clock({ start }: { start: number }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 100)
+    return () => clearInterval(timer)
+  }, [])
+  const seconds = Math.max(0, now - start) / 1000
+  return (
+    <time aria-hidden>
+      {seconds < 60
+        ? `${seconds.toFixed(1)} s`
+        : `${Math.floor(seconds / 60)} min ${Math.floor(seconds % 60)} s`}
+    </time>
+  )
+}
 
 function Waiting() {
   return (

@@ -5,6 +5,8 @@ import type { SendResult } from "../backend/noodle"
 /** A request on its way, with what already arrived of its response. */
 export interface Sending {
   id: number
+  /** When it was sent, for the clock. */
+  start: number
   /** How much arrived, also after the limit of what is kept. */
   bytes?: number
   response?: NonNullable<SendResult["response"]>
@@ -12,13 +14,14 @@ export interface Sending {
 
 /** Adds what a report brings, so that a response shows before it is complete. */
 export function receive(
-  { id, response }: Sending,
+  { id, start, response }: Sending,
   { head, bytes, text, events, truncated }: ServeEvent,
 ): Sending {
   const before = response ?? (head && { ...head, body: "", timeMs: 0, size: 0 })
-  if (!before) return { id, bytes }
+  if (!before) return { id, start, bytes }
   return {
     id,
+    start,
     bytes,
     response: {
       ...before,

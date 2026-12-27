@@ -19,7 +19,7 @@ it("joins the parts of a response", () => {
     headers: { "content-type": "text/event-stream" },
     contentType: "text/event-stream",
   }
-  const started = receive({ id: 1 }, report({ head, text: "" }))
+  const started = receive({ id: 1, start: 0 }, report({ head, text: "" }))
   expect(started.response).toMatchObject({ ...head, body: "", size: 0 })
   const first = receive(
     started,
@@ -40,7 +40,7 @@ it("joins the parts of a response", () => {
 
 it("keeps the size of what is shown after the limit", () => {
   const response = receive(
-    { id: 1 },
+    { id: 1, start: 0 },
     report({
       head: { status: 200, statusText: "", headers: {}, contentType: "" },
       bytes: 10,
