@@ -11,7 +11,14 @@ if (!files.length) {
 for (const [index, file] of files.entries()) {
   console.log(`\n[${index + 1}/${files.length}] ${file}`)
   const result = Bun.spawnSync(
-    [process.execPath, "test", `./${file}`, ...process.argv.slice(2)],
+    [
+      process.execPath,
+      "test",
+      `./${file}`,
+      // As in the other jobs of the workflow: endless scripts stop later on a busy machine.
+      "--timeout=30000",
+      ...process.argv.slice(2),
+    ],
     { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
   )
   if (!result.success) process.exitCode = 1
