@@ -215,6 +215,41 @@ export function resultsBadge(
   )
 }
 
+/** The same list as text, with the marks of the terminal app. */
+export function resultsText(groups: ResultGroup[]): string {
+  const logLines = (logs: Log[] = []) =>
+    logs.flatMap(({ message }) =>
+      message.split("\n").map((line) => `    ${line}`),
+    )
+  return groups
+    .map(({ title, items, logs }) =>
+      [
+        title,
+        ...items.flatMap((item) => {
+          const { passed, name, relation, operand, value, detail, ms } = item
+          const mark = passed ? "✓" : passed === false ? "✗" : "–"
+          const check = [mark, name, relation, operand]
+            .filter((part) => part !== undefined)
+            .join(" ")
+          const outcome = [
+            value !== undefined && `${passed === false ? "got " : ""}${value}`,
+            detail,
+          ]
+            .filter(Boolean)
+            .join(" ")
+          return [
+            check +
+              (outcome && `: ${outcome}`) +
+              (ms === undefined ? "" : ` (${Math.round(ms)} ms)`),
+            ...logLines(item.logs),
+          ]
+        }),
+        ...logLines(logs),
+      ].join("\n"),
+    )
+    .join("\n\n")
+}
+
 export function Results({ groups }: { groups: ResultGroup[] }) {
   if (!groups.length)
     return (

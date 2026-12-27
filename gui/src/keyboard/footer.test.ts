@@ -89,6 +89,7 @@ it("shows what the focused place can do", () => {
       file: { complete: false, saved: false, copyError: "Only a part" },
     }),
   ).toBe("copy details")
+  expect(left({ pane: "response", otherTab: true })).toBe("copy")
   const environments = true
   expect(left({ environments, pane: "sidebar" })).toBe(
     "save, new, clone, delete",

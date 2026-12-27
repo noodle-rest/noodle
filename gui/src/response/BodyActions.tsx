@@ -14,15 +14,18 @@ import type { ReactNode } from "react"
 import type { SendResult } from "../backend/noodle"
 import type { ActionName } from "../keyboard/keys"
 import { SWITCH_LABELS, type BodyView } from "./bodyView"
+import type { TabText } from "./tabText"
 
 export interface ResponseActions {
   view: BodyView
   /** Where the file was saved. */
   saved?: string
-  /** What was copied last from this response. */
+  /** What the open tab shows, except for the body. */
+  tab?: TabText
+  /** What was copied last from the open tab of this response. */
   copied?: ActionName
   run: Record<
-    "save" | "open" | "copy" | "copyDetails" | "switchView",
+    "save" | "open" | "copy" | "copyDetails" | "switchView" | "copyTab",
     () => void
   >
   withKey: (label: string, name: ActionName) => string
@@ -36,25 +39,17 @@ const SWITCH_ICONS = {
   "hide preview": EyeOff,
 }
 
-/** The buttons over the end of a response body, like those of a request. */
-export function BodyActions({
-  response,
-  actions: { view, saved, copied, run, withKey },
-  children,
-}: {
-  response: NonNullable<SendResult["response"]>
-  actions: ResponseActions
-  /** What this kind of body has before them. */
-  children?: ReactNode
-}) {
-  const { file } = response
-  const button = (
-    name: ActionName,
-    label: string,
-    Icon: typeof Copy,
-    onClick: () => void,
-    title = label,
-  ) => (
+type ActionButton = (
+  name: ActionName,
+  label: string,
+  Icon: typeof Copy,
+  onClick: () => void,
+  title?: string,
+) => ReactNode
+
+const actionButton =
+  ({ copied, withKey }: ResponseActions): ActionButton =>
+  (name, label, Icon, onClick, title = label) => (
     <button
       className="icon-button"
       aria-label={copied === name ? "Copied" : label}
@@ -64,6 +59,37 @@ export function BodyActions({
       {copied === name ? <Check size={14} /> : <Icon size={14} />}
     </button>
   )
+
+/** The button of the other tabs, unless they are empty. */
+export function TabActions({ actions }: { actions: ResponseActions }) {
+  const { tab, run } = actions
+  if (!tab) return null
+  return (
+    <div className="toolbar">
+      {actionButton(actions)(
+        "response_copy_body",
+        `Copy ${tab.what}`,
+        Copy,
+        run.copyTab,
+      )}
+    </div>
+  )
+}
+
+/** The buttons over the end of a response body, like those of a request. */
+export function BodyActions({
+  response,
+  actions,
+  children,
+}: {
+  response: NonNullable<SendResult["response"]>
+  actions: ResponseActions
+  /** What this kind of body has before them. */
+  children?: ReactNode
+}) {
+  const { file } = response
+  const { view, saved, run } = actions
+  const button = actionButton(actions)
   return (
     <div className="toolbar">
       {children}

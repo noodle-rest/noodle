@@ -41,6 +41,7 @@ export function appPickers(app: AppState) {
     busy,
     response,
     responseActions,
+    responseTab,
   } = app
   const { theme, layout, collections } = settings
   const layoutLabel =
@@ -58,9 +59,18 @@ export function appPickers(app: AppState) {
     /^[/\\]/.test(path.slice(settings.home.length))
       ? `~${path.slice(settings.home.length)}`
       : path
-  const { view, saved, run } = responseActions
+  const { view, saved, run, tab } = responseActions
   const file = response?.file
   const responseItems: PaletteItem[] = [
+    ...(tab
+      ? [
+          {
+            label: `Copy response ${tab.what}`,
+            shortcut: keyFor("response_copy_body"),
+            run: run.copyTab,
+          },
+        ]
+      : []),
     ...(file?.complete
       ? [
           {
@@ -85,7 +95,9 @@ export function appPickers(app: AppState) {
             label: response!.body
               ? "Copy response body"
               : "Copy response as base64",
-            shortcut: keyFor("response_copy_body"),
+            // The key copies the open tab.
+            shortcut:
+              responseTab === "Body" ? keyFor("response_copy_body") : undefined,
             run: run.copy,
           },
         ]

@@ -7,7 +7,7 @@ import {
   networkEventColor,
   timingWaterfall,
 } from "../../../src/ui/format"
-import { HeaderTable } from "./HeaderTable"
+import { HeaderTable, tableText } from "./HeaderTable"
 import { statusClass } from "./Status"
 import { spaced } from "./units"
 
@@ -58,31 +58,60 @@ function eventClass(event: NetworkEvent, status?: number) {
   return color === "error" || color === "warning" ? color : undefined
 }
 
+/** What was just sent, or an entry of the history. */
+interface Exchange {
+  network?: NetworkEvent[]
+  response?: Pick<Response, "status" | "timeMs" | "timings" | "transfer">
+}
+
+const stepsOf = ({ response }: Exchange) =>
+  (response ? timingWaterfall(response, 0) : []).flatMap(({ label, ms }) =>
+    ms === undefined
+      ? []
+      : [{ label: label === "Wait" ? "Waiting" : label, ms }],
+  )
+
+/** The line with the status says when it was complete. */
+const eventsOf = ({ network = [] }: Exchange) =>
+  network.filter(
+    ({ type, message }) => type !== "complete" && message !== "Proxy: direct",
+  )
+
+export const networkText = (exchange: Exchange) =>
+  tableText([
+    {
+      title: "Timing",
+      headers: stepsOf(exchange).map(({ label, ms }) => ({
+        key: label,
+        value: time(ms),
+      })),
+    },
+    {
+      title: "Summary",
+      headers: exchange.response ? factsOf(exchange.response) : [],
+    },
+    {
+      title: "Events",
+      headers: eventsOf(exchange).map(({ timeMs, message }) => ({
+        key: `${Math.round(timeMs)} ms`,
+        value: message,
+      })),
+    },
+  ])
+
 export function Network({
   result,
   empty,
 }: {
-  /** What was just sent, or an entry of the history. */
-  result?: {
-    network?: NetworkEvent[]
-    response?: Pick<Response, "status" | "timeMs" | "timings" | "transfer">
-  }
+  result?: Exchange
   empty: ReactNode
 }) {
   if (!result?.network?.length) return empty
-  const { response, network } = result
-  const steps = (response ? timingWaterfall(response, 0) : []).flatMap(
-    ({ label, ms }) =>
-      ms === undefined
-        ? []
-        : [{ label: label === "Wait" ? "Waiting" : label, ms }],
-  )
+  const { response } = result
+  const steps = stepsOf(result)
   // Shares, because less than 1 in all would not fill the bar.
   const total = steps.reduce((sum, { ms }) => sum + ms, 0) || 1
-  // The line with the status says when it was complete.
-  const events = network.filter(
-    ({ type, message }) => type !== "complete" && message !== "Proxy: direct",
-  )
+  const events = eventsOf(result)
   const answer = events.findLast(({ type }) => type === "response")
   return (
     <div className="scroll network" tabIndex={-1}>

@@ -1,0 +1,55 @@
+import type { Page } from "@playwright/test"
+import { expect, test, type App } from "./app"
+
+const tab = (app: App, name: string) =>
+  app.response().getByRole("button", { name: new RegExp(`^${name}`) })
+
+/** Sends the request, which has a check, and opens a tab of its response. */
+async function openTab(app: App, name: string) {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: GET\nurl: $base_url/ping\nassert:\n  - { expression: status, operator: equals, value: 200 }\n",
+  )
+  await app.open("Ping")
+  await app.button("Send").click()
+  await expect(app.response()).toContainText("200 OK")
+  await tab(app, name).click()
+}
+/** What was copied. The engine lets a page only paste it, not read it. */
+async function pasted(app: App, page: Page) {
+  await app.url().fill("")
+  await page.keyboard.press("Meta+v")
+  await expect(app.url()).not.toHaveText("")
+  return app.url().innerText()
+}
+test("copies the headers with the mouse", async ({ app, page }) => {
+  await openTab(app, "Headers")
+  // Only the body has the other buttons.
+  await expect(app.response().locator(".toolbar button")).toHaveCount(1)
+  await app.button("Copy headers").click()
+  await expect(app.button("Copied")).toBeVisible()
+  // Another tab was not copied.
+  await tab(app, "Network").click()
+  await expect(app.button("Copy network details")).toBeVisible()
+  await tab(app, "Body").click()
+  await expect(app.button("Copy body")).toBeVisible()
+  expect(await pasted(app, page)).toContain("Received")
+})
+
+test("copies the open tab with the keyboard", async ({ app, page }) => {
+  await openTab(app, "Results")
+  await page.keyboard.press("Meta+Alt+b")
+  await expect(page.getByRole("contentinfo")).toContainText("copied")
+  await expect(app.button("Copied")).toBeVisible()
+  expect(await pasted(app, page)).toContain("✓ status equals 200: 200")
+})
+
+test("has no buttons on an empty tab", async ({ app }) => {
+  await openTab(app, "Cookies")
+  await expect(app.response()).toContainText("No cookies were sent")
+  await expect(app.response().locator(".toolbar")).toHaveCount(0)
+  // The entries of the timeline have buttons of their own.
+  await tab(app, "Timeline").click()
+  await expect(app.response().getByRole("listitem")).toHaveCount(1)
+  await expect(app.response().locator(".toolbar")).toHaveCount(0)
+})

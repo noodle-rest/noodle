@@ -214,7 +214,7 @@ small:has(> .s5) {
 .pane:has(> .toolbar) {
   --body-controls: 62px;
 }
-.pane:has(> .toolbar) > :is(.rows, .settings) {
+.pane:has(> .toolbar) > :is(.rows, .settings, .scroll) {
   padding-bottom: var(--body-controls);
   scroll-padding-bottom: var(--body-controls);
 }

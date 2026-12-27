@@ -169,7 +169,7 @@ test("keeps the shortcuts while a PDF has the focus", async ({ app, page }) => {
     .toBe("IFRAME")
   await page.keyboard.press("ArrowRight")
   await expect(
-    app.response().getByRole("button", { name: "Headers" }),
+    app.response().getByRole("button", { name: /^Headers/ }),
   ).toHaveAttribute("aria-pressed", "true")
 })
 
@@ -202,7 +202,7 @@ test("types in a form of a PDF", async ({ app, page }) => {
   await page.keyboard.press("Escape")
   await page.keyboard.press("ArrowRight")
   await expect(
-    app.response().getByRole("button", { name: "Headers" }),
+    app.response().getByRole("button", { name: /^Headers/ }),
   ).toHaveAttribute("aria-pressed", "true")
 })
 

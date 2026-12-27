@@ -22,7 +22,8 @@ import {
 import { bodyView } from "../response/bodyView"
 import { formatBody } from "../response/formatBody"
 import type { ResponseActions } from "../response/BodyActions"
-import { RESPONSE_TABS } from "../response/ResponsePane"
+import { RESPONSE_TABS, type ResponseTab } from "../response/ResponsePane"
+import { tabText } from "../response/tabText"
 import { applyTheme } from "../theme"
 import { isDirty, message, useWorkspace } from "./useWorkspace"
 
@@ -138,9 +139,10 @@ export function useAppState(initial: Settings) {
   const responseTab =
     RESPONSE_TABS.find((tab) => tab.toLowerCase() === openTabs.responseTab) ??
     "Body"
-  /** What was copied last, and from which response. */
+  /** What was copied last, and from where. */
   const [lastCopy, setLastCopy] = useState<{
-    headers: object
+    of?: object
+    tab: ResponseTab
     what: ActionName
   }>()
   /** The saved responses, and where. A weak reference does not keep old bodies. */
@@ -191,6 +193,11 @@ export function useAppState(initial: Settings) {
     [response, partial],
   )
   const view = bodyView(response, formatted, previews[key])
+  const tab = tabText(
+    responseTab,
+    response,
+    partial ? { network: partial.network } : current?.result,
+  )
   /** Whether the keys work on the body. */
   const inBody = activePane === "response" && responseTab === "Body"
   // The response text, while its pane is the active one and shows it.
@@ -210,8 +217,9 @@ export function useAppState(initial: Settings) {
   }
 
   // A response that still arrives is a new object each time, with the same headers.
+  const copySource = response?.headers ?? current?.result
   const copied =
-    lastCopy && lastCopy.headers === response?.headers
+    lastCopy?.of === copySource && lastCopy?.tab === responseTab
       ? lastCopy.what
       : undefined
   const savedFile =
@@ -237,14 +245,24 @@ export function useAppState(initial: Settings) {
         navigator.clipboard.write([new ClipboardItem({ [type]: blob })]),
       ])
     }
-    setLastCopy({ headers: response.headers, what: "response_copy_body" })
+    setLastCopy({ of: copySource, tab: "Body", what: "response_copy_body" })
   }
   const copyDetails = async () => {
     if (!file?.details) return
     await navigator.clipboard.writeText(file.details)
     setLastCopy({
-      headers: response!.headers,
+      of: copySource,
+      tab: "Body",
       what: "response_copy_metadata",
+    })
+  }
+  const copyTab = async () => {
+    if (!tab) return
+    await navigator.clipboard.writeText(tab.text())
+    setLastCopy({
+      of: copySource,
+      tab: responseTab,
+      what: "response_copy_body",
     })
   }
   const saveFile = async () => {
@@ -272,6 +290,7 @@ export function useAppState(initial: Settings) {
   }
   const responseActions: ResponseActions = {
     view,
+    tab,
     saved: savedFile,
     copied,
     run: {
@@ -280,6 +299,7 @@ export function useAppState(initial: Settings) {
       copy: () => report(copyBody()),
       copyDetails: () => report(copyDetails()),
       switchView,
+      copyTab: () => report(copyTab()),
     },
     withKey,
   }

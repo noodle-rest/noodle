@@ -21,7 +21,7 @@ export const ACTIONS = {
   request_clone: ["Request", "Duplicate", "ctrl+k"],
   request_delete: ["Request", "Delete", "ctrl+w"],
   editor_format: ["Request", "Format JSON body or script", "ctrl+alt+f"],
-  response_copy_body: ["Request", "Copy response body", "ctrl+alt+b"],
+  response_copy_body: ["Request", "Copy the open response tab", "ctrl+alt+b"],
   response_body_view: [
     "Request",
     "Response: raw, formatted, list, or preview",

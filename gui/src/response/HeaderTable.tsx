@@ -28,5 +28,22 @@ export function HeaderTable({
   )
 }
 
+export interface Group {
+  title: string
+  headers: { key: string; value: string }[]
+}
+
+/** The same tables as text, without the empty ones. */
+export const tableText = (groups: Group[], separator = ": ") =>
+  groups
+    .filter(({ headers }) => headers.length)
+    .map(({ title, headers }) =>
+      [
+        title,
+        ...headers.map(({ key, value }) => `${key}${separator}${value}`),
+      ].join("\n"),
+    )
+    .join("\n\n")
+
 export const pairs = (headers: Record<string, string>) =>
   Object.entries(headers).map(([key, value]) => ({ key, value }))
