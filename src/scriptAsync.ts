@@ -10,6 +10,11 @@ export class ScriptEvaluationError extends Error {
   }
 }
 
+function cpuSince(start: NodeJS.CpuUsage): number {
+  const { user, system } = process.cpuUsage(start)
+  return (user + system) / 1000
+}
+
 /** Runs VM jobs in bounded slices, charging CPU only while the VM is running. */
 export class ScriptScheduler {
   readonly signal: AbortSignal
@@ -22,8 +27,10 @@ export class ScriptScheduler {
   private readonly interrupted: Promise<void>
   private readonly onAbort: () => void
   private readonly checkRejections: QuickJSHandle
+  /** Milliseconds in the VM, by the clock and by the processor. */
+  private clockUsed = 0
   private cpuUsed = 0
-  private sliceStarted?: number
+  private slice?: { clock: number; cpu: NodeJS.CpuUsage }
 
   constructor(
     private readonly context: QuickJSContext,
@@ -63,19 +70,30 @@ export class ScriptScheduler {
     )
     context.runtime.setInterruptHandler(
       () =>
-        this.signal.aborted ||
-        Date.now() >= this.deadline ||
-        (this.sliceStarted !== undefined &&
-          this.cpuUsed + performance.now() - this.sliceStarted >= cpuLimit),
+        this.signal.aborted || Date.now() >= this.deadline || this.overBudget(),
     )
   }
 
+  /**
+   * On a busy computer the clock also runs while the script waits for its turn,
+   * and the processor time includes other threads. Only both together are over.
+   */
+  private overBudget(): boolean {
+    const { slice } = this
+    const clock = slice ? performance.now() - slice.clock : 0
+    if (this.clockUsed + clock < this.cpuLimit) return false
+    return this.cpuUsed + (slice ? cpuSince(slice.cpu) : 0) >= this.cpuLimit
+  }
+
   private run<T>(operation: () => T): T {
-    this.sliceStarted = performance.now()
+    const slice = { clock: performance.now(), cpu: process.cpuUsage() }
+    this.slice = slice
     try {
       return operation()
     } finally {
-      this.cpuUsed += performance.now() - this.sliceStarted
+      this.clockUsed += performance.now() - slice.clock
+      this.cpuUsed += cpuSince(slice.cpu)
+      this.slice = undefined
     }
   }
 
@@ -91,7 +109,7 @@ export class ScriptScheduler {
         name: "ScriptWallTimeoutError",
         message: "Script exceeded its network/wall-time deadline",
       })
-    if (this.cpuUsed >= this.cpuLimit)
+    if (this.overBudget())
       throw new ScriptEvaluationError({
         name: "ScriptTimeoutError",
         message: `Script exceeded the ${this.cpuLimit} ms execution budget`,
