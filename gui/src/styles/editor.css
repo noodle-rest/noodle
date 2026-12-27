@@ -33,18 +33,32 @@
   justify-content: center;
   height: 100%;
   padding: 0;
+  /* Its highlight is a square of 14px, but all of it can be clicked. */
+  border: solid transparent;
+  border-width: 4px 1px;
+  border-radius: 5px / 8px;
+  background-clip: padding-box;
   font-size: 0;
+}
+.editor :is(.cm-foldGutter span, .cm-foldPlaceholder) {
+  cursor: default;
+}
+.editor .cm-foldGutter span:hover {
+  background-color: var(--selected);
+  color: var(--text);
 }
 .editor .cm-foldGutter span::before {
   content: "";
+  box-sizing: border-box;
   width: 5px;
   height: 5px;
   border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: translateY(-1px) rotate(45deg);
+  border-width: 0 1.25px 1.25px 0;
+  /* Only half of the turned square is drawn, so this puts it in the middle. */
+  transform: translateY(-1.33px) rotate(45deg);
 }
 .editor .cm-foldGutter [title="Unfold line"]::before {
-  transform: translateX(-1px) rotate(-45deg);
+  transform: translateX(-1.33px) rotate(-45deg);
 }
 .editor .cm-activeLine,
 .editor .cm-activeLineGutter {
@@ -66,6 +80,9 @@
   background: var(--pop);
   color: var(--text);
   border-color: var(--line);
+}
+.editor .cm-foldPlaceholder:hover {
+  border-color: var(--line-strong);
 }
 .editor .cm-panels-top {
   border-bottom: 1px solid var(--line);
