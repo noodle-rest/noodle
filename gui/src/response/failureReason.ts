@@ -23,7 +23,7 @@ export function failureOf(error: string): {
     /^unresolved variable "([^"]+)" in (\w+)/.exec(error) ?? []
   if (name)
     return {
-      title: error,
+      title: `${name} has no value`,
       missing: { name, place: PLACES[field!] ?? "The request" },
     }
   const [, reason = error, code] =

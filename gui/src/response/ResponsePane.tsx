@@ -8,11 +8,12 @@ import type { ActionName } from "../keyboard/keys"
 import { Cookies } from "./Cookies"
 import { BodyActions, TabActions, type ResponseActions } from "./BodyActions"
 import { Failure } from "./Failure"
+import { failureOf } from "./failureReason"
 import { FileBody } from "./FileBody"
 import { HeaderTable, pairs } from "./HeaderTable"
 import { Network } from "./Network"
 import { ResponseBody } from "./ResponseBody"
-import { resultGroups, Results, resultsBadge } from "./Results"
+import { nothingRan, resultGroups, Results, resultsBadge } from "./Results"
 import type { Sending } from "./sending"
 import { isStream } from "./stream"
 import { StreamList } from "./StreamList"
@@ -97,6 +98,15 @@ export function ResponsePane({
     }
   const showsText =
     tab === "Body" && !!response?.body && response.bodyKind !== "binary"
+  /** The whole tab says why there is no response, unless it has something to show. */
+  const explains =
+    !!error &&
+    !response &&
+    (tab === "Network"
+      ? !result?.network?.length
+      : tab === "Results"
+        ? nothingRan(results)
+        : tab !== "Timeline")
   const isEmpty =
     !sending &&
     !result &&
@@ -155,9 +165,9 @@ export function ResponsePane({
           ) : null}
         </div>
       </div>
-      {error && (response || !NEEDS_RESPONSE.includes(tab)) && (
+      {error && !explains && (
         <p className={cancelled ? "hint" : "error"} role="alert">
-          {error}
+          {failureOf(error).title}
         </p>
       )}
       {result?.warnings.map((warning) => (
@@ -174,7 +184,17 @@ export function ResponsePane({
           are shown. To save all of it: <code>noodle request run --output</code>
         </p>
       )}
-      {isEmpty ? (
+      {explains ? (
+        <Failure
+          error={error}
+          cancelled={cancelled}
+          environment={environment}
+          keyFor={keyFor}
+          onSend={onSend}
+          onEnvironment={onEnvironment}
+          onVariable={onVariable}
+        />
+      ) : isEmpty ? (
         nothingYet
       ) : tab === "Timeline" ? (
         <Timeline
@@ -193,19 +213,7 @@ export function ResponsePane({
           empty={nothingYet}
         />
       ) : !response ? (
-        error ? (
-          <Failure
-            error={error}
-            cancelled={cancelled}
-            environment={environment}
-            keyFor={keyFor}
-            onSend={onSend}
-            onEnvironment={onEnvironment}
-            onVariable={onVariable}
-          />
-        ) : (
-          nothingYet
-        )
+        nothingYet
       ) : tab === "Headers" ? (
         <div className="scroll names" tabIndex={-1}>
           <HeaderTable title="Received" headers={pairs(response.headers)} />
@@ -253,9 +261,6 @@ export function ResponsePane({
     </section>
   )
 }
-
-// Without a response, these tabs explain why instead of showing their content.
-const NEEDS_RESPONSE: ResponseTab[] = ["Body", "Headers", "Cookies"]
 
 /** How long a request already takes. A screen reader would read every change. */
 function Clock({ start }: { start: number }) {

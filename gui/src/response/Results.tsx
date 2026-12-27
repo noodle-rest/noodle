@@ -190,6 +190,14 @@ export function entryResults(entry: TimelineEntry): ResultGroup[] {
     : groups
 }
 
+/** Also when there are no checks. A script that was cancelled has logs or a time. */
+export const nothingRan = (groups: ResultGroup[]) =>
+  groups.every(
+    ({ items, logs }) =>
+      !logs &&
+      items.every(({ passed, ms }) => passed === undefined && ms === undefined),
+  )
+
 const countOf = (groups: ResultGroup[], outcome?: boolean) =>
   groups.flatMap(({ items }) => items).filter((it) => it.passed === outcome)
     .length

@@ -140,10 +140,23 @@ test("shows a tip in the tabs that are empty before a send", async ({
   await expect(tip).toHaveCount(0)
   await app.button("Cancel").click()
   await expect(app.response()).toContainText("Request cancelled")
-  // Only the Network tab is still empty: nothing arrived.
   for (const name of tabs) {
     await open(name)
-    await expect(tip).toHaveCount(name === "Network" ? 1 : 0)
+    await expect(tip).toHaveCount(0)
+  }
+})
+
+test("explains a failed request in every tab without content", async ({
+  app,
+}) => {
+  await app.open("Ping")
+  await app.url().fill("$base_url/$missing")
+  await app.button("Send").click()
+  for (const name of ["Body", "Headers", "Network", "Cookies", "Results"]) {
+    await app.response().getByRole("button", { name }).click()
+    await expect(app.response().getByRole("alert")).toHaveCount(1)
+    await expect(app.response()).toContainText("missing has no value")
+    await expect(app.button("Add it to local")).toBeVisible()
   }
 })
 

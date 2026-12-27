@@ -3,7 +3,7 @@ import { cookiesText } from "./Cookies"
 import { pairs, tableText } from "./HeaderTable"
 import { networkText } from "./Network"
 import type { ResponseTab } from "./ResponsePane"
-import { resultGroups, resultsText } from "./Results"
+import { nothingRan, resultGroups, resultsText } from "./Results"
 
 /** What a tab shows, as text to copy. */
 export interface TabText {
@@ -38,7 +38,7 @@ export function tabText(
       return { what: "cookies", text: () => cookiesText(response) }
     case "Results": {
       const groups = resultGroups(result?.execution)
-      if (!groups.length) return
+      if (nothingRan(groups)) return
       return { what: "results", text: () => resultsText(groups) }
     }
   }
