@@ -34,14 +34,9 @@ import { launchExternalEditor, type ExternalEditor } from "../externalEditor"
 import { installNoodleSkill, type AgentSkillInstallResult } from "../agentSkill"
 import type { ResponseFilePending } from "./useOverlayState"
 import { openResponseFile, prepareResponseOutput } from "../responseFile"
-import {
-  responseByteSize,
-  responseContentType,
-  suggestedResponseFilename,
-} from "../responseBody"
+import { binaryCopyError, responseMetadataText } from "../responseBody"
 import type { Response } from "../schema"
 import type { ActivityTarget } from "./FolderActivityTab"
-import { formatSize } from "./format"
 import { largeValueBytes, type LargeValue } from "./largeValue"
 import type { CodeEditorRenderable } from "./editor/CodeEditor"
 
@@ -139,10 +134,6 @@ export async function completeResponseFileSave(
   }
 }
 
-// Base64 grows a body by a third, and terminal clipboards (OSC 52) often stop
-// near a few megabytes; larger bodies are saved to a file instead.
-export const BINARY_COPY_LIMIT = 1024 * 1024
-
 export function beginLargeValueSave(
   large: LargeValue | undefined,
   requestName: string,
@@ -171,22 +162,6 @@ function binaryResponse(state: SendState | undefined): Response | undefined {
     state.response.bodyBytes
     ? state.response
     : undefined
-}
-
-export function responseMetadataText(
-  response: Response,
-  requestName: string,
-): string {
-  const size = responseByteSize(response)
-  return [
-    `Status: ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`,
-    `Content-Type: ${responseContentType(response.headers)}`,
-    `Size: ${formatSize(size)} (${size} bytes)`,
-    `Filename: ${suggestedResponseFilename(response, requestName)}`,
-    ...(response.receivedBytes !== undefined
-      ? [`Received: ${response.receivedBytes} bytes (body truncated)`]
-      : []),
-  ].join("\n")
 }
 
 function copyText(
@@ -226,12 +201,7 @@ export function base64CopyError(
 ): string | undefined {
   const response = binaryResponse(state)
   if (!response) return "This response has no binary body"
-  if ((state?.status === "done" && state.cancelled) || response.bodyTruncated)
-    return "Only part of this body was received; copy its metadata instead"
-  const size = responseByteSize(response)
-  if (size > BINARY_COPY_LIMIT)
-    return `Body is ${formatSize(size)}; base64 copy is limited to ${formatSize(BINARY_COPY_LIMIT)}. Save it as a file instead.`
-  return undefined
+  return binaryCopyError(response, state?.status === "done" && state.cancelled)
 }
 
 // The base64 text to copy, or why this body cannot be copied that way.

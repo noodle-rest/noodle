@@ -3,18 +3,20 @@ import type { CliRenderer } from "@opentui/core"
 import type { Response } from "../../src/schema"
 import type { SendState } from "../../src/ui/sendState"
 import {
-  BINARY_COPY_LIMIT,
   beginLargeValueSave,
   copyLargeValue,
   copyResponseBase64,
   copyResponseMetadata,
   responseBase64,
-  responseMetadataText,
   type CommandActionsConfig,
 } from "../../src/ui/commandActions"
 import { describeLargeValue, LARGE_VALUE_LIMIT } from "../../src/ui/largeValue"
 import type { ResponseFilePending } from "../../src/ui/useOverlayState"
-import { suggestedResponseFilename } from "../../src/responseBody"
+import {
+  BINARY_COPY_LIMIT,
+  responseMetadataText,
+  suggestedResponseFilename,
+} from "../../src/responseBody"
 
 function binary(bytes: Uint8Array, extra: Partial<Response> = {}): Response {
   const response: Response = {
