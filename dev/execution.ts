@@ -188,7 +188,7 @@ export async function checkExecution(root: string) {
   assert.equal(downloaded.failed, false)
   assert.deepEqual(
     await readFile(downloadPath),
-    await readFile(join(root, "fixtures/image.png")),
+    await readFile(join(import.meta.dir, "../assets/noodle.png")),
   )
   await assert.rejects(run("responses/image", downloadPath), /already exists/)
   const redacted = await run("templates/types-and-redaction")

@@ -1,0 +1,12 @@
+name: pdf
+description: Returns a PDF with three pages. The desktop app shows it; the terminal app saves and opens it. The server suggests the name `noodle.pdf`.
+method: GET
+url: $base_url/document/pdf
+timeout: 5000
+body_type: none
+auth:
+  type: none
+assert:
+  - expression: status
+    operator: equals
+    value: 200

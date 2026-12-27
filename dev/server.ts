@@ -9,7 +9,7 @@ import { createServer as createHttpsServer } from "node:https"
 import { connect, type AddressInfo, type Socket } from "node:net"
 import type { TLSSocket } from "node:tls"
 import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { createAuthService, credentials } from "./auth"
 import { createNtlmHandler } from "./ntlm"
 
@@ -21,6 +21,18 @@ export const defaultPorts = {
   proxy: 4403,
 }
 const files = join(collectionDir, "fixtures")
+const assets = join(import.meta.dir, "../assets")
+/** Files to preview, save, and open. */
+const samples: Record<string, { file: string; type: string }> = {
+  "/image/png": { file: join(assets, "noodle.png"), type: "image/png" },
+  "/image/logo": { file: join(assets, "logo.png"), type: "image/png" },
+  "/image/svg": { file: join(files, "noodle.svg"), type: "image/svg+xml" },
+  "/document/pdf": { file: join(files, "noodle.pdf"), type: "application/pdf" },
+  "/download": {
+    file: join(files, "upload.txt"),
+    type: "application/octet-stream",
+  },
+}
 const initialUsers = [
   {
     id: 1,
@@ -319,18 +331,12 @@ export async function startDevServer(
           ["set-cookie", "second=two; Path=/"],
         ],
       })
-    if (path === "/image/png")
-      return new Response(readFileSync(join(files, "image.png")), {
+    const sample = samples[path]
+    if (sample)
+      return new Response(readFileSync(sample.file), {
         headers: {
-          "content-type": "image/png",
-          "content-disposition": 'attachment; filename="noodle.png"',
-        },
-      })
-    if (path === "/download")
-      return new Response(readFileSync(join(files, "upload.txt")), {
-        headers: {
-          "content-type": "application/octet-stream",
-          "content-disposition": 'attachment; filename="upload.txt"',
+          "content-type": sample.type,
+          "content-disposition": `attachment; filename="${basename(sample.file)}"`,
         },
       })
     if (path === "/cookies/set")
