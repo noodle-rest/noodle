@@ -14,6 +14,7 @@ import { call } from "../backend/noodle"
 import { Dialog } from "../components/Dialog"
 import { shortMethod } from "../components/Palette"
 import { Tabs } from "../components/Tabs"
+import { useCopied } from "../components/useCopied"
 import { searchEditor } from "../editor/CodeEditor"
 import type { ActionName } from "../keyboard/keys"
 import { BodyActions, TabActions, type ResponseActions } from "./BodyActions"
@@ -63,7 +64,7 @@ export function EntryDialog({
 }) {
   const { request, response, error, envName } = entry
   const [tab, setTab] = useState<Tab>("Response")
-  const [copied, setCopied] = useState<ActionName>()
+  const [copied, setCopied] = useCopied<ActionName>()
   /** For each body, whether its list or formatted text was chosen, or its raw text. */
   const [chosen, setChosen] = useState<Partial<Record<Tab, boolean>>>({})
   const content = useRef<HTMLDivElement>(null)

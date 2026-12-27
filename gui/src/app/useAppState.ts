@@ -7,6 +7,7 @@ import {
   type Settings,
   type TabPrefs,
 } from "../backend/noodle"
+import { useCopied } from "../components/useCopied"
 import { searchEditor } from "../editor/CodeEditor"
 import { colorOf } from "../environments/colors"
 import { saveOrAsk } from "../environments/EnvironmentDialogs"
@@ -140,7 +141,7 @@ export function useAppState(initial: Settings) {
     RESPONSE_TABS.find((tab) => tab.toLowerCase() === openTabs.responseTab) ??
     "Body"
   /** What was copied last, and from where. */
-  const [lastCopy, setLastCopy] = useState<{
+  const [lastCopy, setLastCopy] = useCopied<{
     of?: object
     tab: ResponseTab
     what: ActionName

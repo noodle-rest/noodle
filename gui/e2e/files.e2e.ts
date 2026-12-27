@@ -51,7 +51,7 @@ test("shows, saves, and copies a picture", async ({ app, page }) => {
     (FILES["/picture"]!.body as Buffer).toString("base64"),
   )
   // Not while typing in the address.
-  await app.button("Copied").focus()
+  await app.button("Save").focus()
   await page.keyboard.press("Control+Alt+d")
   await expect(app.button("Copied")).toHaveAttribute("title", "Copied")
   await expect(app.button("Copy as base64")).toBeVisible()

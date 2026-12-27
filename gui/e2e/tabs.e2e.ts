@@ -41,6 +41,9 @@ test("copies the open tab with the keyboard", async ({ app, page }) => {
   await page.keyboard.press("Meta+Alt+b")
   await expect(page.getByRole("contentinfo")).toContainText("copied")
   await expect(app.button("Copied")).toBeVisible()
+  // Both go back to normal after a moment.
+  await expect(app.button("Copy results")).toBeVisible()
+  await expect(page.getByRole("contentinfo")).not.toContainText("copied")
   expect(await pasted(app, page)).toContain("✓ status equals 200: 200")
 })
 

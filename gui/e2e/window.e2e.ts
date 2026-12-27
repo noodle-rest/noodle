@@ -75,6 +75,7 @@ test("generates and copies client code", async ({ app, page }) => {
   await expect(code).toContainText(`${app.api}/ping`)
   await page.keyboard.press("c")
   await expect(dialog.getByRole("button", { name: "Copied" })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Copy" })).toBeVisible()
 })
 
 test("copies no code of the choices before", async ({ app, page }) => {

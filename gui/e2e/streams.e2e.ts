@@ -267,6 +267,7 @@ test("shows a stream of the timeline as a list", async ({ app, page }) => {
   await expect(raw).toContainText("event: price")
   await entry.getByRole("button", { name: "Copy body" }).click()
   await expect(entry.getByRole("button", { name: "Copied" })).toBeVisible()
+  await expect(entry.getByRole("button", { name: "Copy body" })).toBeVisible()
   await entry.getByRole("button", { name: "Show response as a list" }).click()
   await expect(rows).toHaveCount(2)
   // The keys of the window still work after the switch.
