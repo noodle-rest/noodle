@@ -29,7 +29,11 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     if (!isMac && event.getModifierState("AltGraph")) return
     const target = event.target as Element
     const typing = isTyping(target)
-    const pressed = pressedKey(event, typing)
+    // A letter does nothing in a field that is only for reading.
+    const pressed = pressedKey(
+      event,
+      typing && !target.matches("input:read-only"),
+    )
     if (jumping && !event.ctrlKey && !event.metaKey) {
       event.preventDefault()
       const letter = event.key.toLowerCase()

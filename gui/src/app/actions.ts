@@ -38,7 +38,6 @@ export function appActions(app: AppState) {
     toggleFull,
     setJumping,
     requestTab,
-    keys,
     switchLayout,
     bodyText,
     searchPane,
@@ -91,8 +90,6 @@ export function appActions(app: AppState) {
 
   /** Where a key works, for those that do not work everywhere. */
   const works: Partial<Record<ActionName, (typing: boolean) => boolean>> = {
-    env_picker: () =>
-      activePane === "sidebar" || keys.env_picker[0]!.length > 1,
     env_save: () => inEditor,
     env_new: () => inEditor,
     env_clone: () => inEditor,
@@ -117,13 +114,7 @@ export function appActions(app: AppState) {
       !!selectedRow() &&
       formIndex(selectedRow()!) >= 0,
     browse_revert_all: (typing) =>
-      inEditor
-        ? environments.dirty
-        : !typing &&
-          // The sidebar too, whose menu shows the key.
-          (activePane === "request" || activePane === "sidebar") &&
-          !!current &&
-          isDirty(current),
+      inEditor ? environments.dirty : !typing && !!current && isDirty(current),
     global_undo_all: (typing) => !typing && !inEditor && unsaved.length > 0,
   }
 

@@ -9,7 +9,7 @@ export const ACTIONS = {
   command_palette: ["General", "Commands", "ctrl+p"],
   request_find: ["General", "Find request", "ctrl+f"],
   collection_switcher: ["General", "Switch collection", "ctrl+o"],
-  env_picker: ["General", "Switch environment (sidebar)", "e"],
+  env_picker: ["General", "Switch environment", "e"],
   env_cycle: ["General", "Next environment", "ctrl+u"],
   theme_picker: ["General", "Change theme", "ctrl+t"],
   help_toggle: ["General", "Keyboard shortcuts", "f1"],

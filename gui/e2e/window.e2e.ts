@@ -223,3 +223,53 @@ test("shows all shortcuts from the start", async ({ app, page }) => {
   await page.keyboard.press("End")
   await expect(help.getByText("Fold or unfold the text")).toBeInViewport()
 })
+
+test("switches the environment and discards changes from every pane", async ({
+  app,
+  page,
+}) => {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: GET\nurl: $base_url/:id\npath_params:\n  - name: id\n    value: ping\n",
+  )
+  await app.open("Ping")
+  await app.button("Send").click()
+  await expect(app.response().getByLabel("Response body")).toContainText("ping")
+  await app.request().getByRole("button", { name: /^Path/ }).click()
+  const environments = page.getByPlaceholder("Switch environment")
+  const discard = app.dialog(/^Discard/)
+  // A letter still goes into a text.
+  await app.url().click()
+  await page.keyboard.press("End")
+  await page.keyboard.type("e")
+  await expect(app.url()).toHaveText(/ide$/)
+  await expect(environments).toHaveCount(0)
+
+  const places = [
+    app.row("Ping"),
+    page.locator('[data-pane="url"] .pick'),
+    app.request(),
+    app.request().getByLabel("Name").first(), // Only for reading.
+    app.response(),
+    app.response().getByLabel("Response body"),
+    page.locator(".titlebar .keyed").first(),
+  ]
+  for (const place of places) {
+    await place.focus()
+    await page.keyboard.press("e")
+    await expect(environments).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(environments).toHaveCount(0)
+  }
+  for (const place of [places[1]!, places[5]!]) {
+    await place.focus()
+    await page.keyboard.press("Meta+r")
+    await expect(discard).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(discard).toHaveCount(0)
+  }
+  await page.keyboard.press("F3")
+  await page.locator('[data-pane="url"] .pick').focus()
+  await page.keyboard.press("e")
+  await expect(environments).toBeFocused()
+})
