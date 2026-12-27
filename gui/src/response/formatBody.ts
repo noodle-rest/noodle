@@ -16,14 +16,32 @@ export function bodyLanguage(
 /** The indentation of very deep values would fill the memory. */
 const longest = (text: string) => 10 * text.length + 10_000
 
+/** At most how long JSON is once it is formatted, without making that text. */
+function formattedLength(json: string) {
+  let length = json.length
+  let depth = 0
+  let quoted = false
+  for (let at = 0; at < json.length; at++) {
+    const char = json[at]
+    if (quoted) {
+      if (char === "\\") at++
+      else if (char === '"') quoted = false
+    } else if (char === '"') quoted = true
+    else if (char === ":") length++
+    else if (char === ",") length += 1 + 2 * depth
+    else if (char === "[" || char === "{") length += 1 + 2 * ++depth
+    else if (char === "]" || char === "}") length += 1 + 2 * --depth
+  }
+  return length
+}
+
 /** The body with line breaks and indentation, or nothing when that changes nothing. */
 export function formatBody(text: string, headers: Record<string, string>) {
   const language = bodyLanguage(text, headers)
   if (!language) return
+  if (language === "json" && formattedLength(text) > longest(text)) return
   const formatted = language === "json" ? formatJson(text) : formatXml(text)
-  return formatted.length > longest(text) || formatted.trim() === text.trim()
-    ? undefined
-    : formatted
+  return formatted.trim() === text.trim() ? undefined : formatted
 }
 
 // Something without its end takes the rest, so that no text is read twice.
@@ -46,6 +64,7 @@ export function formatXml(text: string): string {
   /** The elements whose content is only other elements. */
   const groups = new Set<number>()
   const open: { at: number; hasText: boolean; hasChild: boolean }[] = []
+  let hasRoot = false
   for (const [at, part] of parts.entries()) {
     const parent = open.at(-1)
     if (part.startsWith("</")) {
@@ -59,6 +78,10 @@ export function formatXml(text: string): string {
       parent.hasText = true
     } else {
       if (parent) parent.hasChild = true
+      else if (/^<[^!?]/.test(part)) {
+        if (hasRoot) return text
+        hasRoot = true
+      }
       if (isOpen(part))
         open.push({
           at,

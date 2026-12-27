@@ -573,6 +573,11 @@ describe("noodle serve", () => {
     expect(await readFile(path, "utf8")).toBe("mine")
     await call("saveResponse", { ...image, path, replace: true })
     expect([...(await readFile(path))]).toEqual([137, 80, 0, 1])
+    // As long as a name can be. Windows also limits the whole path.
+    const length = process.platform === "win32" ? 100 : 251
+    const long = join(home, `${"n".repeat(length)}.png`)
+    await call("saveResponse", { ...image, path: long, replace: true })
+    expect((await readFile(long)).length).toBe(4)
     // A folder cannot be replaced, and nothing is left beside it.
     await mkdir(join(home, "taken", "inside"), { recursive: true })
     await expect(

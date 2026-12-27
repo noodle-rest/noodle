@@ -40,6 +40,8 @@ it("leaves invalid XML as it is, without taking long", () => {
     "</a>",
     "text",
     "<a/> text",
+    "<a/><b/>",
+    "<a><b/></a><c></c>",
     "<a",
     '<a b="',
     "<!--".repeat(1_000_000),
@@ -63,5 +65,10 @@ it("formats only what changes, and only JSON and XML", () => {
   expect(formatBody("<a><b/></a>", {})).toBeUndefined()
   const deep = `${"[".repeat(1000)}${"1,".repeat(10_000)}1${"]".repeat(1000)}`
   expect(formatBody(deep, {})).toBeUndefined()
+  // Brackets in a text are not levels.
+  const brackets = JSON.stringify({ a: '["'.repeat(10_000), b: [1] })
+  expect(formatBody(brackets, {})).toBe(
+    JSON.stringify(JSON.parse(brackets), null, 2),
+  )
   expect(formatBody(`[${"1,".repeat(3_000_000)}1]`, {})).toBeUndefined()
 })

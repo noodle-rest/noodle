@@ -110,7 +110,7 @@ export function EntryDialog({
   const turn = (step: number) => () =>
     setTab(TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]!)
 
-  const savedHeaders = tab === "Response" ? response!.headers : {}
+  const savedHeaders = (tab === "Response" && response?.headers) || {}
   const body = saved.error ? (
     <p className="error">{saved.error}</p>
   ) : tab === "Request" && requestBodyNotSaved(request) ? (

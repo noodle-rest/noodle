@@ -64,6 +64,32 @@ test("shows, saves, and copies a picture", async ({ app, page }) => {
   await expect(app.button("Open")).toHaveCount(0)
 })
 
+test("shows a drawing that is not UTF-8", async ({ app }) => {
+  await receive(app, "/utf16-drawing")
+  await expect.poll(() => isDrawn(app)).toBe(true)
+})
+
+test("still opens a saved file after another one was saved", async ({
+  app,
+  page,
+}) => {
+  const save = async (name: string) => {
+    answer(page, join(app.dir, name))
+    await app.button("Save").click()
+    await expect(app.button("Open")).toBeVisible()
+  }
+  await receive(app, "/picture")
+  await save("first.png")
+  await app.row("users").click()
+  await app.open("List users")
+  await app.button("Send").click()
+  await expect(app.response().getByRole("status")).toContainText("200 OK")
+  await expect(app.button("Open")).toHaveCount(0)
+  await save("second.json")
+  await app.open("Ping")
+  await expect(app.button("Open")).toBeVisible()
+})
+
 test("saves nothing when the question is cancelled", async ({ app, page }) => {
   await receive(app, "/archive")
   await expect(app.response()).toContainText("no preview for this type")

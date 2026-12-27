@@ -143,8 +143,10 @@ export function useAppState(initial: Settings) {
     response: object
     what: ActionName
   }>()
-  /** The response that was saved last, and where. */
-  const [lastSave, setLastSave] = useState<{ response: object; path: string }>()
+  /** The saved responses, and where. A weak reference does not keep old bodies. */
+  const [saves, setSaves] = useState<
+    { response: WeakRef<object>; path: string }[]
+  >([])
   /** For each request, whether its preview or formatted text was chosen, or its raw text. */
   const [previews, setPreviews] = useState<Record<string, boolean>>({})
 
@@ -200,7 +202,7 @@ export function useAppState(initial: Settings) {
   const copied =
     lastCopy && lastCopy.response === response ? lastCopy.what : undefined
   const savedFile =
-    lastSave && lastSave.response === response ? lastSave.path : undefined
+    response && saves.find((it) => it.response.deref() === response)?.path
   /** Says what went wrong with a file, over the panes. */
   const report = (action: Promise<unknown>) =>
     void action.catch((error) =>
@@ -233,7 +235,13 @@ export function useAppState(initial: Settings) {
     if (!file?.complete) return
     const path = await saveResponse({ dir, id: selectedId! }, file.name)
     if (!path) return
-    setLastSave({ response: response!, path })
+    // The file no longer has what another response saved there.
+    setSaves((all) => [
+      { response: new WeakRef(response!), path },
+      ...all.filter(
+        (it) => it.path !== path && it.response.deref() !== response,
+      ),
+    ])
     setNotice({ text: `Saved ${path}` })
   }
   const openFile = async () => {

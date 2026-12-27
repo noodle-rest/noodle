@@ -34,6 +34,14 @@ export const FILES: Record<string, { type: string; body: string | Buffer }> = {
     type: "image/svg+xml",
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="20"/></svg>',
   },
+  // Its bytes are not UTF-8, so its text is not the picture.
+  "/utf16-drawing": {
+    type: "image/svg+xml",
+    body: Buffer.from(
+      '\ufeff<?xml version="1.0" encoding="UTF-16"?><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>',
+      "utf16le",
+    ),
+  },
   "/document": { type: "application/pdf", body: PDF },
   // The whole page is a link, or a field of a form.
   "/linked-document": {

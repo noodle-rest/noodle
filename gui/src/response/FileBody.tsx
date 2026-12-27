@@ -72,10 +72,6 @@ function Preview({
     const load = async () => {
       // Browsers never open these addresses as a page, where an SVG runs its scripts.
       const start = `data:${response.contentType}`
-      if (response.body)
-        return setUrl(
-          `${start};charset=utf-8,${encodeURIComponent(response.body)}`,
-        )
       const base64 = await call("responseBytes", { dir, id })
       if (!current) return
       if (kind === "image") return setUrl(`${start};base64,${base64}`)

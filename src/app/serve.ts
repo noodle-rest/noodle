@@ -3,6 +3,7 @@ import { access, readFile, realpath, rm } from "node:fs/promises"
 import { homedir } from "node:os"
 import {
   basename,
+  dirname,
   isAbsolute,
   join,
   parse,
@@ -1055,7 +1056,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const path = resolve(expandUserPath(params.path))
       if (params.replace) {
         // The old file stays until the new one is complete.
-        const part = `${path}.${randomUUID()}.part`
+        const part = join(dirname(path), `.${randomUUID()}.part`)
         try {
           await saveResponseFile(part, body.bytes)
           await replaceFile(part, path)
@@ -1064,6 +1065,9 @@ export function createServer(emit: (event: ServeEvent) => void) {
           throw error
         }
       } else await saveResponseFile(path, body.bytes)
+      // The file no longer has what another response saved there.
+      for (const other of bodies.values())
+        if (other.saved === path) other.saved = undefined
       body.saved = path
       return { path }
     },
