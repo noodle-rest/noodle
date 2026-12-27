@@ -957,3 +957,36 @@ test("shows the signs of the names in the URL only while it is edited", async ({
   await app.row("Ping").focus()
   await seen("base_url/users/i_d")
 })
+
+test("keeps what is typed before the last change is on the screen", async ({
+  app,
+}) => {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: POST\nurl: $base_url/ping\nbody_type: json\nbody: '1'\n",
+  )
+  await app.open("Ping")
+  await app.request().getByRole("button", { name: "Body" }).click()
+  const body = app.request().getByLabel("Request body")
+  await body.click()
+  await body.evaluate(() => {
+    const type = (text: string) =>
+      document.execCommand("insertText", false, text)
+    // The button to save comes with the first change, at the moment when the
+    // editor does not have that change back yet.
+    const footer = document.querySelector(".statusbar")!
+    const observer = new MutationObserver(() => {
+      if (!footer.querySelector(".main")) return
+      observer.disconnect()
+      type("3")
+    })
+    observer.observe(footer, { childList: true, subtree: true })
+    getSelection()!.selectAllChildren(
+      document.activeElement!.querySelector(".cm-line")!,
+    )
+    getSelection()!.collapseToEnd()
+    type("2")
+  })
+  await expect(app.unsaved("Ping")).toBeVisible()
+  await expect(body).toHaveText("123")
+})
