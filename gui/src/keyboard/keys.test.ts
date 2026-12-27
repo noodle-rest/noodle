@@ -42,6 +42,11 @@ it("reads key presses and leaves typing alone", () => {
     "ctrl+return",
   )
   expect(pressedKey(press("?", "Slash", "s"), false, true)).toBe("?")
+  // A Latin American keyboard.
+  expect(pressedKey(press("/", "Digit7", "s"), false, true)).toBe("/")
+  expect(pressedKey(press("!", "Digit1", "cs"), false, false)).toBe(
+    "ctrl+shift+1",
+  )
   expect(pressedKey(press("F2", "F2"), true, true)).toBe("f2")
   expect(pressedKey(press("m", "KeyM"), true, true)).toBeNull()
   expect(pressedKey(press("v", "KeyV", "m"), true, true)).toBeNull()

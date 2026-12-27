@@ -136,15 +136,18 @@ export function pressedKey(
 ): string | null {
   const { code, ctrlKey, metaKey, altKey, shiftKey } = event
   if (metaKey && !mac) return null
+  const command = ctrlKey || metaKey
   // Option, Shift, and other alphabets change the character, so letters and
-  // digits go by "code" then. Shift only makes a letter a capital.
+  // digits go by "code" then. Shift only makes a letter a capital, and alone it
+  // types a symbol: "/" is Shift+7 on many keyboards.
   const changed =
-    altKey || event.key > "~" || (shiftKey && !/^[a-z]$/i.test(event.key))
+    altKey ||
+    event.key > "~" ||
+    (shiftKey && command && !/^[a-z]$/i.test(event.key))
   const key =
     changed && /^(Key|Digit)/.test(code)
       ? code.slice(-1).toLowerCase()
       : (EVENT_KEYS[event.key] ?? event.key.toLowerCase())
-  const command = ctrlKey || metaKey
   if (typing && !isFunctionKey(key)) {
     if (!command) return null
     if (/^[acvxz]$/.test(key) && !altKey) return null
