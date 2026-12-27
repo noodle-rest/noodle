@@ -375,8 +375,7 @@ div.preview {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* Clear of the buttons. */
-  padding: 4px 18px var(--body-controls);
+  padding: 4px 18px 16px;
 }
 .preview > img {
   max-width: 100%;
