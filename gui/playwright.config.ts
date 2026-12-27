@@ -20,6 +20,10 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: "list",
+  // The machines of the workflow can be five times slower, such as with a large
+  // picture. What never appears still fails.
+  timeout: process.env.CI ? 90_000 : 30_000,
+  expect: { timeout: process.env.CI ? 20_000 : 5000 },
   use: {
     ...devices["Desktop Safari"], // The engine of the window on macOS.
     baseURL: `http://localhost:${PORT}`,
