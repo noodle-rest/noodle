@@ -45,14 +45,19 @@ export function createLineReader() {
 /** The places of the messages that contain the text, in their name, id, or data. */
 export function matching(messages: readonly Message[], text: string): number[] {
   const needle = text.trim().toLowerCase()
-  return messages.flatMap((message, index) =>
-    [
-      message.data,
-      ...("line" in message ? [] : [message.event, message.id]),
-    ].some((value) => value.toLowerCase().includes(needle))
-      ? [index]
-      : [],
-  )
+  const contains = (value: string) => value.toLowerCase().includes(needle)
+  // Every event repeats the last id, which can be long.
+  let id = ""
+  let idContains = false
+  return messages.flatMap((message, index) => {
+    if (contains(message.data)) return [index]
+    if ("line" in message) return []
+    if (message.id !== id) {
+      id = message.id
+      idContains = contains(id)
+    }
+    return idContains || contains(message.event) ? [index] : []
+  })
 }
 
 /** The height of a closed row, with its line; --row in stream.css. */

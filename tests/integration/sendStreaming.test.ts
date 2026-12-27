@@ -91,6 +91,18 @@ beforeEach(() => {
             "Set-Cookie": `session=${sessionCookie}`,
           },
         })
+      if (path === "/cookie-ids")
+        return new Response(
+          stream(
+            `id: ${sessionCookie}\ndata: 1\n\ndata: 2\n\nid: b\ndata: 3\n\nid: ${sessionCookie}\ndata: 4\n\n`,
+          ),
+          {
+            headers: {
+              "Content-Type": "text/event-stream",
+              "Set-Cookie": `session=${sessionCookie}`,
+            },
+          },
+        )
       if (path === "/cookie-encoding")
         return new Response("raw", {
           headers: {
@@ -305,6 +317,26 @@ describe("incremental body reading", () => {
     expect(result.status).toBe("done")
     expect(live).toHaveLength(1)
     expect(live[0]).not.toContain(sessionCookie)
+  })
+
+  it("redacts every id of SSE events, also repeated ones", async () => {
+    release.resolve()
+    const live: string[] = []
+    const result = await executeRequestLifecycle({
+      request: request("/cookie-ids"),
+      runScope: new RunScope(),
+      transport: {
+        proxyPolicy: { kind: "direct", source: "cli" },
+        onBodyProgress: (update) => {
+          for (const event of update.events ?? []) live.push(event.id)
+        },
+      },
+    })
+    const ids = ["[REDACTED]", "[REDACTED]", "b", "[REDACTED]"]
+    expect(live).toEqual(ids)
+    expect(result.status).toBe("done")
+    if (result.status !== "done") return
+    expect(result.response.events?.map(({ id }) => id)).toEqual(ids)
   })
 
   it("redacts known secrets in an unknown content encoding", async () => {

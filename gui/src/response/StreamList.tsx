@@ -31,6 +31,8 @@ import { elapsed, spaced } from "./units"
 const SPARE = 10
 /** --body-controls in panes.css. */
 const BODY_CONTROLS = 62
+/** How much of a text goes into a row; more does not fit in the widest window. */
+const SHOWN_LENGTH = 500
 const NO_HEADERS = {}
 const NO_EVENTS: Message[] = []
 
@@ -330,8 +332,7 @@ export function StreamList({
 
 /** The start of a message on one line, with the colors of JSON. */
 function oneLine(data: string): ReactNode {
-  // More does not fit in the widest window.
-  const text = data.slice(0, 500)
+  const text = data.slice(0, SHOWN_LENGTH)
   if (bodyLanguage(text, NO_HEADERS) !== "json") return text
   const parts: ReactNode[] = []
   highlightCode(
@@ -375,6 +376,7 @@ function Row({
   const isLine = "line" in message
   const error = isLine ? message.error : undefined
   const { data } = message
+  const name = isLine ? undefined : message.event.slice(0, SHOWN_LENGTH)
   const text = useMemo(() => oneLine(data), [data])
   const size = useMemo(() => formatSize(new Blob([data]).size), [data])
   return (
@@ -393,8 +395,8 @@ function Row({
             : message.timeMs !== undefined && elapsed(message.timeMs)}
         </span>
         {!isLine && (
-          <span className="event" title={message.event}>
-            {message.event}
+          <span className="event" title={name}>
+            {name}
           </span>
         )}
         <code>{text}</code>

@@ -24,6 +24,14 @@ it("finds messages by name, id, and data", () => {
   expect(matching(events, "status")).toEqual([0])
   expect(matching(events, "8")).toEqual([1])
   expect(matching(events, " WAY ")).toEqual([1])
+  // An id that events repeat, and one that comes back.
+  const ids = ["", "a", "a", "b", "a"].map((id) => ({
+    event: "message",
+    id,
+    data: "-",
+  }))
+  expect(matching(ids, "a")).toEqual([0, 1, 2, 3, 4])
+  expect(matching(ids, "b")).toEqual([3])
   expect(matching([{ line: 1, data: "[1]" }], "1")).toEqual([0])
   expect(matching(events, "gone")).toEqual([])
 })
