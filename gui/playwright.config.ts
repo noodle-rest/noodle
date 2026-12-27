@@ -20,11 +20,14 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: "list",
+  // The Intel machines of GitHub are sometimes many times slower.
+  timeout: process.env.CI ? 90_000 : 30_000,
+  expect: { timeout: process.env.CI ? 20_000 : 5000 },
   use: {
     ...devices["Desktop Safari"], // The engine of the window on macOS.
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
-    actionTimeout: 5000, // Everything is local, so a missing button fails soon.
+    actionTimeout: process.env.CI ? 20_000 : 5000, // Everything is local, so a missing button fails soon.
   },
   webServer: {
     // Vite allows one server per project, unless it is told otherwise.
