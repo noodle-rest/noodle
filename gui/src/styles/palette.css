@@ -34,12 +34,6 @@
   background: none;
   color: var(--primary);
 }
-.palette hr {
-  height: 1px;
-  margin: 6px 10px;
-  background: var(--line);
-  border: 0;
-}
 .palette-list {
   max-height: min(392px, calc(100vh - 220px));
   padding: 6px;
@@ -59,7 +53,7 @@
   padding: 0 10px;
   border-radius: 7px;
 }
-.palette-row[aria-selected="true"] {
+.palette:not(:has(.palette-footer :focus)) .palette-row[aria-selected="true"] {
   background: var(--selected);
 }
 .palette-row .method {
@@ -154,6 +148,19 @@
   color: var(--muted);
   font-size: 13px;
 }
-.palette-footer span:last-child {
+.palette-footer span:last-of-type {
   margin-left: auto;
+}
+.palette-footer button {
+  height: 26px;
+  /* Its text ends in line with the rest. */
+  margin-right: -8px;
+}
+/* As low as the keys beside it. */
+.palette-footer button kbd {
+  line-height: 14px;
+}
+.palette-footer button:is(:hover, :focus) {
+  background: var(--selected);
+  color: var(--text);
 }

@@ -1,4 +1,4 @@
-import type { PaletteItem } from "../components/Palette"
+import type { PaletteAction, PaletteItem } from "../components/Palette"
 import { allRequests, parentPath } from "../requests/tree"
 import { applyTheme, themeChoices } from "../theme"
 import { SWITCH_LABELS } from "../response/bodyView"
@@ -53,6 +53,7 @@ export function appPickers(app: AppState) {
     ? { label: "Close environments", run: closeEditor }
     : {
         label: "Edit environments",
+        name: "env_editor" as const,
         shortcut: keyFor("env_editor"),
         run: openEditor,
       }
@@ -164,6 +165,7 @@ export function appPickers(app: AppState) {
     () => {
       placeholder: string
       hint?: string
+      action?: PaletteAction
       items: PaletteItem[]
       onHighlight?: (item: PaletteItem) => void
     }
@@ -320,7 +322,7 @@ export function appPickers(app: AppState) {
     }),
     environments: () => ({
       placeholder: "Switch environment",
-      hint: "Also changes the terminal app",
+      action: { ...editorItem, title: "Shared with the terminal app" },
       items: [
         ...(collection?.environments ?? []).map(({ name }) => ({
           label: name,
@@ -334,7 +336,6 @@ export function appPickers(app: AppState) {
           active: !environment,
           run: () => switchEnvironment(undefined),
         },
-        { ...editorItem, apart: true },
       ],
     }),
     themes: () => ({

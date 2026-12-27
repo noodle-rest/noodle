@@ -89,3 +89,59 @@ test("creates, renames, and deletes an environment", async ({ app, page }) => {
   await expect(app.row("qa")).toBeHidden()
   await expect(stat(join(app.dir, ".environments/qa.env"))).rejects.toThrow()
 })
+
+test("opens the editor from the environment picker, with the mouse and the keyboard", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  const picker = page.getByRole("dialog", { name: "Switch environment" })
+  const search = picker.getByRole("combobox")
+  const edit = picker.getByRole("button", { name: "Edit environments" })
+  const chosen = picker.getByRole("option", { selected: true })
+  const back = async () => {
+    await expect(name(page)).toHaveValue("local")
+    await page.keyboard.press("Meta+p")
+    await page.keyboard.type("close env")
+    await page.keyboard.press("Enter")
+    await expect(app.url()).toBeVisible()
+    // Its copy still fades out.
+    await expect(picker).toHaveCount(0)
+  }
+  for (const open of [
+    () => edit.click(),
+    // Also while a search has no results.
+    async () => {
+      await page.keyboard.type("nothing")
+      await page.keyboard.press("F3")
+    },
+    async () => {
+      await page.keyboard.press("Tab")
+      await expect(edit).toBeFocused()
+      await page.keyboard.press("Shift+Tab")
+      await expect(search).toBeFocused()
+      await page.keyboard.press("Tab")
+      await page.keyboard.press("Enter")
+    },
+    async () => {
+      await page.keyboard.press("ArrowUp")
+      await expect(edit).toBeFocused()
+      await page.keyboard.press("ArrowUp")
+      await expect(chosen).toHaveText("No environment")
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("ArrowDown")
+      await expect(chosen).toContainText("local")
+      await page.keyboard.press("ArrowUp")
+      // A letter goes on with the search.
+      await page.keyboard.type("stag")
+      await expect(search).toHaveValue("stag")
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("Enter")
+    },
+  ]) {
+    await page.keyboard.press("e")
+    await expect(search).toBeFocused()
+    await open()
+    await back()
+  }
+})
