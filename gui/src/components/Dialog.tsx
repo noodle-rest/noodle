@@ -1,3 +1,4 @@
+import { X } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { keyLabel } from "../keyboard/keys"
 import { isTyping } from "../keyboard/navigation"
@@ -117,15 +118,28 @@ export function Dialog({
         )}
         <footer>
           {note}
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={onClose}
-          >
-            <kbd>{no}</kbd>
-            {confirm ? "Cancel" : "Close"}
-          </button>
+          {confirm ? (
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={onClose}
+            >
+              <kbd>{no}</kbd>
+              Cancel
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="outline keyed"
+              aria-label="Close"
+              title="Close"
+              onClick={onClose}
+            >
+              <X size={14} />
+              <kbd>{no}</kbd>
+            </button>
+          )}
           {extra && (
             <button
               type="button"

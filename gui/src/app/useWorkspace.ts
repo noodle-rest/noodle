@@ -12,6 +12,7 @@ import {
   type TabPrefs,
 } from "../backend/noodle"
 import { useEnvironments } from "../environments/useEnvironments"
+import { noteSaving } from "../keyboard/navigation"
 import { allRequests, ancestors, parentPath } from "../requests/tree"
 import { urlPatch } from "../requests/UrlField"
 import { receive, type Sending } from "../response/sending"
@@ -20,6 +21,8 @@ export interface Open extends OpenRequest {
   draft: Request
   result?: SendResult
   failure?: string
+  /** The environment of the last send, for what it could not find there. */
+  sentIn?: string
   sending?: Sending
 }
 
@@ -220,6 +223,7 @@ export function useWorkspace(
     if (saving.current.has(key)) return
     const { draft, version } = current
     saving.current.add(key)
+    const showSaved = noteSaving()
     try {
       const file = await call("save", {
         dir,
@@ -227,11 +231,13 @@ export function useWorkspace(
         ...(!overwrite && { version }),
       })
       saves.current++
-      update(key, (open) => ({
-        ...file,
-        // Keep what was typed while saving.
-        draft: open.draft === draft ? file.request : open.draft,
-      }))
+      showSaved(() =>
+        update(key, (open) => ({
+          ...file,
+          // Keep what was typed while saving.
+          draft: open.draft === draft ? file.request : open.draft,
+        })),
+      )
       setNotice({ text: `Saved ${draft.name}` })
       await reload()
     } catch (error) {
@@ -251,6 +257,7 @@ export function useWorkspace(
 
   async function send() {
     if (!current || current.sending) return
+    const start = Date.now()
     const { id, result } = sendRequest(
       {
         dir,
@@ -258,13 +265,14 @@ export function useWorkspace(
         ...(environment && { environment }),
       },
       (progress) =>
-        update(key, ({ sending = { id } }) => ({
+        update(key, ({ sending = { id, start } }) => ({
           sending: receive(sending, progress),
         })),
     )
     setNotice(undefined)
     update(key, () => ({
-      sending: { id },
+      sending: { id, start },
+      sentIn: environment,
       result: undefined,
       failure: undefined,
     }))

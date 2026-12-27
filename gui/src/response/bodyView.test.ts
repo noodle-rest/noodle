@@ -16,36 +16,51 @@ it("shows a small file, and a large one only when asked", () => {
   expect(bodyView(response({ file }))).toEqual(small)
   const large = response({ file, size: PREVIEW_LIMIT + 1 })
   expect(bodyView(large)).toMatchObject({ preview: false, other: "preview" })
-  expect(bodyView(large, undefined, true)).toMatchObject({
+  expect(bodyView(large, { chosen: true })).toMatchObject({
     preview: true,
     other: "hide preview",
   })
   // Hiding a large file does not hide the small one that comes next.
-  expect(bodyView(response({ file }), undefined, false)).toEqual(small)
+  expect(bodyView(response({ file }), { chosen: false })).toEqual(small)
 })
 
 it("switches an SVG between its picture and its raw text", () => {
   const svg = response({ file: { preview: "image" }, body: "<svg/>" })
   expect(bodyView(svg)).toMatchObject({ preview: true, other: "raw" })
-  expect(bodyView(svg, "formatted", false)).toMatchObject({
+  expect(bodyView(svg, { chosen: false })).toMatchObject({
     preview: false,
     text: "<svg/>",
     other: "preview",
   })
 })
 
-it("switches a text between formatted and raw", () => {
+it("switches JSON and XML between source and visual, and the source to raw", () => {
   const json = response({ body: "[1]" })
   const formatted = "[\n  1\n]"
-  expect(bodyView(json, formatted)).toEqual({
+  expect(bodyView(json, { formatted })).toEqual({
     preview: false,
     text: formatted,
-    other: "raw",
+    other: "visual",
+    format: "raw",
   })
-  expect(bodyView(json, formatted, false)).toEqual({
+  expect(bodyView(json, { formatted, raw: true })).toMatchObject({
+    text: "[1]",
+    format: "formatted",
+  })
+  expect(bodyView(json, { formatted, raw: true, chosen: true })).toEqual({
+    preview: false,
+    visual: true,
+    text: "[1]",
+    other: "source",
+    format: "formatted",
+  })
+  const body = `[${" ".repeat(PREVIEW_LIMIT)}]`
+  expect(bodyView(response({ body })).other).toBe("visual")
+  // Nothing to switch without another format, and no values in half of a body.
+  expect(bodyView(json).format).toBeUndefined()
+  expect(bodyView(json, { chosen: true, live: true })).toEqual({
     preview: false,
     text: "[1]",
-    other: "formatted",
   })
 })
 
@@ -53,7 +68,7 @@ it("switches a stream between its list and its raw text", () => {
   const headers = { "content-type": "text/event-stream" }
   const stream = response({ body: "data: 1\n\n", headers })
   expect(bodyView(stream)).toMatchObject({ list: true, other: "raw" })
-  expect(bodyView(stream, undefined, false)).toMatchObject({
+  expect(bodyView(stream, { chosen: false })).toMatchObject({
     list: false,
     text: "data: 1\n\n",
     other: "list",

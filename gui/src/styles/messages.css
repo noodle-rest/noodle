@@ -11,13 +11,40 @@
   text-align: center;
   text-wrap: pretty;
 }
+.empty.dim {
+  opacity: 0.6;
+}
+.empty.tip {
+  flex-direction: row;
+  max-width: none;
+}
+main .tip kbd {
+  margin: 0;
+}
 .empty strong {
   color: var(--text);
   font-size: 15px;
   font-weight: 600;
 }
-.empty > .lucide-triangle-alert {
-  color: var(--error);
+.empty.failure {
+  max-width: 560px;
+}
+.failure strong code {
+  padding: 2px 6px;
+  background: color-mix(in srgb, var(--error) 15%, transparent);
+  border-radius: 5px;
+  color: color-mix(in srgb, var(--error) 85%, var(--text));
+  font-weight: 400;
+}
+.failure b {
+  color: var(--text);
+  font-weight: 500;
+}
+.failure .btn {
+  gap: 8px;
+}
+.failure .btn kbd {
+  margin: 0 -5px 0 0;
 }
 .empty .reason {
   max-width: 100%;
@@ -29,8 +56,8 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 8px;
+  margin-top: 12px;
   color: var(--text);
 }
 .spinner {
@@ -39,6 +66,9 @@
   border: 2px solid var(--line-strong);
   border-top-color: var(--text);
   border-radius: 50%;
+}
+.spinner,
+.ring {
   animation: spin 0.8s linear infinite;
 }
 @keyframes spin {
@@ -47,8 +77,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation-duration: 3s;
+  .spinner,
+  .ring {
+    animation: fade-in 1.2s ease-in-out infinite alternate;
   }
 }
 .hint,

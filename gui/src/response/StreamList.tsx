@@ -1,6 +1,6 @@
 import { jsonLanguage } from "@codemirror/lang-json"
 import { classHighlighter, highlightCode } from "@lezer/highlight"
-import { ArrowDown, Search, X } from "lucide-react"
+import { ArrowDown, Search } from "lucide-react"
 import {
   useDeferredValue,
   useLayoutEffect,
@@ -14,9 +14,10 @@ import { STREAM_EVENT_LIMIT } from "../../../src/executionBounds"
 import { isNdjsonResponse } from "../../../src/ndjson"
 import { formatSize } from "../../../src/ui/format"
 import { BodyActions, type ResponseActions } from "./BodyActions"
+import { BodyFilter } from "./BodyFilter"
 import type { ShownResponse } from "./bodyView"
-import { bodyLanguage, formatBody } from "./formatBody"
-import { ResponseBody } from "./ResponseBody"
+import { bodyLanguage } from "./formatBody"
+import { RowDetails } from "./RowDetails"
 import {
   createLineReader,
   matching,
@@ -26,11 +27,8 @@ import {
   type Message,
 } from "./stream"
 import { elapsed, spaced } from "./units"
+import { BODY_CONTROLS, useRowsInView } from "./useRowsInView"
 
-/** Rows outside the view that are ready, so that scrolling shows no gaps. */
-const SPARE = 10
-/** --body-controls in panes.css. */
-const BODY_CONTROLS = 62
 /** How much of a text goes into a row; more does not fit in the widest window. */
 const SHOWN_LENGTH = 500
 const NO_HEADERS = {}
@@ -99,26 +97,10 @@ export function StreamList({
   const [follows, setFollows] = useState(live)
   /** How many messages there were when the end left the view. */
   const [seen, setSeen] = useState(messages.length)
-  const list = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState({ top: 0, height: 0 })
-
-  const total = topOf(count, open)
-  const from = Math.max(0, rowAt(view.top, open) - SPARE)
-  const to = Math.min(count, rowAt(view.top + view.height, open) + SPARE)
-
-  const measure = () => {
-    const { scrollTop, clientHeight } = list.current!
-    setView((before) =>
-      before.top === scrollTop && before.height === clientHeight
-        ? before
-        : { top: scrollTop, height: clientHeight },
-    )
-  }
-  useLayoutEffect(() => {
-    const observer = new ResizeObserver(measure)
-    observer.observe(list.current!)
-    return () => observer.disconnect()
-  }, [])
+  const { list, view, measure, reveal, total, from, to, steps } = useRowsInView(
+    count,
+    open,
+  )
   // Before it is drawn, so that new rows never show below the view first.
   useLayoutEffect(() => {
     if (follows) list.current!.scrollTo(0, list.current!.scrollHeight)
@@ -146,10 +128,7 @@ export function StreamList({
     )
     if (unread.current !== message || !height) return
     unread.current = undefined
-    const top = topOf(row, open)
-    const { scrollTop, clientHeight } = list.current!
-    const lowest = top + ROW + height + BODY_CONTROLS - clientHeight
-    if (lowest > scrollTop) list.current!.scrollTo(0, Math.min(top, lowest))
+    reveal(row, height)
   }
   const toggle = (message: number) => {
     setSelected(message)
@@ -165,11 +144,7 @@ export function StreamList({
   const select = (row: number) => {
     setSelected(messageAt(row))
     stay()
-    const top = topOf(row, open)
-    const { scrollTop, clientHeight } = list.current!
-    const lowest = top + ROW + BODY_CONTROLS - clientHeight
-    if (top < scrollTop) list.current!.scrollTo(0, top)
-    else if (lowest > scrollTop) list.current!.scrollTo(0, lowest)
+    reveal(row)
   }
   const onKeyDown = (event: KeyboardEvent) => {
     // Not the keys of an open message, whose text has a cursor.
@@ -183,15 +158,7 @@ export function StreamList({
       if (at >= 0) toggle(selected!)
       return
     }
-    const page = Math.max(1, Math.floor(view.height / ROW) - 2)
-    const step = {
-      ArrowUp: -1,
-      ArrowDown: 1,
-      PageUp: -page,
-      PageDown: page,
-      Home: -count,
-      End: count,
-    }[key]
+    const step = steps[key]
     if (!step) return
     event.preventDefault()
     // Without a selected row, from the ones in view: the last, or the first.
@@ -276,40 +243,20 @@ export function StreamList({
           </button>
         )}
         {filter !== undefined ? (
-          <div className="filter">
-            <Search size={12} />
-            <input
-              data-action="response_query"
-              aria-label={`Filter ${word}s`}
-              placeholder={`Filter ${word}s`}
-              autoFocus
-              value={filter}
-              onChange={(event) => {
-                setFilter(event.target.value)
-                if (!follows) list.current!.scrollTo(0, 0)
-              }}
-              onKeyDown={(event) => {
-                if (!/^(Escape|Enter|ArrowDown)$/.test(event.key)) return
-                // In a dialog, the first two would close it.
-                event.preventDefault()
-                if (event.key === "Escape") closeFilter()
-                else list.current!.focus()
-              }}
-            />
-            <span>
-              {found && `${found.length.toLocaleString("en-US")} of `}
-              {counted(messages.length, word)}
-            </span>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Close filter"
-              title="Close filter  Esc"
-              onClick={closeFilter}
-            >
-              <X size={12} />
-            </button>
-          </div>
+          <BodyFilter
+            label={`Filter ${word}s`}
+            Icon={Search}
+            value={filter}
+            onChange={(text) => {
+              setFilter(text)
+              if (!follows) list.current!.scrollTo(0, 0)
+            }}
+            onLeave={() => list.current!.focus()}
+            onClose={closeFilter}
+          >
+            {found && `${found.length.toLocaleString("en-US")} of `}
+            {counted(messages.length, word)}
+          </BodyFilter>
         ) : (
           messages.length > 0 && (
             <button
@@ -424,7 +371,7 @@ function Row({
   )
 }
 
-/** All of one message, with its JSON formatted. */
+/** All of one message. */
 function Details({
   message,
   onHeight,
@@ -432,20 +379,8 @@ function Details({
   message: Message
   onHeight: (height: number) => void
 }) {
-  const box = useRef<HTMLDivElement>(null)
-  const report = useRef(onHeight)
-  report.current = onHeight
-  useLayoutEffect(() => {
-    const observer = new ResizeObserver(() =>
-      report.current(box.current!.offsetHeight),
-    )
-    observer.observe(box.current!)
-    return () => observer.disconnect()
-  }, [])
-  const { data } = message
-  const text = useMemo(() => formatBody(data, NO_HEADERS) ?? data, [data])
   return (
-    <div className="details" ref={box}>
+    <RowDetails text={message.data} label="Message" onHeight={onHeight}>
       {"line" in message
         ? message.error && <p className="invalid">{message.error}</p>
         : (message.id || message.retry !== undefined) && (
@@ -462,12 +397,6 @@ function Details({
               )}
             </p>
           )}
-      <ResponseBody
-        text={text}
-        raw={data}
-        headers={NO_HEADERS}
-        label="Message"
-      />
-    </div>
+    </RowDetails>
   )
 }

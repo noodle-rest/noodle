@@ -716,6 +716,18 @@ test("adds a body and formats it", async ({ app, page }) => {
   await body.fill('{"a": 1}')
   await app.request().getByRole("button", { name: "Format" }).click()
   await expect(body.locator(".cm-line")).toHaveCount(3)
+  // Ctrl+F finds requests while typing too, so the palette searches the body.
+  await body.click()
+  await page.keyboard.press("Meta+f")
+  await expect(page.getByPlaceholder("Find request")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Meta+p")
+  await page.keyboard.type("search request")
+  await page.keyboard.press("Enter")
+  const search = app.request().locator(".cm-panel")
+  await expect(search.locator("input").first()).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(search).toHaveCount(0)
   await expect(app.request().getByRole("status")).toHaveCount(0)
 })
 
@@ -918,4 +930,63 @@ test("writes a script, and uses a file instead", async ({ app, page }) => {
   await page.keyboard.press("Enter")
   await page.keyboard.press("Meta+d")
   await expect(path).toHaveText("./scripts/team.js")
+})
+
+test("shows the signs of the names in the URL only while it is edited", async ({
+  app,
+  page,
+}) => {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: GET\nurl: $base_url/users/:id\n",
+  )
+  await app.open("Ping")
+  const seen = (text: string) =>
+    expect(app.url()).toHaveText(text, { useInnerText: true })
+  await seen("base_url/users/id")
+  // The signs come back before the letter under the mouse, which still gets the cursor.
+  const id = (await app.url().locator(".part-path").boundingBox())!
+  await page.mouse.click(id.x + id.width / 2, id.y + id.height / 2)
+  await seen("$base_url/users/:id")
+  await page.keyboard.type("_")
+  await seen("$base_url/users/:i_d")
+  await page.keyboard.press("Meta+s")
+  await expect
+    .poll(() => app.read("ping.yml"))
+    .toContain("url: $base_url/users/:i_d")
+  await app.row("Ping").focus()
+  await seen("base_url/users/i_d")
+})
+
+test("keeps what is typed before the last change is on the screen", async ({
+  app,
+}) => {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: POST\nurl: $base_url/ping\nbody_type: json\nbody: '1'\n",
+  )
+  await app.open("Ping")
+  await app.request().getByRole("button", { name: "Body" }).click()
+  const body = app.request().getByLabel("Request body")
+  await body.click()
+  await body.evaluate(() => {
+    const type = (text: string) =>
+      document.execCommand("insertText", false, text)
+    // The button to save comes with the first change, at the moment when the
+    // editor does not have that change back yet.
+    const footer = document.querySelector(".statusbar")!
+    const observer = new MutationObserver(() => {
+      if (!footer.querySelector(".main")) return
+      observer.disconnect()
+      type("3")
+    })
+    observer.observe(footer, { childList: true, subtree: true })
+    getSelection()!.selectAllChildren(
+      document.activeElement!.querySelector(".cm-line")!,
+    )
+    getSelection()!.collapseToEnd()
+    type("2")
+  })
+  await expect(app.unsaved("Ping")).toBeVisible()
+  await expect(body).toHaveText("123")
 })

@@ -86,6 +86,28 @@ function editText(field: HTMLElement) {
   else (field as HTMLInputElement).setSelectionRange(end, end)
 }
 
+/** The text whose cursor was taken away. */
+let left: Element | null = null
+
+/**
+ * Safari's engine types where the last cursor was, also when that text lost the
+ * focus. Without the cursor it does not, and the text gets it back with the focus.
+ */
+function moveCursor(target: Element) {
+  if (isTyping(target)) {
+    if (target === left) editor(target as HTMLElement)?.focus()
+    left = null
+    return
+  }
+  const selection = getSelection()
+  const node = selection?.anchorNode
+  const element = node instanceof Element ? node : node?.parentElement
+  const text = element?.closest(".cm-content")
+  if (!text || !isTyping(text)) return
+  selection!.removeAllRanges()
+  left = text
+}
+
 /** The row that is being edited, with its texts from before. */
 let editing: { row: Element; texts: string[] } | null = null
 /** The last row in the sidebar, with the open request at that time. */
@@ -94,6 +116,7 @@ let visited: { row: HTMLElement; open: Element | null } | null = null
 const openRow = () => document.querySelector('.row[aria-current="true"]')
 
 export function noteFocus(target: Element) {
+  moveCursor(target)
   const link = target.closest<HTMLElement>(".row")
   if (link) visited = { row: link, open: openRow() }
   const row = target.closest(ROW)
@@ -102,6 +125,24 @@ export function noteFocus(target: Element) {
   const edited = edits ? row : null
   if (edited !== (editing?.row ?? null))
     editing = edited && { row: edited, texts: fieldsOf(edited).map(textOf) }
+}
+
+/**
+ * Before a save. What it returns shows what was saved, to which Escape then goes
+ * back in the same row, and not to the texts from before or typed since.
+ */
+export function noteSaving() {
+  const edit = editing
+  const texts = () => (edit ? fieldsOf(edit.row).map(textOf) : [])
+  const sent = texts()
+  return (show: () => void) => {
+    const typed = texts()
+    flushSync(show)
+    if (edit)
+      edit.texts = texts().map((text, at) =>
+        typed[at] === sent[at] ? text : sent[at]!,
+      )
+  }
 }
 
 function sidebarRow(root: Element) {

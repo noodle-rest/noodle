@@ -6,7 +6,7 @@
   padding: 0 4px;
 }
 /* As small as the variables, but as easy to click as before. */
-.url :is(.pick, .send, .icon-button) {
+.url :is(.pick, .icon-button) {
   position: relative;
   height: 20px;
   border-radius: 4px;
@@ -16,6 +16,24 @@
   content: "";
   position: absolute;
   inset: -7px -2px;
+}
+.url .send {
+  position: relative;
+  flex: none;
+}
+.url .send::before {
+  inset: -5px -2px;
+}
+/* As wide as the icon of Send, so that the button keeps its size. */
+.send > svg:has(.ring) {
+  margin: 0 -1px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+.ring {
+  transform-origin: center;
 }
 main > .pane {
   flex: 1;
@@ -94,12 +112,11 @@ main > .pane {
 .part-variable:first-child {
   margin-left: -4px;
 }
-/* Variables, path parameters, badges, and Send share one look: a tint of their text. */
+/* Variables, path parameters, and badges share one look: a tint of their text. */
 .part-variable,
 .part-path,
 .field.pick.badge,
-.statusbar .main,
-.app .send.primary {
+.statusbar .main {
   background: color-mix(in srgb, currentColor 14%, transparent);
   color: var(--primary);
   font-weight: 400;
@@ -124,20 +141,15 @@ main > .pane {
   color: var(--error);
 }
 .field.pick.badge:is(:hover, [aria-expanded="true"]),
-.statusbar .main:hover,
-.app .send.primary:hover:enabled {
+.statusbar .main:hover {
   background: color-mix(in srgb, currentColor 24%, transparent);
+}
+/* The editor gets its class only after a click has found its letter. */
+.cm-editor:not(.cm-focused) .part-sign {
+  display: none;
 }
 .part-query {
   color: var(--muted);
-}
-/* The text of a variable, with a bit more space. */
-.send {
-  margin-right: 3px;
-  padding: 0 8px;
-  flex: none;
-  background: var(--selected);
-  font-family: var(--mono);
 }
 .url .icon-button {
   width: 24px;

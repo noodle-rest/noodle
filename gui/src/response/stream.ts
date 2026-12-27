@@ -67,17 +67,20 @@ export const ROW = 37
 export type OpenRows = readonly (readonly [row: number, height: number])[]
 
 /** Where a row starts. */
-export const topOf = (row: number, open: OpenRows) =>
-  open.reduce((top, [at, height]) => (at < row ? top + height : top), row * ROW)
+export const topOf = (row: number, open: OpenRows, size = ROW) =>
+  open.reduce(
+    (top, [at, height]) => (at < row ? top + height : top),
+    row * size,
+  )
 
 /** The row at a height; past the last one for a height below the list. */
-export function rowAt(y: number, open: OpenRows): number {
+export function rowAt(y: number, open: OpenRows, size = ROW): number {
   let above = 0
   for (const [row, height] of open) {
-    const top = row * ROW + above
-    if (y < top + ROW) break
-    if (y < top + ROW + height) return row
+    const top = row * size + above
+    if (y < top + size) break
+    if (y < top + size + height) return row
     above += height
   }
-  return Math.max(0, Math.floor((y - above) / ROW))
+  return Math.max(0, Math.floor((y - above) / size))
 }

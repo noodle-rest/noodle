@@ -1,5 +1,7 @@
 import { useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { call, type EnvironmentFile } from "../backend/noodle"
+import { noteSaving } from "../keyboard/navigation"
 
 interface OpenEnvironment {
   file: EnvironmentFile
@@ -104,6 +106,7 @@ export function useEnvironments({
     if (!current || (!dirty && !overwrite) || saving.current.has(key)) return
     const { file, draft } = current
     saving.current.add(key)
+    const showSaved = noteSaving()
     const { warning, ...written } = await call("saveEnvironment", {
       dir,
       name: file.name,
@@ -114,17 +117,19 @@ export function useEnvironments({
       saves.current++
     })
     const saved = inOrder(written, draft.rows)
-    setAll(({ [key]: open, ...rest }) => {
-      const rows = keepTyped(open!.draft.rows, draft.rows, saved.rows)
-      const newer = { ...open!.draft, rows, version: saved.version }
-      return {
-        ...rest,
-        [keyOf(saved.name)]: {
-          file: saved,
-          draft: open!.draft === draft ? saved : newer,
-        },
-      }
-    })
+    showSaved(() =>
+      setAll(({ [key]: open, ...rest }) => {
+        const rows = keepTyped(open!.draft.rows, draft.rows, saved.rows)
+        const newer = { ...open!.draft, rows, version: saved.version }
+        return {
+          ...rest,
+          [keyOf(saved.name)]: {
+            file: saved,
+            draft: open!.draft === draft ? saved : newer,
+          },
+        }
+      }),
+    )
     // Another collection can have one with this name.
     if (shown.current === key) setName(saved.name)
     say(warning ?? `Saved ${saved.name}`)
@@ -148,6 +153,37 @@ export function useEnvironments({
       .filter(isDirty)
       .map(({ file }) => file.name),
     open: () => select(active ?? names[0] ?? ""),
+    /** Opens the active one with this variable, which is new or was off if needed. */
+    openVariable: async (variable: string) => {
+      const target = keyOf(active!)
+      setName(active!)
+      setVisit((visit) => visit + 1)
+      await read(active!).catch(fail)
+      // The user may have left it by now.
+      if (shown.current !== target) return
+      const add = (rows: EnvironmentFile["rows"]) =>
+        rows.some(({ name }) => name.trim() === variable)
+          ? rows.map((row) =>
+              row.name.trim() === variable ? { ...row, enabled: true } : row,
+            )
+          : [
+              ...rows,
+              {
+                name: variable,
+                value: "",
+                enabled: true,
+                type: "text" as const,
+              },
+            ]
+      flushSync(() =>
+        setAll((all) => {
+          const open = all[target]
+          if (!open) return all
+          const draft = { ...open.draft, rows: add(open.draft.rows) }
+          return { ...all, [target]: { ...open, draft } }
+        }),
+      )
+    },
     close: () => setName(null),
     select,
     /** After the files changed: another one, when this one is gone. */

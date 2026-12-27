@@ -130,6 +130,8 @@ export function CodeEditor({
   const view = useRef<EditorView>(null)
   /** The value in the editor, which has its own line breaks. */
   const shown = useRef(value)
+  /** The texts of this editor that did not come back as the value yet. */
+  const reported = useRef<string[]>([])
   const support = useRef(new Compartment())
   const changed = useRef(onChange)
   changed.current = onChange
@@ -138,6 +140,7 @@ export function CodeEditor({
 
   useEffect(() => {
     shown.current = value
+    reported.current = []
     view.current = new EditorView({
       parent: host.current!,
       doc: value,
@@ -164,7 +167,10 @@ export function CodeEditor({
         EditorState.readOnly.of(readOnly),
         EditorView.contentAttributes.of({ "aria-label": label }),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) changed.current?.(update.state.doc.toString())
+          if (!update.docChanged || !changed.current) return
+          const text = update.state.doc.toString()
+          reported.current.push(text)
+          changed.current(text)
         }),
       ],
     })
@@ -205,11 +211,17 @@ export function CodeEditor({
         append(editor, value.slice(before.length), follow)
       return
     }
+    // An older text of its own: what was typed after it is still on its way.
+    if (reported.current.includes(value)) return
     if (editor.state.doc.toString() === value) return
     editor.dispatch({
       changes: { from: 0, to: editor.state.doc.length, insert: value },
     })
   }, [value])
+  // Now a value that is not the text of the editor comes from elsewhere again.
+  useEffect(() => {
+    if (reported.current.at(-1) === value) reported.current = []
+  })
 
   return <div className="editor" ref={host} />
 }

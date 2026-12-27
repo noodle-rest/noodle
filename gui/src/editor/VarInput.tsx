@@ -47,6 +47,9 @@ const singleLine = [
   ]),
 ]
 
+/** The `$` or `:` before a name, which shows only while editing. */
+const sign = Decoration.mark({ class: "part-sign" })
+
 const markUrl = (variables?: string[]) =>
   EditorView.decorations.compute(["doc"], (state) => {
     let at = 0
@@ -57,7 +60,8 @@ const markUrl = (variables?: string[]) =>
         if (kind === "text") return []
         const missing =
           kind === "variable" && variables && !variables.includes(text.slice(1))
-        return variableMark(`part-${kind}`, missing).range(from, at)
+        const mark = variableMark(`part-${kind}`, missing).range(from, at)
+        return kind === "query" ? mark : [mark, sign.range(from, from + 1)]
       }),
     )
   })

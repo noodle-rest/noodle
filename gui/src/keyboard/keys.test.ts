@@ -1,5 +1,12 @@
 import { expect, it } from "bun:test"
-import { appKeys, keyLabel, pressedKey } from "./keys"
+import { bindingDefaults } from "../../../src/ui/keybind"
+import {
+  actionNames,
+  appKeys,
+  keyLabel,
+  pressedKey,
+  shiftedDigit,
+} from "./keys"
 
 const press = (key: string, code: string, held = "") => ({
   key,
@@ -35,6 +42,13 @@ it("uses the changed keys of keybinds.yml before its own", () => {
   })
 })
 
+it("has the same default keys as the terminal app", () => {
+  const keys = appKeys({})
+  const defaults = bindingDefaults()
+  for (const name of actionNames)
+    expect([name, ...keys[name]]).toEqual([name, defaults[name]])
+})
+
 it("reads key presses and leaves typing alone", () => {
   expect(pressedKey(press("˜", "KeyN", "ma"), false, true)).toBe("ctrl+alt+n")
   expect(pressedKey(press("K", "KeyK", "cs"), true, false)).toBe("ctrl+shift+k")
@@ -42,6 +56,11 @@ it("reads key presses and leaves typing alone", () => {
     "ctrl+return",
   )
   expect(pressedKey(press("?", "Slash", "s"), false, true)).toBe("?")
+  // A Latin American keyboard.
+  expect(pressedKey(press("/", "Digit7", "s"), false, true)).toBe("/")
+  expect(pressedKey(press("!", "Digit1", "cs"), false, false)).toBe(
+    "ctrl+shift+1",
+  )
   expect(pressedKey(press("F2", "F2"), true, true)).toBe("f2")
   expect(pressedKey(press("m", "KeyM"), true, true)).toBeNull()
   expect(pressedKey(press("v", "KeyV", "m"), true, true)).toBeNull()
@@ -56,6 +75,14 @@ it("reads key presses and leaves typing alone", () => {
   // ⌘W stays with the window.
   expect(pressedKey(press("w", "KeyW", "c"), false, true)).toBe("ctrl+w")
   expect(pressedKey(press("w", "KeyW", "m"), false, true)).toBeNull()
+})
+
+it("knows a digit with Shift by its place on the keyboard", () => {
+  expect(shiftedDigit(press("!", "Digit1", "s"))).toBe("shift+1")
+  expect(shiftedDigit(press("/", "Digit7", "s"))).toBe("shift+7")
+  expect(shiftedDigit(press("!", "Digit1", "cs"))).toBeNull()
+  expect(shiftedDigit(press("1", "Digit1"))).toBeNull()
+  expect(shiftedDigit(press("K", "KeyK", "s"))).toBeNull()
 })
 
 it("writes keys like the platform", () => {

@@ -1,8 +1,9 @@
-import type { PaletteItem } from "../components/Palette"
+import type { PaletteAction, PaletteItem } from "../components/Palette"
 import { allRequests, parentPath } from "../requests/tree"
 import { applyTheme, themeChoices } from "../theme"
 import { SWITCH_LABELS } from "../response/bodyView"
 import { openActions } from "./actions"
+import { searchEditor } from "../editor/CodeEditor"
 import type { AppState, Picker } from "./useAppState"
 
 /** The content of each list that the palette can show. */
@@ -30,6 +31,7 @@ export function appPickers(app: AppState) {
     toggleFull,
     keyFor,
     switchLayout,
+    layoutLabel,
     openEditor,
     closeEditor,
     leave,
@@ -42,15 +44,15 @@ export function appPickers(app: AppState) {
     response,
     responseActions,
     responseTab,
+    searchPane,
   } = app
-  const { theme, layout, collections } = settings
-  const layoutLabel =
-    layout === "stacked" ? "Put the panes side by side" : "Stack the panes"
+  const { theme, collections } = settings
   /** In the menus, so that the mouse can also leave the editor. */
   const editorItem = inEditor
     ? { label: "Close environments", run: closeEditor }
     : {
         label: "Edit environments",
+        name: "env_editor" as const,
         shortcut: keyFor("env_editor"),
         run: openEditor,
       }
@@ -61,6 +63,15 @@ export function appPickers(app: AppState) {
       : path
   const { view, saved, run, tab } = responseActions
   const file = response?.file
+  /** Only the Visual view knows its selected row. */
+  const pathButton = document.querySelector<HTMLElement>(
+    '[data-pane="response"] .path',
+  )
+  /** The body or script on the screen. */
+  const requestEditor =
+    full === "response"
+      ? null
+      : document.querySelector<HTMLElement>('[data-pane="request"] .editor')
   const responseItems: PaletteItem[] = [
     ...(tab
       ? [
@@ -120,12 +131,40 @@ export function appPickers(app: AppState) {
           },
         ]
       : []),
+    ...(view.format && run.switchFormat
+      ? [
+          {
+            label: SWITCH_LABELS[view.format],
+            // The key formats the request while its pane is the active one.
+            shortcut: app.inBody ? keyFor("editor_format") : undefined,
+            run: run.switchFormat,
+          },
+        ]
+      : []),
+    ...(pathButton
+      ? [
+          {
+            label: "Copy the path of the selected value",
+            run: () => pathButton.click(),
+          },
+        ]
+      : []),
+    // The button of a JSON source opens JSONPath instead.
+    ...(responseActions.query && responseTab === "Body" && full !== "request"
+      ? [
+          {
+            label: "Search response text",
+            run: () => searchPane(true),
+          },
+        ]
+      : []),
   ]
   const pickers: Record<
     Picker,
     () => {
       placeholder: string
       hint?: string
+      action?: PaletteAction
       items: PaletteItem[]
       onHighlight?: (item: PaletteItem) => void
     }
@@ -175,6 +214,14 @@ export function appPickers(app: AppState) {
                   shortcut: action && keyFor(action),
                   run: () => ask(dialog),
                 })),
+              ...(requestEditor
+                ? [
+                    {
+                      label: "Search request text",
+                      run: () => searchEditor(requestEditor),
+                    },
+                  ]
+                : []),
             ]
           : []),
         ...responseItems.map((item, index) => ({
@@ -274,7 +321,7 @@ export function appPickers(app: AppState) {
     }),
     environments: () => ({
       placeholder: "Switch environment",
-      hint: "Also changes the terminal app",
+      action: { ...editorItem, title: "Shared with the terminal app" },
       items: [
         ...(collection?.environments ?? []).map(({ name }) => ({
           label: name,
@@ -288,7 +335,6 @@ export function appPickers(app: AppState) {
           active: !environment,
           run: () => switchEnvironment(undefined),
         },
-        { ...editorItem, apart: true },
       ],
     }),
     themes: () => ({

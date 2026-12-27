@@ -1,5 +1,7 @@
 import { Check, Search } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
+import type { ActionName } from "../keyboard/keys"
 import { filterItems, matchParts } from "./filterItems"
 import { useExit } from "./useExit"
 
@@ -12,8 +14,6 @@ export interface PaletteItem {
   keywords?: string
   /** Starts a group with this title. */
   group?: string
-  /** Starts after a line. */
-  apart?: boolean
   shortcut?: string
   method?: string
   /** A color shown before the label. */
@@ -21,6 +21,16 @@ export interface PaletteItem {
   swatches?: string[]
   /** The item in use now. */
   active?: boolean
+  run: () => void
+}
+
+/** What a picker can do besides choosing, as a button below its list. */
+export interface PaletteAction {
+  label: string
+  title?: string
+  /** Its key, which works because of the name. */
+  shortcut?: string
+  name?: ActionName
   run: () => void
 }
 
@@ -33,6 +43,7 @@ export function Palette({
   placeholder,
   items,
   hint,
+  action,
   stacked,
   onHighlight,
   onClose,
@@ -40,6 +51,7 @@ export function Palette({
   placeholder: string
   items: PaletteItem[]
   hint?: string
+  action?: PaletteAction
   /** Shows the details, which are paths, below the labels. */
   stacked?: boolean
   onHighlight?: (item: PaletteItem) => void
@@ -54,7 +66,9 @@ export function Palette({
   )
   const dialog = useRef<HTMLDialogElement>(null)
   useExit(dialog)
+  const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
   const matches = filterItems(items, query)
   const shown = matches.slice(0, LIMIT)
   // The items can change while the palette is open.
@@ -81,10 +95,15 @@ export function Palette({
     setAt(index)
     onHighlight?.(shown[index])
   }
-  const run = (item: PaletteItem) => {
-    // First, so that a command can open the next palette.
-    onClose()
-    item.run()
+  const run = (chosen: PaletteItem | PaletteAction) => {
+    // First, so that a command can open the next palette or move the focus.
+    flushSync(onClose)
+    chosen.run()
+  }
+  /** The arrows go around, through the list and the button below it. */
+  const move = (next: number) => {
+    if (action && !shown[next]) return button.current!.focus()
+    if (shown.length) highlight((next + shown.length) % shown.length)
   }
 
   return (
@@ -104,6 +123,7 @@ export function Palette({
       <div className="palette-field">
         <Search />
         <input
+          ref={input}
           role="combobox"
           aria-expanded
           aria-controls="palette-list"
@@ -123,9 +143,14 @@ export function Palette({
           }}
           onKeyDown={(event) => {
             const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-            if (step && shown.length) {
+            if (step) {
               event.preventDefault()
-              highlight((at + step + shown.length) % shown.length)
+              move(at + step)
+            }
+            // By hand: a Mac can be set to skip buttons.
+            if (event.key === "Tab" && action) {
+              event.preventDefault()
+              button.current!.focus()
             }
             if (event.key !== "Enter" || event.nativeEvent.isComposing) return
             event.preventDefault()
@@ -144,7 +169,6 @@ export function Palette({
         {shown.map((item, index) => {
           return (
             <div key={index} role="presentation">
-              {item.apart && !query.trim() && <hr />}
               {item.group && !query.trim() && (
                 <div className="palette-group" role="presentation">
                   {item.group}
@@ -209,6 +233,28 @@ export function Palette({
             ? `First ${LIMIT} of ${matches.length}. Type to narrow the list.`
             : hint}
         </span>
+        {action && (
+          <button
+            type="button"
+            ref={button}
+            data-action={action.name}
+            title={action.title}
+            onClick={() => run(action)}
+            onKeyDown={(event) => {
+              const { key, ctrlKey, metaKey } = event
+              const step = { ArrowDown: 1, ArrowUp: -1 }[key]
+              if (step || key === "Tab") event.preventDefault()
+              // More text belongs to the search.
+              else if (!/^[^ ]$/u.test(key) || ctrlKey || metaKey) return
+              input.current!.focus()
+              if (step && shown.length)
+                highlight(step > 0 ? 0 : shown.length - 1)
+            }}
+          >
+            {action.shortcut && <kbd>{action.shortcut}</kbd>}
+            {action.label}
+          </button>
+        )}
       </div>
     </dialog>
   )

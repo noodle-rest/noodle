@@ -60,6 +60,20 @@ it("writes the network events, also before the response is complete", () => {
   expect(text).toContain("\n\nSummary\nFirst byte: 5 ms\n\nEvents\n")
 })
 
+it("copies no results when nothing ran", () => {
+  const assertions = { evaluated: false, results: [] }
+  const scripts = {
+    evaluated: true,
+    results: [
+      { phase: "pre", scope: "request", cancelled: true, durationMs: 1 },
+    ],
+  }
+  const text = (execution: object) =>
+    tabText("Results", undefined, result({ execution }))
+  expect(text({ assertions })).toBeUndefined()
+  expect(text({ assertions, scripts })).toBeDefined()
+})
+
 it("writes the results with their marks and logs", () => {
   const logs = [{ level: "log", message: "one\ntwo" }]
   const execution = {

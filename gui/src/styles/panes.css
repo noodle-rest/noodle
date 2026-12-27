@@ -184,6 +184,7 @@ small:has(> .s5) {
 }
 .toolbar > button {
   --fill: var(--pop);
+  flex: none;
   height: var(--height);
   border: 1px solid var(--line-strong);
   box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
@@ -191,10 +192,10 @@ small:has(> .s5) {
   pointer-events: auto;
 }
 .toolbar > :is(button, .field.pick.quiet) {
-  flex: none;
   background: var(--fill);
 }
 .toolbar > .field.pick.quiet {
+  flex: none;
   gap: 4px;
   padding: 0 7px;
 }
@@ -209,6 +210,12 @@ small:has(> .s5) {
 .toolbar:focus > .pick {
   --fill: color-mix(in srgb, var(--text) 13%, var(--background));
   color: var(--text);
+}
+.toolbar > button:disabled {
+  opacity: 1;
+}
+.toolbar > button:disabled > svg {
+  opacity: 0.35;
 }
 /* The last rows can scroll above it. */
 .pane:has(> .toolbar) {

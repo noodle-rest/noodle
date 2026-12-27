@@ -1,24 +1,27 @@
-import { Send, TriangleAlert } from "lucide-react"
-import { useRef, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { STREAM_EVENT_LIMIT } from "../../../src/executionBounds"
 import { responseContentType } from "../../../src/responseBody"
 import { formatSize, formatTransferSize } from "../../../src/ui/format"
 import type { SendResult } from "../backend/noodle"
 import { Tabs } from "../components/Tabs"
-import { keyLabel } from "../keyboard/keys"
+import type { ActionName } from "../keyboard/keys"
 import { Cookies } from "./Cookies"
 import { BodyActions, TabActions, type ResponseActions } from "./BodyActions"
+import { Failure } from "./Failure"
+import { failureOf } from "./failureReason"
 import { FileBody } from "./FileBody"
 import { HeaderTable, pairs } from "./HeaderTable"
 import { Network } from "./Network"
 import { ResponseBody } from "./ResponseBody"
-import { resultGroups, Results, resultsBadge } from "./Results"
+import { nothingRan, resultGroups, Results, resultsBadge } from "./Results"
 import type { Sending } from "./sending"
 import { isStream } from "./stream"
 import { StreamList } from "./StreamList"
+import { VisualBody } from "./VisualBody"
 import { elapsed, spaced } from "./units"
 import { Status } from "./Status"
 import { Timeline, useHistory } from "./Timeline"
+import { Tip } from "./Tip"
 
 export const RESPONSE_TABS = [
   "Body",
@@ -44,13 +47,17 @@ export function ResponsePane({
   id,
   result,
   failure,
+  sentIn,
   sending,
   tab,
   responseActions,
+  environment,
   environmentColor,
+  keyFor,
   onTab,
   onSend,
   onEnvironment,
+  onVariable,
 }: {
   /** The other pane fills the space of both. */
   hidden: boolean
@@ -58,20 +65,30 @@ export function ResponsePane({
   id: string
   result?: SendResult
   failure?: string
+  /** The environment of the last send. */
+  sentIn?: string
   sending?: Sending
   tab: ResponseTab
   responseActions: ResponseActions
+  environment?: string
   environmentColor: (name?: string) => string
+  keyFor: (name: ActionName) => string | undefined
   onTab: (tab: ResponseTab) => void
   onSend: () => void
   onEnvironment: () => void
+  onVariable: (name: string) => void
 }) {
+  const { view, query } = responseActions
   const partial = sending?.response
   const response = partial ?? result?.response
   const error = failure ?? result?.error
   const cancelled = result?.status === "cancelled"
   const results = resultGroups(result?.execution)
   const history = useHistory(dir, id, result, tab === "Timeline")
+  /** To see whether this one takes longer. */
+  const last = history.entries?.find(
+    (entry) => entry.response && !entry.cancelled,
+  )?.response
   // They stay during a send and change together after it, so the tabs do not move.
   const badges = useRef<Partial<Record<ResponseTab, ReactNode>>>({})
   if (!sending && history.sent === result)
@@ -84,15 +101,21 @@ export function ResponsePane({
     }
   const showsText =
     tab === "Body" && !!response?.body && response.bodyKind !== "binary"
-  const nothingYet = sending ? (
-    <Waiting />
-  ) : (
-    <div className="empty">
-      <Send size={22} />
-      Send the request to see its response
-      <kbd>{keyLabel("ctrl+return")}</kbd>
-    </div>
-  )
+  /** The whole tab says why there is no response, unless it has something to show. */
+  const explains =
+    !!error &&
+    !response &&
+    (tab === "Network"
+      ? !result?.network?.length
+      : tab === "Results"
+        ? nothingRan(results)
+        : tab !== "Timeline")
+  const isEmpty =
+    !sending &&
+    !result &&
+    !failure &&
+    (tab !== "Timeline" || history.entries?.length === 0)
+  const nothingYet = sending ? <Waiting /> : <Tip key={tab} keyFor={keyFor} />
 
   return (
     <section
@@ -116,7 +139,16 @@ export function ResponsePane({
               <Status code={partial.status} text={partial.statusText} />
               <span>
                 <i className="live" />
-                Receiving {spaced(formatSize(sending.bytes ?? 0))}
+                Receiving {spaced(formatSize(sending.bytes ?? 0))}{" "}
+                <span>in</span> <Clock start={sending.start} />
+              </span>
+            </>
+          ) : sending ? (
+            <>
+              <strong>Sending</strong>
+              <span>
+                <Clock start={sending.start} />
+                {last && <span> · last time {elapsed(last.timeMs)}</span>}
               </span>
             </>
           ) : response ? (
@@ -136,9 +168,9 @@ export function ResponsePane({
           ) : null}
         </div>
       </div>
-      {error && (response || !NEEDS_RESPONSE.includes(tab)) && (
+      {error && !explains && (
         <p className={cancelled ? "hint" : "error"} role="alert">
-          {error}
+          {failureOf(error).title}
         </p>
       )}
       {result?.warnings.map((warning) => (
@@ -155,7 +187,20 @@ export function ResponsePane({
           are shown. To save all of it: <code>noodle request run --output</code>
         </p>
       )}
-      {tab === "Timeline" ? (
+      {explains ? (
+        <Failure
+          error={error}
+          cancelled={cancelled}
+          environment={sentIn}
+          isActive={sentIn === environment}
+          keyFor={keyFor}
+          onSend={onSend}
+          onEnvironment={onEnvironment}
+          onVariable={onVariable}
+        />
+      ) : isEmpty ? (
+        nothingYet
+      ) : tab === "Timeline" ? (
         <Timeline
           dir={dir}
           id={id}
@@ -172,25 +217,7 @@ export function ResponsePane({
           empty={nothingYet}
         />
       ) : !response ? (
-        error ? (
-          <div className="empty" role="alert">
-            {!cancelled && <TriangleAlert size={24} />}
-            <strong>{cancelled ? "Request cancelled" : "No response"}</strong>
-            {!cancelled && <span className="reason">{error}</span>}
-            <div className="actions">
-              <button className="btn" onClick={onSend}>
-                {cancelled ? "Send again" : "Try again"}
-              </button>
-              {!cancelled && (
-                <button className="btn" onClick={onEnvironment}>
-                  Switch environment
-                </button>
-              )}
-            </div>
-          </div>
-        ) : (
-          nothingYet
-        )
+        nothingYet
       ) : tab === "Headers" ? (
         <div className="scroll names" tabIndex={-1}>
           <HeaderTable title="Received" headers={pairs(response.headers)} />
@@ -203,13 +230,10 @@ export function ResponsePane({
       ) : response.file || response.body ? (
         <>
           {response.file?.details ? (
-            <FileBody
-              dir={dir}
-              id={id}
-              response={response}
-              view={responseActions.view}
-            />
-          ) : responseActions.view.list ? (
+            <FileBody dir={dir} id={id} response={response} view={view} />
+          ) : view.visual ? (
+            <VisualBody response={response} actions={responseActions} />
+          ) : view.list ? (
             <StreamList
               response={response}
               actions={responseActions}
@@ -218,13 +242,17 @@ export function ResponsePane({
             />
           ) : (
             <ResponseBody
-              text={responseActions.view.text!}
-              raw={response.body}
+              text={query?.text ?? view.text!}
+              raw={query?.text ?? response.body}
               headers={response.headers}
-              follow={!!partial && isStream(response.headers)}
+              follow={
+                !!partial &&
+                query?.text === undefined &&
+                isStream(response.headers)
+              }
             />
           )}
-          {!responseActions.view.list && (
+          {!view.list && !view.visual && (
             <BodyActions response={response} actions={responseActions} />
           )}
         </>
@@ -238,8 +266,22 @@ export function ResponsePane({
   )
 }
 
-// Without a response, these tabs explain why instead of showing their content.
-const NEEDS_RESPONSE: ResponseTab[] = ["Body", "Headers", "Cookies"]
+/** How long a request already takes. A screen reader would read every change. */
+function Clock({ start }: { start: number }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 100)
+    return () => clearInterval(timer)
+  }, [])
+  const seconds = Math.max(0, now - start) / 1000
+  return (
+    <time aria-hidden>
+      {seconds < 60
+        ? `${seconds.toFixed(1)} s`
+        : `${Math.floor(seconds / 60)} min ${Math.floor(seconds % 60)} s`}
+    </time>
+  )
+}
 
 function Waiting() {
   return (

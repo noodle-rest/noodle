@@ -24,6 +24,7 @@ export function App({ initial }: { initial: Settings }) {
     setNotice,
     sidebar,
     setSidebar,
+    toggleSidebar,
     sidebarHidden,
     setPane,
     activePane,
@@ -79,6 +80,8 @@ export function App({ initial }: { initial: Settings }) {
           min={200}
           max={480}
           step={20}
+          hidden={sidebarHidden ? "start" : null}
+          onHide={toggleSidebar}
           onChange={setSidebar}
           onReset={() => setSidebar(defaultSidebar())}
           valueAt={({ clientX }) => clientX - 4}

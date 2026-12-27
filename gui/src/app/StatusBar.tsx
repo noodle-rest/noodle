@@ -13,6 +13,7 @@ export function StatusBar({
     collection,
     inEditor,
     current,
+    full,
     dialog,
     picker,
     menuAt,
@@ -33,6 +34,7 @@ export function StatusBar({
     pane: activePane,
     focus: focused,
     request: !!current,
+    full: !!full,
     collection: !!collection,
     requestTab,
     bodyType: current?.draft.bodyType,
@@ -42,7 +44,9 @@ export function StatusBar({
         ? { ...response.file, saved: !!saved, isText: !!response.body }
         : undefined,
     otherView: inBody ? view.other : undefined,
-    list: view.list,
+    otherFormat:
+      inBody && app.responseActions.run.switchFormat ? view.format : undefined,
+    list: view.list || view.visual,
     otherTab: !!tab,
     overlay: !!(picker || dialog || menuAt),
     jumping,

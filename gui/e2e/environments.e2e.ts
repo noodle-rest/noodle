@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises"
+import { mkdir, rm, stat } from "node:fs/promises"
 import { join } from "node:path"
 import type { Page } from "@playwright/test"
 import { expect, test, type App } from "./app"
@@ -88,4 +88,81 @@ test("creates, renames, and deletes an environment", async ({ app, page }) => {
   await page.keyboard.press("y")
   await expect(app.row("qa")).toBeHidden()
   await expect(stat(join(app.dir, ".environments/qa.env"))).rejects.toThrow()
+})
+
+test("opens the editor from the environment picker, with the mouse and the keyboard", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  const picker = page.getByRole("dialog", { name: "Switch environment" })
+  const search = picker.getByRole("combobox")
+  const edit = picker.getByRole("button", { name: "Edit environments" })
+  const chosen = picker.getByRole("option", { selected: true })
+  const back = async () => {
+    await expect(name(page)).toHaveValue("local")
+    await page.keyboard.press("Meta+p")
+    await page.keyboard.type("close env")
+    await page.keyboard.press("Enter")
+    await expect(app.url()).toBeVisible()
+    // Its copy still fades out.
+    await expect(picker).toHaveCount(0)
+  }
+  for (const open of [
+    () => edit.click(),
+    // Also while a search has no results.
+    async () => {
+      await page.keyboard.type("nothing")
+      await page.keyboard.press("F3")
+    },
+    async () => {
+      await page.keyboard.press("Tab")
+      await expect(edit).toBeFocused()
+      await page.keyboard.press("Shift+Tab")
+      await expect(search).toBeFocused()
+      await page.keyboard.press("Tab")
+      await page.keyboard.press("Enter")
+    },
+    async () => {
+      await page.keyboard.press("ArrowUp")
+      await expect(edit).toBeFocused()
+      await page.keyboard.press("ArrowUp")
+      await expect(chosen).toHaveText("No environment")
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("ArrowDown")
+      await expect(chosen).toContainText("local")
+      await page.keyboard.press("ArrowUp")
+      // A letter goes on with the search.
+      await page.keyboard.type("stag")
+      await expect(search).toHaveValue("stag")
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("Enter")
+    },
+  ]) {
+    await page.keyboard.press("e")
+    await expect(search).toBeFocused()
+    await open()
+    await back()
+  }
+})
+
+test("goes back to what was saved, not to what was typed since", async ({
+  app,
+  page,
+}) => {
+  await openEditor(app)
+  await value(page).fill("saved")
+  // Another app holds the lock, so the save takes a while.
+  const lock = join(app.dir, ".environments", ".mutation.lock")
+  await mkdir(lock)
+  await page.keyboard.press("Meta+s")
+  await page.keyboard.type(" and more")
+  await rm(lock, { recursive: true })
+  await expect
+    .poll(() => app.read(".environments/local.env"))
+    .toContain("base_url=saved\n")
+  await expect(page.getByText("Saved local")).toBeVisible()
+  await expect(app.unsaved("local")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(app.unsaved("local")).toBeHidden()
 })

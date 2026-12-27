@@ -283,7 +283,7 @@ textarea.field {
   color: color-mix(in srgb, var(--tone) 85%, var(--text));
 }
 /* A key, as a small badge in the color of its text. */
-:is(.btn, .statusbar, .keyed, .palette, .shortcuts dd) kbd {
+:is(.btn, .statusbar, .keyed, .palette, .shortcuts dd, .tip) kbd {
   min-width: 20px;
   margin-left: -4px;
   /* The space after the last letter counts as padding. */
@@ -301,15 +301,6 @@ textarea.field {
 /* An action without a key. */
 :is(.statusbar, .keyed) kbd:empty {
   display: none;
-}
-/* Without a badge, because the button is as small as one. */
-.send kbd {
-  color: inherit;
-  font:
-    500 11px/16px system-ui,
-    sans-serif;
-  letter-spacing: 1px;
-  opacity: 0.7;
 }
 .btn.risk.risk {
   color: color-mix(in srgb, var(--error) 60%, var(--text));

@@ -1,4 +1,4 @@
-import { CodeXml } from "lucide-react"
+import { CodeXml, Send } from "lucide-react"
 import { useMemo } from "react"
 import type { TabPrefs } from "../backend/noodle"
 import { EnvironmentEditor } from "../environments/EnvironmentEditor"
@@ -30,13 +30,16 @@ export function Content({ app }: { app: AppState }) {
     cancel,
     setDialog,
     setPicker,
+    openVariable,
     full,
+    showOnly,
     requestTabs,
     requestTab,
     openRequestTab,
     responseTab,
     responseActions,
     keyFor,
+    withKey,
     busy,
   } = app
   const tree = collection?.tree
@@ -66,15 +69,16 @@ export function Content({ app }: { app: AppState }) {
               <CodeXml />
             </button>
             <button
-              className={busy ? "send" : "send primary"}
+              className="outline keyed send"
               aria-label={busy ? "Cancel" : "Send"}
+              title={withKey(busy ? "Cancel" : "Send", "request_send")}
               onClick={() => (busy ? cancel() : void send())}
             >
-              {busy ? "Cancel" : "Send"}
-              {keyFor("request_send") && <kbd>{keyFor("request_send")}</kbd>}
+              {busy ? <CancelIcon /> : <Send size={14} />}
+              <kbd>{keyFor("request_send")}</kbd>
             </button>
           </UrlField>
-          <Split layout={settings.layout} full={full}>
+          <Split layout={settings.layout} full={full} onFull={showOnly}>
             <RequestPane
               key={`request ${key}`}
               hidden={full === "response"}
@@ -98,10 +102,13 @@ export function Content({ app }: { app: AppState }) {
               id={selectedId!}
               result={current.result}
               failure={current.failure}
+              sentIn={current.sentIn}
               sending={current.sending}
               tab={responseTab}
               responseActions={responseActions}
+              environment={environment}
               environmentColor={environmentColor}
+              keyFor={keyFor}
               onTab={(tab) =>
                 openTab(selectedId!, {
                   responseTab: tab.toLowerCase() as TabPrefs["responseTab"],
@@ -109,6 +116,7 @@ export function Content({ app }: { app: AppState }) {
               }
               onSend={() => void send()}
               onEnvironment={() => setPicker("environments")}
+              onVariable={(name) => void openVariable(name)}
             />
           </Split>
         </>
@@ -122,5 +130,21 @@ export function Content({ app }: { app: AppState }) {
         </p>
       )}
     </>
+  )
+}
+
+/** A ring that turns while the request runs, around an X that says what a click does. */
+function CancelIcon() {
+  return (
+    <svg
+      className="lucide"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      aria-hidden
+    >
+      <path className="ring" d="M21 12a9 9 0 1 1-6.219-8.56" />
+      <path d="m14.5 9.5-5 5m0-5 5 5" />
+    </svg>
   )
 }

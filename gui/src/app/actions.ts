@@ -13,7 +13,6 @@ import {
   withScript,
 } from "../../../src/scriptAuthoring"
 import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
-import { searchEditor } from "../editor/CodeEditor"
 import type { ActionName } from "../keyboard/keys"
 import { selectedRow } from "../keyboard/navigation"
 import type { AppState, DialogKind } from "./useAppState"
@@ -39,7 +38,6 @@ export function appActions(app: AppState) {
     toggleFull,
     setJumping,
     requestTab,
-    keys,
     switchLayout,
     bodyText,
     searchPane,
@@ -92,8 +90,6 @@ export function appActions(app: AppState) {
 
   /** Where a key works, for those that do not work everywhere. */
   const works: Partial<Record<ActionName, (typing: boolean) => boolean>> = {
-    env_picker: () =>
-      activePane === "sidebar" || keys.env_picker[0]!.length > 1,
     env_save: () => inEditor,
     env_new: () => inEditor,
     env_clone: () => inEditor,
@@ -118,24 +114,13 @@ export function appActions(app: AppState) {
       !!selectedRow() &&
       formIndex(selectedRow()!) >= 0,
     browse_revert_all: (typing) =>
-      inEditor
-        ? environments.dirty
-        : !typing &&
-          // The sidebar too, whose menu shows the key.
-          (activePane === "request" || activePane === "sidebar") &&
-          !!current &&
-          isDirty(current),
+      inEditor ? environments.dirty : !typing && !!current && isDirty(current),
     global_undo_all: (typing) => !typing && !inEditor && unsaved.length > 0,
   }
 
   const run: Record<ActionName, (target: Element) => unknown> = {
     command_palette: () => setPicker("commands"),
-    request_find: (target) => {
-      const editor = target.closest<HTMLElement>(".editor")
-      if (editor) searchEditor(editor.parentElement!)
-      else if (bodyText) searchPane()
-      else if (collection) setPicker("requests")
-    },
+    request_find: () => collection && setPicker("requests"),
     collection_switcher: () => setPicker("collections"),
     env_picker: () => collection && setPicker("environments"),
     env_cycle: () => {
@@ -145,7 +130,14 @@ export function appActions(app: AppState) {
         names[(names.indexOf(environment ?? "") + 1) % names.length],
       )
     },
-    env_editor: openEditor,
+    // A failed request offers it for the variable that has no value.
+    env_editor: () => {
+      const button = document.querySelector<HTMLElement>(
+        '[data-pane="response"]:not([inert]) [data-action="env_editor"]',
+      )
+      if (button) button.click()
+      else openEditor()
+    },
     env_save: saveOpen,
     env_new: () => ask("new-environment"),
     env_clone: () => environments.current && ask("duplicate"),
@@ -174,7 +166,11 @@ export function appActions(app: AppState) {
     request_delete: () => current && !current.sending && setDialog("delete"),
     // Only a JSON body and a script have this button.
     editor_format: () =>
-      document.querySelector<HTMLElement>('[data-action="format"]')?.click(),
+      inBody
+        ? responseActions.view.format && responseActions.run.switchFormat?.()
+        : document
+            .querySelector<HTMLElement>('[data-action="format"]')
+            ?.click(),
     response_copy_body: responseActions.tab
       ? responseActions.run.copyTab
       : responseActions.run.copy,
@@ -182,7 +178,7 @@ export function appActions(app: AppState) {
     response_save_file: responseActions.run.save,
     response_open_file: responseActions.run.open,
     response_copy_metadata: responseActions.run.copyDetails,
-    response_query: searchPane,
+    response_query: () => searchPane(),
     browse_delete: () => revertRow(selectedRow()!),
     browse_toggle_form_type: () => {
       const index = formIndex(selectedRow()!)

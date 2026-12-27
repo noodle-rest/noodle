@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import type { Locator } from "@playwright/test"
 import { expect, test } from "./app"
 
 test("opens and closes the command palette", async ({ app, page }) => {
@@ -165,6 +166,9 @@ test("hides the sidebar, expands a pane, and changes the layout", async ({
   await expect
     .poll(app.config)
     .toContain(`layout: ${before ? "stacked" : "side-by-side"}`)
+  // The button in the title bar changes it back.
+  await page.getByRole("button", { name: /the panes/ }).click()
+  await expect.poll(isBeside).toBe(before)
 })
 
 test("reopens the last request on its tabs", async ({ app, page }) => {
@@ -222,4 +226,141 @@ test("shows all shortcuts from the start", async ({ app, page }) => {
   await expect(help.getByRole("button", { name: "Close" })).toBeInViewport()
   await page.keyboard.press("End")
   await expect(help.getByText("Fold or unfold the text")).toBeInViewport()
+})
+
+test("switches the environment and discards changes from every pane", async ({
+  app,
+  page,
+}) => {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: GET\nurl: $base_url/:id\npath_params:\n  - name: id\n    value: ping\n",
+  )
+  await app.open("Ping")
+  await app.button("Send").click()
+  await expect(app.response().getByLabel("Response body")).toContainText("ping")
+  await app.request().getByRole("button", { name: /^Path/ }).click()
+  const environments = page.getByPlaceholder("Switch environment")
+  const discard = app.dialog(/^Discard/)
+  // A letter still goes into a text.
+  await app.url().click()
+  await page.keyboard.press("End")
+  await page.keyboard.type("e")
+  await expect(app.url()).toHaveText(/ide$/)
+  await expect(environments).toHaveCount(0)
+
+  const places = [
+    app.row("Ping"),
+    page.locator('[data-pane="url"] .pick'),
+    app.request(),
+    app.request().getByLabel("Name").first(), // Only for reading.
+    app.response(),
+    app.response().getByLabel("Response body"),
+    page.locator(".titlebar .keyed").first(),
+  ]
+  for (const place of places) {
+    await place.focus()
+    await page.keyboard.press("e")
+    await expect(environments).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(environments).toHaveCount(0)
+  }
+  for (const place of [places[1]!, places[5]!]) {
+    await place.focus()
+    await page.keyboard.press("Meta+r")
+    await expect(discard).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(discard).toHaveCount(0)
+  }
+  await page.keyboard.press("F3")
+  await page.locator('[data-pane="url"] .pick').focus()
+  await page.keyboard.press("e")
+  await expect(environments).toBeFocused()
+})
+
+test("hides a pane by dragging its divider past the limit", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  const sidebar = page.locator("aside")
+  const request = page.locator('[data-pane="request"]')
+  const response = page.locator('[data-pane="response"]')
+  /** Drags a divider to a place, and leaves the button down. */
+  const drag = async (name: string, x: number, y: number) => {
+    // While the panes still move, the divider is somewhere else. A cursor blinks forever.
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every((it) => it.effect!.getComputedTiming().endTime === Infinity),
+    )
+    const divider = page.getByRole("separator", { name })
+    const box = (await divider.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x, y)
+  }
+  const size = async (pane: Locator) => {
+    const { width, height } = (await pane.boundingBox())!
+    return [Math.round(width), Math.round(height)]
+  }
+  const before = await size(sidebar)
+  const [width, height] = before as [number, number]
+
+  // It stops at its limit first. 8 pixels of its column are a margin.
+  await drag("Resize the sidebar", 150, 300)
+  await expect.poll(() => size(sidebar)).toEqual([192, height])
+  await expect(sidebar).not.toHaveAttribute("inert")
+  await page.mouse.move(60, 300)
+  await expect(sidebar).toHaveAttribute("inert")
+  // The same drag brings it back.
+  await page.mouse.move(264, 300)
+  await expect(sidebar).not.toHaveAttribute("inert")
+  await expect.poll(() => size(sidebar)).toEqual([252, height])
+  await page.mouse.move(20, 300)
+  await page.mouse.up()
+  await expect(sidebar).toHaveAttribute("inert")
+  // Later its key does, with the size from before the drag.
+  await page.keyboard.press("Meta+b")
+  await expect(sidebar).not.toHaveAttribute("inert")
+  await expect.poll(() => size(sidebar)).toEqual(before)
+
+  const { width: right, height: bottom } = page.viewportSize()!
+  for (let layout = 0; layout < 2; layout++) {
+    const both = await size(request)
+    for (const [x, y, gone, left] of [
+      [right - 20, bottom - 50, response, request],
+      [width + 20, 100, request, response],
+    ] as const) {
+      await drag("Resize request and response", x, y)
+      await page.mouse.up()
+      await expect(gone).toHaveAttribute("inert")
+      await expect(left).not.toHaveAttribute("inert")
+      // The button in the footer brings it back, from every pane.
+      await app.url().click()
+      await page.getByRole("button", { name: "F2 show both" }).click()
+      await expect(gone).not.toHaveAttribute("inert")
+      await expect.poll(() => size(request)).toEqual(both)
+    }
+    await page.keyboard.press("Meta+l")
+    await expect.poll(() => size(request)).not.toEqual(both)
+  }
+})
+
+test("types nothing in the URL after the focus left it", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  await app.url().fill("$base_url/ping")
+  await app.response().getByRole("button", { name: "Headers" }).click()
+  await page.keyboard.press("x")
+  await expect(app.url()).toHaveText("$base_url/ping")
+  // The cursor is where it was once the URL has the focus again.
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("g")
+  await page.keyboard.press("u")
+  await expect(app.url()).toBeFocused()
+  await page.keyboard.type("2")
+  await expect(app.url()).toHaveText("$base_url/ping2")
 })

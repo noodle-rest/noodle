@@ -122,6 +122,67 @@ test("cancels a request with the key that sends it", async ({ app, page }) => {
   await expect(app.response()).toContainText("Request cancelled")
 })
 
+test("shows a tip in the tabs that are empty before a send", async ({
+  app,
+}) => {
+  await app.open("Ping")
+  const tip = app.response().locator(".tip")
+  const open = (name: string) =>
+    app.response().getByRole("button", { name }).click()
+  const tabs = ["Headers", "Network", "Timeline", "Cookies", "Results", "Body"]
+  for (const name of tabs) {
+    await open(name)
+    await expect(tip).toHaveText(/\S/)
+  }
+  await app.url().fill("$base_url/slow")
+  await app.button("Send").click()
+  await expect(app.response()).toContainText("Waiting for the response")
+  await expect(tip).toHaveCount(0)
+  await app.button("Cancel").click()
+  await expect(app.response()).toContainText("Request cancelled")
+  for (const name of tabs) {
+    await open(name)
+    await expect(tip).toHaveCount(0)
+  }
+})
+
+test("explains a failed request in every tab without content", async ({
+  app,
+}) => {
+  await app.open("Ping")
+  await app.url().fill("$base_url/$missing")
+  await app.button("Send").click()
+  for (const name of ["Body", "Headers", "Network", "Cookies", "Results"]) {
+    await app.response().getByRole("button", { name }).click()
+    await expect(app.response().getByRole("alert")).toHaveCount(1)
+    await expect(app.response()).toContainText("missing has no value")
+    await expect(app.button("Add it to local")).toBeVisible()
+  }
+})
+
+test("shows how long a request already takes", async ({ app }) => {
+  await app.open("Ping")
+  const status = app.response().getByRole("status")
+  const seconds = async () =>
+    parseFloat((await status.locator("time").textContent())!)
+  await app.button("Send").click()
+  await expect(status).toContainText("200 OK")
+  await app.url().fill("$base_url/slow")
+  await app.button("Send").click()
+  await expect(status).toContainText("Sending")
+  await expect(status).toContainText(/last time \d+ ms/)
+  await expect.poll(seconds).toBeGreaterThan(0.3)
+  await app.button("Cancel").click()
+  await expect(status).not.toContainText("Sending")
+
+  await app.url().fill("$base_url/stream/events")
+  await app.button("Send").click()
+  await expect(status).toContainText("Receiving")
+  await expect.poll(seconds).toBeGreaterThan(0.1)
+  await app.button("Cancel").click()
+  await expect(status).toContainText("Cancelled")
+})
+
 test("sends once while the key is held", async ({ app, page }) => {
   await app.open("Ping")
   await app.url().fill("$base_url/slow")
@@ -167,10 +228,100 @@ test("explains why there is no response", async ({ app, page }) => {
   await page.reload()
   await app.open("Ping")
   await app.button("Send").click()
-  await expect(app.response().getByRole("alert")).toContainText("No response")
+  await expect(app.response().getByRole("alert")).toContainText(
+    "Connection refused by 127.0.0.1:1",
+  )
   await app.button("Switch environment").click()
   await page.getByRole("option", { name: "local" }).click()
   await app.button("Try again").click()
+  await expect(app.response()).toContainText("200 OK")
+})
+
+test("adds the variable that a request misses, with the mouse and the keyboard", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  const alert = app.response().getByRole("alert")
+  const row = page.locator(".kv", { has: page.locator(":focus") })
+  const steps = [
+    ["one", () => app.button("Add it to local").click()],
+    ["two", () => page.keyboard.press("F3")],
+  ] as const
+  for (const [name, add] of steps) {
+    await app.url().fill(`$base_url/$${name}`)
+    await page.keyboard.press("Meta+Enter")
+    await expect(alert).toContainText(`${name} has no value`)
+    await expect(alert).toContainText("The URL uses it")
+    await add()
+    // The cursor is in its value.
+    await expect(row.getByLabel("Name")).toHaveValue(name)
+    await page.keyboard.type("ping")
+    await page.keyboard.press("Meta+s")
+    await expect(app.unsaved("local")).toBeHidden()
+    expect(await app.read(".environments/local.env")).toContain(`${name}=ping`)
+    // Escape keeps what is saved, and then closes the editor.
+    await page.keyboard.press("Escape")
+    await expect(row.getByLabel("Value")).toHaveCount(0)
+    await expect(app.unsaved("local")).toBeHidden()
+    await page.keyboard.press("Escape")
+    await expect(alert).toBeVisible()
+    await app.button("Send").click()
+    await expect(app.response()).toContainText("200 OK")
+  }
+})
+
+test("turns on the variable that a request misses", async ({ app, page }) => {
+  await app.write(".environments/local.env", `base_url=${app.api}\n#key=ping\n`)
+  await page.reload()
+  await app.open("Ping")
+  await app.url().fill("$base_url/$key")
+  await app.button("Send").click()
+  await app.button("Add it to local").click()
+  await expect(page.getByLabel("Use key")).toBeChecked()
+  await expect(page.getByLabel("Name", { exact: true }).nth(2)).toHaveValue("")
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("local")).toBeHidden()
+  expect(await app.read(".environments/local.env")).toMatch(/^key=ping$/m)
+})
+
+test("offers to send again after the environment changed", async ({
+  app,
+  page,
+}) => {
+  await app.write(
+    ".environments/other.env",
+    `base_url=${app.api}\nroute=ping\n`,
+  )
+  await page.reload()
+  await app.open("Ping")
+  await app.url().fill("$base_url/$route")
+  await app.button("Send").click()
+  await app.button("Switch environment").click()
+  await page.getByRole("option", { name: "other" }).click()
+  // It was the other one that did not have it.
+  await expect(app.response().getByRole("alert")).toContainText(
+    "the environment local does not have it",
+  )
+  await expect(app.button("Add it to local")).toHaveCount(0)
+  await app.button("Try again").click()
+  await expect(app.response()).toContainText("200 OK")
+})
+
+test("asks for an environment when none is active", async ({ app, page }) => {
+  await app.write(
+    "settings.yml",
+    (await app.read("settings.yml")).replace("environment: local\n", ""),
+  )
+  await page.reload()
+  await app.open("Ping")
+  await app.button("Send").click()
+  await expect(app.response().getByRole("alert")).toContainText(
+    "no environment is active",
+  )
+  await app.button("Switch environment").click()
+  await page.getByRole("option", { name: "local" }).click()
+  await app.button("Send").click()
   await expect(app.response()).toContainText("200 OK")
 })
 

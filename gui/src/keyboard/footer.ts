@@ -40,6 +40,8 @@ export function footerHints(state: {
   focus: FocusKind
   /** Whether a request is open. */
   request: boolean
+  /** Whether the request or the response hides the other one. */
+  full?: boolean
   /** Whether a collection is open. */
   collection: boolean
   requestTab: string
@@ -55,7 +57,9 @@ export function footerHints(state: {
   }
   /** The other way to show the body, when there is one. */
   otherView?: string
-  /** Whether the response shows as a list of messages. */
+  /** The other way to write the text of the body, when there is one. */
+  otherFormat?: string
+  /** Whether the response shows as a list of messages or values. */
   list?: boolean
   /** Whether another tab of the response has something to copy. */
   otherTab?: boolean
@@ -86,13 +90,19 @@ export function footerHints(state: {
       ],
       right: general,
     }
-  const canExpand = state.request && (pane === "request" || pane === "response")
+  const canExpand =
+    state.request && (state.full || pane === "request" || pane === "response")
   return {
     left: [
       ...(dirty ? [{ ...hint("request_save", "save"), main: true }] : []),
       ...requestHints(state),
     ],
-    right: [...(canExpand ? [hint("pane_expand", "expand")] : []), ...general],
+    right: [
+      ...(canExpand
+        ? [hint("pane_expand", state.full ? "show both" : "expand")]
+        : []),
+      ...general,
+    ],
   }
 }
 
@@ -149,6 +159,9 @@ function requestHints(state: State): Hint[] {
         ? [{ key: "Esc", word: "close filter" }]
         : [
             ...view,
+            ...(state.otherFormat
+              ? [hint("editor_format", state.otherFormat)]
+              : []),
             ...(focus === "row" ? [open] : state.list ? [] : [fold]),
             hint("response_query", "filter"),
           ]),

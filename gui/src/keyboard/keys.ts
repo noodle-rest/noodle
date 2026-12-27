@@ -7,9 +7,9 @@ import { isMac } from "../platform"
  */
 export const ACTIONS = {
   command_palette: ["General", "Commands", "ctrl+p"],
-  request_find: ["General", "Find request, or search text", "ctrl+f"],
+  request_find: ["General", "Find request", "ctrl+f"],
   collection_switcher: ["General", "Switch collection", "ctrl+o"],
-  env_picker: ["General", "Switch environment (sidebar)", "e"],
+  env_picker: ["General", "Switch environment", "e"],
   env_cycle: ["General", "Next environment", "ctrl+u"],
   theme_picker: ["General", "Change theme", "ctrl+t"],
   help_toggle: ["General", "Keyboard shortcuts", "f1"],
@@ -20,17 +20,25 @@ export const ACTIONS = {
   request_edit_overlay: ["Request", "Edit request", "ctrl+e"],
   request_clone: ["Request", "Duplicate", "ctrl+k"],
   request_delete: ["Request", "Delete", "ctrl+w"],
-  editor_format: ["Request", "Format JSON body or script", "ctrl+alt+f"],
+  editor_format: [
+    "Request",
+    "Format JSON body or script; response: raw or formatted",
+    "ctrl+alt+f",
+  ],
   response_copy_body: ["Request", "Copy the open response tab", "ctrl+alt+b"],
   response_body_view: [
     "Request",
-    "Response: raw, formatted, list, or preview",
+    "Response: source, or visual, list, or preview",
     "m",
   ],
   response_save_file: ["Request", "Save the response file", "ctrl+alt+s"],
   response_open_file: ["Request", "Open the saved response", "ctrl+alt+o"],
   response_copy_metadata: ["Request", "Copy response details", "ctrl+alt+d"],
-  response_query: ["Request", "Search the response body", "/"],
+  response_query: [
+    "Request",
+    "Filter the response: JSONPath, or text in visual",
+    "/",
+  ],
   browse_delete: ["Request", "Remove or restore the row", "ctrl+d"],
   browse_toggle_form_type: ["Request", "Form row: text or file", "ctrl+t"],
   browse_revert_all: ["Request", "Discard changes", "ctrl+r"],
@@ -136,15 +144,18 @@ export function pressedKey(
 ): string | null {
   const { code, ctrlKey, metaKey, altKey, shiftKey } = event
   if (metaKey && !mac) return null
+  const command = ctrlKey || metaKey
   // Option, Shift, and other alphabets change the character, so letters and
-  // digits go by "code" then. Shift only makes a letter a capital.
+  // digits go by "code" then. Shift only makes a letter a capital, and alone it
+  // types a symbol: "/" is Shift+7 on many keyboards.
   const changed =
-    altKey || event.key > "~" || (shiftKey && !/^[a-z]$/i.test(event.key))
+    altKey ||
+    event.key > "~" ||
+    (shiftKey && command && !/^[a-z]$/i.test(event.key))
   const key =
     changed && /^(Key|Digit)/.test(code)
       ? code.slice(-1).toLowerCase()
       : (EVENT_KEYS[event.key] ?? event.key.toLowerCase())
-  const command = ctrlKey || metaKey
   if (typing && !isFunctionKey(key)) {
     if (!command) return null
     if (/^[acvxz]$/.test(key) && !altKey) return null
@@ -160,6 +171,19 @@ export function pressedKey(
   ].join("+")
   return metaKey && pressed in CONTROL_ONLY ? null : pressed
 }
+
+/**
+ * "shift+1" for a key that types "!" on one keyboard and another symbol on the
+ * next, for who chose that key in keybinds.yml.
+ */
+export const shiftedDigit = (event: KeyPress): string | null =>
+  event.shiftKey &&
+  !event.ctrlKey &&
+  !event.metaKey &&
+  !event.altKey &&
+  /^Digit/.test(event.code)
+    ? `shift+${event.code.slice(-1)}`
+    : null
 
 const MAC_LABELS: Record<string, string> = { ctrl: "⌘", alt: "⌥", shift: "⇧" }
 
