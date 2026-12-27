@@ -45,6 +45,7 @@ export function appActions(app: AppState) {
     searchPane,
     response,
     inBody,
+    responseTab,
     responseActions,
     openEditor,
     ask,
@@ -105,6 +106,8 @@ export function appActions(app: AppState) {
     request_delete: (typing) => !typing && !inEditor,
     response_query: () => !!bodyText,
     response_body_view: () => inBody && !!responseActions.view.other,
+    // It takes what the open tab of the response shows.
+    response_copy_body: () => responseTab === "Body" || !!responseActions.tab,
     response_save_file: () => !!response?.file?.complete,
     response_open_file: () => !!responseActions.saved,
     response_copy_metadata: () => !!response?.file?.details,
@@ -172,7 +175,9 @@ export function appActions(app: AppState) {
     // Only a JSON body and a script have this button.
     editor_format: () =>
       document.querySelector<HTMLElement>('[data-action="format"]')?.click(),
-    response_copy_body: responseActions.run.copy,
+    response_copy_body: responseActions.tab
+      ? responseActions.run.copyTab
+      : responseActions.run.copy,
     response_body_view: responseActions.run.switchView,
     response_save_file: responseActions.run.save,
     response_open_file: responseActions.run.open,

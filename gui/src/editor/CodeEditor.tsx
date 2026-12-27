@@ -87,6 +87,18 @@ const aboveControls = [
   }),
 ]
 
+/** Not with scrollIntoView, which stops early when much text was added. */
+const toEnd = ({ scrollDOM }: EditorView) =>
+  scrollDOM.scrollTo(0, scrollDOM.scrollHeight)
+
+/** Adds text, and stays at the end when the end is in view. */
+function append(editor: EditorView, insert: string, follow?: boolean) {
+  const { scrollTop, scrollHeight, clientHeight } = editor.scrollDOM
+  const atEnd = scrollTop + clientHeight > scrollHeight - 30
+  editor.dispatch({ changes: { from: editor.state.doc.length, insert } })
+  if (atEnd && (scrollTop > 0 || follow)) toEnd(editor)
+}
+
 const LANGUAGES = { ...generatedCode, javascript: javascriptLanguage }
 
 export function CodeEditor({
@@ -96,6 +108,7 @@ export function CodeEditor({
   template,
   variables,
   extension,
+  follow,
   onChange,
 }: {
   value: string
@@ -108,11 +121,15 @@ export function CodeEditor({
   variables?: string[]
   /** What supports code that is not a template, such as completion. */
   extension?: Extension
+  /** Starts at the end, and stays there while text arrives. */
+  follow?: boolean
   /** Without it, the editor is read-only. */
   onChange?: (value: string) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView>(null)
+  /** The value in the editor, which has its own line breaks. */
+  const shown = useRef(value)
   const support = useRef(new Compartment())
   const changed = useRef(onChange)
   changed.current = onChange
@@ -120,6 +137,7 @@ export function CodeEditor({
   const readOnly = !onChange
 
   useEffect(() => {
+    shown.current = value
     view.current = new EditorView({
       parent: host.current!,
       doc: value,
@@ -150,7 +168,14 @@ export function CodeEditor({
         }),
       ],
     })
-    return () => view.current?.destroy()
+    // Its height is only known after it measured itself.
+    const start = follow
+      ? requestAnimationFrame(() => toEnd(view.current!))
+      : undefined
+    return () => {
+      if (start) cancelAnimationFrame(start)
+      view.current?.destroy()
+    }
     // The next effect applies later values without losing undo and scrolling.
   }, [language, readOnly, label, template])
 
@@ -171,6 +196,15 @@ export function CodeEditor({
 
   useEffect(() => {
     const editor = view.current!
+    const before = shown.current
+    shown.current = value
+    // Text that still arrives goes to the end, which keeps the folds, the selection,
+    // and the place. Not after half of a line break.
+    if (readOnly && before && value.startsWith(before) && !/\r$/.test(before)) {
+      if (value.length > before.length)
+        append(editor, value.slice(before.length), follow)
+      return
+    }
     if (editor.state.doc.toString() === value) return
     editor.dispatch({
       changes: { from: 0, to: editor.state.doc.length, insert: value },

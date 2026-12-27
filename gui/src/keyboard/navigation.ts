@@ -20,7 +20,7 @@ const ITEMS: Record<Pane, string> = {
   sidebar: ".row",
   url: ".none",
   request: ROW,
-  response: ".timeline > li > button",
+  response: ".timeline > li > button, .stream-list",
 }
 
 const all = (root: ParentNode, selector: string) => [
@@ -40,7 +40,8 @@ export const isTyping = (target: Element) =>
   (target.matches(TEXT) && target.getAttribute("aria-readonly") !== "true")
 
 export function focusKind(target: Element): FocusKind {
-  if (target.closest(".cm-panel")) return "search"
+  if (target.closest(".cm-panel") || target.matches(".filter input"))
+    return "search"
   if (target.matches(LINES)) return "description"
   if (isTyping(target)) return target.closest(".editor") ? "code" : "text"
   return target.closest(`${ROW}, ${ITEMS.response}`) ? "row" : "none"
@@ -168,10 +169,13 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing)
     return false
   const target = event.target as HTMLElement
-  // These have their own keys: a text search, a divider, a list of completions,
+  // These have their own keys: a text search, the messages of a stream, a divider, a list of completions,
   // and the help for a call, which Escape closes.
   if (
     target.closest(".cm-panel") ||
+    target.matches(".filter input") ||
+    (target.matches(".stream-list") &&
+      !/^(Tab|Escape|ArrowLeft|ArrowRight)$/.test(key)) ||
     (key.startsWith("Arrow") && target.closest('[role="separator"]')) ||
     document.querySelector(".cm-tooltip-autocomplete") ||
     (key === "Escape" && document.querySelector(".cm-tooltip.call"))

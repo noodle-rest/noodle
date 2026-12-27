@@ -67,6 +67,16 @@ beforeEach(() => {
         return new Response(stream("data: x\n\n".repeat(100_005)), {
           headers: { "Content-Type": "text/event-stream" },
         })
+      if (path === "/wide-id")
+        return new Response(
+          stream(`id: ${"€".repeat(1000)}\n${"data: x\n\n".repeat(100)}`),
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
+      if (path === "/long-id")
+        return new Response(
+          stream(`id: ${"x".repeat(1000)}\n${"data: x\n\n".repeat(100)}`),
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
       if (path === "/open")
         return new Response(
           new ReadableStream({
@@ -86,6 +96,18 @@ beforeEach(() => {
             "Set-Cookie": `session=${sessionCookie}`,
           },
         })
+      if (path === "/cookie-ids")
+        return new Response(
+          stream(
+            `id: ${sessionCookie}\ndata: 1\n\ndata: 2\n\nid: b\ndata: 3\n\nid: ${sessionCookie}\ndata: 4\n\n`,
+          ),
+          {
+            headers: {
+              "Content-Type": "text/event-stream",
+              "Set-Cookie": `session=${sessionCookie}`,
+            },
+          },
+        )
       if (path === "/cookie-encoding")
         return new Response("raw", {
           headers: {
@@ -198,6 +220,24 @@ describe("incremental body reading", () => {
     expect(response.bodyTruncated).toBe(true)
   })
 
+  it("counts the id that every SSE event repeats towards the cap", async () => {
+    release.resolve()
+    const live: number[] = []
+    const response = await sendPrepared(transportRequest("/long-id"), {
+      maxStreamBytes: 10_000,
+      onBodyProgress: (update) => void live.push(update.retainedEvents ?? 0),
+    })
+    // 1,000 characters of id, 7 of "message", and 1 of data each.
+    expect(response.events).toHaveLength(9)
+    expect(live.reduce((sum, count) => sum + count)).toBe(9)
+    expect(response.bodyTruncated).toBe(true)
+    // Bytes, not characters: each € has three.
+    const wide = await sendPrepared(transportRequest("/wide-id"), {
+      maxStreamBytes: 10_000,
+    })
+    expect(wide.events).toHaveLength(3)
+  })
+
   it("keeps the response shape for buffered callers", async () => {
     release.resolve()
     const response = await sendPrepared(transportRequest("/fixed"))
@@ -287,6 +327,26 @@ describe("incremental body reading", () => {
     expect(result.status).toBe("done")
     expect(live).toHaveLength(1)
     expect(live[0]).not.toContain(sessionCookie)
+  })
+
+  it("redacts every id of SSE events, also repeated ones", async () => {
+    release.resolve()
+    const live: string[] = []
+    const result = await executeRequestLifecycle({
+      request: request("/cookie-ids"),
+      runScope: new RunScope(),
+      transport: {
+        proxyPolicy: { kind: "direct", source: "cli" },
+        onBodyProgress: (update) => {
+          for (const event of update.events ?? []) live.push(event.id)
+        },
+      },
+    })
+    const ids = ["[REDACTED]", "[REDACTED]", "b", "[REDACTED]"]
+    expect(live).toEqual(ids)
+    expect(result.status).toBe("done")
+    if (result.status !== "done") return
+    expect(result.response.events?.map(({ id }) => id)).toEqual(ids)
   })
 
   it("redacts known secrets in an unknown content encoding", async () => {

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { TimelineBodyRef, TimelineEntry } from "../../../src/schema"
+import { parseSseBody } from "../../../src/sse"
 import { formatTransferSize } from "../../../src/ui/format"
 import {
   buildDetailRequestHeaders,
@@ -13,14 +14,24 @@ import { call } from "../backend/noodle"
 import { Dialog } from "../components/Dialog"
 import { shortMethod } from "../components/Palette"
 import { Tabs } from "../components/Tabs"
+import { useCopied } from "../components/useCopied"
+import { searchEditor } from "../editor/CodeEditor"
+import type { ActionName } from "../keyboard/keys"
+import { BodyActions, TabActions, type ResponseActions } from "./BodyActions"
+import { bodyView } from "./bodyView"
 import { formatBody } from "./formatBody"
-import { HeaderTable, pairs } from "./HeaderTable"
-import { Network } from "./Network"
+import { HeaderTable, pairs, tableText } from "./HeaderTable"
+import { Network, networkText } from "./Network"
 import { ResponseBody } from "./ResponseBody"
-import { entryResults, Results, resultsBadge } from "./Results"
+import { entryResults, Results, resultsBadge, resultsText } from "./Results"
 import { EntryStatus } from "./Status"
+import { isStream } from "./stream"
+import { StreamList } from "./StreamList"
+import type { TabText } from "./tabText"
 import { spaced } from "./units"
 
+/** Not a new one each time, for the memos. */
+const NO_HEADERS: Record<string, string> = {}
 const TABS = ["Response", "Request", "Headers", "Results", "Network"] as const
 type Tab = (typeof TABS)[number]
 
@@ -36,6 +47,7 @@ export function EntryDialog({
   id,
   entry,
   environmentColor,
+  withKey,
   onNewer,
   onOlder,
   onClose,
@@ -44,6 +56,7 @@ export function EntryDialog({
   id: string
   entry: TimelineEntry
   environmentColor: (name?: string) => string
+  withKey: ResponseActions["withKey"]
   /** Without it, there is no newer one. */
   onNewer?: () => void
   onOlder?: () => void
@@ -51,7 +64,9 @@ export function EntryDialog({
 }) {
   const { request, response, error, envName } = entry
   const [tab, setTab] = useState<Tab>("Response")
-  const [copied, setCopied] = useState("")
+  const [copied, setCopied] = useCopied<ActionName>()
+  /** For each body, whether its list or formatted text was chosen, or its raw text. */
+  const [chosen, setChosen] = useState<Partial<Record<Tab, boolean>>>({})
   const content = useRef<HTMLDivElement>(null)
   const key = `${entryKey(entry)} ${tab}`
   const results = entryResults(entry)
@@ -65,15 +80,6 @@ export function EntryDialog({
         ? response
         : undefined
   const saved = useSavedText(dir, id, source)
-  // For the keys that scroll. After the dialog, which focuses its first button.
-  useEffect(() => {
-    setCopied("")
-    const scroll = content.current!.querySelector<HTMLElement>(
-      ".scroll, .cm-scroller",
-    )
-    ;(scroll ?? content.current!).focus()
-  }, [key, saved.loading])
-
   const headers = [
     { title: "Received", headers: pairs(response?.headers ?? {}) },
     {
@@ -87,49 +93,100 @@ export function EntryDialog({
     },
   ].filter(({ headers }) => headers.length)
 
-  const copy = (what: string, text: string | undefined) => () => {
-    if (text)
-      navigator.clipboard.writeText(text).then(
-        () => setCopied(what),
-        () => setCopied(""),
-      )
-  }
-  const copyHeaders = copy(
-    "headers",
-    tab === "Headers"
-      ? headers
-          .map(({ title, headers }) =>
-            [title, ...headers.map((it) => `${it.key}: ${it.value}`)].join(
-              "\n",
-            ),
-          )
-          .join("\n\n")
-      : undefined,
+  const savedHeaders = (tab === "Response" && response?.headers) || NO_HEADERS
+  const { text = "" } = saved
+  const formatted = useMemo(
+    () => formatBody(text, savedHeaders),
+    [text, savedHeaders],
   )
-  const copyBody = copy("body", saved.text)
+  const shown = useMemo(
+    () => ({
+      body: text,
+      headers: savedHeaders,
+      size: text.length,
+      // The history only has the text of a stream.
+      ...(isStream(savedHeaders) && { events: parseSseBody(text) }),
+    }),
+    [text, savedHeaders],
+  )
+  const view = bodyView(shown, formatted, chosen[tab])
+  // For the keys that scroll. After the dialog, which focuses its first button.
+  // Also when the view changes, which removes what had the focus.
+  useEffect(() => {
+    setCopied(undefined)
+    const scroll = content.current!.querySelector<HTMLElement>(
+      ".scroll, .cm-scroller",
+    )
+    ;(scroll ?? content.current!).focus()
+  }, [key, saved.loading, view.list])
+  const copy = (text: string) =>
+    navigator.clipboard.writeText(text).then(
+      () => setCopied("response_copy_body"),
+      () => setCopied(undefined),
+    )
+  const tabText: TabText | undefined =
+    tab === "Headers" && headers.length
+      ? { what: "headers", text: () => tableText(headers) }
+      : tab === "Results" && results.length
+        ? { what: "results", text: () => resultsText(results) }
+        : tab === "Network" && entry.network?.length
+          ? { what: "network details", text: () => networkText(entry) }
+          : undefined
+  const actions: ResponseActions = {
+    view,
+    isRequest: tab === "Request",
+    tab: tabText,
+    copied,
+    run: {
+      copy: () => void copy(text),
+      copyTab: () => void copy(tabText!.text()),
+      switchView: () => setChosen({ ...chosen, [tab]: view.other !== "raw" }),
+      // Only a response that was just received has a file.
+      save: () => {},
+      open: () => {},
+      copyDetails: () => {},
+    },
+    withKey,
+  }
   const turn = (step: number) => () =>
     setTab(TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]!)
 
-  const savedHeaders = (tab === "Response" && response?.headers) || {}
   const body = saved.error ? (
     <p className="error">{saved.error}</p>
   ) : tab === "Request" && requestBodyNotSaved(request) ? (
     <p className="empty">The request body was not saved.</p>
   ) : tab === "Response" && response?.bodyKind === "binary" ? (
     <p className="empty">The binary body was not kept.</p>
-  ) : saved.text ? (
+  ) : text ? (
     <>
       {source?.bodyTruncated && (
         <p className="warning">This body was cut off when it was saved.</p>
       )}
-      <ResponseBody
-        // Its scrolling and folds belong to one body.
-        key={key}
-        text={formatBody(saved.text, savedHeaders) ?? saved.text}
-        raw={saved.text}
-        headers={savedHeaders}
-        label={`Saved ${tab.toLowerCase()} body`}
-      />
+      {view.list ? (
+        <StreamList
+          key={key}
+          response={shown}
+          actions={actions}
+          live={false}
+          complete={!entry.cancelled && !source?.bodyTruncated}
+        />
+      ) : (
+        <>
+          <ResponseBody
+            // Its scrolling and folds belong to one body.
+            key={key}
+            text={view.text!}
+            raw={text}
+            headers={savedHeaders}
+            label={`Saved ${tab.toLowerCase()} body`}
+          />
+          <BodyActions
+            response={shown}
+            actions={actions}
+            onSearch={() => searchEditor(content.current!)}
+          />
+        </>
+      )}
     </>
   ) : saved.loading ? null : (
     <p className="empty">The {tab.toLowerCase()} has no body.</p>
@@ -148,48 +205,26 @@ export function EntryDialog({
         arrowdown: () => onOlder?.(),
         arrowleft: turn(-1),
         arrowright: turn(1),
-        h: copyHeaders,
-        b: copyBody,
       }}
       note={
-        <>
-          <div>
-            <button
-              type="button"
-              className="btn"
-              disabled={!onNewer}
-              onClick={onNewer}
-            >
-              <kbd>↑</kbd>Newer
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!onOlder}
-              onClick={onOlder}
-            >
-              <kbd>↓</kbd>Older
-            </button>
-          </div>
+        <div>
           <button
             type="button"
             className="btn"
-            disabled={tab !== "Headers" || !headers.length}
-            onClick={copyHeaders}
+            disabled={!onNewer}
+            onClick={onNewer}
           >
-            <kbd>H</kbd>
-            {copied === "headers" ? "Copied" : "Copy headers"}
+            <kbd>↑</kbd>Newer
           </button>
           <button
             type="button"
             className="btn"
-            disabled={!saved.text}
-            onClick={copyBody}
+            disabled={!onOlder}
+            onClick={onOlder}
           >
-            <kbd>B</kbd>
-            {copied === "body" ? "Copied" : "Copy body"}
+            <kbd>↓</kbd>Older
           </button>
-        </>
+        </div>
       }
     >
       <div className="summary">
@@ -222,6 +257,7 @@ export function EntryDialog({
         value={tab}
         onChange={setTab}
         badges={{
+          Headers: response && Object.keys(response.headers).length,
           Results: resultsBadge(results, entryResultsStatus(entry)),
         }}
       />
@@ -249,6 +285,7 @@ export function EntryDialog({
         ) : (
           body
         )}
+        <TabActions actions={actions} />
       </div>
     </Dialog>
   )

@@ -3,7 +3,12 @@ import type { SendResult } from "../backend/noodle"
 import { bodyView, PREVIEW_LIMIT } from "./bodyView"
 
 const response = (more: object) =>
-  ({ size: 10, body: "", ...more }) as unknown as SendResult["response"]
+  ({
+    size: 10,
+    body: "",
+    headers: {},
+    ...more,
+  }) as unknown as SendResult["response"]
 const file = { preview: "pdf" }
 
 it("shows a small file, and a large one only when asked", () => {
@@ -41,6 +46,17 @@ it("switches a text between formatted and raw", () => {
     preview: false,
     text: "[1]",
     other: "formatted",
+  })
+})
+
+it("switches a stream between its list and its raw text", () => {
+  const headers = { "content-type": "text/event-stream" }
+  const stream = response({ body: "data: 1\n\n", headers })
+  expect(bodyView(stream)).toMatchObject({ list: true, other: "raw" })
+  expect(bodyView(stream, undefined, false)).toMatchObject({
+    list: false,
+    text: "data: 1\n\n",
+    other: "list",
   })
 })
 

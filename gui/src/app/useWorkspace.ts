@@ -14,7 +14,7 @@ import {
 import { useEnvironments } from "../environments/useEnvironments"
 import { allRequests, ancestors, parentPath } from "../requests/tree"
 import { urlPatch } from "../requests/UrlField"
-import type { Sending } from "../response/ResponsePane"
+import { receive, type Sending } from "../response/sending"
 
 export interface Open extends OpenRequest {
   draft: Request
@@ -257,8 +257,10 @@ export function useWorkspace(
         request: current.draft,
         ...(environment && { environment }),
       },
-      ({ status, bytes }) =>
-        update(key, () => ({ sending: { id, status, bytes } })),
+      (progress) =>
+        update(key, ({ sending = { id } }) => ({
+          sending: receive(sending, progress),
+        })),
     )
     setNotice(undefined)
     update(key, () => ({

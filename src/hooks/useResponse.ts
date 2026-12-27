@@ -14,24 +14,13 @@ import type { CollectionCookieJar } from "../cookies"
 import { startSend, type SendState, type SendStream } from "../ui/sendState"
 import type { BodyProgress } from "../requests/send"
 import type { SseEvent } from "../schema"
-import { STREAM_EVENT_LIMIT, STREAM_RETAIN_LIMIT } from "../executionBounds"
-import {
-  classifyResponseBody,
-  parsedResponseContentType,
-} from "../responseBody"
+import { STREAM_RETAIN_LIMIT } from "../executionBounds"
+import { createLiveBody, livePublishMs } from "../liveBody"
 import type { ResponseExecutionResults } from "../executionResults"
 import { RunScope } from "../runScope"
 import { persistResponseCaptures, persistScriptChanges } from "../app/services"
 import type { RedactionSecret } from "../secrets/redact"
 import { executeRequestLifecycle } from "../requestLifecycle"
-
-// Live flushes start at 100 ms and slow to 1 s as the text grows, bounding re-render cost.
-const STREAM_PUBLISH_MS = 100
-const streamPublishMs = (stream: SendStream) =>
-  Math.min(
-    1000,
-    STREAM_PUBLISH_MS + Math.floor((stream.text?.length ?? 0) / 10_000),
-  )
 
 type CachedResult =
   | {
@@ -223,12 +212,11 @@ async function runSend(
         : prev,
     )
   }
-  // Throttled live body: publish at most every STREAM_PUBLISH_MS, always including the latest progress.
+  // Throttled live body: publish at most every livePublishMs, always including the latest progress.
   let streamTimer: ReturnType<typeof setTimeout> | undefined
   let streamDirty = false
   let stream: SendStream | undefined
-  let decoder: TextDecoder | undefined
-  let textDecided = false
+  const readLive = createLiveBody()
   const events: SseEvent[] = []
   const flushStream = () => {
     if (!stream || latestSignalsRef.current.get(req.id) !== signal) return
@@ -255,7 +243,7 @@ async function runSend(
         streamDirty = false
         publishStream()
       },
-      stream ? streamPublishMs(stream) : STREAM_PUBLISH_MS,
+      livePublishMs(stream?.text?.length ?? 0),
     )
   }
   const onBodyProgress = (progress: BodyProgress) => {
@@ -273,42 +261,9 @@ async function runSend(
         cookies: progress.cookies,
         ...(progress.events && { events }),
       }
-    // Classify like the settled response: by a usable Content-Type at once,
-    // otherwise by sniffing the first bytes as a stream prefix.
-    if (
-      !textDecided &&
-      (progress.chunk.byteLength || parsedResponseContentType(progress.headers))
-    ) {
-      textDecided = true
-      if (
-        classifyResponseBody(progress.chunk, progress.headers, true) === "text"
-      ) {
-        decoder = new TextDecoder()
-        stream.text = ""
-      }
-    }
-    // Live text keeps at most STREAM_RETAIN_LIMIT bytes, also for responses the
-    // transport does not cap (with Content-Length). The settled response replaces it.
-    const room =
-      STREAM_RETAIN_LIMIT - (progress.bytes - progress.chunk.byteLength)
-    if (decoder && !stream.truncated && room > 0) {
-      const chunk = progress.chunk.subarray(0, room)
-      if (chunk.byteLength)
-        stream.text += decoder.decode(chunk, { stream: true })
-      // Retention ends here, so bytes held for an incomplete sequence are flushed.
-      if (progress.truncated || progress.chunk.byteLength >= room)
-        stream.text += decoder.decode()
-    }
-    // A chunk that reaches a cap also reports events the response does not retain.
-    if (progress.events && !stream.truncated)
-      for (const event of progress.events.slice(
-        0,
-        Math.min(
-          progress.retainedEvents ?? progress.events.length,
-          STREAM_EVENT_LIMIT - events.length,
-        ),
-      ))
-        events.push(event)
+    const added = readLive(progress)
+    if (added.text !== undefined) stream.text = (stream.text ?? "") + added.text
+    for (const event of added.events) events.push(event)
     stream.bytes = progress.bytes
     stream.truncated = progress.truncated
     publishStream()

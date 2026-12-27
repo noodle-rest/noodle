@@ -1,5 +1,6 @@
 import { formatJson } from "../../../src/lang/formatJson"
 import { bodyFiletype } from "../../../src/ui/format"
+import { isStream } from "./stream"
 
 /** Larger bodies stay as they are, without colors. */
 const FORMAT_LIMIT = 5 * 1024 * 1024
@@ -37,6 +38,8 @@ function formattedLength(json: string) {
 
 /** The body with line breaks and indentation, or nothing when that changes nothing. */
 export function formatBody(text: string, headers: Record<string, string>) {
+  // NDJSON keeps one value on each line, also when it has only one.
+  if (isStream(headers)) return
   const language = bodyLanguage(text, headers)
   if (!language) return
   if (language === "json" && formattedLength(text) > longest(text)) return

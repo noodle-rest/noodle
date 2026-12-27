@@ -799,12 +799,21 @@ function redactSseEvents(
   events: readonly SseEvent[],
   secretValues: readonly RedactionSecret[],
 ): SseEvent[] {
-  return events.map((event) => ({
-    ...event,
-    event: redactKnownSecrets(event.event, secretValues),
-    id: redactKnownSecrets(event.id, secretValues),
-    data: redactKnownSecrets(event.data, secretValues),
-  }))
+  // Every event repeats the last id, so a long one must not be read and copied each time.
+  let id = ""
+  let redactedId = ""
+  return events.map((event) => {
+    if (event.id !== id) {
+      id = event.id
+      redactedId = redactKnownSecrets(id, secretValues)
+    }
+    return {
+      ...event,
+      event: redactKnownSecrets(event.event, secretValues),
+      id: redactedId,
+      data: redactKnownSecrets(event.data, secretValues),
+    }
+  })
 }
 
 function withScriptResults(

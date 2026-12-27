@@ -46,6 +46,22 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
         setJumping(false)
       return
     }
+    // A dialog can have the button of an action, such as an entry of the timeline.
+    const open = document.querySelector("dialog[open]")
+    const control = actionNames
+      .filter((name) => open && keys[name].includes(pressed!))
+      .map((name) =>
+        open!.querySelector<HTMLElement>(`[data-action="${name}"]`),
+      )
+      .find((it) => it)
+    if (control) {
+      event.preventDefault()
+      // Its text must not get the key too.
+      event.stopPropagation()
+      control.click()
+      if (control.matches("input")) control.focus()
+      return
+    }
     const matches = actionNames.filter(
       (name) =>
         keys[name].includes(pressed!) && (works[name]?.(typing) ?? true),
@@ -53,7 +69,7 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     // A key of the selected row goes first: Ctrl+T also opens the themes.
     const name = matches.find((name) => works[name]) ?? matches[0]
     if (!name) {
-      if (document.querySelector("dialog[open]")) return
+      if (open) return
       if (event.key === "Escape" && !typing && notice?.error)
         setNotice(undefined)
       else if (
@@ -70,7 +86,7 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
       return
     }
     // Any dialog, palette, or menu, also the list of a Select.
-    if (document.querySelector("dialog[open]")) {
+    if (open) {
       if (dialog !== "shortcuts" || name !== "help_toggle") return
       event.preventDefault()
       return setDialog(null)

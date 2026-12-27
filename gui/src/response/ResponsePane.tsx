@@ -1,17 +1,22 @@
 import { Send, TriangleAlert } from "lucide-react"
 import { useRef, type ReactNode } from "react"
+import { STREAM_EVENT_LIMIT } from "../../../src/executionBounds"
+import { responseContentType } from "../../../src/responseBody"
 import { formatSize, formatTransferSize } from "../../../src/ui/format"
 import type { SendResult } from "../backend/noodle"
 import { Tabs } from "../components/Tabs"
 import { keyLabel } from "../keyboard/keys"
 import { Cookies } from "./Cookies"
-import { BodyActions, type ResponseActions } from "./BodyActions"
+import { BodyActions, TabActions, type ResponseActions } from "./BodyActions"
 import { FileBody } from "./FileBody"
 import { HeaderTable, pairs } from "./HeaderTable"
 import { Network } from "./Network"
 import { ResponseBody } from "./ResponseBody"
 import { resultGroups, Results, resultsBadge } from "./Results"
-import { spaced } from "./units"
+import type { Sending } from "./sending"
+import { isStream } from "./stream"
+import { StreamList } from "./StreamList"
+import { elapsed, spaced } from "./units"
 import { Status } from "./Status"
 import { Timeline, useHistory } from "./Timeline"
 
@@ -31,12 +36,6 @@ export const RESPONSE_JUMPS: Record<ResponseTab, string> = {
   Timeline: "l",
   Cookies: "k",
   Results: "i",
-}
-
-export interface Sending {
-  id: number
-  status?: number
-  bytes?: number
 }
 
 export function ResponsePane({
@@ -67,7 +66,8 @@ export function ResponsePane({
   onSend: () => void
   onEnvironment: () => void
 }) {
-  const response = result?.response
+  const partial = sending?.response
+  const response = partial ?? result?.response
   const error = failure ?? result?.error
   const cancelled = result?.status === "cancelled"
   const results = resultGroups(result?.execution)
@@ -78,6 +78,8 @@ export function ResponsePane({
     badges.current = {
       Headers: response && Object.keys(response.headers).length,
       Timeline: history.entries?.length,
+      Cookies:
+        (response?.cookies?.length ?? 0) + (response?.sentCookies?.length ?? 0),
       Results: resultsBadge(results, result?.executionStatus),
     }
   const showsText =
@@ -109,19 +111,27 @@ export function ResponsePane({
           badges={badges.current}
         />
         <div className="status" role="status">
-          {sending?.status !== undefined ? (
+          {partial ? (
             <>
-              <Status code={sending.status} />
-              <span>Receiving {spaced(formatSize(sending.bytes ?? 0))}</span>
+              <Status code={partial.status} text={partial.statusText} />
+              <span>
+                <i className="live" />
+                Receiving {spaced(formatSize(sending.bytes ?? 0))}
+              </span>
             </>
           ) : response ? (
             <>
               <Status code={response.status} text={response.statusText} />
               <span>
                 {spaced(formatTransferSize(response.size, response.transfer))}{" "}
-                <span>in</span> {Math.round(response.timeMs)} ms
+                <span>in</span> {elapsed(response.timeMs)}
               </span>
-              {cancelled && <span className="warning">Cancelled</span>}
+              {cancelled ? (
+                <span className="warning">Cancelled</span>
+              ) : (
+                responseContentType(response.headers) ===
+                  "text/event-stream" && <span className="closed">Closed</span>
+              )}
             </>
           ) : null}
         </div>
@@ -138,7 +148,11 @@ export function ResponsePane({
       ))}
       {showsText && response.bodyTruncated && (
         <p className="warning">
-          Only the first {formatSize(response.size)} are shown.
+          Only the first{" "}
+          {(response.events?.length ?? 0) >= STREAM_EVENT_LIMIT
+            ? `${STREAM_EVENT_LIMIT.toLocaleString("en-US")} events`
+            : spaced(formatSize(response.size))}{" "}
+          are shown. To save all of it: <code>noodle request run --output</code>
         </p>
       )}
       {tab === "Timeline" ? (
@@ -147,11 +161,16 @@ export function ResponsePane({
           id={id}
           history={history}
           environmentColor={environmentColor}
+          withKey={responseActions.withKey}
         />
       ) : tab === "Results" ? (
         <Results groups={results} />
       ) : tab === "Network" ? (
-        <Network result={result} empty={nothingYet} />
+        // Its times come with the end of the response.
+        <Network
+          result={partial ? { network: partial.network } : result}
+          empty={nothingYet}
+        />
       ) : !response ? (
         error ? (
           <div className="empty" role="alert">
@@ -190,18 +209,31 @@ export function ResponsePane({
               response={response}
               view={responseActions.view}
             />
+          ) : responseActions.view.list ? (
+            <StreamList
+              response={response}
+              actions={responseActions}
+              live={!!partial}
+              complete={!partial && !cancelled && !response.bodyTruncated}
+            />
           ) : (
             <ResponseBody
               text={responseActions.view.text!}
               raw={response.body}
               headers={response.headers}
+              follow={!!partial && isStream(response.headers)}
             />
           )}
-          <BodyActions response={response} actions={responseActions} />
+          {!responseActions.view.list && (
+            <BodyActions response={response} actions={responseActions} />
+          )}
         </>
+      ) : partial ? (
+        nothingYet
       ) : (
         <p className="empty">The response has no body.</p>
       )}
+      <TabActions actions={responseActions} />
     </section>
   )
 }

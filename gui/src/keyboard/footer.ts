@@ -55,6 +55,10 @@ export function footerHints(state: {
   }
   /** The other way to show the body, when there is one. */
   otherView?: string
+  /** Whether the response shows as a list of messages. */
+  list?: boolean
+  /** Whether another tab of the response has something to copy. */
+  otherTab?: boolean
   overlay: boolean
   jumping: boolean
 }): { left: Hint[]; right: Hint[] } {
@@ -121,8 +125,10 @@ function requestHints(state: State): Hint[] {
   // Send is on the button in the URL bar.
   if (pane === "url") return []
   if (pane === "response") {
-    if (focus === "row") return [{ key: ENTER, word: "open" }]
+    const open = { key: ENTER, word: "open" }
     const { file, otherView } = state
+    if (state.otherTab) return [hint("response_copy_body", "copy")]
+    if (focus === "row" && !state.responseText) return [open]
     const view = otherView ? [hint("response_body_view", otherView)] : []
     const save = [
       ...(file?.complete ? [hint("response_save_file", "save file")] : []),
@@ -141,7 +147,11 @@ function requestHints(state: State): Hint[] {
     return [
       ...(focus === "search"
         ? [{ key: "Esc", word: "close filter" }]
-        : [...view, fold, hint("response_query", "filter")]),
+        : [
+            ...view,
+            ...(focus === "row" ? [open] : state.list ? [] : [fold]),
+            hint("response_query", "filter"),
+          ]),
       hint("response_copy_body", "copy"),
       ...save,
     ]

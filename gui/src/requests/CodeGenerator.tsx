@@ -4,6 +4,7 @@ import { HASH_COMMENT_TARGETS } from "../../../src/ui/overlays/codeKeywords"
 import { CodeEditor } from "../editor/CodeEditor"
 import { Select } from "../components/controls"
 import { Dialog } from "../components/Dialog"
+import { useCopied } from "../components/useCopied"
 import { call } from "../backend/noodle"
 
 /** Shows the request, with its unsaved changes, as client code. */
@@ -28,7 +29,7 @@ export function CodeGenerator({
   const [ready, setReady] = useState(false)
   const [error, setError] = useState("")
   /** The code that was copied last. */
-  const [copied, setCopied] = useState<string>()
+  const [copied, setCopied] = useCopied<string>()
   const { language, library } = chosen
   const { clients = [] } = languages.find(({ key }) => key === language) ?? {}
   const values = fill ? environment : undefined

@@ -50,9 +50,11 @@ import {
 } from "../filestore"
 import { lang } from "../lang"
 import { isExternalScriptSource } from "../lang/scriptSource"
+import { createLiveBody, livePublishMs } from "../liveBody"
 import { takeSystemProxyFromEnv } from "../proxy"
 import { validateId, validateRequestBasename } from "../requestId"
 import { replaceFile } from "../replaceFile"
+import type { BodyProgress } from "../requests/send"
 import { executeRequestLifecycle } from "../requestLifecycle"
 import {
   binaryCopyError,
@@ -71,6 +73,7 @@ import type {
   Request,
   Response,
   SecretStatus,
+  SseEvent,
   TimelineBodyRef,
 } from "../schema"
 import { validateScriptSyntax, type ScriptPhase } from "../preRequestScript"
@@ -115,16 +118,34 @@ import {
   tlsPolicyFor,
 } from "./services"
 
-const PROGRESS_MS = 200
-
 /** A `$` in the name of a file is not a variable. */
 const literalPath = (path: string) => path.replaceAll("$", "$$$$")
 
+/** What arrived of a response since the last report. */
 export type ServeEvent = {
   event: "progress"
   id: number
-  status: number
+  /** Only in the first report, which comes with the headers. */
+  head?: Pick<
+    Response,
+    | "status"
+    | "statusText"
+    | "headers"
+    | "sentHeaders"
+    | "sentCookies"
+    | "cookies"
+    | "network"
+  > & { contentType: string }
+  /** The size of all that arrived. */
   bytes: number
+  /** The size of what is kept of it. */
+  size: number
+  /** New text; undefined for a binary body, and until its kind is known. */
+  text?: string
+  /** New events of an event stream. */
+  events: SseEvent[]
+  /** Whether the limit was reached, after which only the size still grows. */
+  truncated: boolean
 }
 
 /** A body that can be saved. Its bytes stay in noodle until the request is sent again. */
@@ -384,6 +405,57 @@ export function createServer(emit: (event: ServeEvent) => void) {
     const sentAt = Date.now()
     const warnings: string[] = []
     let cookieAccess: Awaited<ReturnType<typeof cookieJarFor>> | undefined
+    let network: NetworkEvent[] = []
+    const readLive = createLiveBody()
+    let textLength = 0
+    let size = 0
+    let isCut = false
+    let unsent: ServeEvent | undefined
+    let reportTimer: ReturnType<typeof setTimeout> | undefined
+    // What arrives during the wait is reported after it, so that a stream that
+    // pauses never leaves its last part out.
+    const report = () => {
+      reportTimer = undefined
+      if (!unsent) return
+      const message = unsent
+      unsent = undefined
+      emit(message)
+      reportTimer = setTimeout(report, livePublishMs(textLength))
+    }
+    const onBodyProgress = (progress: BodyProgress) => {
+      const { text, events } = readLive(progress)
+      const { status, statusText, headers, bytes, truncated } = progress
+      const isFirst = progress.chunks === 0
+      if (!isCut) size = Math.min(bytes, STREAM_RETAIN_LIMIT)
+      isCut = truncated
+      unsent ??= {
+        event: "progress",
+        id,
+        ...(isFirst && {
+          head: {
+            status,
+            statusText,
+            headers,
+            contentType: responseContentType(headers),
+            sentHeaders: progress.sentHeaders,
+            sentCookies: progress.sentCookies,
+            cookies: progress.cookies,
+            network,
+          },
+        }),
+        bytes,
+        size,
+        events: [],
+        truncated,
+      }
+      unsent.bytes = bytes
+      unsent.size = size
+      unsent.truncated = truncated
+      if (text !== undefined) unsent.text = (unsent.text ?? "") + text
+      for (const event of events) unsent.events.push(event)
+      textLength += text?.length ?? 0
+      if (!reportTimer) report()
+    }
     try {
       const root = await requireCollectionRoot(params.dir)
       validateId(request.id)
@@ -400,7 +472,6 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const tlsPolicy = await tlsPolicyFor(root, settings, false)
       cookieAccess = await cookieJarFor(root, settings, getNoodleConfigDir())
       const runScope = new RunScope()
-      let reportedAt = 0
       const lifecycle = await executeRequestLifecycle({
         request,
         runScope,
@@ -427,13 +498,14 @@ export function createServer(emit: (event: ServeEvent) => void) {
           collectionDir: root,
           oauthMode: "interactive",
           maxStreamBytes: STREAM_RETAIN_LIMIT,
-          onBodyProgress: ({ status, bytes }) => {
-            if (Date.now() - reportedAt < PROGRESS_MS) return
-            reportedAt = Date.now()
-            emit({ event: "progress", id, status, bytes })
+          onNetworkEvent: (events) => {
+            network = events
           },
+          onBodyProgress,
         },
       })
+      // The answer has all of it.
+      clearTimeout(reportTimer)
       const response =
         lifecycle.status === "error" ? undefined : lifecycle.response
       const { execution } = lifecycle
@@ -502,6 +574,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
         warnings,
       }
     } finally {
+      clearTimeout(reportTimer)
       // Closing writes the jar, so its warnings are complete only afterwards.
       await closeCookieJar(cookieAccess?.jar)
       warnings.push(
