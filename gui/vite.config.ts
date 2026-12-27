@@ -12,6 +12,8 @@ export default defineConfig({
     alias: {
       "@opentui/core": stub,
       bun: stub,
+      // sax only needs it for streams of its own.
+      stream: stub,
       "node:net": stub,
       "node:crypto": stub,
       "node:util": stub,

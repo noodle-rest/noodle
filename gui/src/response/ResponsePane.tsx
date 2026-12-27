@@ -16,6 +16,7 @@ import { resultGroups, Results, resultsBadge } from "./Results"
 import type { Sending } from "./sending"
 import { isStream } from "./stream"
 import { StreamList } from "./StreamList"
+import { VisualBody } from "./VisualBody"
 import { elapsed, spaced } from "./units"
 import { Status } from "./Status"
 import { Timeline, useHistory } from "./Timeline"
@@ -66,6 +67,7 @@ export function ResponsePane({
   onSend: () => void
   onEnvironment: () => void
 }) {
+  const { view, query } = responseActions
   const partial = sending?.response
   const response = partial ?? result?.response
   const error = failure ?? result?.error
@@ -203,13 +205,10 @@ export function ResponsePane({
       ) : response.file || response.body ? (
         <>
           {response.file?.details ? (
-            <FileBody
-              dir={dir}
-              id={id}
-              response={response}
-              view={responseActions.view}
-            />
-          ) : responseActions.view.list ? (
+            <FileBody dir={dir} id={id} response={response} view={view} />
+          ) : view.visual ? (
+            <VisualBody response={response} actions={responseActions} />
+          ) : view.list ? (
             <StreamList
               response={response}
               actions={responseActions}
@@ -218,13 +217,17 @@ export function ResponsePane({
             />
           ) : (
             <ResponseBody
-              text={responseActions.view.text!}
-              raw={response.body}
+              text={query?.text ?? view.text!}
+              raw={query?.text ?? response.body}
               headers={response.headers}
-              follow={!!partial && isStream(response.headers)}
+              follow={
+                !!partial &&
+                query?.text === undefined &&
+                isStream(response.headers)
+              }
             />
           )}
-          {!responseActions.view.list && (
+          {!view.list && !view.visual && (
             <BodyActions response={response} actions={responseActions} />
           )}
         </>

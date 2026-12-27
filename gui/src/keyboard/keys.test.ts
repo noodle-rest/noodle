@@ -1,5 +1,6 @@
 import { expect, it } from "bun:test"
-import { appKeys, keyLabel, pressedKey } from "./keys"
+import { bindingDefaults } from "../../../src/ui/keybind"
+import { actionNames, appKeys, keyLabel, pressedKey } from "./keys"
 
 const press = (key: string, code: string, held = "") => ({
   key,
@@ -33,6 +34,13 @@ it("uses the changed keys of keybinds.yml before its own", () => {
     request_clone: [],
     env_clone: ["ctrl+k"],
   })
+})
+
+it("has the same default keys as the terminal app", () => {
+  const keys = appKeys({})
+  const defaults = bindingDefaults()
+  for (const name of actionNames)
+    expect([name, ...keys[name]]).toEqual([name, defaults[name]])
 })
 
 it("reads key presses and leaves typing alone", () => {

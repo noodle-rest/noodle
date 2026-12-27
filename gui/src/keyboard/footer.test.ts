@@ -68,6 +68,9 @@ it("shows what the focused place can do", () => {
   expect(left({ ...response, list: true, focus: "row" })).toBe(
     "open, filter, copy",
   )
+  expect(left({ ...response, otherView: "visual", otherFormat: "raw" })).toBe(
+    "visual, raw, fold, filter, copy",
+  )
   expect(left({ ...response, otherView: "preview" })).toBe(
     "preview, fold, filter, copy",
   )

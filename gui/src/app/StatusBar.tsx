@@ -42,7 +42,9 @@ export function StatusBar({
         ? { ...response.file, saved: !!saved, isText: !!response.body }
         : undefined,
     otherView: inBody ? view.other : undefined,
-    list: view.list,
+    otherFormat:
+      inBody && app.responseActions.run.switchFormat ? view.format : undefined,
+    list: view.list || view.visual,
     otherTab: !!tab,
     overlay: !!(picker || dialog || menuAt),
     jumping,

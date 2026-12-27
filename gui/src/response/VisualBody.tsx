@@ -1,0 +1,361 @@
+import { ChevronRight, Funnel } from "lucide-react"
+import {
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react"
+import {
+  parseVisualBody,
+  visualSummary,
+  type VisualBody as Parsed,
+  type VisualNode,
+} from "../../../src/ui/responseVisual"
+import { BodyActions, type ResponseActions } from "./BodyActions"
+import { BodyFilter, matchCount } from "./BodyFilter"
+import type { ShownResponse } from "./bodyView"
+import { RowDetails } from "./RowDetails"
+import { topOf } from "./stream"
+import { spaced } from "./units"
+import { useRowsInView } from "./useRowsInView"
+import {
+  indentOf,
+  valueClass,
+  valueText,
+  visualRows,
+  type VisualRow,
+} from "./visualRows"
+
+/** The height of a closed row; .node in visual.css. */
+const VISUAL_ROW = 28
+/** The width of a character, and of what is beside the name and the value. */
+const CHAR = 7.9
+const BESIDE = 76
+/** How much of a text goes into a row; more does not fit in the widest window. */
+const SHOWN_LENGTH = 500
+
+const FILTER = "Filter names and values"
+
+interface State {
+  /** The open rows, with the height of what a long value shows. */
+  opened: ReadonlyMap<number, number>
+  selected?: number
+  /** Undefined while the filter is closed. */
+  filter?: string
+}
+interface Session {
+  id: number
+  body: string
+  parsed: Parsed
+  state: State
+}
+
+/** What was open in each response, by its headers, for when it shows again. */
+const sessions = new WeakMap<object, Session>()
+let lastId = 0
+
+function sessionOf({ body, headers }: ShownResponse): Session {
+  const saved = sessions.get(headers)
+  if (saved?.body === body) return saved
+  const parsed = parseVisualBody(body)
+  const opened = new Map(parsed.kind === "success" ? [[parsed.root.id, 0]] : [])
+  const session = { id: ++lastId, body, parsed, state: { opened } }
+  sessions.set(headers, session)
+  return session
+}
+
+/** JSON or XML as rows that open, and the items of a list as a table. */
+export function VisualBody({
+  response,
+  actions,
+}: {
+  response: ShownResponse
+  actions: ResponseActions
+}) {
+  const session = sessionOf(response)
+  const { parsed } = session
+  if (parsed.kind === "success")
+    return (
+      <VisualTree
+        key={session.id}
+        root={parsed.root}
+        session={session}
+        response={response}
+        actions={actions}
+      />
+    )
+  return (
+    <>
+      <p className="empty">{parsed.message}</p>
+      <BodyActions response={response} actions={actions} />
+    </>
+  )
+}
+
+function VisualTree({
+  root,
+  session,
+  response,
+  actions,
+}: {
+  root: VisualNode
+  session: Session
+  response: ShownResponse
+  actions: ResponseActions
+}) {
+  const isJson = !response.body.trimStart().startsWith("<")
+  const [state, setState] = useState(session.state)
+  useEffect(() => {
+    session.state = state
+  }, [session, state])
+  const { opened, selected, filter } = state
+  const change = (next: Partial<State>) =>
+    setState((before) => ({ ...before, ...next }))
+
+  const needle = useDeferredValue((filter ?? "").trim().toLowerCase())
+  /** What was opened and closed since this filter. */
+  const [turned, setTurned] = useState<ReadonlyMap<number, boolean>>(new Map())
+  const { rows, matches } = useMemo(
+    () => visualRows(root, new Set(opened.keys()), needle, turned),
+    [root, opened, needle, turned],
+  )
+  const open = useMemo(
+    () =>
+      rows.flatMap(({ node }, row) => {
+        const height = node.kind === "value" && opened.get(node.id)
+        return height ? [[row, height] as const] : []
+      }),
+    [rows, opened],
+  )
+  const { list, view, measure, reveal, total, from, to, steps } = useRowsInView(
+    rows.length,
+    open,
+    VISUAL_ROW,
+  )
+
+  const canOpen = ({ node, depth }: VisualRow) => {
+    if (node.kind !== "value") return node.children.length > 0
+    if (node.large || opened.has(node.id)) return true
+    // The name takes at most 40% of the row.
+    const name = Math.min(node.label.length * CHAR, view.width * 0.4)
+    const value = node.value.length * CHAR
+    return indentOf(depth) + name + value + BESIDE > view.width
+  }
+  /** The value that was just opened, until all of it is in view. */
+  const unread = useRef<number>(undefined)
+  const toggle = (row: VisualRow) => {
+    const { node, isOpen } = row
+    change({ selected: node.id })
+    if (!canOpen(row)) return
+    if (needle && node.kind !== "value")
+      return setTurned(new Map(turned).set(node.id, !isOpen))
+    const next = new Map(opened)
+    if (!next.delete(node.id)) next.set(node.id, 0)
+    unread.current = node.id
+    change({ opened: next })
+  }
+  const show = (row: number, id: number, height: number) => {
+    setState((before) =>
+      !before.opened.has(id) || before.opened.get(id) === height
+        ? before
+        : { ...before, opened: new Map(before.opened).set(id, height) },
+    )
+    if (unread.current !== id || !height) return
+    unread.current = undefined
+    reveal(row, height)
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    // Not the keys of an open value, whose text has a cursor.
+    if (event.target !== list.current || !rows.length) return
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    const at = rows.findIndex(({ node }) => node.id === selected)
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault()
+      if (at >= 0) toggle(rows[at]!)
+      return
+    }
+    const step = steps[event.key]
+    if (!step) return
+    event.preventDefault()
+    const next = Math.min(rows.length - 1, Math.max(0, at + step))
+    change({ selected: rows[next]!.node.id })
+    reveal(next)
+  }
+  const setFilter = (filter?: string) => {
+    change({ filter })
+    setTurned(new Map())
+    list.current!.scrollTo(0, 0)
+  }
+
+  return (
+    <>
+      <div className="stream">
+        <div
+          ref={list}
+          className="stream-list visual"
+          role="tree"
+          aria-label="Response values"
+          aria-activedescendant={
+            selected === undefined ? undefined : `value-${selected}`
+          }
+          // For the Tab key in a dialog; the panes handle that key themselves.
+          tabIndex={0}
+          onScroll={measure}
+          onKeyDown={onKeyDown}
+        >
+          <div style={{ height: total }}>
+            <div
+              style={{
+                transform: `translateY(${topOf(from, open, VISUAL_ROW)}px)`,
+              }}
+            >
+              {rows.slice(from, to).map((row, index) => (
+                <Row
+                  key={row.node.id}
+                  row={row}
+                  isJson={isJson}
+                  needle={needle}
+                  isSelected={row.node.id === selected}
+                  canOpen={canOpen(row)}
+                  isOpen={row.isOpen || opened.has(row.node.id)}
+                  onToggle={() => {
+                    list.current!.focus()
+                    toggle(row)
+                  }}
+                  onHeight={(height) => show(from + index, row.node.id, height)}
+                />
+              ))}
+            </div>
+          </div>
+          {!rows.length && (
+            <p className="empty">No name or value contains this text.</p>
+          )}
+        </div>
+      </div>
+      <BodyActions response={response} actions={actions}>
+        {filter === undefined ? (
+          <button
+            type="button"
+            className="icon-button"
+            data-action="response_query"
+            aria-label={FILTER}
+            title={actions.withKey(FILTER, "response_query")}
+            onClick={() => setFilter("")}
+          >
+            <Funnel size={14} />
+          </button>
+        ) : (
+          <BodyFilter
+            label={FILTER}
+            Icon={Funnel}
+            value={filter}
+            onChange={setFilter}
+            onLeave={() => list.current!.focus()}
+            onClose={() => {
+              setFilter(undefined)
+              list.current!.focus()
+            }}
+          >
+            {needle && matchCount(matches)}
+          </BodyFilter>
+        )}
+      </BodyActions>
+    </>
+  )
+}
+
+/** A text with what the filter found in it. */
+function Found({ text, needle }: { text: string; needle: string }) {
+  if (!needle) return text
+  const at = text.toLowerCase().indexOf(needle)
+  // What it found shows, also far into a long value.
+  const shown = at > 40 ? `…${text.slice(at - 8, at + SHOWN_LENGTH)}` : text
+  const literal = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  return shown
+    .slice(0, SHOWN_LENGTH)
+    .split(new RegExp(`(${literal})`, "gi"))
+    .map((part, index) => (index % 2 ? <mark key={index}>{part}</mark> : part))
+}
+
+function Row({
+  row: { node, depth, kept, cells },
+  isJson,
+  needle,
+  isSelected,
+  canOpen,
+  isOpen,
+  onToggle,
+  onHeight,
+}: {
+  row: VisualRow
+  isJson: boolean
+  needle: string
+  isSelected: boolean
+  canOpen: boolean
+  isOpen: boolean
+  onToggle: () => void
+  onHeight: (height: number) => void
+}) {
+  const isValue = node.kind === "value"
+  const value = (text: string, className?: string) => (
+    <code className={className}>
+      <Found
+        text={needle ? text : text.slice(0, SHOWN_LENGTH)}
+        needle={needle}
+      />
+    </code>
+  )
+  return (
+    <div
+      id={`value-${node.id}`}
+      role="treeitem"
+      aria-level={depth + 1}
+      aria-expanded={canOpen ? isOpen : undefined}
+      aria-selected={isSelected}
+      style={{ "--indent": `${indentOf(depth)}px` } as CSSProperties}
+    >
+      <div className="message node" onClick={onToggle}>
+        <ChevronRight size={12} className="chevron" />
+        <span className="name">
+          <Found text={node.label} needle={needle} />
+        </span>
+        {cells && !isOpen ? (
+          <span className="cells">
+            {cells.map(({ label, value: text }, index) => (
+              <span key={index}>
+                <i>
+                  <Found text={label} needle={needle} />
+                </i>{" "}
+                {value(text, valueClass(text, isJson))}
+              </span>
+            ))}
+          </span>
+        ) : (
+          value(
+            kept === undefined
+              ? node.large
+                ? spaced(node.large.placeholder)
+                : visualSummary(node)
+              : `[${kept} of ${node.children.length} items]`,
+            node.large
+              ? "large"
+              : isValue
+                ? valueClass(node.value, isJson)
+                : "summary",
+          )
+        )}
+      </div>
+      {isValue && isOpen && (
+        <RowDetails
+          text={valueText(node, isJson)}
+          label={node.label}
+          wrap
+          onHeight={onHeight}
+        />
+      )}
+    </div>
+  )
+}

@@ -235,7 +235,7 @@ test("switches JSON and XML between formatted and raw", async ({
     .response()
     .getByRole("button", { name: "Body", exact: true })
     .click()
-  await page.keyboard.press("m")
+  await page.keyboard.press("Meta+Alt+f")
   await expect(lines).toHaveText(["<a>", "  <b>1</b>", "  <c/>", "</a>"])
   // Copies what the server sent.
   await app.button("Copy body").click()

@@ -1,5 +1,6 @@
 import { Check, Search } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { filterItems, matchParts } from "./filterItems"
 import { useExit } from "./useExit"
 
@@ -82,8 +83,8 @@ export function Palette({
     onHighlight?.(shown[index])
   }
   const run = (item: PaletteItem) => {
-    // First, so that a command can open the next palette.
-    onClose()
+    // First, so that a command can open the next palette or move the focus.
+    flushSync(onClose)
     item.run()
   }
 

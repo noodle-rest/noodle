@@ -55,7 +55,9 @@ export function footerHints(state: {
   }
   /** The other way to show the body, when there is one. */
   otherView?: string
-  /** Whether the response shows as a list of messages. */
+  /** The other way to write the text of the body, when there is one. */
+  otherFormat?: string
+  /** Whether the response shows as a list of messages or values. */
   list?: boolean
   /** Whether another tab of the response has something to copy. */
   otherTab?: boolean
@@ -149,6 +151,9 @@ function requestHints(state: State): Hint[] {
         ? [{ key: "Esc", word: "close filter" }]
         : [
             ...view,
+            ...(state.otherFormat
+              ? [hint("editor_format", state.otherFormat)]
+              : []),
             ...(focus === "row" ? [open] : state.list ? [] : [fold]),
             hint("response_query", "filter"),
           ]),

@@ -23,11 +23,13 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
 const BASE64URL = /^[A-Za-z0-9_-]+={0,2}$/
 const DATA_URI = /^data:([^;,]*)(?:;[^;,]*)*?;base64,/i
 
+// The desktop app runs this in a browser, which has no Buffer.
 function sniffMime(payload: string): string | undefined {
-  const head = Buffer.from(payload.slice(0, 32), "base64")
+  const start = payload.slice(0, 32).replace(/-/g, "+").replace(/_/g, "/")
+  const head = Uint8Array.from(atob(start), (char) => char.charCodeAt(0))
   const image = responseImageFormat(head)
   if (image) return `image/${image}`
-  const ascii = head.subarray(0, 4).toString("latin1")
+  const ascii = String.fromCharCode(...head.subarray(0, 4))
   if (ascii === "%PDF") return "application/pdf"
   if (ascii === "PK\x03\x04") return "application/zip"
   if (head[0] === 0x1f && head[1] === 0x8b) return "application/gzip"
@@ -40,7 +42,7 @@ function sniffMime(payload: string): string | undefined {
 // alphanumeric ids stay plain strings and are saved as text.
 export function describeLargeValue(value: string): LargeValue | undefined {
   if (value.length <= LARGE_VALUE_LIMIT) return undefined
-  const size = Buffer.byteLength(value, "utf8")
+  const size = new TextEncoder().encode(value).length
   const dataUri = DATA_URI.exec(value.slice(0, 256))
   const payloadStart = dataUri?.[0].length ?? 0
   const payload = value.slice(payloadStart)

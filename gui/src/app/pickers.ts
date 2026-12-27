@@ -42,6 +42,7 @@ export function appPickers(app: AppState) {
     response,
     responseActions,
     responseTab,
+    searchPane,
   } = app
   const { theme, layout, collections } = settings
   const layoutLabel =
@@ -117,6 +118,26 @@ export function appPickers(app: AppState) {
             label: SWITCH_LABELS[view.other],
             shortcut: keyFor("response_body_view"),
             run: run.switchView,
+          },
+        ]
+      : []),
+    ...(view.format && run.switchFormat
+      ? [
+          {
+            label: SWITCH_LABELS[view.format],
+            // The key formats the request while its pane is the active one.
+            shortcut: app.inBody ? keyFor("editor_format") : undefined,
+            run: run.switchFormat,
+          },
+        ]
+      : []),
+    // The button of a JSON source opens JSONPath instead.
+    ...(responseActions.query && responseTab === "Body" && full !== "request"
+      ? [
+          {
+            label: "Search response text",
+            shortcut: app.inBody ? keyFor("request_find") : undefined,
+            run: () => searchPane(true),
           },
         ]
       : []),

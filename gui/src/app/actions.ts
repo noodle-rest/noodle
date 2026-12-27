@@ -133,7 +133,7 @@ export function appActions(app: AppState) {
     request_find: (target) => {
       const editor = target.closest<HTMLElement>(".editor")
       if (editor) searchEditor(editor.parentElement!)
-      else if (bodyText) searchPane()
+      else if (bodyText) searchPane(true)
       else if (collection) setPicker("requests")
     },
     collection_switcher: () => setPicker("collections"),
@@ -174,7 +174,11 @@ export function appActions(app: AppState) {
     request_delete: () => current && !current.sending && setDialog("delete"),
     // Only a JSON body and a script have this button.
     editor_format: () =>
-      document.querySelector<HTMLElement>('[data-action="format"]')?.click(),
+      inBody && responseActions.view.format
+        ? responseActions.run.switchFormat?.()
+        : document
+            .querySelector<HTMLElement>('[data-action="format"]')
+            ?.click(),
     response_copy_body: responseActions.tab
       ? responseActions.run.copyTab
       : responseActions.run.copy,
@@ -182,7 +186,7 @@ export function appActions(app: AppState) {
     response_save_file: responseActions.run.save,
     response_open_file: responseActions.run.open,
     response_copy_metadata: responseActions.run.copyDetails,
-    response_query: searchPane,
+    response_query: () => searchPane(),
     browse_delete: () => revertRow(selectedRow()!),
     browse_toggle_form_type: () => {
       const index = formIndex(selectedRow()!)

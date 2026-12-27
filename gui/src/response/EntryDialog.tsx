@@ -18,7 +18,7 @@ import { useCopied } from "../components/useCopied"
 import { searchEditor } from "../editor/CodeEditor"
 import type { ActionName } from "../keyboard/keys"
 import { BodyActions, TabActions, type ResponseActions } from "./BodyActions"
-import { bodyView } from "./bodyView"
+import { bodyView, isRich } from "./bodyView"
 import { formatBody } from "./formatBody"
 import { HeaderTable, pairs, tableText } from "./HeaderTable"
 import { Network, networkText } from "./Network"
@@ -27,6 +27,8 @@ import { entryResults, Results, resultsBadge, resultsText } from "./Results"
 import { EntryStatus } from "./Status"
 import { isStream } from "./stream"
 import { StreamList } from "./StreamList"
+import { useJsonPath } from "./useJsonPath"
+import { VisualBody } from "./VisualBody"
 import type { TabText } from "./tabText"
 import { spaced } from "./units"
 
@@ -65,8 +67,10 @@ export function EntryDialog({
   const { request, response, error, envName } = entry
   const [tab, setTab] = useState<Tab>("Response")
   const [copied, setCopied] = useCopied<ActionName>()
-  /** For each body, whether its list or formatted text was chosen, or its raw text. */
+  /** For each body, whether its list or Visual view was chosen, or its text. */
   const [chosen, setChosen] = useState<Partial<Record<Tab, boolean>>>({})
+  /** The bodies whose text shows as it came. */
+  const [raw, setRaw] = useState<Partial<Record<Tab, boolean>>>({})
   const content = useRef<HTMLDivElement>(null)
   const key = `${entryKey(entry)} ${tab}`
   const results = entryResults(entry)
@@ -109,7 +113,16 @@ export function EntryDialog({
     }),
     [text, savedHeaders],
   )
-  const view = bodyView(shown, formatted, chosen[tab])
+  const view = bodyView(shown, {
+    formatted,
+    chosen: chosen[tab],
+    raw: raw[tab],
+  })
+  const isPart = !!entry.cancelled || !!source?.bodyTruncated
+  const query = useJsonPath(
+    view.list || view.visual ? undefined : shown,
+    isPart,
+  )
   // For the keys that scroll. After the dialog, which focuses its first button.
   // Also when the view changes, which removes what had the focus.
   useEffect(() => {
@@ -118,7 +131,7 @@ export function EntryDialog({
       ".scroll, .cm-scroller",
     )
     ;(scroll ?? content.current!).focus()
-  }, [key, saved.loading, view.list])
+  }, [key, saved.loading, view.list, view.visual])
   const copy = (text: string) =>
     navigator.clipboard.writeText(text).then(
       () => setCopied("response_copy_body"),
@@ -134,13 +147,18 @@ export function EntryDialog({
           : undefined
   const actions: ResponseActions = {
     view,
+    query,
     isRequest: tab === "Request",
     tab: tabText,
     copied,
     run: {
-      copy: () => void copy(text),
+      copy: () => void copy(query?.text ?? text),
       copyTab: () => void copy(tabText!.text()),
-      switchView: () => setChosen({ ...chosen, [tab]: view.other !== "raw" }),
+      switchView: () => setChosen({ ...chosen, [tab]: isRich(view.other) }),
+      switchFormat:
+        view.visual || query?.text !== undefined
+          ? undefined
+          : () => setRaw({ ...raw, [tab]: !raw[tab] }),
       // Only a response that was just received has a file.
       save: () => {},
       open: () => {},
@@ -168,15 +186,17 @@ export function EntryDialog({
           response={shown}
           actions={actions}
           live={false}
-          complete={!entry.cancelled && !source?.bodyTruncated}
+          complete={!isPart}
         />
+      ) : view.visual ? (
+        <VisualBody response={shown} actions={actions} />
       ) : (
         <>
           <ResponseBody
             // Its scrolling and folds belong to one body.
             key={key}
-            text={view.text!}
-            raw={text}
+            text={query?.text ?? view.text!}
+            raw={query?.text ?? text}
             headers={savedHeaders}
             label={`Saved ${tab.toLowerCase()} body`}
           />

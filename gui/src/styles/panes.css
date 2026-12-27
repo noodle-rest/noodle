@@ -210,6 +210,12 @@ small:has(> .s5) {
   --fill: color-mix(in srgb, var(--text) 13%, var(--background));
   color: var(--text);
 }
+.toolbar > button:disabled {
+  opacity: 1;
+}
+.toolbar > button:disabled > svg {
+  opacity: 0.35;
+}
 /* The last rows can scroll above it. */
 .pane:has(> .toolbar) {
   --body-controls: 62px;

@@ -1,4 +1,5 @@
 import {
+  Braces,
   Check,
   ClipboardList,
   CodeXml,
@@ -7,17 +8,23 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Funnel,
   List,
+  ListCollapse,
   Search,
   WandSparkles,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
 import type { ActionName } from "../keyboard/keys"
+import { BodyFilter, matchCount } from "./BodyFilter"
 import { SWITCH_LABELS, type BodyView, type ShownResponse } from "./bodyView"
 import type { TabText } from "./tabText"
+import type { BodyQuery } from "./useJsonPath"
 
 export interface ResponseActions {
   view: BodyView
+  /** The filter of a JSON text. */
+  query?: BodyQuery
   /** Whether the body is that of a request, in the history. */
   isRequest?: boolean
   /** Where the file was saved. */
@@ -29,11 +36,16 @@ export interface ResponseActions {
   run: Record<
     "save" | "open" | "copy" | "copyDetails" | "switchView" | "copyTab",
     () => void
-  >
+  > & {
+    /** Nothing in Visual, or while a filter result shows. */
+    switchFormat?: () => void
+  }
   withKey: (label: string, name: ActionName) => string
 }
 
 const SWITCH_ICONS = {
+  source: Braces,
+  visual: ListCollapse,
   raw: CodeXml,
   formatted: WandSparkles,
   list: List,
@@ -45,7 +57,8 @@ type ActionButton = (
   name: ActionName,
   label: string,
   Icon: typeof Copy,
-  onClick: () => void,
+  /** Without it, the button is disabled. */
+  onClick: (() => void) | undefined,
   title?: string,
 ) => ReactNode
 
@@ -59,6 +72,7 @@ const actionButton =
       data-action={name}
       aria-label={copied === name ? "Copied" : label}
       title={copied === name ? "Copied" : withKey(title, name)}
+      disabled={!onClick}
       onClick={onClick}
     >
       {copied === name ? <Check size={14} /> : <Icon size={14} />}
@@ -90,31 +104,77 @@ export function BodyActions({
 }: {
   response: ShownResponse
   actions: ResponseActions
-  /** For a button that searches the text, where no footer has one. */
+  /** For a button that searches a text without JSONPath, where no footer has one. */
   onSearch?: () => void
   /** What this kind of body has before them. */
   children?: ReactNode
 }) {
   const { file } = response
-  const { view, saved, run } = actions
+  const { view, query, saved, run } = actions
   const button = actionButton(actions)
+  const toolbar = useRef<HTMLDivElement>(null)
+  const focusText = () =>
+    toolbar
+      .current!.parentElement!.querySelector<HTMLElement>(".cm-content")
+      ?.focus()
+  const switchButton = (
+    name: ActionName,
+    to: BodyView["other" | "format"],
+    onClick: (() => void) | undefined,
+  ) =>
+    to &&
+    button(
+      name,
+      actions.isRequest
+        ? SWITCH_LABELS[to].replace("response", "request")
+        : SWITCH_LABELS[to],
+      SWITCH_ICONS[to],
+      onClick,
+      onClick
+        ? undefined
+        : `Raw or formatted: ${view.visual ? "only in the source" : "not for a filter result"}`,
+    )
   return (
-    <div className="toolbar">
+    <div className="toolbar" ref={toolbar}>
       {children}
-      {onSearch && button("response_query", "Search body", Search, onSearch)}
-      {view.other &&
-        button(
-          "response_body_view",
-          actions.isRequest
-            ? SWITCH_LABELS[view.other].replace("response", "request")
-            : SWITCH_LABELS[view.other],
-          SWITCH_ICONS[view.other],
-          run.switchView,
-        )}
+      {query?.path !== undefined ? (
+        <BodyFilter
+          label="Filter with JSONPath"
+          placeholder="$.data.items[*].id"
+          Icon={Funnel}
+          value={query.path}
+          onChange={query.setPath}
+          onLeave={focusText}
+          onClose={() => {
+            query.setPath(undefined)
+            focusText()
+          }}
+        >
+          {query.error ? (
+            <span className="invalid">{query.error}</span>
+          ) : (
+            query.matches !== undefined && matchCount(query.matches)
+          )}
+        </BodyFilter>
+      ) : (
+        query &&
+        button("response_query", "Filter with JSONPath", Funnel, () =>
+          query.setPath(""),
+        )
+      )}
+      {!query &&
+        onSearch &&
+        button("response_query", "Search body", Search, onSearch)}
+      {switchButton("response_body_view", view.other, run.switchView)}
+      {switchButton("editor_format", view.format, run.switchFormat)}
       {!file?.copyError &&
         button(
           "response_copy_body",
-          response.body ? "Copy body" : "Copy as base64",
+          query?.text !== undefined
+            ? "Copy the result"
+            : response.body
+              ? "Copy body"
+              : "Copy as base64",
           Copy,
           run.copy,
         )}

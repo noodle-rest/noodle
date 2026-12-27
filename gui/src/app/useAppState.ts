@@ -20,11 +20,12 @@ import {
   REQUEST_TABS,
   type RequestTab,
 } from "../requests/RequestPane"
-import { bodyView } from "../response/bodyView"
+import { bodyView, isRich } from "../response/bodyView"
 import { formatBody } from "../response/formatBody"
 import type { ResponseActions } from "../response/BodyActions"
 import { RESPONSE_TABS, type ResponseTab } from "../response/ResponsePane"
 import { tabText } from "../response/tabText"
+import { useJsonPath } from "../response/useJsonPath"
 import { applyTheme } from "../theme"
 import { isDirty, message, useWorkspace } from "./useWorkspace"
 
@@ -150,8 +151,10 @@ export function useAppState(initial: Settings) {
   const [saves, setSaves] = useState<
     { response: WeakRef<object>; path: string }[]
   >([])
-  /** For each request, whether its preview, list, or formatted text was chosen, or its raw text. */
+  /** For each request, whether its preview, list, or Visual view was chosen, or its text. */
   const [previews, setPreviews] = useState<Record<string, boolean>>({})
+  /** The requests whose response text shows as it came. */
+  const [raw, setRaw] = useState<Record<string, boolean>>({})
 
   /** The request as it was when its Edit dialog opened, for the version. */
   const editing = useRef(current)
@@ -193,7 +196,16 @@ export function useAppState(initial: Settings) {
         : undefined,
     [response, partial],
   )
-  const view = bodyView(response, formatted, previews[key])
+  const view = bodyView(response, {
+    formatted,
+    chosen: previews[key],
+    raw: raw[key],
+    live: !!partial,
+  })
+  const query = useJsonPath(
+    view.preview || view.list || view.visual ? undefined : response,
+    !!partial || !!response?.bodyTruncated,
+  )
   const tab = tabText(
     responseTab,
     response,
@@ -206,14 +218,14 @@ export function useAppState(initial: Settings) {
     inBody && !view.preview && response?.bodyKind !== "binary"
       ? response?.body
       : undefined
-  const searchPane = () => {
-    const root = document.querySelector<HTMLElement>(
-      `[data-pane="${activePane}"]`,
-    )!
+  /** Opens the filter of the body, or the search of its text. */
+  const searchPane = (text = false) => {
+    const root = document.querySelector<HTMLElement>('[data-pane="response"]')!
     const filter = root.querySelector<HTMLElement>(
       '[data-action="response_query"]',
     )
-    if (!filter) return searchEditor(root)
+    if (!filter || (text && root.querySelector(":scope > .editor")))
+      return searchEditor(root)
     // The button opens the field, which then takes the focus.
     filter.click()
     filter.focus()
@@ -234,7 +246,9 @@ export function useAppState(initial: Settings) {
     )
   const copyBody = async () => {
     if (!response) return
-    if (response.body) await navigator.clipboard.writeText(response.body)
+    // Like in the terminal app, a filtered text copies what it shows.
+    const text = query?.text ?? response.body
+    if (text) await navigator.clipboard.writeText(text)
     else {
       if (!file) return
       if (file.copyError) throw new Error(file.copyError)
@@ -285,14 +299,20 @@ export function useAppState(initial: Settings) {
     if (savedFile) await call("openResponse", { dir, id: selectedId! })
   }
   const switchView = () => {
-    if (view.other)
-      setPreviews((all) => ({
-        ...all,
-        [key]: view.other !== "raw" && view.other !== "hide preview",
-      }))
+    if (!view.other) return
+    flushSync(() =>
+      setPreviews((all) => ({ ...all, [key]: isRich(view.other) })),
+    )
+    // What had the focus can be gone; the keys go on in the new view.
+    if (document.activeElement === document.body) enterPane("response")
   }
+  const switchFormat =
+    !view.format || view.visual || query?.text !== undefined
+      ? undefined
+      : () => setRaw((all) => ({ ...all, [key]: view.format === "raw" }))
   const responseActions: ResponseActions = {
     view,
+    query,
     tab,
     saved: savedFile,
     copied,
@@ -302,6 +322,7 @@ export function useAppState(initial: Settings) {
       copy: () => report(copyBody()),
       copyDetails: () => report(copyDetails()),
       switchView,
+      switchFormat,
       copyTab: () => report(copyTab()),
     },
     withKey,

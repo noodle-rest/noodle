@@ -1,0 +1,64 @@
+/* JSON or XML as rows. */
+.visual [role="treeitem"] {
+  border-bottom: 0;
+}
+.message.node {
+  display: flex;
+  gap: 8px;
+  padding-left: calc(8px + var(--indent));
+  height: 28px; /* VISUAL_ROW in VisualBody.tsx */
+}
+.node > .chevron {
+  flex: none;
+  color: var(--muted);
+}
+[role="treeitem"]:not([aria-expanded]) > .node > .chevron {
+  visibility: hidden;
+}
+[aria-expanded="true"] > .node > .chevron {
+  transform: rotate(90deg);
+}
+.node > .name {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--secondary);
+  font: 13px/20px var(--mono);
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.node > code,
+.node > .cells {
+  flex: 1;
+  min-width: 0;
+}
+.node .summary,
+.node i {
+  color: var(--muted);
+  font-style: normal;
+}
+.node > .large,
+.toolbar > .filter .invalid {
+  color: var(--warning);
+}
+/* The items of a list, with their first fields in the same columns. */
+.node > .cells {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.node > .cells > span {
+  overflow: hidden;
+  font: 13px/20px var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node mark {
+  background: color-mix(in srgb, var(--primary) 30%, transparent);
+  border-radius: 2px;
+  color: inherit;
+}
+/* In line with the name of the value. */
+.visual .details {
+  padding: 2px 8px 8px calc(28px + var(--indent));
+}
