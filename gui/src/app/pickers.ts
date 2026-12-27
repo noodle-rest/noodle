@@ -62,6 +62,10 @@ export function appPickers(app: AppState) {
       : path
   const { view, saved, run, tab } = responseActions
   const file = response?.file
+  /** Only the Visual view knows its selected row. */
+  const pathButton = document.querySelector<HTMLElement>(
+    '[data-pane="response"] .path',
+  )
   const responseItems: PaletteItem[] = [
     ...(tab
       ? [
@@ -128,6 +132,14 @@ export function appPickers(app: AppState) {
             // The key formats the request while its pane is the active one.
             shortcut: app.inBody ? keyFor("editor_format") : undefined,
             run: run.switchFormat,
+          },
+        ]
+      : []),
+    ...(pathButton
+      ? [
+          {
+            label: "Copy the path of the selected value",
+            run: () => pathButton.click(),
           },
         ]
       : []),

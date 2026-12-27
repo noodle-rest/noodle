@@ -41,14 +41,16 @@ test("shows JSON as rows, with the mouse and the keyboard", async ({
   await row(app, "[1]").getByText("[1]").click()
   await expect(rows(app)).toHaveCount(11)
   await row(app, "bio").getByText("bio").click()
-  await expect(app.response().getByLabel("bio")).toContainText("Bob writes.")
+  await expect(app.response().getByLabel("bio", { exact: true })).toContainText(
+    "Bob writes.",
+  )
 
   // What is open stays after a look at the source.
   await app.button("Show response source").click()
   await expect(app.response().getByLabel("Response body")).toBeVisible()
   await app.button("Show visual response").click()
   await expect(rows(app)).toHaveCount(11)
-  await expect(app.response().getByLabel("bio")).toBeVisible()
+  await expect(app.response().getByLabel("bio", { exact: true })).toBeVisible()
 })
 
 test("filters the visual view by names and values", async ({ app, page }) => {
@@ -180,4 +182,40 @@ test("opens the filters on a keyboard where / is Shift+7", async ({
   await expect(
     app.response().getByRole("textbox", { name: "Filter names and values" }),
   ).toBeFocused()
+})
+
+test("lines up the values, and copies the path of the selected row", async ({
+  app,
+  page,
+}) => {
+  await receive(app, "/users.json")
+  await focusBody(app)
+  await page.keyboard.press("m")
+  await row(app, "users").getByText("users", { exact: true }).click()
+  await row(app, "[1]").getByText("[1]", { exact: true }).click()
+  const left = async (value: string) =>
+    (await rows(app).locator("code", { hasText: value }).last().boundingBox())!
+      .x
+  const name = await left('"Bob"')
+  expect(await left("false")).toBeCloseTo(name, 0)
+  await rows(app).getByText("false", { exact: true }).last().click()
+  const path = app
+    .response()
+    .getByRole("button", { name: /^(Copy the path|Copied)/ })
+  await expect(path).toHaveText("$.users[1].active")
+  await path.click()
+  await expect(app.button("Copied")).toBeVisible()
+  // The arrows go on from the row, and the keyboard copies from the palette.
+  await page.keyboard.press("ArrowUp")
+  await expect(path).toHaveText("$.users[1].name")
+  await page.keyboard.press("Meta+p")
+  await page.keyboard.type("path of the selected")
+  await page.keyboard.press("Enter")
+  await expect(app.button("Copied")).toBeVisible()
+  await page.keyboard.press("m")
+  await page.keyboard.press("/")
+  await page.keyboard.press("Meta+v")
+  await expect(app.response().getByLabel("Response body")).toHaveText(
+    /^\[\s*"Bob"\]$/,
+  )
 })

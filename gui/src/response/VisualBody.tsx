@@ -1,4 +1,4 @@
-import { ChevronRight, Funnel } from "lucide-react"
+import { Check, ChevronRight, Copy, Funnel } from "lucide-react"
 import {
   useDeferredValue,
   useEffect,
@@ -14,6 +14,7 @@ import {
   type VisualBody as Parsed,
   type VisualNode,
 } from "../../../src/ui/responseVisual"
+import { useCopied } from "../components/useCopied"
 import { BodyActions, type ResponseActions } from "./BodyActions"
 import { BodyFilter, matchCount } from "./BodyFilter"
 import type { ShownResponse } from "./bodyView"
@@ -23,6 +24,7 @@ import { spaced } from "./units"
 import { useRowsInView } from "./useRowsInView"
 import {
   indentOf,
+  pathOf,
   valueClass,
   valueText,
   visualRows,
@@ -136,11 +138,14 @@ function VisualTree({
     VISUAL_ROW,
   )
 
-  const canOpen = ({ node, depth }: VisualRow) => {
+  const canOpen = ({ node, depth, nameLength }: VisualRow) => {
     if (node.kind !== "value") return node.children.length > 0
     if (node.large || opened.has(node.id)) return true
     // The name takes at most 40% of the row.
-    const name = Math.min(node.label.length * CHAR, view.width * 0.4)
+    const name = Math.min(
+      Math.max(node.label.length, nameLength) * CHAR,
+      view.width * 0.4,
+    )
     const value = node.value.length * CHAR
     return indentOf(depth) + name + value + BESIDE > view.width
   }
@@ -183,6 +188,19 @@ function VisualTree({
     const next = Math.min(rows.length - 1, Math.max(0, at + step))
     change({ selected: rows[next]!.node.id })
     reveal(next)
+  }
+  const path = useMemo(() => {
+    const at = rows.findIndex(({ node }) => node.id === selected)
+    // The names of XML make no JSONPath.
+    return isJson && at >= 0 ? pathOf(rows, at) : undefined
+  }, [rows, selected, isJson])
+  const [copiedPath, setCopiedPath] = useCopied<string>()
+  const copyPath = () => {
+    list.current!.focus()
+    navigator.clipboard.writeText(path!).then(
+      () => setCopiedPath(path),
+      () => setCopiedPath(undefined),
+    )
   }
   const setFilter = (filter?: string) => {
     change({ filter })
@@ -236,6 +254,22 @@ function VisualTree({
         </div>
       </div>
       <BodyActions response={response} actions={actions}>
+        {path && (
+          <button
+            type="button"
+            className="path"
+            aria-label={
+              copiedPath === path ? "Copied" : `Copy the path ${path}`
+            }
+            title={copiedPath === path ? "Copied" : `Copy ${path}`}
+            onClick={copyPath}
+          >
+            <code>
+              <bdi>{path}</bdi>
+            </code>
+            {copiedPath === path ? <Check size={12} /> : <Copy size={12} />}
+          </button>
+        )}
         {filter === undefined ? (
           <button
             type="button"
@@ -281,7 +315,7 @@ function Found({ text, needle }: { text: string; needle: string }) {
 }
 
 function Row({
-  row: { node, depth, kept, cells },
+  row: { node, depth, nameLength, kept, cells },
   isJson,
   needle,
   isSelected,
@@ -315,7 +349,12 @@ function Row({
       aria-level={depth + 1}
       aria-expanded={canOpen ? isOpen : undefined}
       aria-selected={isSelected}
-      style={{ "--indent": `${indentOf(depth)}px` } as CSSProperties}
+      style={
+        {
+          "--indent": `${indentOf(depth)}px`,
+          "--name": `${nameLength}ch`,
+        } as CSSProperties
+      }
     >
       <div className="message node" onClick={onToggle}>
         <ChevronRight size={12} className="chevron" />

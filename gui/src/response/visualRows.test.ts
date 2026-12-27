@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test"
 import { parseVisualBody } from "../../../src/ui/responseVisual"
-import { valueClass, valueText, visualRows } from "./visualRows"
+import { queryResponseBody } from "../../../src/ui/responseQuery"
+import { pathOf, valueClass, valueText, visualRows } from "./visualRows"
 
 function open(body: string) {
   const parsed = parseVisualBody(body)
@@ -31,6 +32,8 @@ it("shows what is open, with the first fields of the items of a list", () => {
     { label: "tags", value: "[1 items]" },
   ])
   expect(rows[4]!.cells).toBeUndefined()
+  // The values of "users" and "total" start in the same place.
+  expect(rows.map((row) => row.nameLength)).toEqual([0, 5, 3, 3, 3, 5])
   // Numbers stay as the server wrote them.
   expect(rows[5]!.node.value).toBe("1.0")
 })
@@ -56,6 +59,47 @@ it("opens the way to what the filter finds, unless the user closes it", () => {
   )
   expect(labels(closed.rows)).toEqual(["0 Response", "1 users", "1 total"])
   expect(visualRows(users, new Set(), "gone", none).rows).toEqual([])
+})
+
+it("writes the path of a row as the filter of the source reads it", () => {
+  const names = [
+    "a",
+    "a b",
+    "a-b",
+    "a.b",
+    "it's",
+    "",
+    "1",
+    "$",
+    "$ref",
+    "@type",
+  ]
+  names.push("dc:title", "1:2", "*", "~", "a,b", 'q"q', "back\\slash", "(a)")
+  const body = JSON.stringify({
+    list: names.map((name) => ({ [name]: [{ value: name }], other: 1 })),
+  })
+  const root = open(body)
+  const ids = new Set<number>()
+  const pending = [root]
+  for (const node of pending) {
+    ids.add(node.id)
+    pending.push(...node.children)
+  }
+  const { rows } = visualRows(root, ids, "", none)
+  const paths = rows.flatMap(({ node }, at) =>
+    node.label === "value" ? [pathOf(rows, at)] : [],
+  )
+  expect(paths.slice(0, 2)).toEqual([
+    "$.list[0].a[0].value",
+    "$.list[1]['a b'][0].value",
+  ])
+  expect(
+    paths.map((path) => {
+      const found = queryResponseBody(body, path)
+      return found.kind === "success" && JSON.parse(found.body)
+    }),
+  ).toEqual(names.map((name) => [name]))
+  expect(pathOf(rows, 0)).toBe("$")
 })
 
 it("reads a value without the quotes of JSON", () => {
