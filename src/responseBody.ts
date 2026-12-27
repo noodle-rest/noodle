@@ -169,11 +169,17 @@ const EXTENSIONS: Record<string, string> = {
   "text/plain": "txt",
   "text/html": "html",
   "text/csv": "csv",
+  "text/css": "css",
+  "text/markdown": "md",
+  "text/javascript": "js",
+  "application/javascript": "js",
+  "application/x-ndjson": "ndjson",
+  "application/ndjson": "ndjson",
   "image/svg+xml": "svg",
 }
 
 export function suggestedResponseFilename(
-  response: Pick<Response, "headers" | "bodyBytes">,
+  response: Pick<Response, "headers" | "bodyBytes" | "bodyKind">,
   requestName: string,
 ): string {
   const supplied = responseFilename(response.headers)
@@ -181,14 +187,15 @@ export function suggestedResponseFilename(
   const image = response.bodyBytes
     ? responseImageFormat(response.bodyBytes)
     : null
+  const type = responseContentType(response.headers)
   const extension =
     image === "jpeg"
       ? "jpg"
       : (image ??
         (response.bodyBytes && isPdf(response.bodyBytes)
           ? "pdf"
-          : EXTENSIONS[responseContentType(response.headers)]) ??
-        "bin")
+          : (EXTENSIONS[type] ?? /\+(json|xml)$/.exec(type)?.[1])) ??
+        (response.bodyKind === "text" ? "txt" : "bin"))
   return `${safeFilename(requestName) ?? "response"}.${extension}`
 }
 

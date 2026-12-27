@@ -120,6 +120,20 @@ describe("response bodies", () => {
     expect(suggestedResponseFilename({ headers: {} }, "unknown")).toBe(
       "unknown.bin",
     )
+    for (const [type, name] of [
+      ["application/problem+json", "text.json"],
+      ["application/atom+xml", "text.xml"],
+      ["text/calendar", "text.txt"],
+    ])
+      expect(
+        suggestedResponseFilename(
+          { headers: { "content-type": type! }, bodyKind: "text" },
+          "text",
+        ),
+      ).toBe(name!)
+    expect(
+      suggestedResponseFilename({ headers: {}, bodyKind: "text" }, "text"),
+    ).toBe("text.txt")
   })
   it("keeps metadata expressions and rejects JSON body expressions for binary responses", () => {
     const resolve = createResponseResolver({
