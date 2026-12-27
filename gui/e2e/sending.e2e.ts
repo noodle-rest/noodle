@@ -259,6 +259,8 @@ test("shows what the scripts wrote, in the pane and in the history", async ({
   )
   await app.open("Ping")
   await app.button("Send").click()
+  // The counts that come with the response move the tabs.
+  await expect(app.response()).toContainText("200 OK")
   await app
     .response()
     .getByRole("button", { name: /^Results/ })
