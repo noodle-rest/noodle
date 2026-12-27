@@ -85,6 +85,14 @@ fn pick_file(
     dialog.blocking_pick_file()?.into_path().ok()
 }
 
+/// Asks where to save a file, and before it replaces one. None when the user cancels it.
+#[tauri::command(async)]
+fn save_file(window: WebviewWindow, name: &str) -> Option<PathBuf> {
+    let dialog = window.dialog().file().set_parent(&window);
+    let path = dialog.set_file_name(name).blocking_save_file()?;
+    path.into_path().ok()
+}
+
 #[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
@@ -141,6 +149,7 @@ fn main() {
             send,
             set_unsaved,
             pick_file,
+            save_file,
             quit
         ])
         // The default Quit item ends the app without asking about unsaved changes.

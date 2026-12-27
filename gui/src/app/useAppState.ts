@@ -1,6 +1,12 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { onQuitRequest, type Settings, type TabPrefs } from "../backend/noodle"
+import {
+  call,
+  onQuitRequest,
+  saveResponse,
+  type Settings,
+  type TabPrefs,
+} from "../backend/noodle"
 import { searchEditor } from "../editor/CodeEditor"
 import { colorOf } from "../environments/colors"
 import { saveOrAsk } from "../environments/EnvironmentDialogs"
@@ -13,9 +19,12 @@ import {
   REQUEST_TABS,
   type RequestTab,
 } from "../requests/RequestPane"
+import { bodyView } from "../response/bodyView"
+import { formatBody } from "../response/formatBody"
+import type { ResponseActions } from "../response/BodyActions"
 import { RESPONSE_TABS } from "../response/ResponsePane"
 import { applyTheme } from "../theme"
-import { isDirty, useWorkspace } from "./useWorkspace"
+import { isDirty, message, useWorkspace } from "./useWorkspace"
 
 export type DialogKind =
   | "new-request"
@@ -64,6 +73,7 @@ export function useAppState(initial: Settings) {
     save,
     hasUnsaved,
     notice,
+    setNotice,
   } = workspace
   const { theme, layout, keybinds, keybindError } = settings
   const keys = appKeys(keybinds)
@@ -128,8 +138,17 @@ export function useAppState(initial: Settings) {
   const responseTab =
     RESPONSE_TABS.find((tab) => tab.toLowerCase() === openTabs.responseTab) ??
     "Body"
-  /** The response whose body was copied last. */
-  const [copied, setCopied] = useState<object>()
+  /** What was copied last, and from which response. */
+  const [lastCopy, setLastCopy] = useState<{
+    response: object
+    what: ActionName
+  }>()
+  /** The saved responses, and where. A weak reference does not keep old bodies. */
+  const [saves, setSaves] = useState<
+    { response: WeakRef<object>; path: string }[]
+  >([])
+  /** For each request, whether its preview or formatted text was chosen, or its raw text. */
+  const [previews, setPreviews] = useState<Record<string, boolean>>({})
 
   /** The request as it was when its Edit dialog opened, for the version. */
   const editing = useRef(current)
@@ -161,20 +180,92 @@ export function useAppState(initial: Settings) {
 
   const activePane = current || environments.current ? pane : "sidebar"
   const response = current?.result?.response
+  const file = response?.file
+  const formatted = useMemo(
+    () =>
+      response?.body && !response.file?.details
+        ? formatBody(response.body, response.headers)
+        : undefined,
+    [response],
+  )
+  const view = bodyView(response, formatted, previews[key])
+  /** Whether the keys work on the body. */
+  const inBody = activePane === "response" && responseTab === "Body"
   // The response text, while its pane is the active one and shows it.
   const bodyText =
-    activePane === "response" &&
-    responseTab === "Body" &&
-    response?.bodyKind !== "binary"
+    inBody && !view.preview && response?.bodyKind !== "binary"
       ? response?.body
       : undefined
   const searchPane = () =>
     searchEditor(document.querySelector(`[data-pane="${activePane}"]`)!)
 
+  const copied =
+    lastCopy && lastCopy.response === response ? lastCopy.what : undefined
+  const savedFile =
+    response && saves.find((it) => it.response.deref() === response)?.path
+  /** Says what went wrong with a file, over the panes. */
+  const report = (action: Promise<unknown>) =>
+    void action.catch((error) =>
+      setNotice({ text: message(error), error: true }),
+    )
   const copyBody = async () => {
-    if (!response?.body) return
-    await navigator.clipboard.writeText(response.body)
-    setCopied(response)
+    if (!response) return
+    if (response.body) await navigator.clipboard.writeText(response.body)
+    else {
+      if (!file) return
+      if (file.copyError) throw new Error(file.copyError)
+      const text = call("responseBytes", { dir, id: selectedId! })
+      // The engine only lets a key press or click copy, so it gets the promise
+      // at once, not the text later.
+      const type = "text/plain"
+      const blob = text.then((base64) => new Blob([base64], { type }))
+      await Promise.all([
+        text,
+        navigator.clipboard.write([new ClipboardItem({ [type]: blob })]),
+      ])
+    }
+    setLastCopy({ response, what: "response_copy_body" })
+  }
+  const copyDetails = async () => {
+    if (!file?.details) return
+    await navigator.clipboard.writeText(file.details)
+    setLastCopy({ response: response!, what: "response_copy_metadata" })
+  }
+  const saveFile = async () => {
+    if (!file?.complete) return
+    const path = await saveResponse({ dir, id: selectedId! }, file.name)
+    if (!path) return
+    // The file no longer has what another response saved there.
+    setSaves((all) => [
+      { response: new WeakRef(response!), path },
+      ...all.filter(
+        (it) => it.path !== path && it.response.deref() !== response,
+      ),
+    ])
+    setNotice({ text: `Saved ${path}` })
+  }
+  const openFile = async () => {
+    if (savedFile) await call("openResponse", { dir, id: selectedId! })
+  }
+  const switchView = () => {
+    if (view.other)
+      setPreviews((all) => ({
+        ...all,
+        [key]: view.other === "preview" || view.other === "formatted",
+      }))
+  }
+  const responseActions: ResponseActions = {
+    view,
+    saved: savedFile,
+    copied,
+    run: {
+      save: () => report(saveFile()),
+      open: () => report(openFile()),
+      copy: () => report(copyBody()),
+      copyDetails: () => report(copyDetails()),
+      switchView,
+    },
+    withKey,
   }
   const toggleSidebar = () => {
     setSidebarHidden(!sidebarHidden)
@@ -256,7 +347,8 @@ export function useAppState(initial: Settings) {
     requestTab,
     openRequestTab,
     responseTab,
-    copied,
+    responseActions,
+    inBody,
     setDismissed,
     shownNotice,
     editing,
@@ -267,7 +359,6 @@ export function useAppState(initial: Settings) {
     response,
     bodyText,
     searchPane,
-    copyBody,
     openEditor,
     closeEditor,
     leaving,

@@ -319,6 +319,44 @@ test("explains the completions of a script and of a body", async ({
   await expect(chosen).toBeInViewport()
 })
 
+test("completes what was typed while an answer without names came", async ({
+  app,
+  page,
+}) => {
+  let asked: number | undefined
+  let release: (() => void) | undefined
+  await page.routeWebSocket(/./, (socket) => {
+    const server = socket.connectToServer()
+    socket.onMessage((message) => {
+      const { event, data } = JSON.parse(String(message))
+      const { id, method, params } =
+        event === "noodle:send" ? JSON.parse(data) : {}
+      if (method === "scriptCompletions" && params.source === "let a;")
+        asked = id
+      server.send(message)
+    })
+    server.onMessage((message) => {
+      const { event, data } = JSON.parse(String(message))
+      if (event === "noodle:message" && JSON.parse(data).id === asked)
+        release = () => socket.send(message)
+      else socket.send(message)
+    })
+  })
+  await page.reload()
+  await app.open("Ping")
+  await app.request().getByRole("button", { name: "Add a check" }).click()
+  await page.getByRole("menuitem", { name: "Tests" }).click()
+  await app.request().getByRole("textbox", { name: "Tests" }).click()
+  await page.keyboard.type("let a;")
+  await expect.poll(() => release).toBeDefined()
+  await page.keyboard.type(" noodle.ti")
+  await expect(app.request()).toContainText("let a; noodle.ti")
+  release!()
+  await expect(
+    page.locator(".completions").getByRole("option", { selected: true }),
+  ).toHaveText("time")
+})
+
 test("explains the parameters of a function", async ({ app, page }) => {
   await app.open("Ping")
   const request = app.request()

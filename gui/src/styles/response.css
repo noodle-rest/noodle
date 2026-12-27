@@ -348,3 +348,40 @@ th {
   flex: 1;
   gap: 6px;
 }
+
+/* A picture, a document, or an unknown file. */
+.file-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 2px 18px 8px;
+  white-space: nowrap;
+}
+.file-bar > .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-bar > small {
+  color: var(--muted);
+}
+.pane > .preview {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+}
+div.preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 18px 16px;
+}
+.preview > img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  /* Shows black and white pictures with a clear background in every theme. */
+  background: repeating-conic-gradient(#d8d8d8 0 25%, #f4f4f4 0 50%) 0 0 / 16px
+    16px;
+}

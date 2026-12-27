@@ -13,6 +13,7 @@ import { call } from "../backend/noodle"
 import { Dialog } from "../components/Dialog"
 import { shortMethod } from "../components/Palette"
 import { Tabs } from "../components/Tabs"
+import { formatBody } from "./formatBody"
 import { HeaderTable, pairs } from "./HeaderTable"
 import { Network } from "./Network"
 import { ResponseBody } from "./ResponseBody"
@@ -109,6 +110,7 @@ export function EntryDialog({
   const turn = (step: number) => () =>
     setTab(TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]!)
 
+  const savedHeaders = (tab === "Response" && response?.headers) || {}
   const body = saved.error ? (
     <p className="error">{saved.error}</p>
   ) : tab === "Request" && requestBodyNotSaved(request) ? (
@@ -123,8 +125,9 @@ export function EntryDialog({
       <ResponseBody
         // Its scrolling and folds belong to one body.
         key={key}
-        text={saved.text}
-        headers={tab === "Response" ? response!.headers : {}}
+        text={formatBody(saved.text, savedHeaders) ?? saved.text}
+        raw={saved.text}
+        headers={savedHeaders}
         label={`Saved ${tab.toLowerCase()} body`}
       />
     </>

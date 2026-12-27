@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it, spyOn } from "bun:test"
 import {
   runPreRequestScript,
   runRequestScript,
@@ -563,6 +563,31 @@ describe("pre-request script sandbox", () => {
     expect(
       multibyteBoundary.result.logs.map((entry) => entry.message.length),
     ).toEqual([30000, 30000, 5535])
+  })
+
+  it("counts only the time that the processor works on a script", async () => {
+    // A busy computer, where a second passes between two looks at the clock.
+    let clock = 0
+    const now = spyOn(performance, "now").mockImplementation(
+      () => (clock += 1000),
+    )
+    const cpu = spyOn(process, "cpuUsage")
+    const run = () =>
+      runPreRequestScript(
+        "for (let i = 0; i < 100_000; i++);",
+        request(),
+        undefined,
+        new RunScope(),
+      )
+    try {
+      cpu.mockReturnValue({ user: 1000, system: 0 })
+      expect((await run()).result.success).toBe(true)
+      cpu.mockReturnValue({ user: 400_000, system: 100_000 })
+      expect((await run()).result.error?.name).toBe("ScriptTimeoutError")
+    } finally {
+      now.mockRestore()
+      cpu.mockRestore()
+    }
   })
 
   it("survives deadline, stack, and repeated memory attacks", async () => {

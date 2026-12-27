@@ -51,11 +51,13 @@ const completeScript =
       explicit,
     }).catch(() => [])
     const [first] = items
-    if (!first || aborted) return null
+    // Not null: CodeMirror would then not ask again for what was typed meanwhile.
+    const nothing = { from: pos, options: [] }
+    if (!first || aborted) return nothing
     const { start: from, end: to } = first
     // After a comma or a space, Enter would insert a name that nobody asked for.
     if (!explicit && from === pos && !/[."'`]$/.test(source.slice(0, pos)))
-      return null
+      return nothing
     // The details stay until the next ones are here, so that they do not flicker.
     let shownDetails: Node | undefined
     return {

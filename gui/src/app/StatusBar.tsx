@@ -20,7 +20,8 @@ export function StatusBar({
     focused,
     jumping,
     requestTab,
-    copied,
+    responseActions: { view, saved, copied },
+    inBody,
     keyFor,
     response,
     bodyText,
@@ -36,11 +37,16 @@ export function StatusBar({
     requestTab,
     bodyType: current?.draft.bodyType,
     responseText: !!bodyText,
+    file:
+      inBody && response?.file
+        ? { ...response.file, saved: !!saved, isText: !!response.body }
+        : undefined,
+    otherView: inBody ? view.other : undefined,
     overlay: !!(picker || dialog || menuAt),
     jumping,
   })
   const footerHint = ({ action, key, word, main }: Hint) => {
-    const isCopied = action === "response_copy_body" && copied === response
+    const isCopied = !!action && action === copied
     const label = (
       <span className="label">
         <kbd>{action ? keyFor(action) : key}</kbd> {isCopied ? "copied" : word}

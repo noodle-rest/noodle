@@ -14,6 +14,7 @@ import { basicSetup, EditorView } from "codemirror"
 import { useContext, useEffect, useRef } from "react"
 import type { CodeEdit } from "../../../src/ui/editor/codeFormatting"
 import { generatedCode } from "./generatedCode"
+import { readToEnd } from "./readToEnd"
 import {
   completeVariables,
   markVariables,
@@ -69,12 +70,17 @@ export function editCode(container: HTMLElement, edits: CodeEdit[]) {
 /** --body-controls in panes.css. */
 const BODY_CONTROLS = 62
 
+/** What scrolls into view, such as a match of the search, stops above them. */
+export const clearOfControls = EditorView.scrollMargins.of(() => ({
+  bottom: BODY_CONTROLS,
+}))
+
 /**
  * Keeps the cursor above the controls that cover the end of a body. CodeMirror
  * also hides the completions of a line that it counts as covered.
  */
 const aboveControls = [
-  EditorView.scrollMargins.of(() => ({ bottom: BODY_CONTROLS })),
+  clearOfControls,
   // So that the last line can scroll there.
   EditorView.contentAttributes.of({
     style: `padding-bottom: ${BODY_CONTROLS}px`,
@@ -132,6 +138,9 @@ export function CodeEditor({
             : language
               ? LANGUAGES[language]
               : [],
+        readOnly && (language === "json" || language === "xml")
+          ? readToEnd
+          : [],
         support.current.of([]),
         readOnly ? [] : aboveControls,
         EditorState.readOnly.of(readOnly),

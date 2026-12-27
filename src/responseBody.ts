@@ -1,4 +1,5 @@
 import type { Response } from "./schema"
+import { formatSize } from "./ui/format"
 
 export function parsedResponseContentType(
   headers: Record<string, string>,
@@ -156,6 +157,9 @@ const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/webp": "webp",
   "image/gif": "gif",
+  "image/avif": "avif",
+  "image/bmp": "bmp",
+  "image/tiff": "tiff",
   "application/pdf": "pdf",
   "application/zip": "zip",
   "application/gzip": "gz",
@@ -165,11 +169,17 @@ const EXTENSIONS: Record<string, string> = {
   "text/plain": "txt",
   "text/html": "html",
   "text/csv": "csv",
+  "text/css": "css",
+  "text/markdown": "md",
+  "text/javascript": "js",
+  "application/javascript": "js",
+  "application/x-ndjson": "ndjson",
+  "application/ndjson": "ndjson",
   "image/svg+xml": "svg",
 }
 
 export function suggestedResponseFilename(
-  response: Pick<Response, "headers" | "bodyBytes">,
+  response: Pick<Response, "headers" | "bodyBytes" | "bodyKind">,
   requestName: string,
 ): string {
   const supplied = responseFilename(response.headers)
@@ -177,9 +187,63 @@ export function suggestedResponseFilename(
   const image = response.bodyBytes
     ? responseImageFormat(response.bodyBytes)
     : null
+  const type = responseContentType(response.headers)
   const extension =
     image === "jpeg"
       ? "jpg"
-      : (image ?? EXTENSIONS[responseContentType(response.headers)] ?? "bin")
+      : (image ??
+        (response.bodyBytes && isPdf(response.bodyBytes)
+          ? "pdf"
+          : (EXTENSIONS[type] ?? /\+(json|xml)$/.exec(type)?.[1])) ??
+        (response.bodyKind === "text" ? "txt" : "bin"))
   return `${safeFilename(requestName) ?? "response"}.${extension}`
+}
+
+const isPdf = (bytes: Uint8Array) =>
+  [37, 80, 68, 70, 45].every((value, index) => bytes[index] === value)
+
+/** Images that a window shows but a terminal cannot, such as AVIF, go by their type. */
+export function responsePreview(
+  bytes: Uint8Array,
+  headers: Record<string, string>,
+): "image" | "pdf" | undefined {
+  // The type can be wrong or missing, but a PDF viewer needs a PDF.
+  if (isPdf(bytes)) return "pdf"
+  return responseImageFormat(bytes) ||
+    responseContentType(headers).startsWith("image/")
+    ? "image"
+    : undefined
+}
+
+// Base64 grows a body by a third, and terminal clipboards (OSC 52) often stop
+// near a few megabytes; larger bodies are saved to a file instead.
+export const BINARY_COPY_LIMIT = 1024 * 1024
+
+// Why a binary body cannot be copied as base64, without encoding it.
+export function binaryCopyError(
+  response: Response,
+  cancelled = false,
+): string | undefined {
+  if (cancelled || response.bodyTruncated)
+    return "Only part of this body was received; copy its metadata instead"
+  const size = responseByteSize(response)
+  if (size > BINARY_COPY_LIMIT)
+    return `Body is ${formatSize(size)}; base64 copy is limited to ${formatSize(BINARY_COPY_LIMIT)}. Save it as a file instead.`
+  return undefined
+}
+
+export function responseMetadataText(
+  response: Response,
+  requestName: string,
+): string {
+  const size = responseByteSize(response)
+  return [
+    `Status: ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`,
+    `Content-Type: ${responseContentType(response.headers)}`,
+    `Size: ${formatSize(size)} (${size} bytes)`,
+    `Filename: ${suggestedResponseFilename(response, requestName)}`,
+    ...(response.receivedBytes !== undefined
+      ? [`Received: ${response.receivedBytes} bytes (body truncated)`]
+      : []),
+  ].join("\n")
 }

@@ -259,6 +259,8 @@ test("shows what the scripts wrote, in the pane and in the history", async ({
   )
   await app.open("Ping")
   await app.button("Send").click()
+  // The counts that come with the response move the tabs.
+  await expect(app.response()).toContainText("200 OK")
   await app
     .response()
     .getByRole("button", { name: /^Results/ })
@@ -272,6 +274,17 @@ test("shows what the scripts wrote, in the pane and in the history", async ({
     .getByRole("button", { name: /^Results/ })
     .click()
   await expect(scripts.getByLabel("Console")).toHaveText("hello from a script")
+})
+
+test("shows a send without a response in the timeline", async ({ app }) => {
+  await app.open("Ping")
+  await app.url().fill("http://127.0.0.1:1")
+  await app.button("Send").click()
+  const timeline = app.response().getByRole("button", { name: /^Timeline/ })
+  await expect(timeline).toContainText("1")
+  await timeline.click()
+  await app.response().getByRole("listitem").getByRole("button").click()
+  await expect(app.dialog(/20\d\d/)).toContainText("There was no response.")
 })
 
 test("does not show a body that was not sent", async ({ app }) => {

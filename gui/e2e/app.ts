@@ -6,12 +6,78 @@ import { test as base, expect, type Page } from "@playwright/test"
 
 const home = process.env.NOODLE_E2E_HOME!
 
-/** A server that answers with what it got; /slow never answers, and /moved redirects. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC",
+  "base64",
+)
+/** Pages that are only as valid as a viewer needs. */
+const PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 900]>>endobj
+trailer<</Root 1 0 R>>`
+const annotated = (annotation: string) =>
+  PDF.replace("/Pages 2 0 R", "/Pages 2 0 R/AcroForm<</Fields[4 0 R]>>")
+    .replace("900]", "900]/Annots[4 0 R]")
+    .replace(
+      "trailer",
+      `4 0 obj<</Type/Annot/Rect[0 0 300 900]${annotation}>>endobj\ntrailer`,
+    )
+export const FILES: Record<string, { type: string; body: string | Buffer }> = {
+  "/picture": { type: "image/png", body: PNG },
+  "/broken-picture": { type: "image/png", body: "not a picture" },
+  "/large-picture": {
+    type: "image/png",
+    body: Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]),
+  },
+  "/drawing": {
+    type: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="20"/></svg>',
+  },
+  // Its bytes are not UTF-8, so its text is not the picture.
+  "/utf16-drawing": {
+    type: "image/svg+xml",
+    body: Buffer.from(
+      '\ufeff<?xml version="1.0" encoding="UTF-16"?><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>',
+      "utf16le",
+    ),
+  },
+  "/document": { type: "application/pdf", body: PDF },
+  // The whole page is a link, or a field of a form.
+  "/linked-document": {
+    type: "application/pdf",
+    body: annotated("/Subtype/Link/A<</S/URI/URI(https://noodle.invalid/)>>"),
+  },
+  "/form": {
+    type: "application/pdf",
+    body: annotated("/Subtype/Widget/FT/Tx/T(name)/F 4/DA(/Helv 12 Tf 0 g)"),
+  },
+  // Under the limit of 5 MB, but over it once it is formatted.
+  "/large.json": {
+    type: "application/json",
+    body: JSON.stringify({
+      items: Array.from({ length: 120_000 }, (_, id) => ({
+        id,
+        value: "text",
+      })),
+    }),
+  },
+  "/compact.json": { type: "application/json", body: '{"a":1.0,"b":[2]}' },
+  "/compact.xml": { type: "text/xml", body: "<a><b>1</b><c/></a>" },
+  "/archive": { type: "application/zip", body: Buffer.from([80, 75, 0, 255]) },
+}
+
+/** A server that answers with what it got, or with one of the files; /slow never answers, and /moved redirects. */
 async function startApi() {
   const server = createServer(async (request, response) => {
     if (request.url === "/slow") return
     if (request.url === "/moved")
       return response.writeHead(302, { location: "/ping" }).end()
+    const file = FILES[request.url!]
+    if (file) {
+      response.setHeader("content-type", file.type)
+      return response.end(file.body)
+    }
     let body = ""
     for await (const chunk of request) body += chunk
     response.setHeader("content-type", "application/json")

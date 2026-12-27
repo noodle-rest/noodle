@@ -1,6 +1,7 @@
 import type { PaletteItem } from "../components/Palette"
 import { allRequests, parentPath } from "../requests/tree"
 import { applyTheme, themeChoices } from "../theme"
+import { SWITCH_LABELS } from "../response/bodyView"
 import { openActions } from "./actions"
 import type { AppState, Picker } from "./useAppState"
 
@@ -38,6 +39,8 @@ export function appPickers(app: AppState) {
     environmentColor,
     dirty,
     busy,
+    response,
+    responseActions,
   } = app
   const { theme, layout, collections } = settings
   const layoutLabel =
@@ -55,6 +58,57 @@ export function appPickers(app: AppState) {
     /^[/\\]/.test(path.slice(settings.home.length))
       ? `~${path.slice(settings.home.length)}`
       : path
+  const { view, saved, run } = responseActions
+  const file = response?.file
+  const responseItems: PaletteItem[] = [
+    ...(file?.complete
+      ? [
+          {
+            label: "Save response file",
+            shortcut: keyFor("response_save_file"),
+            run: run.save,
+          },
+        ]
+      : []),
+    ...(saved
+      ? [
+          {
+            label: "Open saved response",
+            shortcut: keyFor("response_open_file"),
+            run: run.open,
+          },
+        ]
+      : []),
+    ...(file && !file.copyError
+      ? [
+          {
+            label: response!.body
+              ? "Copy response body"
+              : "Copy response as base64",
+            shortcut: keyFor("response_copy_body"),
+            run: run.copy,
+          },
+        ]
+      : []),
+    ...(file?.details
+      ? [
+          {
+            label: "Copy response details",
+            shortcut: keyFor("response_copy_metadata"),
+            run: run.copyDetails,
+          },
+        ]
+      : []),
+    ...(view.other
+      ? [
+          {
+            label: SWITCH_LABELS[view.other],
+            shortcut: keyFor("response_body_view"),
+            run: run.switchView,
+          },
+        ]
+      : []),
+  ]
   const pickers: Record<
     Picker,
     () => {
@@ -111,6 +165,10 @@ export function appPickers(app: AppState) {
                 })),
             ]
           : []),
+        ...responseItems.map((item, index) => ({
+          ...(!index && { group: "Response" }),
+          ...item,
+        })),
         ...(collection && !inEditor
           ? [
               {

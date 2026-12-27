@@ -46,6 +46,15 @@ export function footerHints(state: {
   bodyType?: string
   /** Whether the response pane shows a text body. */
   responseText: boolean
+  /** The body in the response pane, when it can be saved; an SVG is also a text. */
+  file?: {
+    complete: boolean
+    copyError?: string
+    saved: boolean
+    isText?: boolean
+  }
+  /** The other way to show the body, when there is one. */
+  otherView?: string
   overlay: boolean
   jumping: boolean
 }): { left: Hint[]; right: Hint[] } {
@@ -113,12 +122,28 @@ function requestHints(state: State): Hint[] {
   if (pane === "url") return []
   if (pane === "response") {
     if (focus === "row") return [{ key: ENTER, word: "open" }]
+    const { file, otherView } = state
+    const view = otherView ? [hint("response_body_view", otherView)] : []
+    const save = [
+      ...(file?.complete ? [hint("response_save_file", "save file")] : []),
+      ...(file?.saved ? [hint("response_open_file", "open file")] : []),
+    ]
+    if (file && !state.responseText)
+      return [
+        ...view,
+        ...save,
+        ...(file.copyError
+          ? []
+          : [hint("response_copy_body", file.isText ? "copy" : "copy base64")]),
+        hint("response_copy_metadata", "copy details"),
+      ]
     if (!state.responseText) return []
     return [
       ...(focus === "search"
         ? [{ key: "Esc", word: "close filter" }]
-        : [fold, hint("response_query", "filter")]),
+        : [...view, fold, hint("response_query", "filter")]),
       hint("response_copy_body", "copy"),
+      ...save,
     ]
   }
   if (focus === "description")

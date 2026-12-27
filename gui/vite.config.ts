@@ -20,5 +20,12 @@ export default defineConfig({
   },
   // The content security policy blocks fonts that Vite would inline.
   build: { assetsInlineLimit: 0 },
-  server: { port: 1420, strictPort: true, fs: { allow: [".."] } },
+  server: {
+    port: 1420,
+    strictPort: true,
+    fs: { allow: [".."] },
+    // Tauri adds its policy only to the built app. Without this, a link in a PDF
+    // opens a website in the window.
+    headers: { "Content-Security-Policy": "frame-src blob:" },
+  },
 })

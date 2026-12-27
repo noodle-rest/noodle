@@ -1,0 +1,12 @@
+name: svg
+description: Returns an SVG. The desktop app draws and saves it; the terminal app shows its source. The server suggests the name `noodle.svg`.
+method: GET
+url: $base_url/image/svg
+timeout: 5000
+body_type: none
+auth:
+  type: none
+assert:
+  - expression: status
+    operator: equals
+    value: 200
