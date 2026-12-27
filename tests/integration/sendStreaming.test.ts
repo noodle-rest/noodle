@@ -67,6 +67,11 @@ beforeEach(() => {
         return new Response(stream("data: x\n\n".repeat(100_005)), {
           headers: { "Content-Type": "text/event-stream" },
         })
+      if (path === "/long-id")
+        return new Response(
+          stream(`id: ${"x".repeat(1000)}\n${"data: x\n\n".repeat(100)}`),
+          { headers: { "Content-Type": "text/event-stream" } },
+        )
       if (path === "/open")
         return new Response(
           new ReadableStream({
@@ -195,6 +200,19 @@ describe("incremental body reading", () => {
       maxStreamBytes: 64 * 1024 * 1024,
     })
     expect(response.events).toHaveLength(100_000)
+    expect(response.bodyTruncated).toBe(true)
+  })
+
+  it("counts the id that every SSE event repeats towards the cap", async () => {
+    release.resolve()
+    const live: number[] = []
+    const response = await sendPrepared(transportRequest("/long-id"), {
+      maxStreamBytes: 10_000,
+      onBodyProgress: (update) => void live.push(update.retainedEvents ?? 0),
+    })
+    // 1,000 characters of id, 7 of "message", and 1 of data each.
+    expect(response.events).toHaveLength(9)
+    expect(live.reduce((sum, count) => sum + count)).toBe(9)
     expect(response.bodyTruncated).toBe(true)
   })
 

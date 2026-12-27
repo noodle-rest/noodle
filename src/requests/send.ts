@@ -908,6 +908,19 @@ export async function sendPrepared(
   const events: SseEvent[] = []
   // Capped streams also cap retained events, since tiny events cost far more than their bytes.
   const eventCap = cap === Infinity ? Infinity : STREAM_EVENT_LIMIT
+  // Every event repeats the last id, so a long one makes events far larger
+  // than their bytes once they are written out as JSON.
+  let eventsLength = 0
+  /** Keeps the events that fit; false once a cap is reached. */
+  const retainEvents = (added: SseEvent[]) => {
+    for (const event of added) {
+      eventsLength += event.event.length + event.id.length + event.data.length
+      if (eventsLength > cap) return false
+      events.push(event)
+      if (events.length >= eventCap) return false
+    }
+    return true
+  }
   const sse = eventStream
     ? { parser: createSseParser(cap), decoder: new TextDecoder() }
     : undefined
@@ -1040,12 +1053,8 @@ export async function sendPrepared(
         const kept = crossesCap ? value.slice(0, room) : value
         retainedChunks.push(kept)
         retained += kept.byteLength
-        // A loop, not push(...spread): about 1M spread arguments throw RangeError. Bun chunks stay below that today.
-        if (retainable)
-          for (const event of retainable.slice(0, eventCap - events.length))
-            events.push(event)
-        truncated =
-          crossesCap || (retainable !== undefined && events.length >= eventCap)
+        const allFit = !retainable || retainEvents(retainable)
+        truncated = crossesCap || !allFit
       }
       await untilProgressed(
         reportProgress(value, newEvents, events.length - eventsBefore),
@@ -1057,9 +1066,7 @@ export async function sendPrepared(
         timeMs: performance.now() - start,
       }))
       const eventsBefore = events.length
-      if (!truncated)
-        for (const event of tail.slice(0, eventCap - events.length))
-          events.push(event)
+      if (!truncated) retainEvents(tail)
       if (tail.length)
         await untilProgressed(
           reportProgress(new Uint8Array(), tail, events.length - eventsBefore),

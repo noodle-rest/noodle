@@ -325,6 +325,8 @@ are parsed once in the transport (`src/sse.ts`, WHATWG rules, no reconnect) into
 `Content-Length`); past the cap the reader keeps reading and reporting chunks,
 stops retaining bytes and events, and sets `bodyTruncated`/`receivedBytes`.
 Capped streams also stop retention after `STREAM_EVENT_LIMIT` (100,000) events,
+or once the names, ids, and data of the events exceed the byte cap, because
+every event repeats the last id,
 and the SSE parser drops lines or event data longer than the cap; it scans only
 new text, so work stays linear. A progress callback may return a promise to
 pause reading (stdout backpressure for `--stream`). The
