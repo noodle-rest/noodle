@@ -47,6 +47,8 @@ interface State {
   selected?: number
   /** Undefined while the filter is closed. */
   filter?: string
+  /** What was opened and closed since this filter. */
+  turned: ReadonlyMap<number, boolean>
 }
 interface Session {
   id: number
@@ -54,6 +56,8 @@ interface Session {
   parsed: Parsed
   state: State
 }
+
+const NONE: ReadonlyMap<number, boolean> = new Map()
 
 /** What was open in each response, by its headers, for when it shows again. */
 const sessions = new WeakMap<object, Session>()
@@ -64,7 +68,12 @@ function sessionOf({ body, headers }: ShownResponse): Session {
   if (saved?.body === body) return saved
   const parsed = parseVisualBody(body)
   const opened = new Map(parsed.kind === "success" ? [[parsed.root.id, 0]] : [])
-  const session = { id: ++lastId, body, parsed, state: { opened } }
+  const session = {
+    id: ++lastId,
+    body,
+    parsed,
+    state: { opened, turned: NONE },
+  }
   sessions.set(headers, session)
   return session
 }
@@ -113,13 +122,11 @@ function VisualTree({
   useEffect(() => {
     session.state = state
   }, [session, state])
-  const { opened, selected, filter } = state
+  const { opened, selected, filter, turned } = state
   const change = (next: Partial<State>) =>
     setState((before) => ({ ...before, ...next }))
 
   const needle = useDeferredValue((filter ?? "").trim().toLowerCase())
-  /** What was opened and closed since this filter. */
-  const [turned, setTurned] = useState<ReadonlyMap<number, boolean>>(new Map())
   const { rows, matches } = useMemo(
     () => visualRows(root, new Set(opened.keys()), needle, turned),
     [root, opened, needle, turned],
@@ -156,7 +163,7 @@ function VisualTree({
     change({ selected: node.id })
     if (!canOpen(row)) return
     if (needle && node.kind !== "value")
-      return setTurned(new Map(turned).set(node.id, !isOpen))
+      return change({ turned: new Map(turned).set(node.id, !isOpen) })
     const next = new Map(opened)
     if (!next.delete(node.id)) next.set(node.id, 0)
     unread.current = node.id
@@ -203,8 +210,7 @@ function VisualTree({
     )
   }
   const setFilter = (filter?: string) => {
-    change({ filter })
-    setTurned(new Map())
+    change({ filter, turned: NONE })
     list.current!.scrollTo(0, 0)
   }
 
@@ -238,7 +244,11 @@ function VisualTree({
                   needle={needle}
                   isSelected={row.node.id === selected}
                   canOpen={canOpen(row)}
-                  isOpen={row.isOpen || opened.has(row.node.id)}
+                  isOpen={
+                    row.node.kind === "value"
+                      ? opened.has(row.node.id)
+                      : row.isOpen
+                  }
                   onToggle={() => {
                     list.current!.focus()
                     toggle(row)

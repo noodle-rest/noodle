@@ -334,6 +334,11 @@ th {
 .entry .stream-list {
   padding-inline: 0;
 }
+/* The panes show the focus themselves, and a selected row has its own outline. */
+.entry .stream-list:focus-visible:not(:has([aria-selected="true"])) {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+}
 .entry .toolbar > .filter {
   background: var(--pop);
 }

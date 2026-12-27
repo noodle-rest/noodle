@@ -102,6 +102,7 @@ export function Content({ app }: { app: AppState }) {
               id={selectedId!}
               result={current.result}
               failure={current.failure}
+              sentIn={current.sentIn}
               sending={current.sending}
               tab={responseTab}
               responseActions={responseActions}

@@ -75,6 +75,7 @@ it("writes the path of a row as the filter of the source reads it", () => {
     "@type",
   ]
   names.push("dc:title", "1:2", "*", "~", "a,b", 'q"q', "back\\slash", "(a)")
+  names.push("a[b]", "]", "a;b", "^", 'it\'s "[1]"')
   const body = JSON.stringify({
     list: names.map((name) => ({ [name]: [{ value: name }], other: 1 })),
   })

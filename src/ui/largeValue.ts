@@ -42,7 +42,10 @@ function sniffMime(payload: string): string | undefined {
 // alphanumeric ids stay plain strings and are saved as text.
 export function describeLargeValue(value: string): LargeValue | undefined {
   if (value.length <= LARGE_VALUE_LIMIT) return undefined
-  const size = new TextEncoder().encode(value).length
+  // Only the browser has to make the bytes to count them.
+  const size = globalThis.Buffer
+    ? Buffer.byteLength(value, "utf8")
+    : new TextEncoder().encode(value).length
   const dataUri = DATA_URI.exec(value.slice(0, 256))
   const payloadStart = dataUri?.[0].length ?? 0
   const payload = value.slice(payloadStart)

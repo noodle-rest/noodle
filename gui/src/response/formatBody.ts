@@ -5,11 +5,14 @@ import { isStream } from "./stream"
 /** Larger bodies stay as they are, without colors. */
 const FORMAT_LIMIT = 5 * 1024 * 1024
 
-export function bodyLanguage(
+export const bodyLanguage = (text: string, headers: Record<string, string>) =>
+  text.length > FORMAT_LIMIT ? undefined : languageOf(text, headers)
+
+/** Also of a larger body, which shows as rows only when asked. */
+export function languageOf(
   text: string,
   headers: Record<string, string>,
 ): "json" | "xml" | undefined {
-  if (text.length > FORMAT_LIMIT) return
   if (/^\s*[[{]/.test(text)) return "json"
   return bodyFiletype(headers) === "xml" ? "xml" : undefined
 }

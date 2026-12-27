@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import type { TimelineBodyRef, TimelineEntry } from "../../../src/schema"
 import { parseSseBody } from "../../../src/sse"
 import { formatTransferSize } from "../../../src/ui/format"
@@ -33,7 +34,6 @@ import type { TabText } from "./tabText"
 import { spaced } from "./units"
 
 /** Not a new one each time, for the memos. */
-const NO_HEADERS: Record<string, string> = {}
 const TABS = ["Response", "Request", "Headers", "Results", "Network"] as const
 type Tab = (typeof TABS)[number]
 
@@ -97,7 +97,11 @@ export function EntryDialog({
     },
   ].filter(({ headers }) => headers.length)
 
-  const savedHeaders = (tab === "Response" && response?.headers) || NO_HEADERS
+  // Without any, still an object of its own: the filter and the open rows go by it.
+  const savedHeaders = useMemo<Record<string, string>>(
+    () => (tab === "Response" && response?.headers) || {},
+    [tab, request, response],
+  )
   const { text = "" } = saved
   const formatted = useMemo(
     () => formatBody(text, savedHeaders),
@@ -154,7 +158,11 @@ export function EntryDialog({
     run: {
       copy: () => void copy(query?.text ?? text),
       copyTab: () => void copy(tabText!.text()),
-      switchView: () => setChosen({ ...chosen, [tab]: isRich(view.other) }),
+      switchView: () => {
+        flushSync(() => setChosen({ ...chosen, [tab]: isRich(view.other) }))
+        // The arrows move in the rows, not to the next entry.
+        content.current!.querySelector<HTMLElement>(".stream-list")?.focus()
+      },
       switchFormat:
         view.visual || query?.text !== undefined
           ? undefined

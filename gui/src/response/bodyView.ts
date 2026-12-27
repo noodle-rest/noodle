@@ -1,5 +1,5 @@
 import type { SendResult } from "../backend/noodle"
-import { bodyLanguage } from "./formatBody"
+import { languageOf } from "./formatBody"
 import { isStream } from "./stream"
 
 /** Larger bodies wait until they are asked for, like in the terminal app. */
@@ -56,7 +56,7 @@ export function bodyView(
       return { preview: false, list, text, other: list ? "raw" : "list" }
     }
     // Only a part of JSON or XML has no values yet.
-    const hasVisual = !live && !!bodyLanguage(text, response.headers)
+    const hasVisual = !live && !!languageOf(text, response.headers)
     const format = formatted !== undefined && {
       format: raw ? ("formatted" as const) : ("raw" as const),
     }

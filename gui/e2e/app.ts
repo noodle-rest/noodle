@@ -76,6 +76,7 @@ export const FILES: Record<string, { type: string; body: string | Buffer }> = {
     }),
   },
   "/compact.json": { type: "application/json", body: '{"a":1.0,"b":[2]}' },
+  "/lines": { type: "application/x-ndjson", body: '1\n{"id":2}\n' },
   "/broken.json": { type: "application/json", body: '{"a":' },
   "/compact.xml": { type: "text/xml", body: "<a><b>1</b><c/></a>" },
   "/archive": { type: "application/zip", body: Buffer.from([80, 75, 0, 255]) },

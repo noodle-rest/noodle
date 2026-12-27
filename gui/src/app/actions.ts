@@ -166,8 +166,8 @@ export function appActions(app: AppState) {
     request_delete: () => current && !current.sending && setDialog("delete"),
     // Only a JSON body and a script have this button.
     editor_format: () =>
-      inBody && responseActions.view.format
-        ? responseActions.run.switchFormat?.()
+      inBody
+        ? responseActions.view.format && responseActions.run.switchFormat?.()
         : document
             .querySelector<HTMLElement>('[data-action="format"]')
             ?.click(),

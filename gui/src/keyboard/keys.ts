@@ -172,6 +172,19 @@ export function pressedKey(
   return metaKey && pressed in CONTROL_ONLY ? null : pressed
 }
 
+/**
+ * "shift+1" for a key that types "!" on one keyboard and another symbol on the
+ * next, for who chose that key in keybinds.yml.
+ */
+export const shiftedDigit = (event: KeyPress): string | null =>
+  event.shiftKey &&
+  !event.ctrlKey &&
+  !event.metaKey &&
+  !event.altKey &&
+  /^Digit/.test(event.code)
+    ? `shift+${event.code.slice(-1)}`
+    : null
+
 const MAC_LABELS: Record<string, string> = { ctrl: "⌘", alt: "⌥", shift: "⇧" }
 
 /** "ctrl+alt+n" as the platform writes it: "⌥⌘N" or "Ctrl+Alt+N". */

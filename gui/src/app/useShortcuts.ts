@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import { flushSync } from "react-dom"
-import { actionNames, pressedKey } from "../keyboard/keys"
+import { actionNames, pressedKey, shiftedDigit } from "../keyboard/keys"
 import { isTyping, jumpTo, navigate, TYPE } from "../keyboard/navigation"
 import { isMac } from "../platform"
 import type { AppActions } from "./actions"
@@ -30,10 +30,13 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     const target = event.target as Element
     const typing = isTyping(target)
     // A letter does nothing in a field that is only for reading.
-    const pressed = pressedKey(
+    let pressed = pressedKey(
       event,
       typing && !target.matches("input:read-only"),
     )
+    const digit = pressed && shiftedDigit(event)
+    if (digit && actionNames.some((name) => keys[name].includes(digit)))
+      pressed = digit
     if (jumping && !event.ctrlKey && !event.metaKey) {
       event.preventDefault()
       const letter = event.key.toLowerCase()

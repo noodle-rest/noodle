@@ -47,6 +47,7 @@ export function ResponsePane({
   id,
   result,
   failure,
+  sentIn,
   sending,
   tab,
   responseActions,
@@ -64,6 +65,8 @@ export function ResponsePane({
   id: string
   result?: SendResult
   failure?: string
+  /** The environment of the last send. */
+  sentIn?: string
   sending?: Sending
   tab: ResponseTab
   responseActions: ResponseActions
@@ -188,7 +191,8 @@ export function ResponsePane({
         <Failure
           error={error}
           cancelled={cancelled}
-          environment={environment}
+          environment={sentIn}
+          isActive={sentIn === environment}
           keyFor={keyFor}
           onSend={onSend}
           onEnvironment={onEnvironment}

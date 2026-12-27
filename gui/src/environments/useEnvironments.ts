@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { call, type EnvironmentFile } from "../backend/noodle"
-import { noteSaved } from "../keyboard/navigation"
+import { noteSaving } from "../keyboard/navigation"
 
 interface OpenEnvironment {
   file: EnvironmentFile
@@ -106,6 +106,7 @@ export function useEnvironments({
     if (!current || (!dirty && !overwrite) || saving.current.has(key)) return
     const { file, draft } = current
     saving.current.add(key)
+    const showSaved = noteSaving()
     const { warning, ...written } = await call("saveEnvironment", {
       dir,
       name: file.name,
@@ -116,7 +117,7 @@ export function useEnvironments({
       saves.current++
     })
     const saved = inOrder(written, draft.rows)
-    flushSync(() =>
+    showSaved(() =>
       setAll(({ [key]: open, ...rest }) => {
         const rows = keepTyped(open!.draft.rows, draft.rows, saved.rows)
         const newer = { ...open!.draft, rows, version: saved.version }
@@ -129,7 +130,6 @@ export function useEnvironments({
         }
       }),
     )
-    noteSaved()
     // Another collection can have one with this name.
     if (shown.current === key) setName(saved.name)
     say(warning ?? `Saved ${saved.name}`)

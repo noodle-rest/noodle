@@ -64,6 +64,15 @@ test("filters the visual view by names and values", async ({ app, page }) => {
   await expect(row(app, "users")).toContainText("[1 of 3 items]")
   await expect(row(app, "[0]")).toHaveCount(0)
   await expect(app.response().locator("mark")).toHaveText('"Bob"')
+  // What is closed while it filters stays closed after a look at the source.
+  const users = row(app, "users")
+  await users.getByText("users", { exact: true }).click()
+  await expect(users).toHaveAttribute("aria-expanded", "false")
+  await app.button("Show response source").click()
+  await app.button("Show visual response").click()
+  await expect(users).toHaveAttribute("aria-expanded", "false")
+  await app.response().getByLabel("Filter names and values").click()
+  await page.keyboard.press("End")
   await page.keyboard.type("gone")
   await expect(app.response()).toContainText("No name or value contains")
   await page.keyboard.press("Escape")
@@ -216,5 +225,33 @@ test("lines up the values, and copies the path of the selected row", async ({
   await page.keyboard.press("Meta+v")
   await expect(app.response().getByLabel("Response body")).toHaveText(
     /^\[\s*"Bob"\]$/,
+  )
+})
+
+test("moves in the rows of a saved body, not to another entry", async ({
+  app,
+  page,
+}) => {
+  await receive(app, "/users.json")
+  await receive(app, "/users.json")
+  await app.response().getByRole("button", { name: "Timeline" }).click()
+  await page.keyboard.press("Enter")
+  const window = page.getByRole("dialog")
+  await expect(window.getByLabel("Saved response body")).toBeVisible()
+  await page.keyboard.press("m")
+  await expect(window.getByRole("tree")).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(window.locator('[aria-selected="true"]')).toHaveCount(1)
+  await expect(window.getByRole("button", { name: "Newer" })).toBeDisabled()
+})
+
+test("filters NDJSON whose first line is a number", async ({ app, page }) => {
+  await receive(app, "/lines")
+  await focusBody(app)
+  await page.keyboard.press("m")
+  await page.keyboard.press("/")
+  await page.keyboard.type("$[1].id")
+  await expect(app.response().getByLabel("Response body")).toHaveText(
+    /^\[\s*2\]$/,
   )
 })

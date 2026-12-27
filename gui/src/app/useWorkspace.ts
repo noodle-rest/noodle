@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react"
-import { flushSync } from "react-dom"
 import type { Method, Request } from "../../../src/schema"
 import {
   call,
@@ -13,7 +12,7 @@ import {
   type TabPrefs,
 } from "../backend/noodle"
 import { useEnvironments } from "../environments/useEnvironments"
-import { noteSaved } from "../keyboard/navigation"
+import { noteSaving } from "../keyboard/navigation"
 import { allRequests, ancestors, parentPath } from "../requests/tree"
 import { urlPatch } from "../requests/UrlField"
 import { receive, type Sending } from "../response/sending"
@@ -22,6 +21,8 @@ export interface Open extends OpenRequest {
   draft: Request
   result?: SendResult
   failure?: string
+  /** The environment of the last send, for what it could not find there. */
+  sentIn?: string
   sending?: Sending
 }
 
@@ -222,6 +223,7 @@ export function useWorkspace(
     if (saving.current.has(key)) return
     const { draft, version } = current
     saving.current.add(key)
+    const showSaved = noteSaving()
     try {
       const file = await call("save", {
         dir,
@@ -229,14 +231,13 @@ export function useWorkspace(
         ...(!overwrite && { version }),
       })
       saves.current++
-      flushSync(() =>
+      showSaved(() =>
         update(key, (open) => ({
           ...file,
           // Keep what was typed while saving.
           draft: open.draft === draft ? file.request : open.draft,
         })),
       )
-      noteSaved()
       setNotice({ text: `Saved ${draft.name}` })
       await reload()
     } catch (error) {
@@ -271,6 +272,7 @@ export function useWorkspace(
     setNotice(undefined)
     update(key, () => ({
       sending: { id, start },
+      sentIn: environment,
       result: undefined,
       failure: undefined,
     }))

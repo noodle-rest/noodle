@@ -95,10 +95,10 @@ function countMatches(root: VisualNode, needle: string) {
 /** The names that JSONPath reads in another way, unless they start with a backtick. */
 const SPECIAL_NAME = /^[@*~^?(]|^(\$|\.\.)$|^-?\d*:/
 
-/**
- * The JSONPath of a JSON row, which the filter of the source reads.
- * shortcut: jsonpath-plus cannot read a name with "[" or "]", or that is "^".
- */
+/** The names that it cannot read at all, only compare. */
+const UNREADABLE_NAME = /[[\];]|^\^$/
+
+/** The JSONPath of a JSON row, which the filter of the source reads. */
 export function pathOf(rows: readonly VisualRow[], at: number): string {
   let path = ""
   let child = rows[at]!
@@ -111,7 +111,9 @@ export function pathOf(rows: readonly VisualRow[], at: number): string {
         ? label
         : /^[a-z_]\w*$/i.test(label)
           ? `.${label}`
-          : `['${SPECIAL_NAME.test(label) ? "`" : ""}${label.replace(/[\\']/g, "\\$&")}']`) +
+          : UNREADABLE_NAME.test(label)
+            ? `[?(@property === ${JSON.stringify(label)})]`
+            : `['${SPECIAL_NAME.test(label) ? "`" : ""}${label.replace(/[\\']/g, "\\$&")}']`) +
       path
     child = parent
   }

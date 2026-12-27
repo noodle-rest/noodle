@@ -79,7 +79,7 @@ main .tip kbd {
 @media (prefers-reduced-motion: reduce) {
   .spinner,
   .ring {
-    animation-duration: 3s;
+    animation: fade-in 1.2s ease-in-out infinite alternate;
   }
 }
 .hint,

@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises"
+import { mkdir, rm, stat } from "node:fs/promises"
 import { join } from "node:path"
 import type { Page } from "@playwright/test"
 import { expect, test, type App } from "./app"
@@ -144,4 +144,25 @@ test("opens the editor from the environment picker, with the mouse and the keybo
     await open()
     await back()
   }
+})
+
+test("goes back to what was saved, not to what was typed since", async ({
+  app,
+  page,
+}) => {
+  await openEditor(app)
+  await value(page).fill("saved")
+  // Another app holds the lock, so the save takes a while.
+  const lock = join(app.dir, ".environments", ".mutation.lock")
+  await mkdir(lock)
+  await page.keyboard.press("Meta+s")
+  await page.keyboard.type(" and more")
+  await rm(lock, { recursive: true })
+  await expect
+    .poll(() => app.read(".environments/local.env"))
+    .toContain("base_url=saved\n")
+  await expect(page.getByText("Saved local")).toBeVisible()
+  await expect(app.unsaved("local")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(app.unsaved("local")).toBeHidden()
 })

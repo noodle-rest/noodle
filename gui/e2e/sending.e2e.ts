@@ -285,6 +285,29 @@ test("turns on the variable that a request misses", async ({ app, page }) => {
   expect(await app.read(".environments/local.env")).toMatch(/^key=ping$/m)
 })
 
+test("offers to send again after the environment changed", async ({
+  app,
+  page,
+}) => {
+  await app.write(
+    ".environments/other.env",
+    `base_url=${app.api}\nroute=ping\n`,
+  )
+  await page.reload()
+  await app.open("Ping")
+  await app.url().fill("$base_url/$route")
+  await app.button("Send").click()
+  await app.button("Switch environment").click()
+  await page.getByRole("option", { name: "other" }).click()
+  // It was the other one that did not have it.
+  await expect(app.response().getByRole("alert")).toContainText(
+    "the environment local does not have it",
+  )
+  await expect(app.button("Add it to local")).toHaveCount(0)
+  await app.button("Try again").click()
+  await expect(app.response()).toContainText("200 OK")
+})
+
 test("asks for an environment when none is active", async ({ app, page }) => {
   await app.write(
     "settings.yml",

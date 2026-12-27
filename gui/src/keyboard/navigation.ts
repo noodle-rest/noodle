@@ -104,9 +104,22 @@ export function noteFocus(target: Element) {
     editing = edited && { row: edited, texts: fieldsOf(edited).map(textOf) }
 }
 
-/** After a save, Escape goes back to what was saved, not to the texts from before. */
-export function noteSaved() {
-  if (editing) editing.texts = fieldsOf(editing.row).map(textOf)
+/**
+ * Before a save. What it returns shows what was saved, to which Escape then goes
+ * back in the same row, and not to the texts from before or typed since.
+ */
+export function noteSaving() {
+  const edit = editing
+  const texts = () => (edit ? fieldsOf(edit.row).map(textOf) : [])
+  const sent = texts()
+  return (show: () => void) => {
+    const typed = texts()
+    flushSync(show)
+    if (edit)
+      edit.texts = texts().map((text, at) =>
+        typed[at] === sent[at] ? text : sent[at]!,
+      )
+  }
 }
 
 function sidebarRow(root: Element) {

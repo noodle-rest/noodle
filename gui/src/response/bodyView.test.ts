@@ -54,6 +54,8 @@ it("switches JSON and XML between source and visual, and the source to raw", () 
     other: "source",
     format: "formatted",
   })
+  const body = `[${" ".repeat(PREVIEW_LIMIT)}]`
+  expect(bodyView(response({ body })).other).toBe("visual")
   // Nothing to switch without another format, and no values in half of a body.
   expect(bodyView(json).format).toBeUndefined()
   expect(bodyView(json, { chosen: true, live: true })).toEqual({

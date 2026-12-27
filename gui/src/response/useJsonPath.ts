@@ -61,7 +61,11 @@ export function useJsonPath(
         : undefined,
     [!path?.trim(), parsed, wanted],
   )
-  if (!headers || !/^\s*[[{]/.test(body)) return
+  // A line of NDJSON can also be a number, or not valid.
+  const isJson = isNdjsonResponse(headers ?? {})
+    ? !!body.trim()
+    : /^\s*[[{]/.test(body)
+  if (!headers || !isJson) return
   return {
     path,
     setPath: (path) => setTyped({ of: headers, path }),

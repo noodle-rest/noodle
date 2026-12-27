@@ -6,6 +6,7 @@ export function Failure({
   error,
   cancelled,
   environment,
+  isActive,
   keyFor,
   onSend,
   onEnvironment,
@@ -13,8 +14,9 @@ export function Failure({
 }: {
   error: string
   cancelled: boolean
-  /** The active environment. */
+  /** The environment of the send, and whether it is still the active one. */
   environment?: string
+  isActive: boolean
   keyFor: (name: ActionName) => string | undefined
   onSend: () => void
   onEnvironment: () => void
@@ -72,7 +74,7 @@ export function Failure({
       <div className="actions">
         {cancelled ? (
           send("Send again")
-        ) : !missing ? (
+        ) : !missing || !isActive ? (
           <>
             {send("Try again")}
             {switchTo()}
