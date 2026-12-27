@@ -165,6 +165,9 @@ test("hides the sidebar, expands a pane, and changes the layout", async ({
   await expect
     .poll(app.config)
     .toContain(`layout: ${before ? "stacked" : "side-by-side"}`)
+  // The button in the title bar changes it back.
+  await page.getByRole("button", { name: /the panes/ }).click()
+  await expect.poll(isBeside).toBe(before)
 })
 
 test("reopens the last request on its tabs", async ({ app, page }) => {

@@ -40,6 +40,6 @@
   margin: 0 -5px 0 0;
   line-height: 18px;
 }
-.titlebar .lucide-panel-left {
+.titlebar :is(.lucide-panel-left, .lucide-columns-2, .lucide-rows-2) {
   stroke-width: 1.25;
 }

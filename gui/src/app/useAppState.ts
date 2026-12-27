@@ -163,6 +163,8 @@ export function useAppState(initial: Settings) {
   // A transition starts a frame later, when a second key may have come.
   const shownLayout = useRef(layout)
   shownLayout.current = layout
+  const layoutLabel =
+    layout === "stacked" ? "Put the panes side by side" : "Stack the panes"
   const switchLayout = () => {
     const change = () =>
       configure({
@@ -416,6 +418,7 @@ export function useAppState(initial: Settings) {
     keyFor,
     withKey,
     switchLayout,
+    layoutLabel,
     response,
     bodyText,
     searchPane,

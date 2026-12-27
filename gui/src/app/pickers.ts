@@ -31,6 +31,7 @@ export function appPickers(app: AppState) {
     toggleFull,
     keyFor,
     switchLayout,
+    layoutLabel,
     openEditor,
     closeEditor,
     leave,
@@ -45,9 +46,7 @@ export function appPickers(app: AppState) {
     responseTab,
     searchPane,
   } = app
-  const { theme, layout, collections } = settings
-  const layoutLabel =
-    layout === "stacked" ? "Put the panes side by side" : "Stack the panes"
+  const { theme, collections } = settings
   /** In the menus, so that the mouse can also leave the editor. */
   const editorItem = inEditor
     ? { label: "Close environments", run: closeEditor }
