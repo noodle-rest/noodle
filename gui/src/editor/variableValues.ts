@@ -41,7 +41,10 @@ export const hoverValue = (
     // The pointer can be gone by now, and then nothing would close it.
     return part && found && view.dom.matches(":hover")
       ? {
-          pos: part.start,
+          // A sign that is hidden has no place, so the name after it counts.
+          pos: view.coordsAtPos(part.start, 1)?.bottom
+            ? part.start
+            : part.start + 1,
           end: part.end,
           create: () => ({ dom: valueNode(found) }),
         }

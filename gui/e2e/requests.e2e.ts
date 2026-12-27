@@ -931,3 +931,29 @@ test("writes a script, and uses a file instead", async ({ app, page }) => {
   await page.keyboard.press("Meta+d")
   await expect(path).toHaveText("./scripts/team.js")
 })
+
+test("shows the signs of the names in the URL only while it is edited", async ({
+  app,
+  page,
+}) => {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: GET\nurl: $base_url/users/:id\n",
+  )
+  await app.open("Ping")
+  const seen = (text: string) =>
+    expect(app.url()).toHaveText(text, { useInnerText: true })
+  await seen("base_url/users/id")
+  // The signs come back before the letter under the mouse, which still gets the cursor.
+  const id = (await app.url().locator(".part-path").boundingBox())!
+  await page.mouse.click(id.x + id.width / 2, id.y + id.height / 2)
+  await seen("$base_url/users/:id")
+  await page.keyboard.type("_")
+  await seen("$base_url/users/:i_d")
+  await page.keyboard.press("Meta+s")
+  await expect
+    .poll(() => app.read("ping.yml"))
+    .toContain("url: $base_url/users/:i_d")
+  await app.row("Ping").focus()
+  await seen("base_url/users/i_d")
+})

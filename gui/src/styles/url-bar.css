@@ -128,6 +128,10 @@ main > .pane {
 .app .send.primary:hover:enabled {
   background: color-mix(in srgb, currentColor 24%, transparent);
 }
+/* The editor gets its class only after a click has found its letter. */
+.cm-editor:not(.cm-focused) .part-sign {
+  display: none;
+}
 .part-query {
   color: var(--muted);
 }
