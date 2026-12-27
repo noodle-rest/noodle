@@ -104,6 +104,11 @@ export function noteFocus(target: Element) {
     editing = edited && { row: edited, texts: fieldsOf(edited).map(textOf) }
 }
 
+/** After a save, Escape goes back to what was saved, not to the texts from before. */
+export function noteSaved() {
+  if (editing) editing.texts = fieldsOf(editing.row).map(textOf)
+}
+
 function sidebarRow(root: Element) {
   const open = openRow()
   const row = visited?.row

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import type { Method, Request } from "../../../src/schema"
 import {
   call,
@@ -12,6 +13,7 @@ import {
   type TabPrefs,
 } from "../backend/noodle"
 import { useEnvironments } from "../environments/useEnvironments"
+import { noteSaved } from "../keyboard/navigation"
 import { allRequests, ancestors, parentPath } from "../requests/tree"
 import { urlPatch } from "../requests/UrlField"
 import { receive, type Sending } from "../response/sending"
@@ -227,11 +229,14 @@ export function useWorkspace(
         ...(!overwrite && { version }),
       })
       saves.current++
-      update(key, (open) => ({
-        ...file,
-        // Keep what was typed while saving.
-        draft: open.draft === draft ? file.request : open.draft,
-      }))
+      flushSync(() =>
+        update(key, (open) => ({
+          ...file,
+          // Keep what was typed while saving.
+          draft: open.draft === draft ? file.request : open.draft,
+        })),
+      )
+      noteSaved()
       setNotice({ text: `Saved ${draft.name}` })
       await reload()
     } catch (error) {
