@@ -283,7 +283,7 @@ textarea.field {
   color: color-mix(in srgb, var(--tone) 85%, var(--text));
 }
 /* A key, as a small badge in the color of its text. */
-:is(.btn, .statusbar, .keyed, .palette, .shortcuts dd) kbd {
+:is(.btn, .statusbar, .keyed, .palette, .shortcuts dd, .tip) kbd {
   min-width: 20px;
   margin-left: -4px;
   /* The space after the last letter counts as padding. */

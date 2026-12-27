@@ -105,6 +105,7 @@ export function Content({ app }: { app: AppState }) {
               tab={responseTab}
               responseActions={responseActions}
               environmentColor={environmentColor}
+              keyFor={keyFor}
               onTab={(tab) =>
                 openTab(selectedId!, {
                   responseTab: tab.toLowerCase() as TabPrefs["responseTab"],

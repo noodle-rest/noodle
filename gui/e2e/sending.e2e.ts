@@ -122,6 +122,31 @@ test("cancels a request with the key that sends it", async ({ app, page }) => {
   await expect(app.response()).toContainText("Request cancelled")
 })
 
+test("shows a tip in the tabs that are empty before a send", async ({
+  app,
+}) => {
+  await app.open("Ping")
+  const tip = app.response().locator(".tip")
+  const open = (name: string) =>
+    app.response().getByRole("button", { name }).click()
+  const tabs = ["Headers", "Network", "Timeline", "Cookies", "Results", "Body"]
+  for (const name of tabs) {
+    await open(name)
+    await expect(tip).toHaveText(/\S/)
+  }
+  await app.url().fill("$base_url/slow")
+  await app.button("Send").click()
+  await expect(app.response()).toContainText("Waiting for the response")
+  await expect(tip).toHaveCount(0)
+  await app.button("Cancel").click()
+  await expect(app.response()).toContainText("Request cancelled")
+  // Only the Network tab is still empty: nothing arrived.
+  for (const name of tabs) {
+    await open(name)
+    await expect(tip).toHaveCount(name === "Network" ? 1 : 0)
+  }
+})
+
 test("shows how long a request already takes", async ({ app }) => {
   await app.open("Ping")
   const status = app.response().getByRole("status")

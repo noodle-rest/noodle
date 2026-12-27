@@ -11,6 +11,13 @@
   text-align: center;
   text-wrap: pretty;
 }
+.empty.tip {
+  flex-direction: row;
+  max-width: none;
+}
+main .tip kbd {
+  margin: 0;
+}
 .empty strong {
   color: var(--text);
   font-size: 15px;

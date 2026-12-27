@@ -1,11 +1,11 @@
-import { Send, TriangleAlert } from "lucide-react"
+import { TriangleAlert } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { STREAM_EVENT_LIMIT } from "../../../src/executionBounds"
 import { responseContentType } from "../../../src/responseBody"
 import { formatSize, formatTransferSize } from "../../../src/ui/format"
 import type { SendResult } from "../backend/noodle"
 import { Tabs } from "../components/Tabs"
-import { keyLabel } from "../keyboard/keys"
+import type { ActionName } from "../keyboard/keys"
 import { Cookies } from "./Cookies"
 import { BodyActions, TabActions, type ResponseActions } from "./BodyActions"
 import { FileBody } from "./FileBody"
@@ -20,6 +20,7 @@ import { VisualBody } from "./VisualBody"
 import { elapsed, spaced } from "./units"
 import { Status } from "./Status"
 import { Timeline, useHistory } from "./Timeline"
+import { Tip } from "./Tip"
 
 export const RESPONSE_TABS = [
   "Body",
@@ -49,6 +50,7 @@ export function ResponsePane({
   tab,
   responseActions,
   environmentColor,
+  keyFor,
   onTab,
   onSend,
   onEnvironment,
@@ -63,6 +65,7 @@ export function ResponsePane({
   tab: ResponseTab
   responseActions: ResponseActions
   environmentColor: (name?: string) => string
+  keyFor: (name: ActionName) => string | undefined
   onTab: (tab: ResponseTab) => void
   onSend: () => void
   onEnvironment: () => void
@@ -90,15 +93,12 @@ export function ResponsePane({
     }
   const showsText =
     tab === "Body" && !!response?.body && response.bodyKind !== "binary"
-  const nothingYet = sending ? (
-    <Waiting />
-  ) : (
-    <div className="empty">
-      <Send size={22} />
-      Send the request to see its response
-      <kbd>{keyLabel("ctrl+return")}</kbd>
-    </div>
-  )
+  const isEmpty =
+    !sending &&
+    !result &&
+    !failure &&
+    (tab !== "Timeline" || history.entries?.length === 0)
+  const nothingYet = sending ? <Waiting /> : <Tip key={tab} keyFor={keyFor} />
 
   return (
     <section
@@ -170,7 +170,9 @@ export function ResponsePane({
           are shown. To save all of it: <code>noodle request run --output</code>
         </p>
       )}
-      {tab === "Timeline" ? (
+      {isEmpty ? (
+        nothingYet
+      ) : tab === "Timeline" ? (
         <Timeline
           dir={dir}
           id={id}
