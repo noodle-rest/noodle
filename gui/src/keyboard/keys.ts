@@ -7,7 +7,7 @@ import { isMac } from "../platform"
  */
 export const ACTIONS = {
   command_palette: ["General", "Commands", "ctrl+p"],
-  request_find: ["General", "Find request, or search text", "ctrl+f"],
+  request_find: ["General", "Find request", "ctrl+f"],
   collection_switcher: ["General", "Switch collection", "ctrl+o"],
   env_picker: ["General", "Switch environment (sidebar)", "e"],
   env_cycle: ["General", "Next environment", "ctrl+u"],

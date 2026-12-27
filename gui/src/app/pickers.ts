@@ -3,6 +3,7 @@ import { allRequests, parentPath } from "../requests/tree"
 import { applyTheme, themeChoices } from "../theme"
 import { SWITCH_LABELS } from "../response/bodyView"
 import { openActions } from "./actions"
+import { searchEditor } from "../editor/CodeEditor"
 import type { AppState, Picker } from "./useAppState"
 
 /** The content of each list that the palette can show. */
@@ -66,6 +67,11 @@ export function appPickers(app: AppState) {
   const pathButton = document.querySelector<HTMLElement>(
     '[data-pane="response"] .path',
   )
+  /** The body or script on the screen. */
+  const requestEditor =
+    full === "response"
+      ? null
+      : document.querySelector<HTMLElement>('[data-pane="request"] .editor')
   const responseItems: PaletteItem[] = [
     ...(tab
       ? [
@@ -148,7 +154,6 @@ export function appPickers(app: AppState) {
       ? [
           {
             label: "Search response text",
-            shortcut: app.inBody ? keyFor("request_find") : undefined,
             run: () => searchPane(true),
           },
         ]
@@ -208,6 +213,14 @@ export function appPickers(app: AppState) {
                   shortcut: action && keyFor(action),
                   run: () => ask(dialog),
                 })),
+              ...(requestEditor
+                ? [
+                    {
+                      label: "Search request text",
+                      run: () => searchEditor(requestEditor),
+                    },
+                  ]
+                : []),
             ]
           : []),
         ...responseItems.map((item, index) => ({

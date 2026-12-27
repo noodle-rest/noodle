@@ -106,13 +106,12 @@ test("filters JSON with JSONPath, and copies the result", async ({
   await page.keyboard.press("Escape")
   await expect(app.button("Filter with JSONPath")).toBeVisible()
   await expect(app.button("Show raw response")).toBeEnabled()
-  // Ctrl+F still searches the text.
+  // Ctrl+F finds requests, also from a body. The palette searches its text.
   await page.keyboard.press("Meta+f")
-  const search = app.response().locator(".cm-panel")
-  await expect(search).toBeVisible()
+  await expect(page.getByPlaceholder("Find request")).toBeFocused()
   await page.keyboard.press("Escape")
+  const search = app.response().locator(".cm-panel")
   await expect(search).toHaveCount(0)
-  // With the mouse, it is in the command palette.
   await expect(app.button("Search body")).toHaveCount(0)
   await page.keyboard.press("Meta+p")
   await page.getByText("Search response text").click()

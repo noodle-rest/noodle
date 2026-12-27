@@ -716,6 +716,18 @@ test("adds a body and formats it", async ({ app, page }) => {
   await body.fill('{"a": 1}')
   await app.request().getByRole("button", { name: "Format" }).click()
   await expect(body.locator(".cm-line")).toHaveCount(3)
+  // Ctrl+F finds requests while typing too, so the palette searches the body.
+  await body.click()
+  await page.keyboard.press("Meta+f")
+  await expect(page.getByPlaceholder("Find request")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Meta+p")
+  await page.keyboard.type("search request")
+  await page.keyboard.press("Enter")
+  const search = app.request().locator(".cm-panel")
+  await expect(search.locator("input").first()).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(search).toHaveCount(0)
   await expect(app.request().getByRole("status")).toHaveCount(0)
 })
 

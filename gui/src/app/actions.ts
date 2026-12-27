@@ -13,7 +13,6 @@ import {
   withScript,
 } from "../../../src/scriptAuthoring"
 import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
-import { searchEditor } from "../editor/CodeEditor"
 import type { ActionName } from "../keyboard/keys"
 import { selectedRow } from "../keyboard/navigation"
 import type { AppState, DialogKind } from "./useAppState"
@@ -130,12 +129,7 @@ export function appActions(app: AppState) {
 
   const run: Record<ActionName, (target: Element) => unknown> = {
     command_palette: () => setPicker("commands"),
-    request_find: (target) => {
-      const editor = target.closest<HTMLElement>(".editor")
-      if (editor) searchEditor(editor.parentElement!)
-      else if (bodyText) searchPane(true)
-      else if (collection) setPicker("requests")
-    },
+    request_find: () => collection && setPicker("requests"),
     collection_switcher: () => setPicker("collections"),
     env_picker: () => collection && setPicker("environments"),
     env_cycle: () => {
