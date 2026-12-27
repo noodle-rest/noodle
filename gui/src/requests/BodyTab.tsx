@@ -105,7 +105,7 @@ export function BodyTab({
           </Setting>
         </div>
       ) : (
-        <p className="empty">This request has no body.</p>
+        <p className="empty dim">Empty body</p>
       )}
       {/* Over the end of the body, so that a problem does not move it. */}
       <div className="toolbar" tabIndex={-1} data-field="body">

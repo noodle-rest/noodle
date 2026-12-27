@@ -11,6 +11,9 @@
   text-align: center;
   text-wrap: pretty;
 }
+.empty.dim {
+  opacity: 0.6;
+}
 .empty.tip {
   flex-direction: row;
   max-width: none;
