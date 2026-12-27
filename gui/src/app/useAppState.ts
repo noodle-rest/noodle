@@ -335,6 +335,10 @@ export function useAppState(initial: Settings) {
   }
   useEffect(() => setFull(null), [key])
   const canExpand = activePane === "request" || activePane === "response"
+  const showOnly = (only: Pane | null) => {
+    setFull(only)
+    if (only) setPane(only)
+  }
   const toggleFull = () => {
     if (full) setFull(null)
     else if (canExpand) setFull(activePane)
@@ -401,6 +405,7 @@ export function useAppState(initial: Settings) {
     full,
     canExpand,
     toggleFull,
+    showOnly,
     focused,
     setFocused,
     jumping,

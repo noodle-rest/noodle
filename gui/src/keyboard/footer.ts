@@ -40,6 +40,8 @@ export function footerHints(state: {
   focus: FocusKind
   /** Whether a request is open. */
   request: boolean
+  /** Whether the request or the response hides the other one. */
+  full?: boolean
   /** Whether a collection is open. */
   collection: boolean
   requestTab: string
@@ -88,13 +90,19 @@ export function footerHints(state: {
       ],
       right: general,
     }
-  const canExpand = state.request && (pane === "request" || pane === "response")
+  const canExpand =
+    state.request && (state.full || pane === "request" || pane === "response")
   return {
     left: [
       ...(dirty ? [{ ...hint("request_save", "save"), main: true }] : []),
       ...requestHints(state),
     ],
-    right: [...(canExpand ? [hint("pane_expand", "expand")] : []), ...general],
+    right: [
+      ...(canExpand
+        ? [hint("pane_expand", state.full ? "show both" : "expand")]
+        : []),
+      ...general,
+    ],
   }
 }
 

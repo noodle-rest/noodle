@@ -31,6 +31,7 @@ export function Content({ app }: { app: AppState }) {
     setDialog,
     setPicker,
     full,
+    showOnly,
     requestTabs,
     requestTab,
     openRequestTab,
@@ -74,7 +75,7 @@ export function Content({ app }: { app: AppState }) {
               {keyFor("request_send") && <kbd>{keyFor("request_send")}</kbd>}
             </button>
           </UrlField>
-          <Split layout={settings.layout} full={full}>
+          <Split layout={settings.layout} full={full} onFull={showOnly}>
             <RequestPane
               key={`request ${key}`}
               hidden={full === "response"}
