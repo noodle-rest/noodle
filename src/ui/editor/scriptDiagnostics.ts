@@ -97,7 +97,9 @@ export function createScriptDiagnostics(
         : formats.shift()!
     preferFormat = active.job.kind !== "format"
     if (active.job.kind !== "format") queued.delete(active.job.kind)
-    timer = setTimeout(fail, deadlineMs)
+    // The first job also loads TypeScript. Without more time for it, a slow
+    // computer would stop every worker before its first answer.
+    timer = setTimeout(fail, worker ? deadlineMs : 4 * deadlineMs)
     try {
       if (!worker) {
         const created = startWorker()
