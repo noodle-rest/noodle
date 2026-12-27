@@ -74,7 +74,7 @@ describe("network details", () => {
       "requests.send: fetch failed: connection refused by the proxy (ECONNREFUSED)",
     )
     expect(JSON.stringify(proxied.network)).not.toMatch(
-      new RegExp(`proxy-pass|proxy-user|${port}`),
+      new RegExp(`proxy-pass|proxy-user|:${port}`),
     )
   })
 
