@@ -126,6 +126,7 @@ export function EntryDialog({
         // Its scrolling and folds belong to one body.
         key={key}
         text={formatBody(saved.text, savedHeaders) ?? saved.text}
+        raw={saved.text}
         headers={savedHeaders}
         label={`Saved ${tab.toLowerCase()} body`}
       />

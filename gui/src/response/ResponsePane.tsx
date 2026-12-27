@@ -193,6 +193,7 @@ export function ResponsePane({
           ) : (
             <ResponseBody
               text={responseActions.view.text!}
+              raw={response.body}
               headers={response.headers}
             />
           )}

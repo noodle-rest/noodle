@@ -223,3 +223,12 @@ test("switches JSON and XML between formatted and raw", async ({
   await expect(app.button("Open")).toBeVisible()
   expect(await readFile(path, "utf8")).toBe("<a><b>1</b><c/></a>")
 })
+
+test("folds the first line of a large body", async ({ app }) => {
+  await receive(app, "/large.json")
+  const gutter = app.response().locator(".cm-foldGutter .cm-gutterElement")
+  const lines = app.response().locator(".cm-line")
+  // The first element only keeps the width of the column.
+  await gutter.nth(1).getByTitle("Fold line").click()
+  await expect(lines).toHaveText(["{…}"])
+})

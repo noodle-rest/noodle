@@ -14,6 +14,7 @@ import { basicSetup, EditorView } from "codemirror"
 import { useContext, useEffect, useRef } from "react"
 import type { CodeEdit } from "../../../src/ui/editor/codeFormatting"
 import { generatedCode } from "./generatedCode"
+import { readToEnd } from "./readToEnd"
 import {
   completeVariables,
   markVariables,
@@ -137,6 +138,9 @@ export function CodeEditor({
             : language
               ? LANGUAGES[language]
               : [],
+        readOnly && (language === "json" || language === "xml")
+          ? readToEnd
+          : [],
         support.current.of([]),
         readOnly ? [] : aboveControls,
         EditorState.readOnly.of(readOnly),

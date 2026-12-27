@@ -33,7 +33,11 @@ export function FileBody({
       {view.preview ? (
         <Preview dir={dir} id={id} response={response} kind={view.kind!} />
       ) : view.text ? (
-        <ResponseBody text={view.text} headers={response.headers} />
+        <ResponseBody
+          text={view.text}
+          raw={response.body}
+          headers={response.headers}
+        />
       ) : (
         <div className="empty">
           <File size={22} />
