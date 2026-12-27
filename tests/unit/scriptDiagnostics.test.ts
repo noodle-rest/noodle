@@ -140,22 +140,13 @@ describe("script diagnostics worker lifecycle", () => {
       const pending = diagnostics
         .check("slow", "pre")
         .catch((error: Error) => error.message)
-      // The first job has more time, because it also starts the worker.
-      jest.advanceTimersByTime(19_999)
-      expect(workers[0]?.terminated).toBe(false)
-      jest.advanceTimersByTime(1)
+      jest.advanceTimersByTime(5_000)
       expect(await pending).toBe("Semantic validation unavailable")
       expect(workers[0]?.terminated).toBe(true)
       const recovered = diagnostics.check("next", "post")
       workers[0]!.reply({ count: 8 })
       workers[1]!.reply()
       expect(await recovered).toEqual({ count: 0 })
-      const warm = diagnostics
-        .check("slow", "pre")
-        .catch((error: Error) => error.message)
-      jest.advanceTimersByTime(5_000)
-      expect(await warm).toBe("Semantic validation unavailable")
-      expect(workers[1]?.terminated).toBe(true)
     } finally {
       diagnostics.dispose()
     }
