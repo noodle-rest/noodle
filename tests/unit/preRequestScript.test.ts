@@ -566,17 +566,14 @@ describe("pre-request script sandbox", () => {
   })
 
   it("survives deadline, stack, and repeated memory attacks", async () => {
+    const fill =
+      "const values = []; while (true) values.push(new ArrayBuffer(1024 * 1024))"
     const cases: Array<[string, string]> = [
       ["while (true) {}", "ScriptTimeoutError"],
       ["const recurse = () => recurse(); recurse()", "ScriptStackLimitError"],
-      [
-        'const values = []; while (true) values.push("x".repeat(1024 * 1024))',
-        "ScriptMemoryLimitError",
-      ],
-      [
-        'const values = []; while (true) values.push("x".repeat(1024 * 1024))',
-        "ScriptMemoryLimitError",
-      ],
+      // Fills the memory well before the deadline, also on a slow machine.
+      [fill, "ScriptMemoryLimitError"],
+      [fill, "ScriptMemoryLimitError"],
     ]
     for (const [source, name] of cases) {
       const attacked = await runPreRequestScript(
