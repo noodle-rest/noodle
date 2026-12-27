@@ -1,4 +1,4 @@
-import { CodeXml } from "lucide-react"
+import { CodeXml, Send } from "lucide-react"
 import { useMemo } from "react"
 import type { TabPrefs } from "../backend/noodle"
 import { EnvironmentEditor } from "../environments/EnvironmentEditor"
@@ -38,6 +38,7 @@ export function Content({ app }: { app: AppState }) {
     responseTab,
     responseActions,
     keyFor,
+    withKey,
     busy,
   } = app
   const tree = collection?.tree
@@ -67,12 +68,13 @@ export function Content({ app }: { app: AppState }) {
               <CodeXml />
             </button>
             <button
-              className={busy ? "send" : "send primary"}
+              className="outline keyed send"
               aria-label={busy ? "Cancel" : "Send"}
+              title={withKey(busy ? "Cancel" : "Send", "request_send")}
               onClick={() => (busy ? cancel() : void send())}
             >
-              {busy ? "Cancel" : "Send"}
-              {keyFor("request_send") && <kbd>{keyFor("request_send")}</kbd>}
+              {busy ? <CancelIcon /> : <Send size={14} />}
+              <kbd>{keyFor("request_send")}</kbd>
             </button>
           </UrlField>
           <Split layout={settings.layout} full={full} onFull={showOnly}>
@@ -123,5 +125,21 @@ export function Content({ app }: { app: AppState }) {
         </p>
       )}
     </>
+  )
+}
+
+/** A ring that turns while the request runs, around an X that says what a click does. */
+function CancelIcon() {
+  return (
+    <svg
+      className="lucide"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      aria-hidden
+    >
+      <path className="ring" d="M21 12a9 9 0 1 1-6.219-8.56" />
+      <path d="m14.5 9.5-5 5m0-5 5 5" />
+    </svg>
   )
 }

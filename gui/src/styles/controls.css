@@ -302,15 +302,6 @@ textarea.field {
 :is(.statusbar, .keyed) kbd:empty {
   display: none;
 }
-/* Without a badge, because the button is as small as one. */
-.send kbd {
-  color: inherit;
-  font:
-    500 11px/16px system-ui,
-    sans-serif;
-  letter-spacing: 1px;
-  opacity: 0.7;
-}
 .btn.risk.risk {
   color: color-mix(in srgb, var(--error) 60%, var(--text));
 }
