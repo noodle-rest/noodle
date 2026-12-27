@@ -117,9 +117,9 @@ describe("post-response CLI and compiled smoke", () => {
     ]
     const first = await cli(...args)
     const repeated = await cli(...args)
-    expect(first.code).toBe(0)
+    expect(first.code, first.stdout).toBe(0)
     expect(first.stderr).toBe("")
-    expect(repeated.code).toBe(0)
+    expect(repeated.code, repeated.stdout).toBe(0)
     const scripts = JSON.parse(first.stdout).data.result.scripts.results
     expect(scripts[0].logs[0].message).toBe("[REDACTED]")
     expect(scripts[1].logs[0].message).toMatch(/^[a-zA-Z0-9]{12}$/)
@@ -133,7 +133,7 @@ describe("post-response CLI and compiled smoke", () => {
       "--noproxy",
       "--json",
     )
-    expect(collection.code).toBe(0)
+    expect(collection.code, collection.stdout).toBe(0)
     expect(collection.stderr).toBe("")
     expect(
       JSON.parse(collection.stdout).data.results.map(
