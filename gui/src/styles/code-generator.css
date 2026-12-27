@@ -24,6 +24,6 @@
 /* Close, at the top: last in the page, so that the language has the first focus. */
 :is(.code, .entry) footer > :last-child {
   position: absolute;
-  top: 15px;
+  top: 17px;
   right: 20px;
 }

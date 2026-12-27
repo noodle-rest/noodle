@@ -22,20 +22,21 @@
 .titlebar > div .name {
   max-width: 20vw;
 }
-.titlebar .outline {
+/* The close button of a window looks like these. */
+:is(.titlebar, footer) .outline {
   height: 26px;
   border: 1px solid var(--line-input);
   font-size: 13px;
 }
-.titlebar .outline:hover:enabled {
+:is(.titlebar, footer) .outline:hover:enabled {
   background: none;
   border-color: color-mix(in srgb, var(--text) 22%, transparent);
 }
 /* An icon and its key. */
-.titlebar .keyed {
+:is(.titlebar, footer) .keyed {
   color: var(--muted);
 }
-.titlebar .keyed kbd {
+:is(.titlebar, footer) .keyed kbd {
   margin: 0 -5px 0 0;
   line-height: 18px;
 }
