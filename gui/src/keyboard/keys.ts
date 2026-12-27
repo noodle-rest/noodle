@@ -22,6 +22,10 @@ export const ACTIONS = {
   request_delete: ["Request", "Delete", "ctrl+w"],
   editor_format: ["Request", "Format JSON body or script", "ctrl+alt+f"],
   response_copy_body: ["Request", "Copy response body", "ctrl+alt+b"],
+  response_body_view: ["Request", "Response: preview or source", "m"],
+  response_save_file: ["Request", "Save the response file", "ctrl+alt+s"],
+  response_open_file: ["Request", "Open the saved response", "ctrl+alt+o"],
+  response_copy_metadata: ["Request", "Copy response details", "ctrl+alt+d"],
   response_query: ["Request", "Search the response body", "/"],
   browse_delete: ["Request", "Remove or restore the row", "ctrl+d"],
   browse_toggle_form_type: ["Request", "Form row: text or file", "ctrl+t"],
@@ -100,8 +104,11 @@ export function appKeys(changed: KeybindOverrides): Keys {
   ) as Keys
 }
 
-/** ⌘W closes the window, so on a Mac this one is the real Control. */
-const CONTROL_ONLY = "ctrl+w"
+/** ⌘W closes the window and ⌥⌘D hides the Dock, so on a Mac these are the real Control. */
+const CONTROL_ONLY: Record<string, string> = {
+  "ctrl+w": "⌃W",
+  "ctrl+alt+d": "⌃⌥D",
+}
 
 const EVENT_KEYS: Record<string, string> = {
   Enter: "return",
@@ -147,14 +154,14 @@ export function pressedKey(
     ...(shift ? ["shift"] : []),
     key,
   ].join("+")
-  return metaKey && pressed === CONTROL_ONLY ? null : pressed
+  return metaKey && pressed in CONTROL_ONLY ? null : pressed
 }
 
 const MAC_LABELS: Record<string, string> = { ctrl: "⌘", alt: "⌥", shift: "⇧" }
 
 /** "ctrl+alt+n" as the platform writes it: "⌥⌘N" or "Ctrl+Alt+N". */
 export function keyLabel(binding: string, mac = isMac): string {
-  if (mac && binding === CONTROL_ONLY) return "⌃W"
+  if (mac && binding in CONTROL_ONLY) return CONTROL_ONLY[binding]!
   const parts = binding.split("+")
   const last = parts.pop()!
   const key = last === "return" ? "↵" : last[0]!.toUpperCase() + last.slice(1)

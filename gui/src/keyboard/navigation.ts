@@ -121,7 +121,7 @@ export function enterPane(name: Pane, backward = false): boolean {
       ? sidebarRow(root)
       : name === "url"
         ? find(backward ? BAR_TEXT : ".pick, .title input")
-        : (find(ITEMS[name]) ?? find(".cm-content") ?? find(".scroll"))
+        : (find(ITEMS[name]) ?? find(".cm-content") ?? find(".scroll, iframe"))
   ;(target ?? root).focus()
   return true
 }

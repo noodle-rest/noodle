@@ -1,7 +1,15 @@
-import { createHash } from "node:crypto"
-import { access, readFile, realpath } from "node:fs/promises"
+import { createHash, randomUUID } from "node:crypto"
+import { access, readFile, realpath, rm } from "node:fs/promises"
 import { homedir } from "node:os"
-import { basename, isAbsolute, join, parse, relative, sep } from "node:path"
+import {
+  basename,
+  isAbsolute,
+  join,
+  parse,
+  relative,
+  resolve,
+  sep,
+} from "node:path"
 import pkg from "../../package.json" with { type: "json" }
 import {
   CONFIG_FILE_NAME,
@@ -43,8 +51,17 @@ import { lang } from "../lang"
 import { isExternalScriptSource } from "../lang/scriptSource"
 import { takeSystemProxyFromEnv } from "../proxy"
 import { validateId, validateRequestBasename } from "../requestId"
+import { replaceFile } from "../replaceFile"
 import { executeRequestLifecycle } from "../requestLifecycle"
-import { responseByteSize, responseContentType } from "../responseBody"
+import {
+  binaryCopyError,
+  responseByteSize,
+  responseContentType,
+  responseMetadataText,
+  responsePreview,
+  suggestedResponseFilename,
+} from "../responseBody"
+import { openResponseFile, saveResponseFile } from "../responseFile"
 import { RunScope } from "../runScope"
 import { loadAppProxyCredentials } from "../secrets"
 import type {
@@ -79,6 +96,7 @@ import {
 } from "../ui/tabs/uiState"
 import {
   collapseUserPath,
+  expandUserPath,
   getNoodleConfigDir,
   validateFilenameSegment,
 } from "../userPath"
@@ -108,11 +126,29 @@ export type ServeEvent = {
   bytes: number
 }
 
+/** A binary body, or an SVG. Its bytes stay in noodle until the request is sent again. */
+export interface ResponseFile {
+  /** What to call it when it is saved. */
+  name: string
+  /** How a window can show it. */
+  preview?: "image" | "pdf"
+  /** Its status, type, size, and name as text. */
+  details: string
+  /** Whether all of it arrived; a part is not shown or saved. */
+  complete: boolean
+  /** Why it cannot be copied as base64. */
+  copyError?: string
+}
+
 export interface SendResult {
   status: "done" | "cancelled" | "error"
   error?: string
   // Unredacted, like the TUI: the peer is the user's own app.
-  response?: Omit<Response, "bodyBytes"> & { size: number; contentType: string }
+  response?: Omit<Response, "bodyBytes"> & {
+    size: number
+    contentType: string
+    file?: ResponseFile
+  }
   network?: NetworkEvent[]
   execution: Awaited<ReturnType<typeof executeRequestLifecycle>>["execution"]
   /** One mark for all checks and scripts, or null without any. */
@@ -300,6 +336,38 @@ const exists = (path: string) =>
 export function createServer(emit: (event: ServeEvent) => void) {
   const systemProxy = takeSystemProxyFromEnv()
   const sends = new Map<number, AbortController>()
+  /** The last file of each request, and where it was saved. */
+  const bodies = new Map<string, { bytes: Uint8Array; saved?: string }>()
+  const bodyKey = (root: string, id: string) => `${root}\n${id}`
+  const bodyOf = async ({ dir, id }: { dir: string; id: string }) => {
+    const body = bodies.get(bodyKey(await requireCollectionRoot(dir), id))
+    if (!body)
+      throw new Error("The response is no longer here. Send the request again.")
+    return body
+  }
+
+  /** Keeps the bytes of a file, and says what can be done with them. */
+  function keepBody(
+    root: string,
+    request: Request,
+    response: Response,
+    cancelled: boolean,
+  ): ResponseFile | undefined {
+    const { bodyBytes: bytes, bodyKind, headers } = response
+    const isText = bodyKind !== "binary"
+    // An SVG is a picture too; other texts only show as they are.
+    if (isText && responseContentType(headers) !== "image/svg+xml") return
+    if (!bytes?.length) return
+    const complete = !cancelled && !response.bodyTruncated
+    if (complete) bodies.set(bodyKey(root, request.id), { bytes })
+    return {
+      name: suggestedResponseFilename(response, request.name),
+      preview: complete ? responsePreview(bytes, headers) : undefined,
+      details: responseMetadataText(response, request.name),
+      complete,
+      copyError: isText ? undefined : binaryCopyError(response, cancelled),
+    }
+  }
   /** Starts its worker at the first script. */
   const scripts = createScriptDiagnostics()
 
@@ -316,6 +384,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
     try {
       const root = await requireCollectionRoot(params.dir)
       validateId(request.id)
+      bodies.delete(bodyKey(root, request.id))
       const collection = await filestore.loadCollection(root)
       const settings = await loadSettings(root)
       const environment = await environmentFor(root, params.environment)
@@ -412,6 +481,12 @@ export function createServer(emit: (event: ServeEvent) => void) {
             ...response,
             size: responseByteSize(response),
             contentType: responseContentType(response.headers),
+            file: keepBody(
+              root,
+              request,
+              response,
+              lifecycle.status === "cancelled",
+            ),
           },
         }),
         network:
@@ -922,6 +997,9 @@ export function createServer(emit: (event: ServeEvent) => void) {
         await assertNotHook(root, id)
         await saveNew(root, renamed)
         await deleteRequest(root, id)
+        const body = bodies.get(bodyKey(root, id))
+        bodies.delete(bodyKey(root, id))
+        if (body) bodies.set(bodyKey(root, newId), body)
         return moveTimeline(root, id, newId).then(
           () => ({ id: newId }),
           () => ({ id: newId, warning: "Its history could not be moved" }),
@@ -935,6 +1013,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
       await withRequestLock(root, async () => {
         await assertNotHook(root, id)
         await deleteRequest(root, id)
+        bodies.delete(bodyKey(root, id))
       })
     },
 
@@ -957,6 +1036,42 @@ export function createServer(emit: (event: ServeEvent) => void) {
     },
 
     send,
+
+    /** The last file of a request, as base64. */
+    async responseBytes(params: { dir: string; id: string }) {
+      return Buffer.from((await bodyOf(params)).bytes).toString("base64")
+    },
+
+    async saveResponse(params: {
+      dir: string
+      id: string
+      path: string
+      /** The user agreed to replace the file. */
+      replace?: boolean
+    }) {
+      const body = await bodyOf(params)
+      const path = resolve(expandUserPath(params.path))
+      if (params.replace) {
+        // The old file stays until the new one is complete.
+        const part = `${path}.${randomUUID()}.part`
+        try {
+          await saveResponseFile(part, body.bytes)
+          await replaceFile(part, path)
+        } catch (error) {
+          await rm(part, { force: true })
+          throw error
+        }
+      } else await saveResponseFile(path, body.bytes)
+      body.saved = path
+      return { path }
+    },
+
+    /** Opens the saved body in the default app of the system. */
+    async openResponse(params: { dir: string; id: string }) {
+      const { saved } = await bodyOf(params)
+      if (!saved) throw new Error("Save the response first")
+      await openResponseFile(saved)
+    },
 
     async cancel({ id }: { id: number }) {
       sends.get(id)?.abort()

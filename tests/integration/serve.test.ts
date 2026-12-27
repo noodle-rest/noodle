@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { existsSync } from "node:fs"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve, sep } from "node:path"
 import type { ServeMethods } from "../../src/app/serve"
@@ -11,6 +18,7 @@ let dir: string
 let http: ReturnType<typeof Bun.serve>
 let child: Bun.Subprocess<"pipe", "pipe", "inherit">
 let entered: PromiseWithResolvers<void>
+let progressed: PromiseWithResolvers<void>
 let nextId: number
 let waiting: Map<number, PromiseWithResolvers<unknown>>
 
@@ -36,7 +44,10 @@ async function readAnswers(stdout: ReadableStream<Uint8Array>) {
     pending = lines.pop()!
     for (const line of lines) {
       const { id, event, result, error } = JSON.parse(line)
-      if (event) continue
+      if (event) {
+        progressed.resolve()
+        continue
+      }
       if (error)
         waiting
           .get(id)!
@@ -54,6 +65,7 @@ beforeEach(async () => {
   await mkdir(join(dir, "users"), { recursive: true })
   await mkdir(join(dir, ".environments"))
   entered = Promise.withResolvers()
+  progressed = Promise.withResolvers()
   http = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -69,6 +81,26 @@ beforeEach(async () => {
         return new Response(new Uint8Array([137, 80, 0, 1]), {
           headers: { "content-type": "image/png" },
         })
+      if (pathname === "/pdf")
+        return new Response("%PDF-1.7", {
+          headers: { "content-type": "application/octet-stream" },
+        })
+      if (pathname === "/svg")
+        return new Response("<svg/>", {
+          headers: { "content-type": "image/svg+xml" },
+        })
+      if (pathname === "/slow-image") {
+        const image = new ReadableStream({
+          async pull(controller) {
+            controller.enqueue(new Uint8Array([137, 80]))
+            // The client has the first bytes once it reports them.
+            await new Promise((done) =>
+              request.signal.addEventListener("abort", done),
+            )
+          },
+        })
+        return new Response(image, { headers: { "content-type": "image/png" } })
+      }
       return Response.json({
         path: pathname,
         body: await request.text(),
@@ -517,6 +549,83 @@ describe("noodle serve", () => {
     expect(failed.status).toBe("error")
     expect(failed.error).toContain("connection refused")
     expect(await call("timeline", { dir, id: "ping" })).toHaveLength(2)
+  })
+
+  it("shows, saves, and forgets the last binary body of a request", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    const send = (url: string) =>
+      call("send", { dir, environment: "local", request: { ...request, url } })
+    const image = { dir, id: "ping" }
+    expect((await send("$base_url/image")).response!.file).toEqual({
+      name: "Ping.png",
+      preview: "image",
+      details: expect.stringContaining("Content-Type: image/png"),
+      complete: true,
+    })
+    expect(await call("responseBytes", image)).toBe("iVAAAQ==")
+
+    await expect(call("openResponse", image)).rejects.toThrow("Save the")
+    const path = join(home, "image.png")
+    await writeFile(path, "mine")
+    await expect(call("saveResponse", { ...image, path })).rejects.toThrow(
+      "already exists",
+    )
+    expect(await readFile(path, "utf8")).toBe("mine")
+    await call("saveResponse", { ...image, path, replace: true })
+    expect([...(await readFile(path))]).toEqual([137, 80, 0, 1])
+    // A folder cannot be replaced, and nothing is left beside it.
+    await mkdir(join(home, "taken", "inside"), { recursive: true })
+    await expect(
+      call("saveResponse", {
+        ...image,
+        path: join(home, "taken"),
+        replace: true,
+      }),
+    ).rejects.toThrow()
+    expect((await readdir(home)).filter((it) => it.endsWith(".part"))).toEqual(
+      [],
+    )
+
+    // It follows a rename, and the next response takes its place.
+    await call("rename", { ...image, name: "Pong" })
+    await expect(call("responseBytes", image)).rejects.toThrow("no longer here")
+    expect(await call("responseBytes", { dir, id: "pong" })).toBe("iVAAAQ==")
+    request.id = "pong"
+    const pdf = (await send("$base_url/pdf")).response!
+    expect(pdf.file).toMatchObject({ preview: "pdf", name: "Ping.pdf" })
+    // An SVG is a text and a picture.
+    const svg = (await send("$base_url/svg")).response!
+    expect(svg.body).toBe("<svg/>")
+    expect(svg.file).toMatchObject({ preview: "image", name: "Ping.svg" })
+    expect((await send("$base_url/ping")).response!.file).toBeUndefined()
+    await expect(call("responseBytes", { dir, id: "pong" })).rejects.toThrow(
+      "no longer here",
+    )
+  })
+
+  it("does not show or save a part of a binary body", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    const sent = call(
+      "send",
+      {
+        dir,
+        environment: "local",
+        request: { ...request, url: "$base_url/slow-image" },
+      },
+      100,
+    )
+    await progressed.promise
+    await call("cancel", { id: 100 })
+    const { status, response } = await sent
+    expect(status).toBe("cancelled")
+    expect(response!.file).toMatchObject({
+      complete: false,
+      copyError: expect.stringContaining("Only part"),
+    })
+    expect(response!.file!.preview).toBeUndefined()
+    await expect(call("responseBytes", { dir, id: "ping" })).rejects.toThrow(
+      "no longer here",
+    )
   })
 
   it("cancels a request", async () => {

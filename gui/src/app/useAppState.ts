@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { onQuitRequest, type Settings, type TabPrefs } from "../backend/noodle"
+import {
+  call,
+  onQuitRequest,
+  saveResponse,
+  type Settings,
+  type TabPrefs,
+} from "../backend/noodle"
 import { searchEditor } from "../editor/CodeEditor"
 import { colorOf } from "../environments/colors"
 import { saveOrAsk } from "../environments/EnvironmentDialogs"
@@ -13,9 +19,11 @@ import {
   REQUEST_TABS,
   type RequestTab,
 } from "../requests/RequestPane"
+import { bodyView } from "../response/bodyView"
+import type { FileActions } from "../response/FileBody"
 import { RESPONSE_TABS } from "../response/ResponsePane"
 import { applyTheme } from "../theme"
-import { isDirty, useWorkspace } from "./useWorkspace"
+import { isDirty, message, useWorkspace } from "./useWorkspace"
 
 export type DialogKind =
   | "new-request"
@@ -64,6 +72,7 @@ export function useAppState(initial: Settings) {
     save,
     hasUnsaved,
     notice,
+    setNotice,
   } = workspace
   const { theme, layout, keybinds, keybindError } = settings
   const keys = appKeys(keybinds)
@@ -128,8 +137,15 @@ export function useAppState(initial: Settings) {
   const responseTab =
     RESPONSE_TABS.find((tab) => tab.toLowerCase() === openTabs.responseTab) ??
     "Body"
-  /** The response whose body was copied last. */
-  const [copied, setCopied] = useState<object>()
+  /** What was copied last, and from which response. */
+  const [lastCopy, setLastCopy] = useState<{
+    response: object
+    what: ActionName
+  }>()
+  /** The response that was saved last, and where. */
+  const [lastSave, setLastSave] = useState<{ response: object; path: string }>()
+  /** For each request, whether its preview was chosen or its source. */
+  const [previews, setPreviews] = useState<Record<string, boolean>>({})
 
   /** The request as it was when its Edit dialog opened, for the version. */
   const editing = useRef(current)
@@ -161,20 +177,76 @@ export function useAppState(initial: Settings) {
 
   const activePane = current || environments.current ? pane : "sidebar"
   const response = current?.result?.response
+  const file = response?.file
+  const view = bodyView(response, previews[key])
+  /** Whether the keys work on the body. */
+  const inBody = activePane === "response" && responseTab === "Body"
   // The response text, while its pane is the active one and shows it.
   const bodyText =
-    activePane === "response" &&
-    responseTab === "Body" &&
-    response?.bodyKind !== "binary"
+    inBody && !view.shown && response?.bodyKind !== "binary"
       ? response?.body
       : undefined
   const searchPane = () =>
     searchEditor(document.querySelector(`[data-pane="${activePane}"]`)!)
 
+  const copied =
+    lastCopy && lastCopy.response === response ? lastCopy.what : undefined
+  const savedFile =
+    lastSave && lastSave.response === response ? lastSave.path : undefined
+  /** Says what went wrong with a file, over the panes. */
+  const report = (action: Promise<unknown>) =>
+    void action.catch((error) =>
+      setNotice({ text: message(error), error: true }),
+    )
   const copyBody = async () => {
-    if (!response?.body) return
-    await navigator.clipboard.writeText(response.body)
-    setCopied(response)
+    if (!response) return
+    if (response.body) await navigator.clipboard.writeText(response.body)
+    else {
+      if (!file) return
+      if (file.copyError) throw new Error(file.copyError)
+      const text = call("responseBytes", { dir, id: selectedId! })
+      // The engine only lets a key press or click copy, so it gets the promise
+      // at once, not the text later.
+      const type = "text/plain"
+      const blob = text.then((base64) => new Blob([base64], { type }))
+      await Promise.all([
+        text,
+        navigator.clipboard.write([new ClipboardItem({ [type]: blob })]),
+      ])
+    }
+    setLastCopy({ response, what: "response_copy_body" })
+  }
+  const copyDetails = async () => {
+    if (!file) return
+    await navigator.clipboard.writeText(file.details)
+    setLastCopy({ response: response!, what: "response_copy_metadata" })
+  }
+  const saveFile = async () => {
+    if (!file?.complete) return
+    const path = await saveResponse({ dir, id: selectedId! }, file.name)
+    if (!path) return
+    setLastSave({ response: response!, path })
+    setNotice({ text: `Saved ${path}` })
+  }
+  const openFile = async () => {
+    if (savedFile) await call("openResponse", { dir, id: selectedId! })
+  }
+  const switchView = () => {
+    if (view.canSwitch) setPreviews((all) => ({ ...all, [key]: !view.shown }))
+  }
+  const fileActions: FileActions = {
+    view,
+    saved: savedFile,
+    copied,
+    run: {
+      save: () => report(saveFile()),
+      open: () => report(openFile()),
+      copy: () => report(copyBody()),
+      copyDetails: () => report(copyDetails()),
+      switchView,
+    },
+    keyFor,
+    withKey,
   }
   const toggleSidebar = () => {
     setSidebarHidden(!sidebarHidden)
@@ -256,7 +328,8 @@ export function useAppState(initial: Settings) {
     requestTab,
     openRequestTab,
     responseTab,
-    copied,
+    fileActions,
+    inBody,
     setDismissed,
     shownNotice,
     editing,
@@ -267,7 +340,6 @@ export function useAppState(initial: Settings) {
     response,
     bodyText,
     searchPane,
-    copyBody,
     openEditor,
     closeEditor,
     leaving,

@@ -1,4 +1,4 @@
-import { Channel, invoke } from "@tauri-apps/api/core"
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core"
 import type { ServeEvent, ServeMethods } from "../../../src/app/serve"
 
 // The only module that talks to noodle and the window; replacing the shell means
@@ -115,6 +115,21 @@ export async function pickFile(dir?: string): Promise<string | null> {
     extension: dir && "js",
   })
   return path && call("shortPath", { path, dir })
+}
+/** Asks where to save the binary body of a request. Returns its path, or null without a choice. */
+export async function saveResponse(
+  request: { dir: string; id: string },
+  name: string,
+): Promise<string | null> {
+  const path = await invoke<string | null>("save_file", { name })
+  if (!path) return null
+  // The dialog of the system asks before it replaces a file; the prompt of a browser does not.
+  const saved = await call("saveResponse", {
+    ...request,
+    path,
+    replace: isTauri(),
+  })
+  return saved.path
 }
 export const quit = () => void invoke("quit")
 export function onQuitRequest(ask: () => void) {

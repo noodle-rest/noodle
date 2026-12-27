@@ -64,4 +64,6 @@ it("writes keys like the platform", () => {
   expect(keyLabel("ctrl+return", true)).toBe("⌘↵")
   expect(keyLabel("f1", false)).toBe("F1")
   expect(keyLabel("ctrl+w", true)).toBe("⌃W")
+  // ⌥⌘D hides the Dock.
+  expect(keyLabel("ctrl+alt+d", true)).toBe("⌃⌥D")
 })

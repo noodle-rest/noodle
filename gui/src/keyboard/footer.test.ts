@@ -62,6 +62,26 @@ it("shows what the focused place can do", () => {
   expect(left(response)).toBe("fold, filter, copy")
   expect(left({ ...response, focus: "search" })).toBe("close filter, copy")
   expect(left({ pane: "response", focus: "row" })).toBe("open")
+  expect(left({ ...response, otherView: "preview" })).toBe(
+    "preview, fold, filter, copy",
+  )
+  const file = { complete: true, saved: false }
+  const drawing = { ...file, isText: true }
+  expect(left({ pane: "response", otherView: "source", file: drawing })).toBe(
+    "source, save file, copy, copy details",
+  )
+  expect(left({ pane: "response", file })).toBe(
+    "save file, copy base64, copy details",
+  )
+  expect(left({ pane: "response", file: { ...file, saved: true } })).toBe(
+    "save file, open file, copy base64, copy details",
+  )
+  expect(
+    left({
+      pane: "response",
+      file: { complete: false, saved: false, copyError: "Only a part" },
+    }),
+  ).toBe("copy details")
   const environments = true
   expect(left({ environments, pane: "sidebar" })).toBe(
     "save, new, clone, delete",
