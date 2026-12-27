@@ -55,6 +55,8 @@ export function footerHints(state: {
   }
   /** The other way to show the body, when there is one. */
   otherView?: string
+  /** Whether the response shows as a list of messages. */
+  list?: boolean
   overlay: boolean
   jumping: boolean
 }): { left: Hint[]; right: Hint[] } {
@@ -121,7 +123,8 @@ function requestHints(state: State): Hint[] {
   // Send is on the button in the URL bar.
   if (pane === "url") return []
   if (pane === "response") {
-    if (focus === "row") return [{ key: ENTER, word: "open" }]
+    const open = { key: ENTER, word: "open" }
+    if (focus === "row" && !state.responseText) return [open]
     const { file, otherView } = state
     const view = otherView ? [hint("response_body_view", otherView)] : []
     const save = [
@@ -141,7 +144,11 @@ function requestHints(state: State): Hint[] {
     return [
       ...(focus === "search"
         ? [{ key: "Esc", word: "close filter" }]
-        : [...view, fold, hint("response_query", "filter")]),
+        : [
+            ...view,
+            ...(focus === "row" ? [open] : state.list ? [] : [fold]),
+            hint("response_query", "filter"),
+          ]),
       hint("response_copy_body", "copy"),
       ...save,
     ]

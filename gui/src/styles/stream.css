@@ -1,0 +1,205 @@
+/* The events of a stream, or the lines of NDJSON. */
+.pane > .stream {
+  container-type: inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 2px;
+}
+.stream .invalid,
+.count .invalid {
+  color: var(--error);
+}
+.stream-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 10px var(--body-controls);
+  overflow: hidden auto;
+  overflow-anchor: none;
+}
+/* Its selected row shows the focus. */
+.stream-list:focus-visible {
+  outline: none;
+}
+/* Like a row of the Timeline. ROW in stream.ts, with the line below. */
+.message {
+  display: grid;
+  /* What follows the text, such as the size, makes its own columns. */
+  grid-template-columns: 52px 80px minmax(0, 1fr);
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  padding: 0 8px;
+}
+/* The highlight of a row stays clear of the lines, like the one of .kv; the
+   space between still belongs to the row. */
+.message,
+.timeline > li > button {
+  border: solid transparent;
+  border-width: 2px 0;
+  border-radius: 6px / 8px;
+  background-clip: padding-box !important;
+}
+.message.line {
+  grid-template-columns: minmax(28px, max-content) minmax(0, 1fr);
+}
+/* The colors of CodeEditor.tsx. */
+.message .tok-propertyName {
+  color: var(--secondary);
+}
+.message .tok-string {
+  color: var(--accent);
+}
+.message .tok-number {
+  color: var(--warning);
+}
+.message :is(.tok-bool, .tok-keyword) {
+  color: var(--info);
+}
+.message .tok-punctuation {
+  color: var(--textMuted);
+}
+[role="treeitem"] {
+  border-bottom: 1px solid var(--line);
+}
+.message:hover {
+  background: var(--hover);
+}
+[aria-selected="true"] > .message {
+  background: var(--selected);
+}
+.stream-list:focus-visible [aria-selected="true"] > .message {
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.message > :is(.at, .size) {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.message > :is(.event, code) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.message > .event {
+  font-weight: 500;
+}
+.message > .invalid {
+  font-size: 12px;
+}
+/* In line with the text of the row. */
+.details {
+  padding: 4px 8px 10px 164px;
+}
+.message.line + .details {
+  padding-left: 48px;
+}
+@container (max-width: 560px) {
+  .message > .size {
+    display: none;
+  }
+  .message + .details {
+    padding-left: 8px;
+  }
+}
+.details > p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 2px;
+  overflow-wrap: anywhere;
+}
+.details > p:not(.invalid) {
+  color: var(--muted);
+}
+.details code {
+  margin-right: 8px;
+  color: var(--text);
+}
+/* A long message scrolls by itself. */
+.details .cm-editor {
+  max-height: 330px;
+}
+.details .cm-gutters {
+  display: none;
+}
+.details .editor .cm-content {
+  padding: 0;
+}
+.details .cm-line {
+  padding-left: 0;
+}
+/* Before the buttons of the body, and like them. What does not fit gets cut. */
+.toolbar > .unseen {
+  gap: 5px;
+  margin-right: auto;
+  padding: 0 10px;
+}
+.toolbar > .count {
+  flex: 0 1 auto;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 9px;
+  font-variant-numeric: tabular-nums;
+}
+.toolbar > .filter {
+  display: flex;
+  flex: 0 1 340px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: var(--height);
+  padding: 0 2px 0 9px;
+  /* Not see-through, because the rows are behind it. */
+  background: var(--background);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.toolbar > .filter:focus-within {
+  border-color: var(--primary);
+}
+.toolbar > .filter > :not(input) {
+  flex: none;
+}
+.toolbar > .filter > input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  font-size: 13px;
+}
+.toolbar > .filter > button {
+  width: 18px;
+  height: 18px;
+}
+/* A response that still arrives. */
+.live {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  background: var(--primary);
+  border-radius: 50%;
+  animation: live 1.2s ease-in-out infinite alternate;
+}
+@keyframes live {
+  to {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live {
+    animation: none;
+  }
+}

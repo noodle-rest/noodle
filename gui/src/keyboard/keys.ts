@@ -22,7 +22,11 @@ export const ACTIONS = {
   request_delete: ["Request", "Delete", "ctrl+w"],
   editor_format: ["Request", "Format JSON body or script", "ctrl+alt+f"],
   response_copy_body: ["Request", "Copy response body", "ctrl+alt+b"],
-  response_body_view: ["Request", "Response: raw, formatted, or preview", "m"],
+  response_body_view: [
+    "Request",
+    "Response: raw, formatted, list, or preview",
+    "m",
+  ],
   response_save_file: ["Request", "Save the response file", "ctrl+alt+s"],
   response_open_file: ["Request", "Open the saved response", "ctrl+alt+o"],
   response_copy_metadata: ["Request", "Copy response details", "ctrl+alt+d"],

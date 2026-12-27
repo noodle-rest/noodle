@@ -140,14 +140,14 @@ export function useAppState(initial: Settings) {
     "Body"
   /** What was copied last, and from which response. */
   const [lastCopy, setLastCopy] = useState<{
-    response: object
+    headers: object
     what: ActionName
   }>()
   /** The saved responses, and where. A weak reference does not keep old bodies. */
   const [saves, setSaves] = useState<
     { response: WeakRef<object>; path: string }[]
   >([])
-  /** For each request, whether its preview or formatted text was chosen, or its raw text. */
+  /** For each request, whether its preview, list, or formatted text was chosen, or its raw text. */
   const [previews, setPreviews] = useState<Record<string, boolean>>({})
 
   /** The request as it was when its Edit dialog opened, for the version. */
@@ -179,14 +179,16 @@ export function useAppState(initial: Settings) {
   useEffect(() => onQuitRequest(() => setDialog("quit")), [])
 
   const activePane = current || environments.current ? pane : "sidebar"
-  const response = current?.result?.response
+  /** Part of a response, which still arrives. */
+  const partial = current?.sending?.response
+  const response = partial ?? current?.result?.response
   const file = response?.file
   const formatted = useMemo(
     () =>
-      response?.body && !response.file?.details
+      response?.body && !partial && !response.file?.details
         ? formatBody(response.body, response.headers)
         : undefined,
-    [response],
+    [response, partial],
   )
   const view = bodyView(response, formatted, previews[key])
   /** Whether the keys work on the body. */
@@ -196,11 +198,22 @@ export function useAppState(initial: Settings) {
     inBody && !view.preview && response?.bodyKind !== "binary"
       ? response?.body
       : undefined
-  const searchPane = () =>
-    searchEditor(document.querySelector(`[data-pane="${activePane}"]`)!)
+  const searchPane = () => {
+    const root = document.querySelector<HTMLElement>(
+      `[data-pane="${activePane}"]`,
+    )!
+    const filter = root.querySelector<HTMLElement>('[data-action="filter"]')
+    if (!filter) return searchEditor(root)
+    // The button opens the field, which then takes the focus.
+    filter.click()
+    filter.focus()
+  }
 
+  // A response that still arrives is a new object each time, with the same headers.
   const copied =
-    lastCopy && lastCopy.response === response ? lastCopy.what : undefined
+    lastCopy && lastCopy.headers === response?.headers
+      ? lastCopy.what
+      : undefined
   const savedFile =
     response && saves.find((it) => it.response.deref() === response)?.path
   /** Says what went wrong with a file, over the panes. */
@@ -224,12 +237,15 @@ export function useAppState(initial: Settings) {
         navigator.clipboard.write([new ClipboardItem({ [type]: blob })]),
       ])
     }
-    setLastCopy({ response, what: "response_copy_body" })
+    setLastCopy({ headers: response.headers, what: "response_copy_body" })
   }
   const copyDetails = async () => {
     if (!file?.details) return
     await navigator.clipboard.writeText(file.details)
-    setLastCopy({ response: response!, what: "response_copy_metadata" })
+    setLastCopy({
+      headers: response!.headers,
+      what: "response_copy_metadata",
+    })
   }
   const saveFile = async () => {
     if (!file?.complete) return
@@ -251,7 +267,7 @@ export function useAppState(initial: Settings) {
     if (view.other)
       setPreviews((all) => ({
         ...all,
-        [key]: view.other === "preview" || view.other === "formatted",
+        [key]: view.other !== "raw" && view.other !== "hide preview",
       }))
   }
   const responseActions: ResponseActions = {

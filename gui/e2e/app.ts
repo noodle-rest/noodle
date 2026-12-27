@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
-import { createServer } from "node:http"
+import { createServer, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
 import { dirname, join } from "node:path"
 import { test as base, expect, type Page } from "@playwright/test"
@@ -67,10 +67,22 @@ export const FILES: Record<string, { type: string; body: string | Buffer }> = {
   "/archive": { type: "application/zip", body: Buffer.from([80, 75, 0, 255]) },
 }
 
-/** A server that answers with what it got, or with one of the files; /slow never answers, and /moved redirects. */
+const STREAMS: Record<string, string> = {
+  "/stream/events": "text/event-stream",
+  "/stream/lines": "application/x-ndjson",
+  "/stream/json": "application/json",
+}
+
+/** A server that answers with what it got, or with one of the files; /slow never answers, /moved redirects, and /stream/ stays open for `push`. */
 async function startApi() {
+  let stream: ServerResponse | undefined
   const server = createServer(async (request, response) => {
     if (request.url === "/slow") return
+    const type = STREAMS[request.url!]
+    if (type) {
+      stream = response.writeHead(200, { "content-type": type })
+      return stream.flushHeaders()
+    }
     if (request.url === "/moved")
       return response.writeHead(302, { location: "/ping" }).end()
     const file = FILES[request.url!]
@@ -89,6 +101,8 @@ async function startApi() {
   const { port } = server.address() as AddressInfo
   return {
     url: `http://127.0.0.1:${port}`,
+    push: (text: string) => stream!.write(text),
+    end: () => stream!.end(),
     stop: () => {
       server.closeAllConnections()
       server.close()
@@ -101,6 +115,9 @@ export class App {
     readonly page: Page,
     readonly dir: string,
     readonly api: string,
+    /** Sends more of the open stream. */
+    readonly push: (text: string) => void,
+    readonly endStream: () => void,
   ) {}
 
   read = (file: string) => readFile(join(this.dir, file), "utf8")
@@ -150,7 +167,7 @@ export const test = base.extend<{ app: App }>({
     const api = await startApi()
     // Each in its own folder: the noodle of the last test may still save history.
     const root = await mkdtemp(join(home, "test-"))
-    const app = new App(page, join(root, "shop"), api.url)
+    const app = new App(page, join(root, "shop"), api.url, api.push, api.end)
     // Without the cookie jar, which would use the keychain of the user.
     const settings = "schema_version: 2\ncookies:\n  enabled: false\n"
     await app.write("settings.yml", `${settings}environment: local\n`)

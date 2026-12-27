@@ -7,8 +7,10 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  List,
   WandSparkles,
 } from "lucide-react"
+import type { ReactNode } from "react"
 import type { SendResult } from "../backend/noodle"
 import type { ActionName } from "../keyboard/keys"
 import { SWITCH_LABELS, type BodyView } from "./bodyView"
@@ -29,6 +31,7 @@ export interface ResponseActions {
 const SWITCH_ICONS = {
   raw: CodeXml,
   formatted: WandSparkles,
+  list: List,
   preview: Eye,
   "hide preview": EyeOff,
 }
@@ -37,9 +40,12 @@ const SWITCH_ICONS = {
 export function BodyActions({
   response,
   actions: { view, saved, copied, run, withKey },
+  children,
 }: {
   response: NonNullable<SendResult["response"]>
   actions: ResponseActions
+  /** What this kind of body has before them. */
+  children?: ReactNode
 }) {
   const { file } = response
   const button = (
@@ -60,6 +66,7 @@ export function BodyActions({
   )
   return (
     <div className="toolbar">
+      {children}
       {view.other &&
         button(
           "response_body_view",

@@ -42,6 +42,7 @@ export function StatusBar({
         ? { ...response.file, saved: !!saved, isText: !!response.body }
         : undefined,
     otherView: inBody ? view.other : undefined,
+    list: view.list,
     overlay: !!(picker || dialog || menuAt),
     jumping,
   })

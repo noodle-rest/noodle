@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve, sep } from "node:path"
-import type { ServeMethods } from "../../src/app/serve"
+import type { ServeEvent, ServeMethods } from "../../src/app/serve"
 import type { Request } from "../../src/schema"
 
 let home: string
@@ -19,6 +19,8 @@ let http: ReturnType<typeof Bun.serve>
 let child: Bun.Subprocess<"pipe", "pipe", "inherit">
 let entered: PromiseWithResolvers<void>
 let progressed: PromiseWithResolvers<void>
+let onReport: (report: ServeEvent) => void
+let streamed: ReadableStreamDefaultController<Uint8Array>
 let nextId: number
 let waiting: Map<number, PromiseWithResolvers<unknown>>
 
@@ -43,9 +45,11 @@ async function readAnswers(stdout: ReadableStream<Uint8Array>) {
     )
     pending = lines.pop()!
     for (const line of lines) {
-      const { id, event, result, error } = JSON.parse(line)
+      const message = JSON.parse(line)
+      const { id, event, result, error } = message
       if (event) {
         progressed.resolve()
+        onReport(message)
         continue
       }
       if (error)
@@ -66,6 +70,7 @@ beforeEach(async () => {
   await mkdir(join(dir, ".environments"))
   entered = Promise.withResolvers()
   progressed = Promise.withResolvers()
+  onReport = () => {}
   http = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -89,6 +94,13 @@ beforeEach(async () => {
         return new Response("<svg/>", {
           headers: { "content-type": "image/svg+xml" },
         })
+      if (pathname === "/events")
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start: (controller) => void (streamed = controller),
+          }),
+          { headers: { "content-type": "text/event-stream" } },
+        )
       if (pathname === "/slow-image") {
         const image = new ReadableStream({
           async pull(controller) {
@@ -636,6 +648,82 @@ describe("noodle serve", () => {
     await expect(call("responseBytes", { dir, id: "ping" })).rejects.toThrow(
       "no longer here",
     )
+  })
+
+  it("reports a stream while it arrives, also what comes before a pause", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    const reports: ServeEvent[] = []
+    const text = () => reports.map((report) => report.text ?? "").join("")
+    /** Waits until the reports have this text; the stream then stays open. */
+    const received = (expected: string) => {
+      const done = Promise.withResolvers<void>()
+      const check = () => text() === expected && done.resolve()
+      onReport = (report) => {
+        reports.push(report)
+        check()
+      }
+      check()
+      return done.promise
+    }
+    const started = received("")
+    const sent = call(
+      "send",
+      {
+        dir,
+        environment: "local",
+        request: { ...request, url: "$base_url/events" },
+      },
+      100,
+    )
+    await progressed.promise
+    await started
+    let expected = ""
+    for (const chunk of [
+      "data: \u00e9",
+      "1\n\n",
+      "data: 2\n\n",
+      "data: 3\n\n",
+    ]) {
+      streamed.enqueue(new TextEncoder().encode(chunk))
+      expected += chunk
+    }
+    await received(expected)
+
+    const [first, ...later] = reports
+    expect(first!.head).toMatchObject({
+      status: 200,
+      contentType: "text/event-stream",
+      sentHeaders: { Accept: "*/*" },
+    })
+    expect(first!.head!.network!.at(-1)!.type).toBe("response")
+    expect(later.every(({ head }) => !head)).toBe(true)
+    expect(reports.at(-1)!.bytes).toBe(Buffer.byteLength(expected))
+    const events = reports.flatMap((report) => report.events)
+    expect(events.map(({ data }) => data)).toEqual(["\u00e91", "2", "3"])
+
+    await call("cancel", { id: 100 })
+    expect(await sent).toMatchObject({
+      status: "cancelled",
+      response: { body: expected, events },
+    })
+  })
+
+  it("reports no text of a binary body", async () => {
+    const { request } = await call("get", { dir, id: "ping" })
+    const reported = Promise.withResolvers<ServeEvent>()
+    onReport = (report) => report.bytes && reported.resolve(report)
+    const sent = call(
+      "send",
+      {
+        dir,
+        environment: "local",
+        request: { ...request, url: "$base_url/slow-image" },
+      },
+      100,
+    )
+    expect(await reported.promise).not.toHaveProperty("text")
+    await call("cancel", { id: 100 })
+    await sent
   })
 
   it("cancels a request", async () => {
