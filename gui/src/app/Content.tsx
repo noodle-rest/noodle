@@ -30,6 +30,7 @@ export function Content({ app }: { app: AppState }) {
     cancel,
     setDialog,
     setPicker,
+    openVariable,
     full,
     showOnly,
     requestTabs,
@@ -104,6 +105,7 @@ export function Content({ app }: { app: AppState }) {
               sending={current.sending}
               tab={responseTab}
               responseActions={responseActions}
+              environment={environment}
               environmentColor={environmentColor}
               keyFor={keyFor}
               onTab={(tab) =>
@@ -113,6 +115,7 @@ export function Content({ app }: { app: AppState }) {
               }
               onSend={() => void send()}
               onEnvironment={() => setPicker("environments")}
+              onVariable={(name) => void openVariable(name)}
             />
           </Split>
         </>

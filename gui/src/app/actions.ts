@@ -130,7 +130,14 @@ export function appActions(app: AppState) {
         names[(names.indexOf(environment ?? "") + 1) % names.length],
       )
     },
-    env_editor: openEditor,
+    // A failed request offers it for the variable that has no value.
+    env_editor: () => {
+      const button = document.querySelector<HTMLElement>(
+        '[data-pane="response"]:not([inert]) [data-action="env_editor"]',
+      )
+      if (button) button.click()
+      else openEditor()
+    },
     env_save: saveOpen,
     env_new: () => ask("new-environment"),
     env_clone: () => environments.current && ask("duplicate"),

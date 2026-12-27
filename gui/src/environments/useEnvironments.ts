@@ -153,6 +153,37 @@ export function useEnvironments({
       .filter(isDirty)
       .map(({ file }) => file.name),
     open: () => select(active ?? names[0] ?? ""),
+    /** Opens the active one with this variable, which is new or was off if needed. */
+    openVariable: async (variable: string) => {
+      const target = keyOf(active!)
+      setName(active!)
+      setVisit((visit) => visit + 1)
+      await read(active!).catch(fail)
+      // The user may have left it by now.
+      if (shown.current !== target) return
+      const add = (rows: EnvironmentFile["rows"]) =>
+        rows.some(({ name }) => name.trim() === variable)
+          ? rows.map((row) =>
+              row.name.trim() === variable ? { ...row, enabled: true } : row,
+            )
+          : [
+              ...rows,
+              {
+                name: variable,
+                value: "",
+                enabled: true,
+                type: "text" as const,
+              },
+            ]
+      flushSync(() =>
+        setAll((all) => {
+          const open = all[target]
+          if (!open) return all
+          const draft = { ...open.draft, rows: add(open.draft.rows) }
+          return { ...all, [target]: { ...open, draft } }
+        }),
+      )
+    },
     close: () => setName(null),
     select,
     /** After the files changed: another one, when this one is gone. */

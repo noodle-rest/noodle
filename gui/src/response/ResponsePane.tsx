@@ -1,4 +1,3 @@
-import { TriangleAlert } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { STREAM_EVENT_LIMIT } from "../../../src/executionBounds"
 import { responseContentType } from "../../../src/responseBody"
@@ -8,6 +7,7 @@ import { Tabs } from "../components/Tabs"
 import type { ActionName } from "../keyboard/keys"
 import { Cookies } from "./Cookies"
 import { BodyActions, TabActions, type ResponseActions } from "./BodyActions"
+import { Failure } from "./Failure"
 import { FileBody } from "./FileBody"
 import { HeaderTable, pairs } from "./HeaderTable"
 import { Network } from "./Network"
@@ -49,11 +49,13 @@ export function ResponsePane({
   sending,
   tab,
   responseActions,
+  environment,
   environmentColor,
   keyFor,
   onTab,
   onSend,
   onEnvironment,
+  onVariable,
 }: {
   /** The other pane fills the space of both. */
   hidden: boolean
@@ -64,11 +66,13 @@ export function ResponsePane({
   sending?: Sending
   tab: ResponseTab
   responseActions: ResponseActions
+  environment?: string
   environmentColor: (name?: string) => string
   keyFor: (name: ActionName) => string | undefined
   onTab: (tab: ResponseTab) => void
   onSend: () => void
   onEnvironment: () => void
+  onVariable: (name: string) => void
 }) {
   const { view, query } = responseActions
   const partial = sending?.response
@@ -190,21 +194,15 @@ export function ResponsePane({
         />
       ) : !response ? (
         error ? (
-          <div className="empty" role="alert">
-            {!cancelled && <TriangleAlert size={24} />}
-            <strong>{cancelled ? "Request cancelled" : "No response"}</strong>
-            {!cancelled && <span className="reason">{error}</span>}
-            <div className="actions">
-              <button className="btn" onClick={onSend}>
-                {cancelled ? "Send again" : "Try again"}
-              </button>
-              {!cancelled && (
-                <button className="btn" onClick={onEnvironment}>
-                  Switch environment
-                </button>
-              )}
-            </div>
-          </div>
+          <Failure
+            error={error}
+            cancelled={cancelled}
+            environment={environment}
+            keyFor={keyFor}
+            onSend={onSend}
+            onEnvironment={onEnvironment}
+            onVariable={onVariable}
+          />
         ) : (
           nothingYet
         )

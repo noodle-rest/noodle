@@ -349,6 +349,17 @@ export function useAppState(initial: Settings) {
     if (!inEditor) flushSync(environments.open)
     if (!enterPane("sidebar")) enterPane("request")
   }
+  /** Opens the environment editor at the value of a variable. */
+  const openVariable = async (name: string) => {
+    await environments.openVariable(name)
+    const rows = document.querySelectorAll('[data-pane="request"] .kv')
+    ;[...rows]
+      .find(
+        (row) => row.querySelector<HTMLInputElement>(".key")?.value === name,
+      )
+      ?.querySelector<HTMLElement>('[aria-label="Value"]')
+      ?.focus()
+  }
   /** Where the user goes after the dialog about the unsaved changes. */
   const leaving = useRef(() => {})
   /** Everything that leaves the open environment goes through this. */
@@ -428,6 +439,7 @@ export function useAppState(initial: Settings) {
     bodyText,
     searchPane,
     openEditor,
+    openVariable,
     closeEditor,
     leaving,
     leave,
