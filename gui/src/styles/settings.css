@@ -1,0 +1,66 @@
+/* The settings: groups of pages in the sidebar, and what their rows add to those of a request. */
+.row-group,
+.settings .heading {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.row-group {
+  padding: 4px 8px;
+}
+section + section > .row-group {
+  margin-top: 12px;
+}
+.settings .heading {
+  padding: 14px 0 4px;
+}
+.contents {
+  display: contents;
+}
+.table .actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+/* Its text starts where that of a field does. */
+.table .setting > .btn,
+.table .fixed-key {
+  justify-self: start;
+  margin-left: 9px;
+}
+.table .setting .btn {
+  height: 28px;
+}
+.table .actions > .icon-button {
+  width: 28px;
+  height: 28px;
+}
+.table .actions > .icon-button:first-child {
+  margin-left: 3px;
+}
+.field > .remove {
+  width: 24px;
+  height: 24px;
+  margin-right: -5px;
+}
+/* A key, which is only a badge until the pointer is over it. */
+.table .btn.key {
+  min-width: 0;
+  padding: 0 9px;
+  border-color: transparent;
+}
+.table .btn.key:is(:hover, :focus-visible, [data-captures]) {
+  border-color: var(--line-input);
+}
+.table .btn.key[data-captures] {
+  border-color: var(--primary);
+  outline: none;
+}
+.table :is(.btn.key, .fixed-key) kbd {
+  margin: 0;
+}
+.fixed-key {
+  padding: 0 10px;
+}

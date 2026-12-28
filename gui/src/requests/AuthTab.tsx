@@ -38,8 +38,8 @@ export function AuthTab({
 }: {
   auth: Auth
   savedAuth: Auth
-  /** Where an inherited auth comes from. */
-  inherits: string
+  /** Where an inherited auth comes from. A collection has nothing to inherit. */
+  inherits?: string
   variables?: string[]
   onChange: (auth: Auth) => void
 }) {
@@ -133,7 +133,9 @@ export function AuthTab({
           look="quiet"
           up
           aria-label="Auth type"
-          options={optionsOf(TYPES)}
+          options={optionsOf(TYPES).filter(
+            ({ id }) => id !== "inherit" || inherits,
+          )}
           value={auth.type}
           onChange={(type) =>
             onChange(savedAuth.type === type ? savedAuth : defaultAuth(type))

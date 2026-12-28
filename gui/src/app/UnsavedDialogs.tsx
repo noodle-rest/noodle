@@ -6,6 +6,7 @@ export function UnsavedDialogs({
   dialog,
   unsaved,
   environments,
+  settings,
   nextCollection,
   onDiscardAll,
   onSwitch,
@@ -16,6 +17,8 @@ export function UnsavedDialogs({
   unsaved: { key: string; name: string }[]
   /** Their names. */
   environments: string[]
+  /** A setting could not be saved. */
+  settings: boolean
   /** The name of the collection to switch to. */
   nextCollection: string
   onDiscardAll: () => void
@@ -55,6 +58,7 @@ export function UnsavedDialogs({
       >
         <p>These have unsaved changes:</p>
         {allNames}
+        {settings && <p>A setting that is not saved.</p>}
       </Dialog>
     )
   return (

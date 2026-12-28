@@ -1,12 +1,11 @@
 import { CodeXml, Send } from "lucide-react"
-import { useMemo } from "react"
 import type { TabPrefs } from "../backend/noodle"
 import { EnvironmentEditor } from "../environments/EnvironmentEditor"
 import { FolderPane } from "../folders/FolderPane"
 import { RequestPane } from "../requests/RequestPane"
-import { allRequests } from "../requests/tree"
 import { UrlField } from "../requests/UrlField"
 import { ResponsePane } from "../response/ResponsePane"
+import { SettingsView } from "../settings/SettingsView"
 import { Split } from "./Split"
 import type { AppState } from "./useAppState"
 
@@ -48,16 +47,14 @@ export function Content({ app }: { app: AppState }) {
     keyFor,
     withKey,
     busy,
+    requestIds,
   } = app
-  const tree = collection?.tree
-  const requestIds = useMemo(
-    () => allRequests(tree ?? []).map(({ id }) => id),
-    [tree],
-  )
   return (
     <>
       {" "}
-      {inEditor ? (
+      {app.inSettings ? (
+        <SettingsView app={app} />
+      ) : inEditor ? (
         <EnvironmentEditor environments={environments} />
       ) : folder ? (
         <FolderPane
@@ -66,7 +63,7 @@ export function Content({ app }: { app: AppState }) {
           activity={{
             dir,
             environment,
-            tree: tree ?? [],
+            tree: collection?.tree ?? [],
             busy: folderBusy,
             onOpen: openActivity,
           }}

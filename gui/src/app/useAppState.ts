@@ -3,6 +3,7 @@ import { flushSync } from "react-dom"
 import {
   call,
   onQuitRequest,
+  quit,
   saveResponse,
   type Settings,
   type TabPrefs,
@@ -15,6 +16,7 @@ import type { FocusKind } from "../keyboard/footer"
 import { appKeys, keyLabel, type ActionName } from "../keyboard/keys"
 import { enterPane, type Pane } from "../keyboard/navigation"
 import { getVisibleRequestTabs } from "../../../src/ui/requestTabContent"
+import { allRequests } from "../requests/tree"
 import {
   REQUEST_TAB_KINDS,
   REQUEST_TABS,
@@ -68,6 +70,9 @@ export function useAppState(initial: Settings) {
     collection,
     environments,
     inEditor,
+    preferences,
+    inSettings,
+    losesChanges,
     key,
     current,
     folder,
@@ -197,9 +202,15 @@ export function useAppState(initial: Settings) {
   }, [theme, picker])
 
   useEffect(() => onQuitRequest(() => setDialog("quit")), [])
+  // The dialog takes the focus from a setting, which saves it.
+  useEffect(() => {
+    if (dialog !== "quit" || losesChanges) return
+    setDialog(null)
+    quit()
+  }, [dialog, losesChanges])
 
   const activePane =
-    current || folder || environments.current ? pane : "sidebar"
+    current || folder || environments.current || inSettings ? pane : "sidebar"
   /** Part of a response, which still arrives. */
   const partial = current?.sending?.response
   const response = partial ?? current?.result?.response
@@ -360,7 +371,11 @@ export function useAppState(initial: Settings) {
 
   const openEditor = () => {
     if (!collection) return
-    if (!inEditor) flushSync(environments.open)
+    if (!inEditor)
+      flushSync(() => {
+        preferences.close()
+        environments.open()
+      })
     if (!enterPane("sidebar")) enterPane("request")
   }
   /** Opens the environment editor at the value of a variable. */
@@ -395,17 +410,31 @@ export function useAppState(initial: Settings) {
       flushSync(environments.close)
       if (!enterPane("sidebar")) enterPane("url")
     })
+  const openSettings = () =>
+    leave(() => {
+      flushSync(() => {
+        environments.close()
+        preferences.open()
+      })
+      if (!enterPane("sidebar")) enterPane("request")
+    })
+  const closeSettings = () => {
+    flushSync(preferences.close)
+    if (!enterPane("sidebar")) enterPane("url")
+  }
   /** Opens a dialog; these two end in another environment. */
   const ask = (dialog: DialogKind) =>
     dialog === "new-environment" || dialog === "duplicate"
       ? leave(() => setDialog(dialog))
       : setDialog(dialog)
   const saveOpen = () =>
-    inEditor
-      ? saveOrAsk(environments, setDialog)
-      : folder
-        ? folders.save()
-        : save()
+    inSettings
+      ? preferences.commitAll()
+      : inEditor
+        ? saveOrAsk(environments, setDialog)
+        : folder
+          ? folders.save()
+          : save()
   /** Not another one that opened since, to quit for example. */
   const close = () => setDialog((open) => (open === dialog ? null : open))
 
@@ -415,6 +444,16 @@ export function useAppState(initial: Settings) {
     ? environments.dirty
     : folders.dirty || (!!current && isDirty(current))
   const busy = !!current?.sending
+  const tree = collection?.tree
+  const requestIds = useMemo(
+    () => allRequests(tree ?? []).map(({ id }) => id),
+    [tree],
+  )
+  const { home } = settings
+  const fromHome = (path: string) =>
+    path.startsWith(home) && /^[/\\]/.test(path.slice(home.length))
+      ? `~${path.slice(home.length)}`
+      : path
 
   return {
     ...workspace,
@@ -461,6 +500,8 @@ export function useAppState(initial: Settings) {
     openEditor,
     openVariable,
     closeEditor,
+    openSettings,
+    closeSettings,
     leaving,
     leave,
     nextCollection,
@@ -473,6 +514,8 @@ export function useAppState(initial: Settings) {
     openActivity,
     dirty,
     busy,
+    requestIds,
+    fromHome,
   }
 }
 

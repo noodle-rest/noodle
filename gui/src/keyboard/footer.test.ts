@@ -105,3 +105,13 @@ it("shows what the focused place can do", () => {
     "save, toggle, secret, reveal, revert",
   )
 })
+
+it("shows what the settings can do, also without a collection", () => {
+  const settings = "keyboard"
+  const left = (state: Parameters<typeof words>[0]) => words(state)[0]
+  expect(left({ settings, pane: "sidebar", collection: false })).toBe(
+    "close settings",
+  )
+  expect(left({ settings, focus: "row" })).toBe("change, reset, close settings")
+  expect(left({ settings, focus: "text" })).toBe("save, cancel")
+})

@@ -12,6 +12,7 @@ export const ACTIONS = {
   env_picker: ["General", "Switch environment", "e"],
   env_cycle: ["General", "Next environment", "ctrl+u"],
   theme_picker: ["General", "Change theme", "ctrl+t"],
+  settings_open: ["General", "Settings", "f4"],
   help_toggle: ["General", "Keyboard shortcuts", "f1"],
   request_send: ["Request", "Send, or cancel while it runs", "ctrl+return"],
   request_save: ["Request", "Save", "ctrl+s"],
@@ -59,6 +60,14 @@ export const ACTIONS = {
 export type ActionName = keyof typeof ACTIONS
 export type Keys = Record<ActionName, string[]>
 export const actionNames = Object.keys(ACTIONS) as ActionName[]
+// In this order, the columns of the shortcuts get about the same height.
+export const ACTION_GROUPS = [
+  "General",
+  "Environments",
+  "Request",
+  "View",
+  "Navigation",
+]
 
 const MODIFIERS: Record<string, string> = {
   ctrl: "ctrl",
@@ -71,7 +80,7 @@ const MODIFIERS: Record<string, string> = {
 const isFunctionKey = (key: string) => /^f\d+$/.test(key)
 
 /** The binding with its modifiers in one order, or null when the app cannot use it. */
-function normalize(binding: string): string | null {
+export function usableKey(binding: string): string | null {
   const parts = binding.toLowerCase().split("+")
   const key = parts.pop()!
   const modifiers = new Set(parts.map((part) => MODIFIERS[part]))
@@ -93,7 +102,7 @@ function normalize(binding: string): string | null {
 export function appKeys(changed: KeybindOverrides): Keys {
   const own = actionNames.flatMap((name) => {
     const key = changed[name]
-    const usable = key ? normalize(key) : key === "" ? "" : null
+    const usable = key ? usableKey(key) : key === "" ? "" : null
     return usable === null ? [] : [[name, usable] as const]
   })
   const changedKeys = new Map<ActionName, string>(own)

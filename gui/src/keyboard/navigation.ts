@@ -194,7 +194,10 @@ function editRow(row: HTMLElement, key: string) {
   const choices = all(row, 'input[type="radio"]')
   const chosen = choices.findIndex((choice) => choice.matches(":checked"))
   if (choices.length) choices[(chosen + 1) % choices.length]!.click()
-  else row.querySelector<HTMLElement>("button, .switch")?.click()
+  else
+    row
+      .querySelector<HTMLElement>('button:not([tabindex="-1"]), .switch')
+      ?.click()
 }
 
 /** The selected row of the request, while none of its texts is being edited. */

@@ -22,6 +22,7 @@ import {
 } from "../requests/tree"
 import { urlPatch } from "../requests/UrlField"
 import { receive, type Sending } from "../response/sending"
+import { useSettings } from "../settings/useSettings"
 
 export interface Open extends OpenRequest {
   draft: Request
@@ -74,7 +75,15 @@ export function useWorkspace(
   })
   /** The environment editor takes the place of the requests. */
   const inEditor = environments.name !== null
-  const current: Open | undefined = inEditor ? undefined : opened[key]
+  const preferences = useSettings({
+    dir,
+    refresh: () => refreshRef.current(),
+    say: (text, error) => setNotice({ text, error }),
+  })
+  /** And so do the settings. */
+  const inSettings = preferences.page !== null
+  const covered = inEditor || inSettings
+  const current: Open | undefined = covered ? undefined : opened[key]
   const variables = environment
     ? collection.environments.find(({ name }) => name === environment)
         ?.variables
@@ -100,7 +109,7 @@ export function useWorkspace(
   }
   const folders = useFolders({
     dir,
-    covered: inEditor,
+    covered,
     reload: () => reload(),
     rememberTabs: (folderTabs) => remember({ folderTabs }),
     say: (text, error) => setNotice({ text, error }),
@@ -114,7 +123,7 @@ export function useWorkspace(
     remember({ tabs: { [id]: next } })
   }
 
-  // Without a key while the environment editor covers the request.
+  // Without a key while something covers the request.
   const now = { dir, selectedId, opened, key: current && key }
   const latest = useRef(now)
   latest.current = now
@@ -133,7 +142,11 @@ export function useWorkspace(
       },
     )
   }
-  const configure = (change: Partial<Pick<Settings, "theme" | "layout">>) => {
+  const configure = (
+    change: Partial<
+      Pick<Settings, "theme" | "layout" | "confirm_undo_all" | "format_on_save">
+    >,
+  ) => {
     setSettings((all) => ({ ...all, ...change }))
     store(() => call("configure", change))
   }
@@ -200,6 +213,7 @@ export function useWorkspace(
 
   function select(id: string) {
     environments.close()
+    preferences.close()
     folders.close()
     setSelectedId(id)
     setOpenError("")
@@ -213,6 +227,7 @@ export function useWorkspace(
   }
 
   function selectFolder(path: string) {
+    preferences.close()
     setSelectedId(null)
     setNotice(undefined)
     setExpanded((all) => new Set([...all, ...ancestors(path)]))
@@ -227,6 +242,7 @@ export function useWorkspace(
       const { count } = writes.current
       const shared = await call("settings", undefined)
       if (count === writes.current.count) setSettings(shared)
+      await preferences.read()
       if (!dir) return setDir(shared.collections[0]?.path ?? "")
       const { tree, environments: listed } = await reload()
       await environments.refresh(listed.map(({ name }) => name))
@@ -462,7 +478,9 @@ export function useWorkspace(
     })),
   ]
   const hasUnsaved = unsaved.length + environments.unsaved.length > 0
-  useEffect(() => setUnsaved(hasUnsaved), [hasUnsaved])
+  /** Whether quitting now loses something. */
+  const losesChanges = hasUnsaved || preferences.unsaved
+  useEffect(() => setUnsaved(losesChanges), [losesChanges])
   const discardAll = () => {
     for (const [target] of unsavedRequests)
       update(target, ({ request }) => ({ draft: request }))
@@ -487,6 +505,9 @@ export function useWorkspace(
     environment,
     environments,
     inEditor,
+    preferences,
+    inSettings,
+    covered,
     expanded,
     toggleFolder,
     createFolder,
@@ -518,6 +539,7 @@ export function useWorkspace(
     remove,
     unsaved,
     hasUnsaved,
+    losesChanges,
     discardAll,
     notice,
     setNotice,

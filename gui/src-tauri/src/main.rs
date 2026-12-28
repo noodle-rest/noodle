@@ -68,12 +68,13 @@ fn set_unsaved(session: State<Shared>, unsaved: bool) {
     session.lock().unwrap().unsaved = unsaved;
 }
 
-/// Asks for a file with the dialog of the system. None when the user cancels it.
+/// Asks for a file or a folder with the dialog of the system. None when the user cancels it.
 #[tauri::command(async)]
 fn pick_file(
     window: WebviewWindow,
     folder: Option<PathBuf>,
     extension: Option<&str>,
+    directory: bool,
 ) -> Option<PathBuf> {
     let mut dialog = window.dialog().file().set_parent(&window);
     if let Some(folder) = folder {
@@ -82,7 +83,12 @@ fn pick_file(
     if let Some(extension) = extension {
         dialog = dialog.add_filter(extension, &[extension]);
     }
-    dialog.blocking_pick_file()?.into_path().ok()
+    let path = if directory {
+        dialog.blocking_pick_folder()
+    } else {
+        dialog.blocking_pick_file()
+    };
+    path?.into_path().ok()
 }
 
 /// Asks where to save a file, and before it replaces one. None when the user cancels it.

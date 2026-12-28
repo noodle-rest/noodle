@@ -20,6 +20,8 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     setJumping,
     keys,
     closeEditor,
+    inSettings,
+    closeSettings,
     current,
     full,
     openRequestTab,
@@ -28,6 +30,8 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     // AltGr types letters, such as the Polish ń, and also reports Ctrl and Alt.
     if (!isMac && event.getModifierState("AltGraph")) return
     const target = event.target as Element
+    // The settings ask for a new key.
+    if (target.closest("[data-captures]")) return
     const typing = isTyping(target)
     // A letter does nothing in a field that is only for reading.
     let pressed = pressedKey(
@@ -83,9 +87,9 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
         event.key === "Escape" &&
         !typing &&
         !target.matches(TYPE) &&
-        inEditor
+        (inEditor || inSettings)
       )
-        closeEditor()
+        (inEditor ? closeEditor : closeSettings)()
       else if (!navigate(event, activePane)) return
       // Editors must not handle the key too.
       event.preventDefault()

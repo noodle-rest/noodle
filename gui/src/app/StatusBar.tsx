@@ -13,6 +13,7 @@ export function StatusBar({
   const {
     collection,
     inEditor,
+    preferences,
     current,
     folder,
     folders,
@@ -33,6 +34,7 @@ export function StatusBar({
   } = app
   const footer = footerHints({
     environments: inEditor,
+    settings: preferences.page ?? undefined,
     dirty,
     pane: activePane,
     focus: focused,

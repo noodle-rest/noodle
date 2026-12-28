@@ -1,5 +1,9 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core"
-import type { ServeEvent, ServeMethods } from "../../../src/app/serve"
+import type {
+  PathSetting,
+  ServeEvent,
+  ServeMethods,
+} from "../../../src/app/serve"
 
 // The only module that talks to noodle and the window; replacing the shell means
 // replacing this file.
@@ -11,12 +15,16 @@ type Result<K extends Method> = Awaited<ReturnType<ServeMethods[K]>>
 export type Collection = Result<"open">
 export type TreeItem = Collection["tree"][number]
 export type Settings = Result<"settings">
+export type AppSettings = Result<"appSettings">
+export type CollectionSettings = Result<"collectionSettings">
 export type TabPrefs = Collection["tabs"][string]
 export type {
+  CollectionChange,
   EnvironmentFile,
   FolderFields,
   FolderFile,
   OpenRequest,
+  PathSetting,
   SendResult,
 } from "../../../src/app/serve"
 
@@ -109,14 +117,19 @@ export const setUnsaved = (unsaved: boolean) =>
   void invoke("set_unsaved", { unsaved })
 /**
  * Asks for a file with the dialog of the system, or with a collection, for one of
- * its scripts. Returns its path as a request stores it, or null without a choice.
+ * its scripts. Returns its path as a request or, with `setting`, as the settings
+ * store it, or null without a choice.
  */
-export async function pickFile(dir?: string): Promise<string | null> {
+export async function pickFile(
+  dir?: string,
+  setting?: PathSetting,
+): Promise<string | null> {
   const path = await invoke<string | null>("pick_file", {
     folder: dir,
     extension: dir && "js",
+    directory: setting === "folder",
   })
-  return path && call("shortPath", { path, dir })
+  return path && call("shortPath", { path, dir, setting })
 }
 /** Asks where to save the response of a request. Returns its path, or null without a choice. */
 export async function saveResponse(

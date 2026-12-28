@@ -92,7 +92,8 @@ export function App({ initial }: { initial: Settings }) {
           aria-label={
             current?.request.name ??
             folder?.folder.name ??
-            environments.current?.file.name
+            environments.current?.file.name ??
+            (app.inSettings ? "Settings" : undefined)
           }
         >
           <Content app={app} />

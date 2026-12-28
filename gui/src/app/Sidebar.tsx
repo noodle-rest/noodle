@@ -1,5 +1,6 @@
 import { EnvironmentList } from "../environments/EnvironmentList"
 import { RequestTree } from "../requests/RequestTree"
+import { SettingsList } from "../settings/SettingsList"
 import type { AppState } from "./useAppState"
 import { isDirty } from "./useWorkspace"
 
@@ -22,6 +23,9 @@ export function Sidebar({ app }: { app: AppState }) {
     leave,
     sidebarHidden,
     ask,
+    settings,
+    preferences,
+    inSettings,
   } = app
   return (
     <aside
@@ -31,7 +35,9 @@ export function Sidebar({ app }: { app: AppState }) {
       inert={sidebarHidden}
     >
       <nav
-        aria-label={inEditor ? "Environments" : "Requests"}
+        aria-label={
+          inSettings ? "Settings" : inEditor ? "Environments" : "Requests"
+        }
         data-wraps={inEditor || undefined}
         onClick={({ target }) =>
           // Safari's engine does not do this, and the arrows start here.
@@ -43,16 +49,27 @@ export function Sidebar({ app }: { app: AppState }) {
             {loadError}
           </p>
         )}
-        {!dir && (
+        {!dir && !inSettings && (
           <p className="hint">
-            No collections yet. Run <code>noodle collection create</code>, then
-            come back to this window.
+            No collections yet. Run <code>noodle collection create</code>, or
+            add one in the settings, under Collections.
           </p>
         )}
         {dir && !collection && !loadError && (
           <p className="hint">Loading requests…</p>
         )}
-        {inEditor ? (
+        {preferences.page ? (
+          <SettingsList
+            page={preferences.page}
+            collection={
+              collection
+                ? (settings.collections.find(({ path }) => path === dir)
+                    ?.name ?? dir)
+                : undefined
+            }
+            onSelect={preferences.open}
+          />
+        ) : inEditor ? (
           <EnvironmentList
             environments={environments}
             list={[

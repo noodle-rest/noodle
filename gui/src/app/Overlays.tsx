@@ -155,6 +155,7 @@ export function Overlays({ app }: { app: AppState }) {
           dialog={dialog}
           unsaved={unsaved}
           environments={environments.unsaved}
+          settings={app.preferences.unsaved}
           nextCollection={nextCollection.name}
           onDiscardAll={discardAll}
           onSwitch={() => {

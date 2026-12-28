@@ -51,6 +51,7 @@ import {
   loadTimeline,
   loadTimelineBody,
   moveTimeline,
+  pruneTimeline,
   renameTimelineEnvironment,
   saveFolder,
   saveRequest,
@@ -59,6 +60,7 @@ import {
 } from "../filestore"
 import { lang } from "../lang"
 import { isExternalScriptSource } from "../lang/scriptSource"
+import { detectExternalEditors, resolveExternalEditor } from "../externalEditor"
 import { createLiveBody, livePublishMs } from "../liveBody"
 import { takeSystemProxyFromEnv } from "../proxy"
 import { validateId, validateRequestBasename } from "../requestId"
@@ -75,9 +77,23 @@ import {
 } from "../responseBody"
 import { openResponseFile, saveResponseFile } from "../responseFile"
 import { RunScope } from "../runScope"
-import { loadAppProxyCredentials } from "../secrets"
+import {
+  applySettingsSecretTransaction,
+  deleteAppSettingSecret,
+  deleteCollectionSettingSecret,
+  getAppSettingSecret,
+  getCollectionSettingSecret,
+  loadAppProxyCredentials,
+  loadCollectionProxyCredentials,
+  setAppSettingSecret,
+  setCollectionSettingSecret,
+  type SecretMutation,
+} from "../secrets"
 import type {
   Auth,
+  ClientCertificateProfile,
+  CollectionSettings,
+  CollectionTlsSettings,
   Environment,
   Folder,
   KvEntry,
@@ -92,17 +108,24 @@ import type {
 import { validateScriptSyntax, type ScriptPhase } from "../preRequestScript"
 import { createScriptSourceResolver } from "../scriptSourceResolver"
 import { buildTimelineEntry } from "../timelineEntry"
+import { isValidTlsHost } from "../tls"
+import { formatCodeFields } from "../ui/editor/codeFormatting"
 import { validateJsonContent } from "../ui/editor/jsonValidation"
 import type { ScriptCompletionContext } from "../ui/editor/scriptCompletion"
 import { createScriptDiagnostics } from "../ui/editor/scriptDiagnostics"
 import {
+  Definitions,
+  findKeybindConflict,
   keybindOverrides,
+  keyEventToBinding,
   parseOverrides,
+  type KeybindName,
   type KeybindOverrides,
 } from "../ui/keybind"
-import { KEYBINDS_FILE_NAME } from "../ui/keybindConfig"
+import { KEYBINDS_FILE_NAME, saveKeybinds } from "../ui/keybindConfig"
 import { listPathCompletions } from "../ui/path-completion/pathCompletion"
 import type { FolderFieldKind } from "../ui/editMode"
+import { resolveCollectionRegistration } from "../ui/settings/collectionRegistry"
 import {
   loadExpandedFolders,
   loadFolderTabs,
@@ -133,6 +156,9 @@ import {
   requireCollectionRoot,
   tlsPolicyFor,
 } from "./services"
+
+/** The path of a file or folder in the settings, which have no variables. */
+export type PathSetting = "file" | "folder"
 
 /** A `$` in the name of a file is not a variable. */
 const literalPath = (path: string) => path.replaceAll("$", "$$$$")
@@ -235,6 +261,28 @@ export interface EnvironmentFile {
   version: string
 }
 
+type CollectionFields = Partial<
+  Pick<
+    CollectionSettings,
+    | "name"
+    | "description"
+    | "timelineMaxEntries"
+    | "hooks"
+    | "cookies"
+    | "auth"
+    | "scripts"
+    | "tests"
+    | "proxy"
+  >
+>
+/** What changes in the settings of a collection. Null removes a value: JSON has no undefined. */
+export type CollectionChange = {
+  [K in keyof CollectionFields]: CollectionFields[K] | null
+} & {
+  /** Only what it names changes; `changeCertificate` has the certificates. */
+  tls?: Omit<CollectionTlsSettings, "clientCertificates">
+}
+
 class ServeError extends Error {
   constructor(
     message: string,
@@ -250,18 +298,21 @@ const requestPath = (root: string, id: string) => {
   return join(root, `${id}.yml`)
 }
 
+async function readKeybinds(configDir: string) {
+  const file = join(configDir, KEYBINDS_FILE_NAME)
+  const saved = (await exists(file))
+    ? yaml.load(await readFile(file, "utf8"))
+    : {}
+  return parseOverrides((saved ?? {}) as Record<string, unknown>)
+}
+
 /** The keys that differ from the terminal app's defaults, or why they cannot be read. */
-async function changedKeybinds(): Promise<{
+async function changedKeybinds(configDir: string): Promise<{
   keybinds: KeybindOverrides
   keybindError?: string
 }> {
-  const file = join(getNoodleConfigDir(), KEYBINDS_FILE_NAME)
   try {
-    const saved = (await exists(file))
-      ? yaml.load(await readFile(file, "utf8"))
-      : {}
-    const names = (saved ?? {}) as Record<string, unknown>
-    return { keybinds: keybindOverrides(parseOverrides(names)) }
+    return { keybinds: keybindOverrides(await readKeybinds(configDir)) }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     return { keybinds: {}, keybindError: `${KEYBINDS_FILE_NAME}: ${reason}` }
@@ -366,6 +417,95 @@ async function withRequestLock<T>(root: string, change: () => Promise<T>) {
   }
 }
 
+/** In order, because each change writes all of settings.yml. Also locks requests, which can be hooks. */
+const changeSettings = (
+  root: string,
+  change: (settings: CollectionSettings) => CollectionSettings,
+  secrets: SecretMutation[] = [],
+) =>
+  withRequestLock(root, () =>
+    applySettingsSecretTransaction(secrets, async () =>
+      saveSettings(root, change(await loadSettings(root))),
+    ),
+  )
+
+/** Refuses a broken file, which loadConfig reads as empty: saving that would lose it. */
+async function changeConfig(
+  dir: string,
+  change: (config: NoodleConfig) => NoodleConfig,
+) {
+  const file = join(dir, CONFIG_FILE_NAME)
+  if (await exists(file)) {
+    const saved = yaml.load(await readFile(file, "utf8"))
+    if (!saved || typeof saved !== "object")
+      throw new Error(`${CONFIG_FILE_NAME} could not be read`)
+  }
+  saveConfig(dir, change(loadConfig(dir)))
+}
+
+/** Stores or, without a value, deletes a login of the proxy of the app or of a collection. */
+const proxySecret = (
+  root: string | undefined,
+  name: "proxy:username" | "proxy:password",
+  value?: string,
+): SecretMutation => ({
+  get: () =>
+    root ? getCollectionSettingSecret(root, name) : getAppSettingSecret(name),
+  set: (value) =>
+    root
+      ? setCollectionSettingSecret(root, name, value)
+      : setAppSettingSecret(name, value),
+  delete: () =>
+    root
+      ? deleteCollectionSettingSecret(root, name)
+      : deleteAppSettingSecret(name),
+  value: value || undefined,
+})
+const noProxyLogin = (root?: string) => [
+  proxySecret(root, "proxy:username"),
+  proxySecret(root, "proxy:password"),
+]
+
+/** Whether it is stored; the value stays in noodle. Without the vault, the other settings still work. */
+const storedPassword = (
+  login: Promise<{ password?: string }>,
+): Promise<{ hasPassword: boolean; vaultError?: string }> =>
+  login.then(
+    ({ password }) => ({ hasPassword: !!password }),
+    (error: Error) => ({ hasPassword: false, vaultError: error.message }),
+  )
+
+type AnyProxy = { mode: string; auth?: boolean } | undefined
+/** The login stays with a proxy of its own; any other mode refuses it. */
+const withLogin = <T extends AnyProxy>(next: T, before: AnyProxy): T =>
+  next?.mode === "custom" ? { ...next, auth: before?.auth } : next
+const losesLogin = (next: AnyProxy, before: AnyProxy) =>
+  !!before?.auth && next?.mode !== "custom"
+
+const passphrase = (
+  root: string,
+  id: string,
+  value?: string,
+): SecretMutation => {
+  const name = `tls:${id}:passphrase` as const
+  return {
+    get: () => getCollectionSettingSecret(root, name),
+    set: (value) => setCollectionSettingSecret(root, name, value),
+    delete: () => deleteCollectionSettingSecret(root, name),
+    value: value || undefined,
+  }
+}
+
+/** Noodle refuses an active certificate that is not complete. */
+function checkedCertificate(profile: ClientCertificateProfile) {
+  const { host, certFile, keyFile } = profile
+  if (host.trim() && !isValidTlsHost(host))
+    throw new Error("Enter only a host name, such as api.example.com")
+  return host.trim() && certFile.trim() && keyFile.trim()
+    ? profile
+    : { ...profile, enabled: false }
+}
+
 async function assertUnchanged(root: string, id: string, version?: string) {
   if (version === undefined) return
   const current = await readRequest(root, id).catch(() => null)
@@ -417,7 +557,10 @@ const exists = (path: string) =>
     () => false,
   )
 
-export function createServer(emit: (event: ServeEvent) => void) {
+export function createServer(
+  emit: (event: ServeEvent) => void,
+  configDir = getNoodleConfigDir(),
+) {
   const systemProxy = takeSystemProxyFromEnv()
   const sends = new Map<number, AbortController>()
   /** The last body of each request, and where it was saved. */
@@ -456,6 +599,13 @@ export function createServer(emit: (event: ServeEvent) => void) {
   }
   /** Starts its worker at the first script. */
   const scripts = createScriptDiagnostics()
+  /** Before a save, when the settings ask for it. What cannot be formatted stays as it is. */
+  const formatted = async <T extends Parameters<typeof formatCodeFields>[0]>(
+    fields: T,
+  ): Promise<T> =>
+    loadConfig(configDir).format_on_save
+      ? (await formatCodeFields(fields, scripts)).fields
+      : fields
 
   async function send(
     params: { dir: string; request: Request; environment?: string },
@@ -532,7 +682,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
         systemProxy,
       )
       const tlsPolicy = await tlsPolicyFor(root, settings, false)
-      cookieAccess = await cookieJarFor(root, settings, getNoodleConfigDir())
+      cookieAccess = await cookieJarFor(root, settings, configDir)
       const runScope = new RunScope()
       const lifecycle = await executeRequestLifecycle({
         request,
@@ -577,7 +727,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
         if (historyLimit === 0) return
         // The proxy in use is covered by the lifecycle; the global one may differ.
         const appProxy = await loadAppProxyCredentials(
-          loadConfig(getNoodleConfigDir()).proxy,
+          loadConfig(configDir).proxy,
         )
         // shortcut: history is locked only inside this process, so two apps that send
         // the same request at the same moment can lose its history; use acquireFileLock.
@@ -648,14 +798,17 @@ export function createServer(emit: (event: ServeEvent) => void) {
 
   const methods = {
     async settings() {
-      const { theme, layout, collections } = loadConfig(getNoodleConfigDir())
+      const config = loadConfig(configDir)
+      const { theme, layout, collections } = config
       return {
         version: pkg.version,
         /** Shortens the paths that people read. */
         home: homedir(),
         theme,
         layout,
-        ...(await changedKeybinds()),
+        confirm_undo_all: config.confirm_undo_all,
+        format_on_save: config.format_on_save ?? false,
+        ...(await changedKeybinds(configDir)),
         collections: await Promise.all(
           collections.map(async (path) => ({
             path,
@@ -669,20 +822,266 @@ export function createServer(emit: (event: ServeEvent) => void) {
 
     // shortcut: a running TUI keeps its own copy of the config, and its next change
     // replaces this one; watch the file when themes are shared live.
-    async configure(change: Partial<Pick<NoodleConfig, "theme" | "layout">>) {
-      const dir = getNoodleConfigDir()
-      const file = join(dir, CONFIG_FILE_NAME)
-      // loadConfig reads a broken file as empty, and saving that would lose it.
-      if (await exists(file)) {
-        const saved = yaml.load(await readFile(file, "utf8"))
-        if (!saved || typeof saved !== "object")
-          throw new Error(`${CONFIG_FILE_NAME} could not be read`)
+    async configure(
+      change: Partial<
+        Pick<
+          NoodleConfig,
+          | "theme"
+          | "layout"
+          | "confirm_undo_all"
+          | "format_on_save"
+          | "external_editor"
+          | "proxy"
+        >
+      >,
+    ) {
+      const { theme, layout, confirm_undo_all, format_on_save } = change
+      const { external_editor, proxy } = change
+      const { proxy: before } = loadConfig(configDir)
+      const save = () =>
+        changeConfig(configDir, (config) => ({
+          ...config,
+          ...(theme && { theme }),
+          ...(layout && { layout }),
+          ...(confirm_undo_all !== undefined && { confirm_undo_all }),
+          ...(format_on_save !== undefined && { format_on_save }),
+          ...(external_editor && { external_editor }),
+          ...(proxy && { proxy: withLogin(proxy, config.proxy) }),
+        }))
+      await applySettingsSecretTransaction(
+        proxy && losesLogin(proxy, before) ? noProxyLogin() : [],
+        save,
+      )
+    },
+
+    /** What only the settings show, because it looks at the disk and the vault. */
+    async appSettings() {
+      const { proxy, external_editor } = loadConfig(configDir)
+      const editors = detectExternalEditors()
+      return {
+        editors: editors.map(({ id, label }) => ({ id, label })),
+        editor: resolveExternalEditor(external_editor, editors)?.id,
+        proxy,
+        ...(await storedPassword(loadAppProxyCredentials(proxy))),
       }
-      const { theme, layout } = change
-      saveConfig(dir, {
-        ...loadConfig(dir),
-        ...(theme && { theme }),
-        ...(layout && { layout }),
+    },
+
+    async collectionSettings({ dir }: { dir: string }) {
+      const root = await requireCollectionRoot(dir)
+      const settings = await loadSettings(root)
+      return {
+        ...settings,
+        ...(await storedPassword(
+          loadCollectionProxyCredentials(root, settings.proxy),
+        )),
+      }
+    },
+
+    /** Saves only what it names, so another change in the file stays. */
+    async changeCollection(params: { dir: string; change: CollectionChange }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { tls, ...rest } = params.change
+      const fields: CollectionFields = Object.fromEntries(
+        Object.entries(rest).map(([name, value]) => [name, value ?? undefined]),
+      )
+      const before = await loadSettings(root)
+      const change = await formatted(fields)
+      await changeSettings(
+        root,
+        (settings) => ({
+          ...settings,
+          ...change,
+          ...("proxy" in change && {
+            proxy: withLogin(change.proxy, settings.proxy),
+          }),
+          ...(tls && {
+            tls: {
+              ...settings.tls,
+              ...tls,
+              caBundle:
+                "caBundle" in tls
+                  ? tls.caBundle?.trim() || undefined
+                  : settings.tls?.caBundle,
+            },
+          }),
+        }),
+        "proxy" in change && losesLogin(change.proxy, before.proxy)
+          ? noProxyLogin(root)
+          : [],
+      )
+      const limitOf = ({ timelineMaxEntries }: CollectionFields) =>
+        timelineMaxEntries ?? DEFAULT_TIMELINE_MAX_ENTRIES
+      if (
+        !("timelineMaxEntries" in change) ||
+        limitOf(change) >= limitOf(before)
+      )
+        return {}
+      // The setting is saved, so this must not look like a failed save.
+      return pruneTimeline(root, limitOf(change)).then(
+        () => ({}),
+        () => ({
+          warning: "Saved, but some older history could not be removed",
+        }),
+      )
+    },
+
+    /**
+     * Stores the login of the proxy of the app or, with a collection, of that
+     * one. What it does not name stays; an empty password is removed.
+     */
+    async saveProxyLogin(params: {
+      dir?: string
+      username?: string
+      password?: string
+    }) {
+      const root = params.dir && (await requireCollectionRoot(params.dir))
+      const { username, password } = params
+      const { proxy } = root ? await loadSettings(root) : loadConfig(configDir)
+      if (proxy?.mode !== "custom") throw new Error("Enter the proxy URL first")
+      if (username !== undefined ? !username : !proxy.auth)
+        throw new Error("Enter a username")
+      const secrets = [
+        ...(username ? [proxySecret(root, "proxy:username", username)] : []),
+        // A new login never gets a password that an older one left behind.
+        ...(password !== undefined || !proxy.auth
+          ? [proxySecret(root, "proxy:password", password)]
+          : []),
+      ]
+      const login = <T extends AnyProxy>(proxy: T): T =>
+        proxy?.mode === "custom" ? { ...proxy, auth: true } : proxy
+      if (root)
+        return changeSettings(
+          root,
+          (settings) => ({ ...settings, proxy: login(settings.proxy) }),
+          secrets,
+        )
+      await applySettingsSecretTransaction(secrets, () =>
+        changeConfig(configDir, (config) => ({
+          ...config,
+          proxy: login(config.proxy),
+        })),
+      )
+    },
+
+    async removeProxyLogin({ dir }: { dir?: string }) {
+      const root = dir && (await requireCollectionRoot(dir))
+      const logout = <T extends AnyProxy>(proxy: T): T =>
+        proxy?.mode === "custom" ? { ...proxy, auth: undefined } : proxy
+      if (root)
+        return changeSettings(
+          root,
+          (settings) => ({ ...settings, proxy: logout(settings.proxy) }),
+          noProxyLogin(root),
+        )
+      await applySettingsSecretTransaction(noProxyLogin(), () =>
+        changeConfig(configDir, (config) => ({
+          ...config,
+          proxy: logout(config.proxy),
+        })),
+      )
+    },
+
+    /**
+     * Changes a client certificate, adds one without `shown`, or removes it when
+     * `change` is null. An empty passphrase is removed. Returns what is saved.
+     */
+    async changeCertificate(params: {
+      dir: string
+      /** As the window shows it, because its place in the list can have changed. */
+      shown?: ClientCertificateProfile
+      change: Partial<Omit<ClientCertificateProfile, "secretId">> | null
+      passphrase?: string
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { shown, change } = params
+      const placeIn = ({ tls }: CollectionSettings) => {
+        const list = tls?.clientCertificates ?? []
+        if (!shown) return list.length
+        const text = JSON.stringify(shown)
+        const place = list.findIndex((it) => JSON.stringify(it) === text)
+        if (place < 0)
+          throw new Error("The certificates changed on disk. Try again.")
+        return place
+      }
+      placeIn(await loadSettings(root)) // Before the vault changes.
+      const value = change === null ? "" : params.passphrase
+      const id = shown?.secretId ?? (value ? randomUUID() : undefined)
+      const next =
+        change &&
+        checkedCertificate({
+          host: "",
+          certFile: "",
+          keyFile: "",
+          ...shown,
+          ...change,
+          secretId: value === "" ? undefined : id,
+        })
+      let place = 0
+      await changeSettings(
+        root,
+        (settings) => {
+          place = placeIn(settings)
+          const list = [...(settings.tls?.clientCertificates ?? [])]
+          list.splice(place, 1, ...(next ? [next] : []))
+          return {
+            ...settings,
+            tls: { ...settings.tls, clientCertificates: list },
+          }
+        },
+        id && value !== undefined ? [passphrase(root, id, value)] : [],
+      )
+      if (!next) return
+      return (await loadSettings(root)).tls?.clientCertificates?.[place]
+    },
+
+    /** Gives an action another key, or its default one again without a key. */
+    async saveKeybind(params: { name: KeybindName; key?: string }) {
+      const { name } = params
+      if (!Object.hasOwn(Definitions, name) || Definitions[name].fixed)
+        throw new Error("This key cannot be changed")
+      const key = params.key ?? Definitions[name].default
+      const keybinds = await readKeybinds(configDir)
+      if (params.key !== undefined) {
+        const parts = key.split("+")
+        const last = parts.pop()!
+        // Both apps share the file, so the terminal app must know the key too.
+        const known = keyEventToBinding({
+          name: last,
+          ctrl: parts.includes("ctrl"),
+          shift: parts.includes("shift"),
+          option: parts.includes("alt"),
+          meta: false,
+          super: false,
+          hyper: false,
+        })
+        if (known !== key) throw new Error("This key cannot be used")
+        const other = findKeybindConflict(name, key, keybinds)
+        if (other)
+          throw new Error(`Already used by "${Definitions[other].description}"`)
+      }
+      saveKeybinds(configDir, { ...keybinds, [name]: key })
+    },
+
+    /** Adds a collection to the list that both apps show. */
+    async registerCollection({ path }: { path: string }) {
+      const { collections } = loadConfig(configDir)
+      const found = resolveCollectionRegistration(path, collections)
+      if (!found.ok) throw new Error(found.error)
+      await changeConfig(configDir, (config) => ({
+        ...config,
+        collections: [...config.collections, found.path],
+      }))
+      return { path: found.path }
+    },
+
+    /** Moves a collection in the list by some places, or takes it out; its files stay. */
+    async moveCollection({ path, by }: { path: string; by: number | "out" }) {
+      await changeConfig(configDir, (config) => {
+        const from = config.collections.indexOf(path)
+        if (from < 0) throw new Error("The collection is no longer in the list")
+        const collections = config.collections.toSpliced(from, 1)
+        if (by !== "out") collections.splice(Math.max(0, from + by), 0, path)
+        return { ...config, collections }
       })
     },
 
@@ -690,7 +1089,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const root = await requireCollectionRoot(params.dir)
       const { environment } = params
       await environmentFor(root, environment)
-      await saveSettings(root, { ...(await loadSettings(root)), environment })
+      await changeSettings(root, (settings) => ({ ...settings, environment }))
     },
 
     async open({ dir }: { dir: string }) {
@@ -840,9 +1239,11 @@ export function createServer(emit: (event: ServeEvent) => void) {
       if (to !== from) {
         // The rename is done, so a failure here must not look like a failed save.
         const activate = async () => {
-          const settings = await loadSettings(root)
-          if (settings.environment === from)
-            await saveSettings(root, { ...settings, environment: to })
+          if ((await loadSettings(root)).environment === from)
+            await changeSettings(root, (settings) => ({
+              ...settings,
+              environment: to,
+            }))
         }
         await activate().catch(() => {
           warning = `Renamed ${from} to ${to}, but the settings could not be updated`
@@ -896,7 +1297,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const [environment] = (await env.listEnvironments(environments)).toSorted(
         byName,
       )
-      await saveSettings(root, { ...settings, environment })
+      await changeSettings(root, (settings) => ({ ...settings, environment }))
     },
 
     /** Why a JSON body would not be valid when sent; the values stay in noodle. */
@@ -944,9 +1345,9 @@ export function createServer(emit: (event: ServeEvent) => void) {
     /** The first problem of a script or of its file, without running it. */
     async scriptProblem(params: {
       dir: string
-      /** Of the request, or the path of the folder. */
+      /** Of the request, or the path of the folder; a collection has none. */
       id: string
-      scope?: "request" | "folder"
+      scope?: "request" | "folder" | "collection"
       phase: ScriptPhase
       source: string
     }): Promise<string | null> {
@@ -957,7 +1358,12 @@ export function createServer(emit: (event: ServeEvent) => void) {
       const { text } = await createScriptSourceResolver(root).resolve(source, {
         scope,
         scopeId: id,
-        path: scope === "folder" ? `${id}/folder.yml` : `${id}.yml`,
+        path:
+          scope === "collection"
+            ? "settings.yml"
+            : scope === "folder"
+              ? `${id}/folder.yml`
+              : `${id}.yml`,
       })
       const syntax = await validateScriptSyntax(text)
       if (syntax)
@@ -1011,32 +1417,47 @@ export function createServer(emit: (event: ServeEvent) => void) {
      * Files and folders that complete a path: an absolute one or `@/` below the
      * home folder, or with a collection, `./` to one of its scripts.
      */
-    async paths({ value, dir }: { value: string; dir?: string }) {
+    async paths(params: {
+      value: string
+      dir?: string
+      setting?: PathSetting
+    }) {
+      const { value, dir, setting } = params
       if (dir !== undefined)
         return listPathCompletions(value, {
           kind: "file",
           relativeRoot: await requireCollectionRoot(dir),
           fileExtension: ".js",
         })
-      const path = value.replaceAll("$$", "$").replaceAll(sep, "/")
+      const path = (setting ? value : value.replaceAll("$$", "$")).replaceAll(
+        sep,
+        "/",
+      )
+      const kind = setting === "folder" ? "directory" : "file"
       const { root } = parse(path)
       const items = root
         ? await listPathCompletions(`@/${path.slice(root.length)}`, {
-            kind: "file",
+            kind,
             root,
           })
-        : await listPathCompletions(path, { kind: "file" })
-      return items.map((item) => ({
-        ...item,
-        value: literalPath(root ? root + item.value.slice(2) : item.value),
-      }))
+        : await listPathCompletions(path, { kind })
+      return items.map((item) => {
+        const value = root ? root + item.value.slice(2) : item.value
+        return { ...item, value: setting ? value : literalPath(value) }
+      })
     },
 
     /**
      * The path of a chosen file as a request stores it: `@/` below the home
      * folder, or with a collection, `./` for one of its scripts.
      */
-    async shortPath({ path, dir }: { path: string; dir?: string }) {
+    async shortPath(params: {
+      path: string
+      dir?: string
+      setting?: PathSetting
+    }) {
+      const { path, dir, setting } = params
+      if (setting) return collapseUserPath(path)
       if (dir === undefined) return literalPath(collapseUserPath(path))
       const root = await realpath(await requireCollectionRoot(dir))
       const inside = relative(root, await realpath(path))
@@ -1057,8 +1478,9 @@ export function createServer(emit: (event: ServeEvent) => void) {
     // Without a version, the save replaces whatever is on disk.
     async save(params: { dir: string; request: Request; version?: string }) {
       const root = await requireCollectionRoot(params.dir)
-      const { request, version } = params
-      validateId(request.id)
+      const { version } = params
+      validateId(params.request.id)
+      const request = await formatted(params.request)
       // Reject a draft that Noodle could not read back.
       lang.parseRequest(request.id, lang.serializeRequest(request))
       return withRequestLock(root, async () => {
@@ -1122,7 +1544,7 @@ export function createServer(emit: (event: ServeEvent) => void) {
       version?: string
     }) {
       const root = await requireCollectionRoot(params.dir)
-      const { headers, auth, ...fields } = params.folder
+      const { headers, auth, ...fields } = await formatted(params.folder)
       const { path } = fields
       const name = fields.name.trim()
       if (!name) throw new Error("Enter a name for the folder")

@@ -33,6 +33,10 @@ export function appPickers(app: AppState) {
     keyFor,
     switchLayout,
     layoutLabel,
+    fromHome,
+    inSettings,
+    openSettings,
+    closeSettings,
     openEditor,
     closeEditor,
     leave,
@@ -57,11 +61,6 @@ export function appPickers(app: AppState) {
         shortcut: keyFor("env_editor"),
         run: openEditor,
       }
-  const fromHome = (path: string) =>
-    path.startsWith(settings.home) &&
-    /^[/\\]/.test(path.slice(settings.home.length))
-      ? `~${path.slice(settings.home.length)}`
-      : path
   const { view, saved, run, tab } = responseActions
   const file = response?.file
   /** Only the Visual view knows its selected row. */
@@ -270,6 +269,11 @@ export function appPickers(app: AppState) {
           label: "Switch collection",
           shortcut: keyFor("collection_switcher"),
           run: () => setPicker("collections"),
+        },
+        {
+          label: inSettings ? "Close settings" : "Settings",
+          shortcut: keyFor("settings_open"),
+          run: inSettings ? closeSettings : openSettings,
         },
         {
           label: "Change theme",

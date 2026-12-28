@@ -1,4 +1,4 @@
-import { Columns2, PanelLeft, Rows2, Search } from "lucide-react"
+import { Columns2, PanelLeft, Rows2, Search, Settings } from "lucide-react"
 import type { AppState } from "./useAppState"
 
 export function TitleBar({ app }: { app: AppState }) {
@@ -15,6 +15,9 @@ export function TitleBar({ app }: { app: AppState }) {
     environmentColor,
     switchLayout,
     layoutLabel,
+    inSettings,
+    openSettings,
+    closeSettings,
   } = app
   // The layout that it changes to, like the buttons of a body.
   const LayoutIcon = settings.layout === "stacked" ? Columns2 : Rows2
@@ -87,6 +90,19 @@ export function TitleBar({ app }: { app: AppState }) {
             <kbd>{keyFor("request_find")}</kbd>
           </button>
         )}
+        <button
+          className="outline keyed"
+          aria-label="Settings"
+          aria-pressed={inSettings}
+          title={withKey(
+            inSettings ? "Close the settings" : "Settings",
+            "settings_open",
+          )}
+          onClick={inSettings ? closeSettings : openSettings}
+        >
+          <Settings size={14} />
+          <kbd>{keyFor("settings_open")}</kbd>
+        </button>
       </div>
     </header>
   )

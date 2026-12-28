@@ -1,7 +1,12 @@
 import { Dialog } from "../components/Dialog"
 import { FOLD_KEY } from "../keyboard/footer"
-import { ACTIONS, actionNames, keyLabel, type Keys } from "../keyboard/keys"
-import { isMac } from "../platform"
+import {
+  ACTION_GROUPS,
+  ACTIONS,
+  actionNames,
+  keyLabel,
+  type Keys,
+} from "../keyboard/keys"
 
 // Fixed, like in the terminal app.
 const MOVES = [
@@ -13,8 +18,6 @@ const MOVES = [
   ["Cancel, or go to the sidebar", "Esc"],
   ["Fold or unfold the text", FOLD_KEY],
 ]
-// In this order, the columns get about the same height.
-const groups = ["General", "Environments", "Request", "View", "Navigation"]
 
 export function Shortcuts({
   keys,
@@ -29,16 +32,13 @@ export function Shortcuts({
       className="shortcuts"
       onClose={onClose}
       note={
-        <p className="hint">
-          Change them in the terminal app, in Settings, Keyboard.
-          {isMac && " Ctrl there is ⌘ here."}
-        </p>
+        <p className="hint">Change them in the settings, under Keyboard.</p>
       }
     >
       {/* It has the focus, so that the keys scroll it from its start. */}
       <div className="scroll" tabIndex={0} autoFocus>
         <div className="columns">
-          {groups.map((group) => (
+          {ACTION_GROUPS.map((group) => (
             <section key={group}>
               <h3>{group}</h3>
               <dl>
