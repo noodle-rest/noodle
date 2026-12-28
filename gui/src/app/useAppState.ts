@@ -70,6 +70,8 @@ export function useAppState(initial: Settings) {
     inEditor,
     key,
     current,
+    folder,
+    folders,
     openTabs,
     openTab,
     selectedId,
@@ -156,6 +158,16 @@ export function useAppState(initial: Settings) {
   /** The requests whose response text shows as it came. */
   const [raw, setRaw] = useState<Record<string, boolean>>({})
 
+  /** The entry of the Timeline in the window. */
+  const [entry, setEntry] = useState<string | null>(null)
+  /** Opens a request from the activity of its folder, or one of its sends. */
+  const openActivity = (id: string, entry?: string) => {
+    if (entry) openTab(id, { responseTab: "timeline" })
+    setEntry(entry ?? null)
+    setPane(entry ? "response" : "url")
+    workspace.select(id)
+  }
+
   /** The request as it was when its Edit dialog opened, for the version. */
   const editing = useRef(current)
   if (dialog !== "edit") editing.current = current
@@ -186,7 +198,8 @@ export function useAppState(initial: Settings) {
 
   useEffect(() => onQuitRequest(() => setDialog("quit")), [])
 
-  const activePane = current || environments.current ? pane : "sidebar"
+  const activePane =
+    current || folder || environments.current ? pane : "sidebar"
   /** Part of a response, which still arrives. */
   const partial = current?.sending?.response
   const response = partial ?? current?.result?.response
@@ -334,7 +347,8 @@ export function useAppState(initial: Settings) {
     if (pane === "sidebar") setPane("url")
   }
   useEffect(() => setFull(null), [key])
-  const canExpand = activePane === "request" || activePane === "response"
+  const canExpand =
+    !!current && (activePane === "request" || activePane === "response")
   const showOnly = (only: Pane | null) => {
     setFull(only)
     if (only) setPane(only)
@@ -387,13 +401,19 @@ export function useAppState(initial: Settings) {
       ? leave(() => setDialog(dialog))
       : setDialog(dialog)
   const saveOpen = () =>
-    inEditor ? saveOrAsk(environments, setDialog) : save()
+    inEditor
+      ? saveOrAsk(environments, setDialog)
+      : folder
+        ? folders.save()
+        : save()
   /** Not another one that opened since, to quit for example. */
   const close = () => setDialog((open) => (open === dialog ? null : open))
 
   const environmentColor = (name?: string) =>
     colorOf(collection?.environments.find((item) => item.name === name)?.color)
-  const dirty = inEditor ? environments.dirty : !!current && isDirty(current)
+  const dirty = inEditor
+    ? environments.dirty
+    : folders.dirty || (!!current && isDirty(current))
   const busy = !!current?.sending
 
   return {
@@ -448,6 +468,9 @@ export function useAppState(initial: Settings) {
     ask,
     saveOpen,
     environmentColor,
+    entry,
+    setEntry,
+    openActivity,
     dirty,
     busy,
   }

@@ -3,7 +3,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 35px; /* As much space above an input as below it. */
+  height: 41px; /* As much space above an input as below it. */
   border-bottom: 1px solid var(--line);
 }
 .kv .field:not(.pick) {
@@ -127,8 +127,8 @@
   grid-template-columns: 36% 1fr;
   gap: 0;
   align-items: center;
-  min-height: 35px;
-  padding: 3px 0;
+  min-height: 41px;
+  padding: 6px 0;
   border-bottom: 1px solid var(--line);
 }
 .table .what {
@@ -141,7 +141,7 @@
   padding: 0;
 }
 .table .group > .what {
-  padding: 3px 0;
+  padding: 6px 0;
 }
 .table .group > .rows {
   margin-left: 9px;
@@ -171,6 +171,110 @@
   min-height: 28px;
   padding: 3px 9px;
   line-height: 20px;
+}
+/* Its Markdown shows formatted until it is edited; the text keeps its place in the order of Tab.
+   Both share one place, as high as the higher one, so a click does not change its size. */
+.description {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.description > * {
+  grid-area: 1 / 1;
+}
+.description:focus-within > .field.markdown {
+  visibility: hidden;
+}
+.description:not(:focus-within) > .markdown + textarea {
+  opacity: 0;
+  pointer-events: none;
+}
+.table .field.markdown {
+  display: block;
+  height: auto;
+  min-height: 28px;
+  max-height: 240px;
+  padding: 3px 9px;
+  overflow: auto;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+/* As high as the empty line of the text. */
+.markdown :is(p, ul, ol, pre, blockquote, table) {
+  margin: 0 0 20px;
+}
+/* Shows the line breaks as they were typed. One also follows each <br>. */
+.markdown p {
+  white-space: pre-line;
+}
+.markdown p br {
+  display: none;
+}
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 12px 0 4px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+.markdown :is(h1, h2) {
+  font-size: 15px;
+}
+.markdown ul {
+  list-style: disc;
+}
+.markdown :is(ul, ol) {
+  padding-left: 20px;
+}
+.markdown li > :is(ul, ol) {
+  margin: 0;
+}
+.markdown .contains-task-list {
+  padding-left: 0;
+  list-style: none;
+}
+.markdown :is(code, pre) {
+  background: var(--hover);
+  border-radius: 4px;
+}
+.markdown code {
+  padding: 1px 4px;
+}
+.markdown pre {
+  padding: 6px 9px;
+  overflow-x: auto;
+}
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+.markdown blockquote {
+  padding-left: 10px;
+  border-left: 2px solid var(--line-strong);
+  color: var(--muted);
+}
+.markdown table {
+  width: auto;
+  font: inherit;
+}
+.markdown :is(th, td) {
+  width: auto;
+  padding: 3px 18px 3px 0;
+}
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.markdown .link {
+  color: var(--info);
 }
 .table .field.tags {
   height: auto;

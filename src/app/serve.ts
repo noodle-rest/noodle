@@ -34,7 +34,16 @@ import { STREAM_RETAIN_LIMIT } from "../executionBounds"
 import { executionStatus, type ExecutionStatus } from "../executionResults"
 import { acquireFileLock } from "../fileLock"
 import {
+  activityRequests,
+  activitySummary,
+  computeFolderActivity,
+  elsewhereNote,
+  loadHistories,
+  type ChildRequest,
+} from "../folderActivity"
+import {
   DEFAULT_TIMELINE_MAX_ENTRIES,
+  deleteFolder,
   deleteRequest,
   filestore,
   flushTimelines,
@@ -68,10 +77,14 @@ import { openResponseFile, saveResponseFile } from "../responseFile"
 import { RunScope } from "../runScope"
 import { loadAppProxyCredentials } from "../secrets"
 import type {
+  Auth,
   Environment,
+  Folder,
+  KvEntry,
   NetworkEvent,
   Request,
   Response,
+  ScriptFields,
   SecretStatus,
   SseEvent,
   TimelineBodyRef,
@@ -89,11 +102,14 @@ import {
 } from "../ui/keybind"
 import { KEYBINDS_FILE_NAME } from "../ui/keybindConfig"
 import { listPathCompletions } from "../ui/path-completion/pathCompletion"
+import type { FolderFieldKind } from "../ui/editMode"
 import {
   loadExpandedFolders,
+  loadFolderTabs,
   loadLastRequest,
   loadUIState,
   saveExpandedFolders,
+  saveFolderTabs,
   saveLastRequest,
   saveUIState,
   type TabPrefs,
@@ -181,6 +197,22 @@ export interface SendResult {
 export interface OpenRequest {
   request: Request
   // Identifies the file content, so a save can detect a change on disk.
+  version: string
+}
+
+/** What folder.yml says, without the requests inside. */
+export interface FolderFields extends ScriptFields {
+  path: string
+  name: string
+  seq?: number
+  description?: string
+  tags?: string[]
+  headers: Record<string, KvEntry>
+  auth: Auth
+}
+
+export interface FolderFile {
+  folder: FolderFields
   version: string
 }
 
@@ -290,6 +322,35 @@ async function readRequest(root: string, id: string): Promise<OpenRequest> {
   }
 }
 
+const parseFolderFields = (path: string, text: string): FolderFields => {
+  // An empty file is valid, but no mapping.
+  const { meta, overrides, ...fields } = text ? lang.parseFolder(text) : {}
+  return {
+    path,
+    name: meta?.name ?? basename(path),
+    seq: meta?.seq,
+    ...fields,
+    headers: overrides?.headers ?? {},
+    auth: overrides?.auth ?? { type: "inherit" },
+  }
+}
+
+async function readFolder(root: string, path: string): Promise<FolderFile> {
+  validateId(path)
+  const dir = join(root, path)
+  // A folder does not need the file.
+  const text = await readFile(join(dir, "folder.yml"), "utf8").catch(
+    async (error) => {
+      if (error.code === "ENOENT" && (await exists(dir))) return ""
+      throw error
+    },
+  )
+  return {
+    folder: parseFolderFields(path, text),
+    version: createHash("sha256").update(text).digest("hex"),
+  }
+}
+
 /** Two windows must not both find the same version and then both write. */
 async function withRequestLock<T>(root: string, change: () => Promise<T>) {
   const lock = await acquireFileLock(join(root, ".noodle", "requests"), {
@@ -315,10 +376,11 @@ async function assertUnchanged(root: string, id: string, version?: string) {
     )
 }
 
+/** For a request, or for all of a folder when its path ends with "/". */
 async function assertNotHook(root: string, id: string) {
   const { hooks } = await loadSettings(root)
   for (const [stage, hook] of Object.entries(hooks ?? {}))
-    if (hook === id)
+    if (hook === id || (id.endsWith("/") && hook?.startsWith(id)))
       throw new Error(
         `Unassign the ${stage} hook in the collection settings first`,
       )
@@ -651,16 +713,22 @@ export function createServer(emit: (event: ServeEvent) => void) {
         lastRequest: await loadLastRequest(root),
         expandedFolders: [...(await loadExpandedFolders(root))],
         tabs: Object.fromEntries(await loadUIState(root)),
+        folderTabs: Object.fromEntries(await loadFolderTabs(root)) as Record<
+          string,
+          FolderFieldKind
+        >,
       }
     },
 
     // The TUI reads the same state, so either app reopens where the other left.
     async remember(params: {
       dir: string
+      /** Its ID, or the path of a folder with a "/" at the end. */
       lastRequest?: string
       expandedFolders?: string[]
       /** The open tabs of these requests; the others keep theirs. */
       tabs?: Record<string, TabPrefs>
+      folderTabs?: Record<string, FolderFieldKind>
     }) {
       const root = await requireCollectionRoot(params.dir)
       if (params.lastRequest !== undefined)
@@ -669,6 +737,8 @@ export function createServer(emit: (event: ServeEvent) => void) {
         await saveExpandedFolders(root, new Set(params.expandedFolders))
       if (params.tabs)
         await saveUIState(root, new Map(Object.entries(params.tabs)))
+      if (params.folderTabs)
+        await saveFolderTabs(root, new Map(Object.entries(params.folderTabs)))
     },
 
     async environment({ dir, name }: { dir: string; name: string }) {
@@ -874,18 +944,20 @@ export function createServer(emit: (event: ServeEvent) => void) {
     /** The first problem of a script or of its file, without running it. */
     async scriptProblem(params: {
       dir: string
+      /** Of the request, or the path of the folder. */
       id: string
+      scope?: "request" | "folder"
       phase: ScriptPhase
       source: string
     }): Promise<string | null> {
       const root = await requireCollectionRoot(params.dir)
-      const { id, phase, source } = params
+      const { id, scope = "request", phase, source } = params
       if (source.startsWith("./") && !isExternalScriptSource(source))
         return "Use a .js file in the collection, like ./scripts/example.js"
       const { text } = await createScriptSourceResolver(root).resolve(source, {
-        scope: "request",
+        scope,
         scopeId: id,
-        path: `${id}.yml`,
+        path: scope === "folder" ? `${id}/folder.yml` : `${id}.yml`,
       })
       const syntax = await validateScriptSyntax(text)
       if (syntax)
@@ -1039,6 +1111,53 @@ export function createServer(emit: (event: ServeEvent) => void) {
       return { path }
     },
 
+    async folder({ dir, path }: { dir: string; path: string }) {
+      return readFolder(await requireCollectionRoot(dir), path)
+    },
+
+    // Without a version, the save replaces whatever is on disk.
+    async saveFolder(params: {
+      dir: string
+      folder: FolderFields
+      version?: string
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { headers, auth, ...fields } = params.folder
+      const { path } = fields
+      const name = fields.name.trim()
+      if (!name) throw new Error("Enter a name for the folder")
+      const folder: Folder = {
+        ...fields,
+        id: basename(path),
+        name,
+        overrides: { headers, auth },
+        children: [],
+      }
+      // Reject a draft that Noodle could not read back.
+      parseFolderFields(path, lang.serializeFolder(folder))
+      return withRequestLock(root, async () => {
+        if (params.version !== undefined) {
+          const current = await readFolder(root, path).catch(() => null)
+          if (current?.version !== params.version)
+            throw new ServeError("The folder changed on disk.", "conflict")
+        }
+        await saveFolder(root, folder)
+        return readFolder(root, path)
+      })
+    },
+
+    /** Deletes a folder with everything inside. */
+    async removeFolder({ dir, path }: { dir: string; path: string }) {
+      const root = await requireCollectionRoot(dir)
+      validateId(path)
+      await withRequestLock(root, async () => {
+        await assertNotHook(root, `${path}/`)
+        await deleteFolder(root, path)
+        for (const key of bodies.keys())
+          if (key.startsWith(bodyKey(root, `${path}/`))) bodies.delete(key)
+      })
+    },
+
     // The version belongs to an open draft, which would hide a change on disk.
     async rename(params: {
       dir: string
@@ -1091,6 +1210,37 @@ export function createServer(emit: (event: ServeEvent) => void) {
         await deleteRequest(root, id)
         bodies.delete(bodyKey(root, id))
       })
+    },
+
+    /** What the Activity tab of a folder shows about the requests inside. */
+    async folderActivity(params: {
+      dir: string
+      path: string
+      environment?: string
+      requests: ChildRequest[]
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      for (const { id } of params.requests) validateId(id)
+      const { timelineMaxEntries = DEFAULT_TIMELINE_MAX_ENTRIES } =
+        await loadSettings(root)
+      const environment = params.environment ?? null
+      const histories = await loadHistories(
+        root,
+        activityRequests(params.requests, params.path.length + 1),
+      )
+      const activity = computeFolderActivity(
+        histories,
+        environment,
+        timelineMaxEntries,
+      )
+      return {
+        ...activity,
+        summary: activitySummary(activity),
+        note: activity.onlyElsewhere
+          ? elsewhereNote(environment).join(" ")
+          : undefined,
+        empty: histories.every(({ sends }) => sends?.length === 0),
+      }
     },
 
     async timeline({ dir, id }: { dir: string; id: string }) {

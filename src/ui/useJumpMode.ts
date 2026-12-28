@@ -7,11 +7,14 @@ import type {
   FolderFieldKind,
 } from "../hooks/useFolderEditBrowse"
 import type { Focus, UrlBarSubFocus } from "./focus"
-import { FOLDER_FIELD_ORDER, type FieldKind } from "./editMode"
-import { getVisibleRequestTabs, requestTabContent } from "./requestTabContent"
+import type { FieldKind } from "./editMode"
+import {
+  getVisibleFolderTabs,
+  getVisibleRequestTabs,
+  requestTabContent,
+} from "./requestTabContent"
 import type { ResponseTabKind } from "./tabs/uiState"
-import type { Folder, Request } from "../schema"
-import { scriptPhase, scriptText } from "../scriptAuthoring"
+import type { Request } from "../schema"
 import type { EnvHeaderPaneHandle } from "./env-editor/EnvHeaderPane"
 
 export type JumpTarget =
@@ -277,22 +280,6 @@ export const FOLDER_TAB_HINTS: Record<FolderFieldKind, string> = {
   postScript: "f",
   tests: "j",
   activity: "y",
-}
-
-export function getVisibleFolderTabs(
-  folder: Folder | null,
-  activeTab: FieldKind = "meta",
-  revealedOptionalTabs: readonly FieldKind[] = [],
-): FolderFieldKind[] {
-  return FOLDER_FIELD_ORDER.filter((field) => {
-    const phase = scriptPhase(field)
-    return (
-      field === activeTab ||
-      revealedOptionalTabs.includes(field) ||
-      !phase ||
-      !!scriptText(folder ?? {}, phase)
-    )
-  })
 }
 
 const REQUEST_TAB_LABELS = {

@@ -58,6 +58,8 @@ export function ResponsePane({
   onSend,
   onEnvironment,
   onVariable,
+  entry,
+  onEntry,
 }: {
   /** The other pane fills the space of both. */
   hidden: boolean
@@ -77,6 +79,9 @@ export function ResponsePane({
   onSend: () => void
   onEnvironment: () => void
   onVariable: (name: string) => void
+  /** The entry of the Timeline in the window. */
+  entry: string | null
+  onEntry: (entry: string | null) => void
 }) {
   const { view, query } = responseActions
   const partial = sending?.response
@@ -207,6 +212,8 @@ export function ResponsePane({
           history={history}
           environmentColor={environmentColor}
           withKey={responseActions.withKey}
+          open={entry}
+          onOpen={onEntry}
         />
       ) : tab === "Results" ? (
         <Results groups={results} />

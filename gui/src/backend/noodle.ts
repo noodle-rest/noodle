@@ -14,6 +14,8 @@ export type Settings = Result<"settings">
 export type TabPrefs = Collection["tabs"][string]
 export type {
   EnvironmentFile,
+  FolderFields,
+  FolderFile,
   OpenRequest,
   SendResult,
 } from "../../../src/app/serve"

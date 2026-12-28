@@ -20,6 +20,7 @@ export function App({ initial }: { initial: Settings }) {
     settings,
     environments,
     current,
+    folder,
     notice,
     setNotice,
     sidebar,
@@ -88,7 +89,11 @@ export function App({ initial }: { initial: Settings }) {
         />
 
         <main
-          aria-label={current?.request.name ?? environments.current?.file.name}
+          aria-label={
+            current?.request.name ??
+            folder?.folder.name ??
+            environments.current?.file.name
+          }
         >
           <Content app={app} />
           {shownNotice && (

@@ -3,15 +3,17 @@ description: 'Receives four cookies: HTTP-only, limited to `/cookies`, already e
 method: GET
 url: $base_url/cookies/set
 timeout: 5000
+followRedirects: true
+maxRedirects: 5
 body_type: none
-auth:
-  type: none
 scripts:
-  post: >-
-    noodle.cookies.set({name:"post_cookie",value:"local",path:"/"}); if
-    (noodle.cookies.get("post_cookie") !== "local") throw Error("cookie was not
-    staged")
+  post: |2-
+    noodle.cookies.set({ name: "post_cookie", value: "local", path: "/" });
+    if (noodle.cookies.get("post_cookie") !== "local")
+      throw Error("cookie was not staged");
 assert:
   - expression: status
     operator: equals
     value: 200
+auth:
+  type: none

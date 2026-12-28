@@ -136,7 +136,14 @@ export function serializeFolder(folder: Folder): string {
         if (v.enabled) {
           out += `  ${key}: ${val}\n`
         } else {
-          out += `  ${key}: { value: ${val}, enabled: false }\n`
+          // As a whole, so that commas and brackets in the value get quotes.
+          const flow = yaml
+            .dump(
+              { value: v.value, enabled: false },
+              { lineWidth: -1, flowLevel: 0 },
+            )
+            .trim()
+          out += `  ${key}: { ${flow.slice(1, -1)} }\n`
         }
       }
     }

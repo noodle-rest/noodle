@@ -1,12 +1,15 @@
 import {
   CodeXml,
   Copy,
+  FilePlus,
+  FolderPlus,
   Pencil,
   Trash2,
   Undo2,
   type LucideIcon,
 } from "lucide-react"
 import type { Request } from "../../../src/schema"
+import type { FolderFields } from "../backend/noodle"
 import {
   scriptPhase,
   scriptText,
@@ -16,7 +19,6 @@ import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
 import type { ActionName } from "../keyboard/keys"
 import { selectedRow } from "../keyboard/navigation"
 import type { AppState, DialogKind } from "./useAppState"
-import { isDirty } from "./useWorkspace"
 
 /** What each shortcut does, for the keyboard and the footer. */
 export function appActions(app: AppState) {
@@ -27,8 +29,9 @@ export function appActions(app: AppState) {
     environments,
     inEditor,
     current,
+    folder,
+    folders,
     edit,
-    save,
     send,
     unsaved,
     setDialog,
@@ -50,6 +53,8 @@ export function appActions(app: AppState) {
     saveOpen,
     busy,
     cancel,
+    dirty,
+    folderBusy,
   } = app
   const variableRow = () =>
     inEditor && activePane === "request" ? selectedRow() : null
@@ -67,8 +72,18 @@ export function appActions(app: AppState) {
   const revertRow = (row: HTMLElement) => {
     const remove = row.querySelector<HTMLElement>(".remove:enabled")
     if (inEditor) return remove?.click()
-    const saved = current!.request
     const { field } = row.dataset
+    if (folder) {
+      const phase = scriptPhase(field ?? "")
+      if (phase)
+        return folders.edit(
+          withScript(folder.draft, phase, scriptText(folder.folder, phase)),
+        )
+      return field
+        ? folders.edit({ [field]: folder.folder[field as keyof FolderFields] })
+        : remove?.click()
+    }
+    const saved = current!.request
     if (field === "body") {
       const { body, bodyType, formData, filePath } = saved
       return edit({ body, bodyType, formData, filePath })
@@ -114,7 +129,7 @@ export function appActions(app: AppState) {
       !!selectedRow() &&
       formIndex(selectedRow()!) >= 0,
     browse_revert_all: (typing) =>
-      inEditor ? environments.dirty : !typing && !!current && isDirty(current),
+      inEditor ? environments.dirty : !typing && dirty,
     global_undo_all: (typing) => !typing && !inEditor && unsaved.length > 0,
   }
 
@@ -158,12 +173,14 @@ export function appActions(app: AppState) {
     theme_picker: () => setPicker("themes"),
     help_toggle: () => setDialog("shortcuts"),
     request_send: () => (busy ? cancel() : send()),
-    request_save: () => save(),
+    request_save: () => !inEditor && saveOpen(),
     request_new: () => collection && setDialog("new-request"),
     folder_new: () => collection && setDialog("new-folder"),
     request_edit_overlay: () => current && !busy && setDialog("edit"),
     request_clone: () => current && setDialog("duplicate"),
-    request_delete: () => current && !current.sending && setDialog("delete"),
+    request_delete: () =>
+      (folder ? !folderBusy : current && !current.sending) &&
+      setDialog("delete"),
     // Only a JSON body and a script have this button.
     editor_format: () =>
       inBody
@@ -203,16 +220,49 @@ export function appActions(app: AppState) {
 
 export type AppActions = ReturnType<typeof appActions>
 
-/** The actions on the open request or environment, for the menu and the command palette. */
-export function openActions(app: AppState) {
-  const { environments, inEditor, current, dirty, busy } = app
-  const actions: {
-    label: string
-    icon: LucideIcon
-    dialog: DialogKind
-    off?: boolean
-    action?: ActionName
-  }[] = [
+interface OpenAction {
+  label: string
+  icon: LucideIcon
+  dialog: DialogKind
+  off?: boolean
+  action?: ActionName
+}
+
+/** The actions on the open request, folder, or environment, for the menu and the command palette. */
+export function openActions(app: AppState): OpenAction[] {
+  const { environments, inEditor, current, folders, dirty, busy } = app
+  const discard: OpenAction = {
+    label: "Discard changes",
+    icon: Undo2,
+    dialog: "discard",
+    off: !dirty,
+    action: "browse_revert_all",
+  }
+  // Also while it still loads, when the menu opens with it.
+  if (!inEditor && folders.path !== null)
+    return [
+      {
+        label: "New request here",
+        icon: FilePlus,
+        dialog: "new-request",
+        action: "request_new",
+      },
+      {
+        label: "New folder here",
+        icon: FolderPlus,
+        dialog: "new-folder",
+        action: "folder_new",
+      },
+      discard,
+      {
+        label: "Delete",
+        icon: Trash2,
+        dialog: "delete",
+        off: !app.folder || app.folderBusy,
+        action: "request_delete",
+      },
+    ]
+  return [
     // The name of an environment is in its editor.
     ...(inEditor
       ? []
@@ -242,13 +292,7 @@ export function openActions(app: AppState) {
             off: !current,
           } as const,
         ]),
-    {
-      label: "Discard changes",
-      icon: Undo2,
-      dialog: "discard",
-      off: !dirty,
-      action: "browse_revert_all",
-    },
+    discard,
     {
       label: "Delete",
       icon: Trash2,
@@ -257,6 +301,4 @@ export function openActions(app: AppState) {
       action: inEditor ? "env_delete" : "request_delete",
     },
   ]
-
-  return actions
 }

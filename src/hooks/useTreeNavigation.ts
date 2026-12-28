@@ -44,7 +44,15 @@ export function useTreeNavigation(
       initialExpanded &&
       initialExpanded.size > 0
     ) {
-      setExpanded(new Set(initialExpanded))
+      const next = new Set([...expandedRef.current, ...initialExpanded])
+      // The rows that this adds must not move the cursor to another item.
+      const node = visRef.current[cursorIndexRef.current]
+      const index = visibleNodes(itemsRef.current, next).findIndex(
+        ({ type, id }) => type === node?.type && id === node.id,
+      )
+      if (index >= 0) setCursorIndex(index)
+      expandedRef.current = next
+      setExpanded(next)
       expandedInitDone.current = true
     }
   }, [initialExpanded])
@@ -63,16 +71,25 @@ export function useTreeNavigation(
   cursorIndexRef.current = cursorIndex
 
   const initialCursorSet = useRef(false)
+  const initialSetupDone = useRef(false)
   const prevSelectedIdRef = useRef(selectedId)
 
   const flatReqs = flattenRequests(items)
   let targetId = selectedId
     ? (findRequestById(items, selectedId)?.id ?? null)
     : null
-  if (!targetId && initialSelectedId && !initialSelectedId.endsWith("/")) {
+  const initialFolder = initialSelectedId?.endsWith("/")
+    ? findFolderByPath(items, initialSelectedId.slice(0, -1))
+    : null
+  if (!targetId && initialSelectedId && !initialFolder) {
     targetId = findRequestById(items, initialSelectedId)?.id ?? null
   }
-  if (!targetId && !(initialSelectedId && initialSelectedId.endsWith("/"))) {
+  // That folder can also be deleted later, while the cursor is on another one.
+  const isOnFolder =
+    initialSetupDone.current &&
+    !selectedId &&
+    vis[Math.min(cursorIndex, vis.length - 1)]?.type === "folder"
+  if (!targetId && !initialFolder && !isOnFolder) {
     targetId = flatReqs[0]?.id ?? null
   }
 
@@ -146,8 +163,6 @@ export function useTreeNavigation(
     })
   }, [])
 
-  const initialSetupDone = useRef(false)
-
   useEffect(() => {
     if (flatReqs.length > 0) {
       initialCursorSet.current = false
@@ -188,17 +203,11 @@ export function useTreeNavigation(
     if (vis.length === 0) return
 
     if (!initialSetupDone.current) {
-      if (initialSelectedId && initialSelectedId.endsWith("/")) {
-        const folderPath = initialSelectedId.slice(0, -1)
-        const idx = vis.findIndex(
-          (n) => n.type === "folder" && n.id === folderPath,
-        )
-        if (idx >= 0) {
-          setCursorIndex(idx)
-          initialCursorSet.current = true
-          initialSetupDone.current = true
-          return
-        }
+      if (initialFolder) {
+        revealFolder(initialFolder.path)
+        initialCursorSet.current = true
+        initialSetupDone.current = true
+        return
       }
       initialSetupDone.current = true
     }
@@ -206,7 +215,8 @@ export function useTreeNavigation(
     if (!selectedId) return
     const currentNode = visRef.current[cursorIndexRef.current]
     if (currentNode?.type === "folder" && !selectedIdChanged) return
-    const idx = vis.findIndex(
+    // The saved open folders can have just come, after this render.
+    const idx = visibleNodes(items, expandedRef.current).findIndex(
       (n) => n.type === "request" && n.id === selectedId,
     )
     if (idx >= 0) {

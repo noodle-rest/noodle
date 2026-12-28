@@ -286,14 +286,17 @@ test("hides a pane by dragging its divider past the limit", async ({
   const sidebar = page.locator("aside")
   const request = page.locator('[data-pane="request"]')
   const response = page.locator('[data-pane="response"]')
-  /** Drags a divider to a place, and leaves the button down. */
-  const drag = async (name: string, x: number, y: number) => {
-    // While the panes still move, the divider is somewhere else. A cursor blinks forever.
-    await page.waitForFunction(() =>
+  /** Until the panes stop moving. A cursor blinks forever. */
+  const settled = () =>
+    page.waitForFunction(() =>
       document
         .getAnimations()
         .every((it) => it.effect!.getComputedTiming().endTime === Infinity),
     )
+  /** Drags a divider to a place, and leaves the button down. */
+  const drag = async (name: string, x: number, y: number) => {
+    // While the panes still move, the divider is somewhere else.
+    await settled()
     const divider = page.getByRole("separator", { name })
     const box = (await divider.boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
@@ -327,6 +330,7 @@ test("hides a pane by dragging its divider past the limit", async ({
 
   const { width: right, height: bottom } = page.viewportSize()!
   for (let layout = 0; layout < 2; layout++) {
+    await settled()
     const both = await size(request)
     for (const [x, y, gone, left] of [
       [right - 20, bottom - 50, response, request],

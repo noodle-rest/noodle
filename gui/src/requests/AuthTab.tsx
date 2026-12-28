@@ -32,108 +32,115 @@ const TYPES: Record<Auth["type"], string> = {
 export function AuthTab({
   auth,
   savedAuth,
+  inherits,
   variables,
   onChange,
 }: {
   auth: Auth
   savedAuth: Auth
+  /** Where an inherited auth comes from. */
+  inherits: string
   variables?: string[]
   onChange: (auth: Auth) => void
 }) {
   return (
-    <div className="settings table">
-      <Setting
-        field="auth"
-        label="Type"
-        help={
-          auth.type === "inherit"
-            ? "Uses the auth of its folder or collection."
-            : undefined
-        }
-      >
-        {(field) => (
-          <Select
-            {...field}
-            options={optionsOf(TYPES)}
-            value={auth.type}
-            onChange={(type) =>
-              onChange(savedAuth.type === type ? savedAuth : defaultAuth(type))
-            }
-          />
-        )}
-      </Setting>
-      {getAuthRows(auth).map((row) => {
-        if (auth.type === "oauth2" && row.kind === "parameters")
-          return (
-            <Parameters
-              key={row.field}
-              label={row.label}
-              help={row.description}
-              field={row.field}
-              auth={auth}
-              variables={variables}
-              onChange={onChange}
-            />
-          )
-        const value = authFieldValue(auth, row.field)
-        const set = (next: string | boolean) =>
-          onChange(updateAuthField(auth, row.field, next))
-        /** A key is a text or the path of a file; other fields have no such type. */
-        const keyType = authFieldValue(auth, `${row.field}_type`)
-        // One line would drop the line breaks of a pasted key.
-        const isLong = row.field === "private_key" && keyType !== "file"
-        const Input = keyType === "file" ? PathInput : VarInput
-        return (
-          <Setting
-            key={row.field}
-            label={row.required ? `${row.label} *` : row.label}
-            help={row.description}
-          >
-            {(field) =>
-              row.kind === "boolean" ? (
-                <Switch {...field} checked={value === "true"} onChange={set} />
-              ) : row.field === "client_assertion_lifetime" ? (
-                <NumberField
-                  {...field}
-                  min={1}
-                  value={value}
-                  unit="s"
-                  onChange={(seconds) => set(String(seconds))}
-                />
-              ) : row.kind !== "select" ? (
-                <div className={isLong ? "field lines" : "field"}>
-                  <Input
-                    {...field}
-                    key={String(isLong)}
-                    label={row.label}
-                    placeholder={row.required ? "Required" : "Optional"}
-                    value={value}
-                    variables={variables}
-                    multiline={isLong}
-                    hidden={row.isSecret && keyType !== "file"}
-                    onChange={set}
-                  />
-                </div>
-              ) : row.items!.length <= 3 ? (
-                <Choice
-                  {...field}
-                  options={row.items!}
-                  value={value}
-                  onChange={set}
-                />
-              ) : (
-                <Select
-                  {...field}
-                  options={row.items!}
-                  value={value}
-                  onChange={set}
+    <>
+      {auth.type === "none" || auth.type === "inherit" ? (
+        <p className="empty dim">
+          {auth.type === "none" ? "No auth" : inherits}
+        </p>
+      ) : (
+        <div className="settings table">
+          {getAuthRows(auth).map((row) => {
+            if (auth.type === "oauth2" && row.kind === "parameters")
+              return (
+                <Parameters
+                  key={row.field}
+                  label={row.label}
+                  help={row.description}
+                  field={row.field}
+                  auth={auth}
+                  variables={variables}
+                  onChange={onChange}
                 />
               )
-            }
-          </Setting>
-        )
-      })}
-    </div>
+            const value = authFieldValue(auth, row.field)
+            const set = (next: string | boolean) =>
+              onChange(updateAuthField(auth, row.field, next))
+            /** A key is a text or the path of a file; other fields have no such type. */
+            const keyType = authFieldValue(auth, `${row.field}_type`)
+            // One line would drop the line breaks of a pasted key.
+            const isLong = row.field === "private_key" && keyType !== "file"
+            const Input = keyType === "file" ? PathInput : VarInput
+            return (
+              <Setting
+                key={row.field}
+                label={row.required ? `${row.label} *` : row.label}
+                help={row.description}
+              >
+                {(field) =>
+                  row.kind === "boolean" ? (
+                    <Switch
+                      {...field}
+                      checked={value === "true"}
+                      onChange={set}
+                    />
+                  ) : row.field === "client_assertion_lifetime" ? (
+                    <NumberField
+                      {...field}
+                      min={1}
+                      value={value}
+                      unit="s"
+                      onChange={(seconds) => set(String(seconds))}
+                    />
+                  ) : row.kind !== "select" ? (
+                    <div className={isLong ? "field lines" : "field"}>
+                      <Input
+                        {...field}
+                        key={String(isLong)}
+                        label={row.label}
+                        placeholder={row.required ? "Required" : "Optional"}
+                        value={value}
+                        variables={variables}
+                        multiline={isLong}
+                        hidden={row.isSecret && keyType !== "file"}
+                        onChange={set}
+                      />
+                    </div>
+                  ) : row.items!.length <= 3 ? (
+                    <Choice
+                      {...field}
+                      options={row.items!}
+                      value={value}
+                      onChange={set}
+                    />
+                  ) : (
+                    <Select
+                      {...field}
+                      options={row.items!}
+                      value={value}
+                      onChange={set}
+                    />
+                  )
+                }
+              </Setting>
+            )
+          })}
+        </div>
+      )}
+      <div className="toolbar" tabIndex={-1} data-field="auth">
+        <Select
+          look="quiet"
+          up
+          aria-label="Auth type"
+          options={optionsOf(TYPES)}
+          value={auth.type}
+          onChange={(type) =>
+            onChange(savedAuth.type === type ? savedAuth : defaultAuth(type))
+          }
+        />
+      </div>
+    </>
   )
 }
 

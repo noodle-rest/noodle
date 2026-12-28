@@ -4,29 +4,28 @@ import { Dialog } from "../components/Dialog"
 /** The dialogs about everything with unsaved changes. */
 export function UnsavedDialogs({
   dialog,
-  requests,
+  unsaved,
   environments,
   nextCollection,
-  onDiscardRequests,
+  onDiscardAll,
   onSwitch,
   onClose,
 }: {
   dialog: "discard-all" | "quit" | "switch"
-  requests: { key: string; name: string }[]
+  /** The requests and folders. */
+  unsaved: { key: string; name: string }[]
   /** Their names. */
   environments: string[]
   /** The name of the collection to switch to. */
   nextCollection: string
-  onDiscardRequests: () => void
+  onDiscardAll: () => void
   onSwitch: () => void
   onClose: () => void
 }) {
-  const requestNames = requests.map(({ key, name }) => (
-    <li key={key}>{name}</li>
-  ))
+  const names = unsaved.map(({ key, name }) => <li key={key}>{name}</li>)
   const allNames = (
     <ul>
-      {requestNames}
+      {names}
       {environments.map((name) => (
         <li key={`environment ${name}`}>{name} (environment)</li>
       ))}
@@ -39,10 +38,10 @@ export function UnsavedDialogs({
         confirm="Discard"
         danger
         onClose={onClose}
-        onConfirm={onDiscardRequests}
+        onConfirm={onDiscardAll}
       >
-        <p>These requests go back to their saved version:</p>
-        <ul>{requestNames}</ul>
+        <p>These go back to their saved version:</p>
+        <ul>{names}</ul>
       </Dialog>
     )
   if (dialog === "quit")

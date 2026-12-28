@@ -4,6 +4,11 @@ import { createPortal, flushSync } from "react-dom"
 import { enterPane, type Pane } from "../keyboard/navigation"
 import { Menu } from "./Menu"
 
+/** Marks a tab that holds something. */
+export const Filled = () => (
+  <i className="filled" role="img" aria-label="Not empty" />
+)
+
 /** Selects the first row under the tabs, for the arrows. A dialog can be inside a pane. */
 function enter(tab: HTMLElement) {
   const { pane } = tab.closest<HTMLElement>("[data-pane], dialog")!.dataset
@@ -25,7 +30,11 @@ export function Tabs<T extends string>({
   /** The letters of the jump mode, for the tabs of a pane. */
   jumps?: Record<T, string>
   /** The tabs that show only when they hold something, for a menu that opens them. */
-  more?: { tabs: readonly (readonly [T, LucideIcon])[]; jump: string }
+  more?: {
+    tabs: readonly (readonly [T, LucideIcon])[]
+    jump: string
+    label: string
+  }
 }) {
   const [menuAt, setMenuAt] = useState<DOMRect>()
   const list = useRef<HTMLDivElement>(null)
@@ -57,8 +66,8 @@ export function Tabs<T extends string>({
         <button
           type="button"
           className="add"
-          aria-label="Add a check or a script"
-          title="Add a check or a script"
+          aria-label={more.label}
+          title={more.label}
           aria-haspopup="menu"
           aria-expanded={!!menuAt}
           data-jump={more.jump}
@@ -74,7 +83,7 @@ export function Tabs<T extends string>({
         menuAt &&
         createPortal(
           <Menu
-            label="Add a check or a script"
+            label={more.label}
             x={menuAt.left}
             y={menuAt.bottom + 4}
             items={more.tabs.map(([tab, icon]) => ({

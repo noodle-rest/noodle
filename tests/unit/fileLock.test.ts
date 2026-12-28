@@ -156,8 +156,8 @@ it("preserves Windows owner-write EPERM and cleans up the unclaimed lock", async
   }
 })
 
-async function abandon(file: string) {
-  const owner = `${deadPid}:${randomUUID()}`
+async function abandon(file: string, pid = deadPid) {
+  const owner = `${pid}:${randomUUID()}`
   await mkdir(`${file}.lock`)
   await writeFile(join(`${file}.lock`, "owner"), owner)
   return owner
@@ -185,6 +185,18 @@ it("recovers an opted-in dead owner's lock without changing protected data", asy
   } finally {
     await lock.release()
   }
+})
+
+it("recovers its own lock from before a restart, but not one it holds", async () => {
+  const file = join(directory, "cookies.json")
+  await abandon(file, process.pid)
+  const recover = { ...timing, recoverDeadOwner: true }
+  const lock = await acquireFileLock(file, recover)
+  await expect(acquireFileLock(file, recover)).rejects.toMatchObject({
+    code: "lock-timeout",
+  })
+  await lock.release()
+  await (await acquireFileLock(file, recover)).release()
 })
 
 it("bounds recovery retries while retaining one immediate recovery attempt", async () => {

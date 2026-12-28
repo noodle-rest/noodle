@@ -40,7 +40,7 @@
   background: var(--selected);
   color: var(--text);
 }
-nav:has(.folder:focus-visible) .row[aria-current="true"] {
+nav:has(.folder:focus-visible) .row[aria-current="true"]:not(:focus-visible) {
   background: none;
 }
 /* The letters sit on the line of the pane, which must not cut them off. */

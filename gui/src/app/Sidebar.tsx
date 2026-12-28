@@ -12,6 +12,8 @@ export function Sidebar({ app }: { app: AppState }) {
     inEditor,
     expanded,
     toggleFolder,
+    folders,
+    selectFolder,
     selectedId,
     select,
     keyOf,
@@ -74,6 +76,7 @@ export function Sidebar({ app }: { app: AppState }) {
             <RequestTree
               items={collection?.tree ?? []}
               selectedId={selectedId}
+              folderPath={folders.path}
               expanded={expanded}
               unsavedOf={(id) => {
                 const open = opened[keyOf(id)]
@@ -81,7 +84,9 @@ export function Sidebar({ app }: { app: AppState }) {
                   open && { method: open.draft.method, dirty: isDirty(open) }
                 )
               }}
+              isFolderDirty={folders.isDirty}
               onSelect={select}
+              onFolder={selectFolder}
               onToggle={toggleFolder}
               onMenu={setMenuAt}
             />

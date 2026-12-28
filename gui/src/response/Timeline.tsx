@@ -53,15 +53,21 @@ export function Timeline({
   history: { entries, error },
   environmentColor,
   withKey,
+  open,
+  onOpen: setOpen,
 }: {
   dir: string
   id: string
   history: History
   environmentColor: (name?: string) => string
   withKey: ResponseActions["withKey"]
+  /** The entry in the window. */
+  open: string | null
+  onOpen: (entry: string | null) => void
 }) {
-  const [open, setOpen] = useState<string | null>(null)
   const list = useRef<HTMLUListElement>(null)
+  // One that still loads must not open when the user comes back later.
+  useEffect(() => () => setOpen(null), [])
 
   if (error)
     return (
@@ -122,7 +128,6 @@ function Row({
   // The host is the same in most rows, so the path stands out.
   const [, host, path] = /^\w+:\/\/([^/?#]+)(.*)$/.exec(url) ?? ["", "", url]
   const size = entrySize(entry)
-  const ago = relativeTime(entry.timestamp)
   return (
     <>
       <EntryStatus entry={entry} />
@@ -153,9 +158,16 @@ function Row({
       <span className="time">
         {!entryIsError(entry) && spaced(entryTiming(entry))}
       </span>
-      <time title={new Date(entry.timestamp).toLocaleString()}>
-        {ago === "now" ? ago : `${ago} ago`}
-      </time>
+      <Ago timestamp={entry.timestamp} />
     </>
+  )
+}
+
+export function Ago({ timestamp }: { timestamp: number }) {
+  const ago = relativeTime(timestamp)
+  return (
+    <time title={new Date(timestamp).toLocaleString()}>
+      {ago === "now" ? ago : `${ago} ago`}
+    </time>
   )
 }

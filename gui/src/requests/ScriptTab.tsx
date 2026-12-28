@@ -1,7 +1,7 @@
 import { WandSparkles } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { ScriptPhase } from "../../../src/preRequestScript"
-import type { Request } from "../../../src/schema"
+import type { ScriptFields } from "../../../src/schema"
 import {
   SCRIPT_TABS,
   scriptText,
@@ -14,30 +14,35 @@ import { CodeEditor, editCode } from "../editor/CodeEditor"
 import { scriptSupport } from "../editor/scriptSupport"
 import { completeScriptPath } from "../editor/variableSupport"
 import { PathInput } from "../editor/PathInput"
-import type { Edit } from "./RequestPane"
 
 const SOURCES = optionsOf({ inline: "Inline", external: "External file" })
 type Source = (typeof SOURCES)[number]["id"]
 
 /** The script of one phase: its code, or the path of its file. */
 export function ScriptTab({
+  owner,
+  id: ownerId,
   phase,
-  request,
+  fields,
   edit,
   dir,
   variables,
   requestIds,
 }: {
+  /** Whose script it is. */
+  owner: "request" | "folder"
+  /** Of the request, or the path of the folder. */
+  id: string
   phase: ScriptPhase
-  request: Request
-  edit: Edit
+  fields: ScriptFields
+  edit: (patch: ScriptFields) => void
   dir: string
   variables?: string[]
   /** For `noodle.runRequest`. */
   requestIds: string[]
 }) {
   const { id, label } = SCRIPT_TABS.find((tab) => tab.phase === phase)!
-  const value = scriptText(request, phase)
+  const value = scriptText(fields, phase)
   const isPath = value.startsWith("./")
   // An empty script does not tell which of both it is.
   const [chosen, setChosen] = useState<Source>(isPath ? "external" : "inline")
@@ -53,7 +58,7 @@ export function ScriptTab({
     setFormatError(false)
     setPathError(null)
     setChosen(source)
-    const { scripts, tests } = request
+    const { scripts, tests } = fields
     edit(withScript({ scripts, tests }, phase, text))
   }
   const switchSource = () => {
@@ -68,7 +73,8 @@ export function ScriptTab({
     const check = async () => {
       const found = await call("scriptProblem", {
         dir,
-        id: request.id,
+        id: ownerId,
+        scope: owner,
         phase,
         source: value,
       }).catch((error: Error) => error.message)
@@ -79,7 +85,7 @@ export function ScriptTab({
       current = false
       clearTimeout(timer)
     }
-  }, [dir, request.id, phase, value])
+  }, [dir, owner, ownerId, phase, value])
 
   const support = useMemo(
     () =>
@@ -88,19 +94,19 @@ export function ScriptTab({
   )
   const completePath = useMemo(() => completeScriptPath(dir), [dir])
 
-  // The request on the screen, or none once this tab is closed.
-  const latest = useRef<Request>(null)
+  // The script on the screen, or none once this tab is closed.
+  const latest = useRef<ScriptFields>(null)
   useLayoutEffect(() => {
-    latest.current = request
+    latest.current = fields
     return () => {
       latest.current = null
     }
-  }, [request])
+  }, [fields])
   const format = async (pane: HTMLElement) => {
     const edits = await call("formatScript", { source: value, phase }).catch(
       () => null,
     )
-    if (latest.current !== request) return // A newer draft stays as it is.
+    if (latest.current !== fields) return // A newer draft stays as it is.
     setFormatError(!edits)
     if (edits) editCode(pane, edits)
   }
@@ -197,8 +203,8 @@ export function ScriptTab({
         >
           <p>
             {source === "inline"
-              ? "This removes the script from the request."
-              : "The request stops using the file, which stays in the collection."}
+              ? `This removes the script from the ${owner}.`
+              : `The ${owner} stops using the file, which stays in the collection.`}
           </p>
         </Dialog>
       )}

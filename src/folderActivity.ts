@@ -273,7 +273,7 @@ export function folderRequests(folder: Folder): ChildRequest[] {
 
 /** Names requests by their path, without its first `skip` characters. */
 export function activityRequests(
-  requests: Request[],
+  requests: Pick<Request, "id" | "name" | "method">[],
   skip = 0,
 ): ChildRequest[] {
   return requests.map(({ id, name, method }) => {

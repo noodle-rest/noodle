@@ -1,9 +1,10 @@
 import { Menu } from "../components/Menu"
 import { Palette } from "../components/Palette"
 import { EnvironmentDialogs } from "../environments/EnvironmentDialogs"
+import { FolderDialogs } from "../folders/FolderDialogs"
 import { CodeGenerator } from "../requests/CodeGenerator"
 import { RequestDialogs } from "../requests/RequestDialogs"
-import { folderPaths, parentPath } from "../requests/tree"
+import { allRequests, folderPaths, parentPath } from "../requests/tree"
 import { openActions } from "./actions"
 import { appPickers } from "./pickers"
 import { Shortcuts } from "./Shortcuts"
@@ -21,6 +22,9 @@ export function Overlays({ app }: { app: AppState }) {
     environments,
     inEditor,
     createFolder,
+    folder,
+    folders,
+    removeFolder,
     selectedId,
     current,
     variables,
@@ -30,7 +34,7 @@ export function Overlays({ app }: { app: AppState }) {
     discard,
     remove,
     unsaved,
-    discardRequests,
+    discardAll,
     setNotice,
     dialog,
     close,
@@ -58,7 +62,7 @@ export function Overlays({ app }: { app: AppState }) {
       {menuAt && (
         <Menu
           {...menuAt}
-          label={inEditor ? "Environment actions" : "Request actions"}
+          label={`${inEditor ? "Environment" : folders.path !== null ? "Folder" : "Request"} actions`}
           items={openActions(app).map(
             ({ label, icon, dialog, off, action }) => ({
               label,
@@ -101,7 +105,7 @@ export function Overlays({ app }: { app: AppState }) {
           dialog={dialog}
           open={dialog === "edit" ? current && editing.current : current}
           folders={folderPaths(collection?.tree ?? [])}
-          folder={selectedId ? parentPath(selectedId) : ""}
+          folder={folders.path ?? (selectedId ? parentPath(selectedId) : "")}
           variables={variables}
           onCreate={create}
           onCreateFolder={createFolder}
@@ -113,6 +117,28 @@ export function Overlays({ app }: { app: AppState }) {
           onClose={close}
         />
       )}
+      {folder &&
+        (dialog === "delete" ||
+          dialog === "discard" ||
+          dialog === "conflict") && (
+          <FolderDialogs
+            key={`folder ${dialog}`}
+            dialog={dialog}
+            open={folder}
+            requests={
+              allRequests(collection?.tree ?? []).filter(({ id }) =>
+                id.startsWith(`${folder.folder.path}/`),
+              ).length
+            }
+            onRemove={removeFolder}
+            onDiscard={folders.discard}
+            onOverwrite={() => folders.save(true)}
+            onError={(error) =>
+              setNotice({ text: message(error), error: true })
+            }
+            onClose={close}
+          />
+        )}
       {current && dialog === "code" && (
         <CodeGenerator
           dir={dir}
@@ -127,15 +153,12 @@ export function Overlays({ app }: { app: AppState }) {
         <UnsavedDialogs
           key={dialog}
           dialog={dialog}
-          requests={unsaved.map(([target, { request }]) => ({
-            key: target,
-            name: request.name,
-          }))}
+          unsaved={unsaved}
           environments={environments.unsaved}
           nextCollection={nextCollection.name}
-          onDiscardRequests={discardRequests}
+          onDiscardAll={discardAll}
           onSwitch={() => {
-            discardRequests()
+            discardAll()
             environments.revert()
             setDir(nextCollection.path)
           }}

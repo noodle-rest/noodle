@@ -43,7 +43,14 @@ export function serializeRequest(req: Request): string {
       if (v.enabled) {
         out += `  ${k}: ${val}\n`
       } else {
-        out += `  ${k}: { value: ${val}, enabled: false }\n`
+        // As a whole, so that commas and brackets in the value get quotes.
+        const flow = yaml
+          .dump(
+            { value: v.value, enabled: false },
+            { lineWidth: -1, flowLevel: 0 },
+          )
+          .trim()
+        out += `  ${k}: { ${flow.slice(1, -1)} }\n`
       }
     }
   }

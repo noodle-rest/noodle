@@ -20,11 +20,8 @@ import type { Theme } from "./theme"
 import { FullBorder } from "./borders"
 import { Frame } from "./Frame"
 import { Badge } from "./Badge"
-import {
-  FOLDER_TAB_HINTS,
-  getVisibleFolderTabs,
-  REQUEST_TAB_ADD_HINT,
-} from "./useJumpMode"
+import { FOLDER_TAB_HINTS, REQUEST_TAB_ADD_HINT } from "./useJumpMode"
+import { getVisibleFolderTabs } from "./requestTabContent"
 import { Select } from "./Select"
 import { JumpBadge } from "./JumpBadge"
 
