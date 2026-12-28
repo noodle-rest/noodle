@@ -26,7 +26,11 @@ test("edits the YAML of a request and keeps its comments", async ({ app }) => {
   await toggle(app, "Edit YAML")
   await expect(editor(app)).toBeFocused()
   await more(app).click()
-  await expect(app.page.getByRole("menuitem")).toHaveText([/^Close YAML/])
+  // The tabs stay in it, but there is nothing to add them to.
+  await expect(app.page.getByRole("menuitem")).toHaveCount(7)
+  await expect(app.page.locator(".menu button:enabled")).toHaveText([
+    /^Close YAML/,
+  ])
   await app.page.keyboard.press("Escape")
   await expect(app.request().getByText("ping.yml")).toBeVisible()
   await expect(editor(app)).toContainText("# mine")

@@ -93,10 +93,10 @@ export function Tabs<T extends string>({
             y={menuAt.bottom + 4}
             items={[
               { ...more.first, line: true },
-              ...(more.instead ? [] : more.tabs).map(([tab, icon]) => ({
+              ...more.tabs.map(([tab, icon]) => ({
                 label: tab,
                 icon,
-                off: tabs.includes(tab),
+                off: !!more.instead || tabs.includes(tab),
                 run: () => {
                   flushSync(() => onChange(tab))
                   // After the menu, which gives the focus back to its button.
