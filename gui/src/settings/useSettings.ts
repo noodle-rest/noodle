@@ -6,7 +6,7 @@ import {
   type CollectionSettings,
 } from "../backend/noodle"
 import { isTyping } from "../keyboard/navigation"
-import type { SettingsPage } from "./pages"
+import type { AppPage, CollectionTab } from "./pages"
 
 /** A value that is not saved yet, or that noodle refused. */
 interface Draft {
@@ -46,14 +46,18 @@ export function useSettings({
   refresh: () => Promise<unknown>
   say: (text: string, error?: boolean) => void
 }) {
-  /** The open page, or null while the settings are closed. */
-  const [page, setPage] = useState<SettingsPage | null>(null)
-  const lastPage = useRef<SettingsPage>("appearance")
+  /** The open page of the window, or null while it is closed. */
+  const [page, setPage] = useState<AppPage | null>(null)
+  const lastPage = useRef<AppPage>("appearance")
+  /** Whether the collection is open, in the place of a request. */
+  const [inCollection, setInCollection] = useState(false)
+  const [tab, openTab] = useState<CollectionTab>("General")
+  const isOpen = page !== null || inCollection
   const [saved, setSaved] = useState<Saved>({})
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const latest = useRef(drafts)
-  const place = useRef({ dir, isOpen: false })
-  place.current = { dir, isOpen: page !== null }
+  const place = useRef({ dir, isOpen })
+  place.current = { dir, isOpen }
 
   /** The last read; an older one may answer later. */
   const reading = useRef({})
@@ -107,13 +111,14 @@ export function useSettings({
       for (const [key, { error }] of Object.entries(latest.current))
         if (!error) void commit(key)
     },
-    [page, dir],
+    [page, inCollection, tab, dir],
   )
   useEffect(() => {
-    if (page === null) return
-    lastPage.current = page
+    if (page) lastPage.current = page
+  }, [page])
+  useEffect(() => {
     read().catch((error: Error) => say(error.message, true))
-  }, [page === null, dir])
+  }, [page === null, inCollection, dir])
 
   const collection =
     saved.collection?.dir === dir ? saved.collection : undefined
@@ -121,8 +126,13 @@ export function useSettings({
   return {
     fail: (error: Error) => say(error.message, true),
     page,
-    open: (page?: SettingsPage) => setPage(page ?? lastPage.current),
+    open: (page?: AppPage) => setPage(page ?? lastPage.current),
     close: () => setPage(null),
+    inCollection,
+    openCollection: () => setInCollection(true),
+    closeCollection: () => setInCollection(false),
+    tab,
+    openTab,
     read,
     write,
     app: saved.app,

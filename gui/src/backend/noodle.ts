@@ -19,6 +19,7 @@ export type AppSettings = Result<"appSettings">
 export type CollectionSettings = Result<"collectionSettings">
 export type TabPrefs = Collection["tabs"][string]
 export type {
+  CertificateChange,
   CollectionChange,
   EnvironmentFile,
   FolderFields,

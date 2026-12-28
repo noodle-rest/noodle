@@ -1,6 +1,6 @@
+import { Box } from "lucide-react"
 import { EnvironmentList } from "../environments/EnvironmentList"
 import { RequestTree } from "../requests/RequestTree"
-import { SettingsList } from "../settings/SettingsList"
 import type { AppState } from "./useAppState"
 import { isDirty } from "./useWorkspace"
 
@@ -23,9 +23,9 @@ export function Sidebar({ app }: { app: AppState }) {
     leave,
     sidebarHidden,
     ask,
-    settings,
-    preferences,
-    inSettings,
+    collectionName,
+    inCollection,
+    selectCollection,
   } = app
   return (
     <aside
@@ -35,9 +35,7 @@ export function Sidebar({ app }: { app: AppState }) {
       inert={sidebarHidden}
     >
       <nav
-        aria-label={
-          inSettings ? "Settings" : inEditor ? "Environments" : "Requests"
-        }
+        aria-label={inEditor ? "Environments" : "Requests"}
         data-wraps={inEditor || undefined}
         onClick={({ target }) =>
           // Safari's engine does not do this, and the arrows start here.
@@ -49,7 +47,7 @@ export function Sidebar({ app }: { app: AppState }) {
             {loadError}
           </p>
         )}
-        {!dir && !inSettings && (
+        {!dir && (
           <p className="hint">
             No collections yet. Run <code>noodle collection create</code>, or
             add one in the settings, under Collections.
@@ -58,18 +56,7 @@ export function Sidebar({ app }: { app: AppState }) {
         {dir && !collection && !loadError && (
           <p className="hint">Loading requests…</p>
         )}
-        {preferences.page ? (
-          <SettingsList
-            page={preferences.page}
-            collection={
-              collection
-                ? (settings.collections.find(({ path }) => path === dir)
-                    ?.name ?? dir)
-                : undefined
-            }
-            onSelect={preferences.open}
-          />
-        ) : inEditor ? (
+        {inEditor ? (
           <EnvironmentList
             environments={environments}
             list={[
@@ -87,6 +74,17 @@ export function Sidebar({ app }: { app: AppState }) {
           />
         ) : (
           <>
+            {collection && (
+              <button
+                className="row collection"
+                aria-current={inCollection}
+                title={`Settings of ${collectionName}`}
+                onClick={selectCollection}
+              >
+                <Box size={15} />
+                <span className="name">{collectionName}</span>
+              </button>
+            )}
             {collection && !collection.tree.length && (
               <p className="hint">No requests here yet.</p>
             )}

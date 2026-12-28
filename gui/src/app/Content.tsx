@@ -5,7 +5,7 @@ import { FolderPane } from "../folders/FolderPane"
 import { RequestPane } from "../requests/RequestPane"
 import { UrlField } from "../requests/UrlField"
 import { ResponsePane } from "../response/ResponsePane"
-import { SettingsView } from "../settings/SettingsView"
+import { CollectionPane } from "../settings/CollectionPane"
 import { Split } from "./Split"
 import type { AppState } from "./useAppState"
 
@@ -52,10 +52,10 @@ export function Content({ app }: { app: AppState }) {
   return (
     <>
       {" "}
-      {app.inSettings ? (
-        <SettingsView app={app} />
-      ) : inEditor ? (
+      {inEditor ? (
         <EnvironmentEditor environments={environments} />
+      ) : app.inCollection ? (
+        <CollectionPane app={app} />
       ) : folder ? (
         <FolderPane
           key={folder.folder.path}

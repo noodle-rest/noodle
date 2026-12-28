@@ -2,7 +2,7 @@ import { X } from "lucide-react"
 import { useState } from "react"
 import { call } from "../backend/noodle"
 import { Choice, optionsOf, Setting, Switch } from "../components/controls"
-import { SettingsPane, TextSetting } from "./fields"
+import { TextSetting } from "./fields"
 import type { SettingsState } from "./useSettings"
 
 const APP_MODES = optionsOf({ system: "System", custom: "Custom", off: "Off" })
@@ -69,98 +69,94 @@ export function ProxyPage({
     call("saveProxyLogin", { dir, password }),
   )
   return (
-    <SettingsPane label="Proxy">
-      <div className="settings table">
-        <Setting label="Proxy" help={HELP[mode]}>
-          {(props) => (
-            <Choice<Mode>
-              {...props}
-              options={dir ? COLLECTION_MODES : APP_MODES}
-              value={mode}
-              onChange={(mode) => {
-                setCustomFor(mode === "custom" ? savedMode : undefined)
-                if (mode === "custom") return
-                drop(key(""))
-                setHasLogin(false)
-                run(() => store({ mode }))
-              }}
-            />
-          )}
-        </Setting>
-        {mode === "custom" && (
-          <>
-            <TextSetting
-              label="Proxy URL"
-              help={custom ? undefined : "Enter it to use the proxy"}
-              placeholder="http://proxy.example.com:8080"
-              field={url}
-            />
-            <TextSetting
-              label="Bypass hosts"
-              help="Separated by commas: hosts, .domains, IPs, ports, or *"
-              placeholder="localhost, .example.com"
-              disabled={!custom}
-              field={bypass}
-            />
-            <Setting
-              label="Authentication"
-              help={
-                vaultError ??
-                "The login stays in the credential vault of the system"
-              }
-              warn={!!vaultError}
-            >
-              {(props) => (
-                <Switch
-                  {...props}
-                  disabled={!custom}
-                  checked={isLoggedIn}
-                  onChange={(on) => {
-                    setHasLogin(on)
-                    if (on) return
-                    drop(key("username"))
-                    drop(key("password"))
-                    // Also when a username is still being saved.
-                    run(() => call("removeProxyLogin", { dir }))
-                  }}
-                />
-              )}
-            </Setting>
-            {isLoggedIn && (
-              <>
-                <TextSetting
-                  label="Username"
-                  placeholder={custom?.auth ? "Stored" : "Required"}
-                  field={username}
-                />
-                <TextSetting
-                  type="password"
-                  label="Password"
-                  placeholder={hasPassword ? "••••••••" : "Optional"}
-                  field={password}
-                  remove={
-                    hasPassword && (
-                      <button
-                        className="icon-button remove"
-                        aria-label="Remove the stored password"
-                        title="Remove the stored password"
-                        tabIndex={-1}
-                        onClick={() =>
-                          run(() =>
-                            call("saveProxyLogin", { dir, password: "" }),
-                          )
-                        }
-                      >
-                        <X size={14} />
-                      </button>
-                    )
-                  }
-                />
-              </>
-            )}
-          </>
+    <div className={dir ? "settings table" : "card"}>
+      <Setting label="Proxy" help={HELP[mode]}>
+        {(props) => (
+          <Choice<Mode>
+            {...props}
+            options={dir ? COLLECTION_MODES : APP_MODES}
+            value={mode}
+            onChange={(mode) => {
+              setCustomFor(mode === "custom" ? savedMode : undefined)
+              if (mode === "custom") return
+              drop(key(""))
+              setHasLogin(false)
+              run(() => store({ mode }))
+            }}
+          />
         )}
-      </div>
-    </SettingsPane>
+      </Setting>
+      {mode === "custom" && (
+        <>
+          <TextSetting
+            label="Proxy URL"
+            help={custom ? undefined : "Enter it to use the proxy"}
+            placeholder="http://proxy.example.com:8080"
+            field={url}
+          />
+          <TextSetting
+            label="Bypass hosts"
+            help="Separated by commas: hosts, .domains, IPs, ports, or *"
+            placeholder="localhost, .example.com"
+            disabled={!custom}
+            field={bypass}
+          />
+          <Setting
+            label="Authentication"
+            help={
+              vaultError ??
+              "The login stays in the credential vault of the system"
+            }
+            warn={!!vaultError}
+          >
+            {(props) => (
+              <Switch
+                {...props}
+                disabled={!custom}
+                checked={isLoggedIn}
+                onChange={(on) => {
+                  setHasLogin(on)
+                  if (on) return
+                  drop(key("username"))
+                  drop(key("password"))
+                  // Also when a username is still being saved.
+                  run(() => call("removeProxyLogin", { dir }))
+                }}
+              />
+            )}
+          </Setting>
+          {isLoggedIn && (
+            <>
+              <TextSetting
+                label="Username"
+                placeholder={custom?.auth ? "Stored" : "Required"}
+                field={username}
+              />
+              <TextSetting
+                type="password"
+                label="Password"
+                placeholder={hasPassword ? "••••••••" : "Optional"}
+                field={password}
+                remove={
+                  hasPassword && (
+                    <button
+                      className="icon-button remove"
+                      aria-label="Remove the stored password"
+                      title="Remove the stored password"
+                      tabIndex={-1}
+                      onClick={() =>
+                        run(() => call("saveProxyLogin", { dir, password: "" }))
+                      }
+                    >
+                      <X size={14} />
+                    </button>
+                  )
+                }
+              />
+            </>
+          )}
+        </>
+      )}
+    </div>
   )
 }

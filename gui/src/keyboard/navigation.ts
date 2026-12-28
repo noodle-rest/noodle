@@ -29,8 +29,10 @@ const all = (root: ParentNode, selector: string) => [
 /** A hidden pane is inert at once, also while it still moves out of view. */
 const isShown = (element: HTMLElement) =>
   !!element.offsetParent && !element.closest("[inert]")
+/** The window of the settings while it is open, which has panes of its own, or the page. */
+const scope = () => document.querySelector(".settings-window[open]") ?? document
 /** The panes in view, in the order of Tab. */
-const panes = () => all(document, "[data-pane]").filter(isShown)
+const panes = () => all(scope(), "[data-pane]").filter(isShown)
 const paneElement = (name: Pane) =>
   panes().find(({ dataset }) => dataset.pane === name)
 
@@ -113,7 +115,7 @@ let editing: { row: Element; texts: string[] } | null = null
 /** The last row in the sidebar, with the open request or folder at that time. */
 let visited: { row: HTMLElement; open: Element | null } | null = null
 
-const openRow = () => document.querySelector('.row[aria-current="true"]')
+const openRow = () => scope().querySelector('.row[aria-current="true"]')
 
 export function noteFocus(target: Element) {
   moveCursor(target)

@@ -106,12 +106,13 @@ it("shows what the focused place can do", () => {
   )
 })
 
-it("shows what the settings can do, also without a collection", () => {
-  const settings = "keyboard"
+it("shows what the settings of the collection can do", () => {
+  const settings = "Certificates"
   const left = (state: Parameters<typeof words>[0]) => words(state)[0]
-  expect(left({ settings, pane: "sidebar", collection: false })).toBe(
-    "close settings",
+  expect(left({ settings, pane: "sidebar", request: false })).toBe(
+    "new, new folder",
   )
-  expect(left({ settings, focus: "row" })).toBe("change, reset, close settings")
+  expect(left({ settings, focus: "row" })).toBe("edit, on or off, remove")
+  expect(left({ settings: "Proxy", focus: "row" })).toBe("change")
   expect(left({ settings, focus: "text" })).toBe("save, cancel")
 })

@@ -283,6 +283,11 @@ export type CollectionChange = {
   tls?: Omit<CollectionTlsSettings, "clientCertificates">
 }
 
+/** `null` takes the port away, because JSON drops what is undefined. */
+export type CertificateChange = Partial<
+  Omit<ClientCertificateProfile, "secretId" | "port">
+> & { port?: number | null }
+
 class ServeError extends Error {
   constructor(
     message: string,
@@ -989,7 +994,7 @@ export function createServer(
       dir: string
       /** As the window shows it, because its place in the list can have changed. */
       shown?: ClientCertificateProfile
-      change: Partial<Omit<ClientCertificateProfile, "secretId">> | null
+      change: CertificateChange | null
       passphrase?: string
     }) {
       const root = await requireCollectionRoot(params.dir)
@@ -1014,6 +1019,9 @@ export function createServer(
           keyFile: "",
           ...shown,
           ...change,
+          port:
+            (change.port === undefined ? shown?.port : change.port) ??
+            undefined,
           secretId: value === "" ? undefined : id,
         })
       let place = 0

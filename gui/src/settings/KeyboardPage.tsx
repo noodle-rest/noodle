@@ -13,7 +13,6 @@ import {
   type ActionName,
   type Keys,
 } from "../keyboard/keys"
-import { SettingsPane } from "./fields"
 import type { SettingsState } from "./useSettings"
 
 export function KeyboardPage({
@@ -27,11 +26,11 @@ export function KeyboardPage({
   changed: Partial<Record<string, string>>
 }) {
   return (
-    <SettingsPane label="Keyboard">
-      <div className="settings table">
-        {ACTION_GROUPS.map((group) => (
-          <section key={group} aria-label={group}>
-            <h3 className="heading">{group}</h3>
+    <>
+      {ACTION_GROUPS.map((group) => (
+        <section key={group} aria-label={group}>
+          <h3 className="heading">{group}</h3>
+          <div className="card">
             {actionNames
               .filter((name) => ACTIONS[name][0] === group)
               .map((name) => (
@@ -43,10 +42,10 @@ export function KeyboardPage({
                   write={settings.write}
                 />
               ))}
-          </section>
-        ))}
-      </div>
-    </SettingsPane>
+          </div>
+        </section>
+      ))}
+    </>
   )
 }
 

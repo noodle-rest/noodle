@@ -72,6 +72,8 @@ export function useAppState(initial: Settings) {
     inEditor,
     preferences,
     inSettings,
+    inCollection,
+    selectCollection,
     losesChanges,
     key,
     current,
@@ -210,7 +212,7 @@ export function useAppState(initial: Settings) {
   }, [dialog, losesChanges])
 
   const activePane =
-    current || folder || environments.current || inSettings ? pane : "sidebar"
+    current || folder || environments.current || inCollection ? pane : "sidebar"
   /** Part of a response, which still arrives. */
   const partial = current?.sending?.response
   const response = partial ?? current?.result?.response
@@ -371,11 +373,7 @@ export function useAppState(initial: Settings) {
 
   const openEditor = () => {
     if (!collection) return
-    if (!inEditor)
-      flushSync(() => {
-        preferences.close()
-        environments.open()
-      })
+    if (!inEditor) flushSync(environments.open)
     if (!enterPane("sidebar")) enterPane("request")
   }
   /** Opens the environment editor at the value of a variable. */
@@ -410,25 +408,19 @@ export function useAppState(initial: Settings) {
       flushSync(environments.close)
       if (!enterPane("sidebar")) enterPane("url")
     })
-  const openSettings = () =>
+  /** The settings of the collection, for when its row is out of view. */
+  const openCollection = () =>
     leave(() => {
-      flushSync(() => {
-        environments.close()
-        preferences.open()
-      })
-      if (!enterPane("sidebar")) enterPane("request")
+      flushSync(selectCollection)
+      enterPane("request")
     })
-  const closeSettings = () => {
-    flushSync(preferences.close)
-    if (!enterPane("sidebar")) enterPane("url")
-  }
   /** Opens a dialog; these two end in another environment. */
   const ask = (dialog: DialogKind) =>
     dialog === "new-environment" || dialog === "duplicate"
       ? leave(() => setDialog(dialog))
       : setDialog(dialog)
   const saveOpen = () =>
-    inSettings
+    inSettings || inCollection
       ? preferences.commitAll()
       : inEditor
         ? saveOrAsk(environments, setDialog)
@@ -450,6 +442,8 @@ export function useAppState(initial: Settings) {
     [tree],
   )
   const { home } = settings
+  const collectionName =
+    settings.collections.find(({ path }) => path === dir)?.name ?? dir
   const fromHome = (path: string) =>
     path.startsWith(home) && /^[/\\]/.test(path.slice(home.length))
       ? `~${path.slice(home.length)}`
@@ -500,8 +494,8 @@ export function useAppState(initial: Settings) {
     openEditor,
     openVariable,
     closeEditor,
-    openSettings,
-    closeSettings,
+    openCollection,
+    collectionName,
     leaving,
     leave,
     nextCollection,

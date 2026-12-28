@@ -4,7 +4,6 @@ import type { AppState } from "./useAppState"
 export function TitleBar({ app }: { app: AppState }) {
   const {
     settings,
-    dir,
     collection,
     environment,
     setPicker,
@@ -16,14 +15,12 @@ export function TitleBar({ app }: { app: AppState }) {
     switchLayout,
     layoutLabel,
     inSettings,
-    openSettings,
-    closeSettings,
+    preferences,
+    collectionName: name,
   } = app
   // The layout that it changes to, like the buttons of a body.
   const LayoutIcon = settings.layout === "stacked" ? Columns2 : Rows2
-  const collectionName =
-    settings.collections.find(({ path }) => path === dir)?.name ??
-    (dir || "No collection")
+  const collectionName = name || "No collection"
   return (
     <header className="titlebar" data-tauri-drag-region>
       <div data-tauri-drag-region>
@@ -92,13 +89,11 @@ export function TitleBar({ app }: { app: AppState }) {
         )}
         <button
           className="outline keyed"
+          aria-haspopup="dialog"
           aria-label="Settings"
           aria-pressed={inSettings}
-          title={withKey(
-            inSettings ? "Close the settings" : "Settings",
-            "settings_open",
-          )}
-          onClick={inSettings ? closeSettings : openSettings}
+          title={withKey("Settings", "settings_open")}
+          onClick={() => preferences.open()}
         >
           <Settings size={14} />
           <kbd>{keyFor("settings_open")}</kbd>

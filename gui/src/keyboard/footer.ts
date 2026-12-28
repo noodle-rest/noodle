@@ -1,6 +1,6 @@
 import type { ActionName } from "./keys"
 import type { Pane } from "./navigation"
-import type { SettingsPage } from "../settings/pages"
+import type { CollectionTab } from "../settings/pages"
 import { isMac } from "../platform"
 
 /** What has the focus in a pane: nothing, a selected row, or a text. Code can fold. */
@@ -35,8 +35,8 @@ const fold: Hint = { key: FOLD_KEY, word: "fold" }
 export function footerHints(state: {
   /** Whether the environment editor is open. */
   environments?: boolean
-  /** The open page of the settings. */
-  settings?: SettingsPage
+  /** The open tab of the settings of the collection. */
+  settings?: CollectionTab
   /** Whether what is open has unsaved changes. */
   dirty?: boolean
   pane: Pane
@@ -85,8 +85,6 @@ export function footerHints(state: {
     hint("help_toggle", "shortcuts"),
     hint("command_palette", "commands"),
   ]
-  if (state.settings)
-    return { left: settingsHints(state, state.settings), right: general }
   if (!state.collection) return { left: [], right: general }
   if (environments)
     return {
@@ -102,7 +100,9 @@ export function footerHints(state: {
   return {
     left: [
       ...(dirty ? [{ ...hint("request_save", "save"), main: true }] : []),
-      ...requestHints(state),
+      ...(state.settings && pane === "request"
+        ? settingsHints(state)
+        : requestHints(state)),
     ],
     right: [
       ...(canExpand
@@ -121,7 +121,7 @@ const DESCRIPTION: Hint[] = [
   { key: "Esc", word: "cancel" },
 ]
 
-function settingsHints({ pane, focus }: State, page: SettingsPage): Hint[] {
+function settingsHints({ focus, settings }: State): Hint[] {
   if (focus === "description") return DESCRIPTION
   if (focus === "code") return [fold]
   if (focus === "text")
@@ -129,24 +129,12 @@ function settingsHints({ pane, focus }: State, page: SettingsPage): Hint[] {
       { key: ENTER, word: "save" },
       { key: "Esc", word: "cancel" },
     ]
-  const close = hint("settings_open", "close settings")
-  if (pane === "sidebar" || focus !== "row") return [close]
-  if (page === "keyboard")
-    return [
-      { key: ENTER, word: "change" },
-      hint("browse_delete", "reset"),
-      close,
-    ]
-  if (page === "collections")
-    return [
-      { key: isMac ? "⌘↑↓" : "Ctrl+↑↓", word: "move" },
-      hint("browse_delete", "remove"),
-      close,
-    ]
+  if (focus !== "row") return []
+  if (settings !== "Certificates") return [{ key: ENTER, word: "change" }]
   return [
-    { key: ENTER, word: "change" },
-    ...(page === "certificates" ? [hint("browse_delete", "remove")] : []),
-    close,
+    { key: ENTER, word: "edit" },
+    { key: "Space", word: "on or off" },
+    hint("browse_delete", "remove"),
   ]
 }
 

@@ -80,10 +80,11 @@ export function useWorkspace(
     refresh: () => refreshRef.current(),
     say: (text, error) => setNotice({ text, error }),
   })
-  /** And so do the settings. */
+  /** The settings of the app are a window over everything. */
   const inSettings = preferences.page !== null
-  const covered = inEditor || inSettings
-  const current: Open | undefined = covered ? undefined : opened[key]
+  /** Those of the collection take the place of the request. */
+  const inCollection = preferences.inCollection && !inEditor
+  const current: Open | undefined = inEditor ? undefined : opened[key]
   const variables = environment
     ? collection.environments.find(({ name }) => name === environment)
         ?.variables
@@ -109,7 +110,7 @@ export function useWorkspace(
   }
   const folders = useFolders({
     dir,
-    covered,
+    covered: inEditor,
     reload: () => reload(),
     rememberTabs: (folderTabs) => remember({ folderTabs }),
     say: (text, error) => setNotice({ text, error }),
@@ -178,6 +179,7 @@ export function useWorkspace(
     setSelectedId(null)
     environments.close()
     folders.close()
+    preferences.closeCollection()
     reload().then(
       (loaded) => {
         if (latest.current.dir !== dir) return
@@ -213,7 +215,7 @@ export function useWorkspace(
 
   function select(id: string) {
     environments.close()
-    preferences.close()
+    preferences.closeCollection()
     folders.close()
     setSelectedId(id)
     setOpenError("")
@@ -227,12 +229,20 @@ export function useWorkspace(
   }
 
   function selectFolder(path: string) {
-    preferences.close()
+    preferences.closeCollection()
     setSelectedId(null)
     setNotice(undefined)
     setExpanded((all) => new Set([...all, ...ancestors(path)]))
     remember({ lastRequest: `${path}/` })
     folders.select(path)
+  }
+
+  function selectCollection() {
+    environments.close()
+    folders.close()
+    setSelectedId(null)
+    setNotice(undefined)
+    preferences.openCollection()
   }
 
   // The terminal app, an editor, or git may have changed the files meanwhile.
@@ -507,7 +517,8 @@ export function useWorkspace(
     inEditor,
     preferences,
     inSettings,
-    covered,
+    inCollection,
+    selectCollection,
     expanded,
     toggleFolder,
     createFolder,

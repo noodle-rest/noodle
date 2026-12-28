@@ -34,9 +34,9 @@ export function appPickers(app: AppState) {
     switchLayout,
     layoutLabel,
     fromHome,
-    inSettings,
-    openSettings,
-    closeSettings,
+    preferences,
+    openCollection,
+    collectionName,
     openEditor,
     closeEditor,
     leave,
@@ -262,6 +262,10 @@ export function appPickers(app: AppState) {
                 run: () => setPicker("environments"),
               },
               editorItem,
+              {
+                label: `Settings of ${collectionName}`,
+                run: openCollection,
+              },
             ]
           : []),
         {
@@ -271,9 +275,9 @@ export function appPickers(app: AppState) {
           run: () => setPicker("collections"),
         },
         {
-          label: inSettings ? "Close settings" : "Settings",
+          label: "Settings",
           shortcut: keyFor("settings_open"),
-          run: inSettings ? closeSettings : openSettings,
+          run: () => preferences.open(),
         },
         {
           label: "Change theme",

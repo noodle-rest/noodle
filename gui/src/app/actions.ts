@@ -29,9 +29,7 @@ export function appActions(app: AppState) {
     environments,
     inEditor,
     inSettings,
-    covered,
-    openSettings,
-    closeSettings,
+    preferences,
     settings,
     discardAll,
     current,
@@ -77,7 +75,8 @@ export function appActions(app: AppState) {
   }
   const revertRow = (row: HTMLElement) => {
     const remove = row.querySelector<HTMLElement>(".remove:enabled")
-    if (covered) return remove?.click()
+    // The settings save each change, so there is nothing to go back to.
+    if (inSettings || (!current && !folder)) return remove?.click()
     const { field } = row.dataset
     if (folder) {
       const phase = scriptPhase(field ?? "")
@@ -117,10 +116,10 @@ export function appActions(app: AppState) {
     env_delete: (typing) => inEditor && !typing,
     env_secret: () => !!variableRow(),
     env_reveal: () => !!variableRow(),
-    request_new: () => !covered,
-    folder_new: () => !covered,
-    request_edit_overlay: () => !covered,
-    request_delete: (typing) => !typing && !covered,
+    request_new: () => !inEditor,
+    folder_new: () => !inEditor,
+    request_edit_overlay: () => !inEditor,
+    request_delete: (typing) => !typing && !inEditor,
     response_query: () => !!bodyText,
     response_body_view: () => inBody && !!responseActions.view.other,
     // It takes what the open tab of the response shows.
@@ -128,7 +127,8 @@ export function appActions(app: AppState) {
     response_save_file: () => !!response?.file?.complete,
     response_open_file: () => !!responseActions.saved,
     response_copy_metadata: () => !!response?.file?.details,
-    browse_delete: () => activePane === "request" && !!selectedRow(),
+    browse_delete: () =>
+      (inSettings || activePane === "request") && !!selectedRow(),
     browse_toggle_form_type: () =>
       !!current &&
       activePane === "request" &&
@@ -136,7 +136,7 @@ export function appActions(app: AppState) {
       formIndex(selectedRow()!) >= 0,
     browse_revert_all: (typing) =>
       inEditor ? environments.dirty : !typing && dirty,
-    global_undo_all: (typing) => !typing && !covered && unsaved.length > 0,
+    global_undo_all: (typing) => !typing && !inEditor && unsaved.length > 0,
   }
 
   const run: Record<ActionName, (target: Element) => unknown> = {
@@ -177,7 +177,8 @@ export function appActions(app: AppState) {
     env_reveal: () =>
       variableRow()!.querySelector<HTMLElement>(".eye:enabled")?.click(),
     theme_picker: () => setPicker("themes"),
-    settings_open: inSettings ? closeSettings : openSettings,
+    settings_open: () =>
+      inSettings ? preferences.close() : preferences.open(),
     help_toggle: () => setDialog("shortcuts"),
     request_send: () => (busy ? cancel() : send()),
     request_save: () => !inEditor && saveOpen(),

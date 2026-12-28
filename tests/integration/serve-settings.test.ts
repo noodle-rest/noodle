@@ -182,6 +182,14 @@ describe("noodle serve settings", () => {
       change: { enabled: false },
     })
     expect(saved).toEqual({ ...shown, enabled: false })
+    const change = async (change: { port?: number | null }) =>
+      (await methods.changeCertificate({ dir, shown: await last(), change }))
+        ?.port
+    const last = async () =>
+      (await methods.collectionSettings({ dir })).tls!.clientCertificates![1]!
+    expect(await change({ port: 8443 })).toBe(8443)
+    expect(await change({})).toBe(8443)
+    expect(await change({ port: null })).toBeUndefined()
   })
 
   it("gives a new login no old password, and opens without the vault", async () => {

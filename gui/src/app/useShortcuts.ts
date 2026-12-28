@@ -1,10 +1,25 @@
 import { useEffect, useRef } from "react"
 import { flushSync } from "react-dom"
-import { actionNames, pressedKey, shiftedDigit } from "../keyboard/keys"
+import {
+  actionNames,
+  pressedKey,
+  shiftedDigit,
+  type ActionName,
+} from "../keyboard/keys"
 import { isTyping, jumpTo, navigate, TYPE } from "../keyboard/navigation"
 import { isMac } from "../platform"
 import type { AppActions } from "./actions"
 import type { AppState } from "./useAppState"
+
+/** What else works while the settings are open: closing them, Save, and removing. */
+const IN_WINDOW = new Set<ActionName>([
+  "settings_open",
+  "request_save",
+  "env_save",
+  "browse_delete",
+])
+const windowPane = (target: Element) =>
+  target.closest('[data-pane="request"]') ? "request" : "sidebar"
 
 /** Handles every key of the window. */
 export function useShortcuts(app: AppState, { works, run }: AppActions) {
@@ -20,8 +35,7 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     setJumping,
     keys,
     closeEditor,
-    inSettings,
-    closeSettings,
+    preferences,
     current,
     full,
     openRequestTab,
@@ -58,9 +72,12 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
       return
     }
     // A dialog can have the button of an action, such as an entry of the timeline.
-    const open = document.querySelector("dialog[open]")
+    const dialogs = document.querySelectorAll("dialog[open]")
+    const open = dialogs[0]
+    /** It moves like the page does, unless something is open over it. */
+    const inWindow = !!dialogs[dialogs.length - 1]?.matches(".settings-window")
     const control = actionNames
-      .filter((name) => open && keys[name].includes(pressed!))
+      .filter((name) => open && !inWindow && keys[name].includes(pressed!))
       .map((name) =>
         open!.querySelector<HTMLElement>(`[data-action="${name}"]`),
       )
@@ -80,24 +97,25 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     // A key of the selected row goes first: Ctrl+T also opens the themes.
     const name = matches.find((name) => works[name]) ?? matches[0]
     if (!name) {
-      if (open) return
+      if (open && !inWindow) return
       if (event.key === "Escape" && !typing && notice?.error)
         setNotice(undefined)
       else if (
         event.key === "Escape" &&
         !typing &&
         !target.matches(TYPE) &&
-        (inEditor || inSettings)
+        (inEditor || inWindow)
       )
-        (inEditor ? closeEditor : closeSettings)()
-      else if (!navigate(event, activePane)) return
+        (inWindow ? preferences.close : closeEditor)()
+      else if (!navigate(event, inWindow ? windowPane(target) : activePane))
+        return
       // Editors must not handle the key too.
       event.preventDefault()
       event.stopPropagation()
       return
     }
     // Any dialog, palette, or menu, also the list of a Select.
-    if (open) {
+    if (open && !(inWindow && IN_WINDOW.has(name))) {
       if (dialog !== "shortcuts" || name !== "help_toggle") return
       event.preventDefault()
       return setDialog(null)

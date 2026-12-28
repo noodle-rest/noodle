@@ -5,7 +5,7 @@ import { focusKind, noteFocus, type Pane } from "../keyboard/navigation"
 import { isMac } from "../platform"
 import { appActions } from "./actions"
 import { Content } from "./Content"
-import { Notice } from "./Notice"
+import { AppNotice } from "./Notice"
 import { Overlays } from "./Overlays"
 import { Sidebar } from "./Sidebar"
 import { Divider } from "./Split"
@@ -17,12 +17,9 @@ import { useShortcuts } from "./useShortcuts"
 export function App({ initial }: { initial: Settings }) {
   const app = useAppState(initial)
   const {
-    settings,
     environments,
     current,
     folder,
-    notice,
-    setNotice,
     sidebar,
     setSidebar,
     toggleSidebar,
@@ -32,8 +29,6 @@ export function App({ initial }: { initial: Settings }) {
     setFocused,
     jumping,
     setJumping,
-    setDismissed,
-    shownNotice,
   } = app
   const { dir, environment } = app
   const readVariable = useMemo<ReadVariable | undefined>(
@@ -59,7 +54,8 @@ export function App({ initial }: { initial: Settings }) {
       setFocused(focusKind(target as Element))
     } else setJumping(false)
     const area = (target as Element).closest<HTMLElement>("[data-pane]")
-    if (!area) return
+    // The window of the settings has panes of its own.
+    if (!area || area.closest(".settings-window")) return
     setPane(area.dataset.pane as Pane)
   }
 
@@ -93,20 +89,11 @@ export function App({ initial }: { initial: Settings }) {
             current?.request.name ??
             folder?.folder.name ??
             environments.current?.file.name ??
-            (app.inSettings ? "Settings" : undefined)
+            (app.inCollection ? app.collectionName : undefined)
           }
         >
           <Content app={app} />
-          {shownNotice && (
-            <Notice
-              {...shownNotice}
-              onDismiss={() =>
-                notice
-                  ? setNotice(undefined)
-                  : setDismissed(settings.keybindError)
-              }
-            />
-          )}
+          {!app.inSettings && <AppNotice app={app} />}
         </main>
 
         <StatusBar app={app} actions={actions} />

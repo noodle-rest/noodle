@@ -13,6 +13,8 @@ export function StatusBar({
   const {
     collection,
     inEditor,
+    inSettings,
+    inCollection,
     preferences,
     current,
     folder,
@@ -34,7 +36,7 @@ export function StatusBar({
   } = app
   const footer = footerHints({
     environments: inEditor,
-    settings: preferences.page ?? undefined,
+    settings: inCollection ? preferences.tab : undefined,
     dirty,
     pane: activePane,
     focus: focused,
@@ -54,7 +56,7 @@ export function StatusBar({
       inBody && app.responseActions.run.switchFormat ? view.format : undefined,
     list: view.list || view.visual,
     otherTab: !!tab,
-    overlay: !!(picker || dialog || menuAt),
+    overlay: !!(picker || dialog || menuAt || inSettings),
     jumping,
   })
   const footerHint = ({ action, key, word, main }: Hint) => {

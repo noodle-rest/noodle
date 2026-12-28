@@ -3,29 +3,6 @@ import { Setting } from "../components/controls"
 import { PathInput } from "../editor/PathInput"
 import type { Field } from "./useSettings"
 
-/** The part of the window that shows a page. */
-export function SettingsPane({
-  label,
-  onBlur,
-  children,
-}: {
-  label: string
-  onBlur?: () => void
-  children: ReactNode
-}) {
-  return (
-    <section
-      className="pane"
-      data-pane="request"
-      aria-label={label}
-      tabIndex={-1}
-      onBlur={onBlur}
-    >
-      {children}
-    </section>
-  )
-}
-
 /** A text that saves when it loses the focus. What noodle refuses stays, with the reason. */
 export function TextSetting({
   label,
