@@ -368,3 +368,27 @@ test("types nothing in the URL after the focus left it", async ({
   await page.keyboard.type("2")
   await expect(app.url()).toHaveText("$base_url/ping2")
 })
+
+test("selects no text with a click beside it that moves a little", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  await app.request().getByRole("button", { name: "Assert" }).click()
+  const { x, y, width, height } = (await app.request().boundingBox())!
+  for (const part of [0.2, 0.5, 0.8]) {
+    await page.mouse.move(x + width * part, y + height - 60)
+    await page.mouse.down()
+    await page.mouse.move(x + width * part + 1, y + height - 60, { steps: 2 })
+    await page.mouse.up()
+    await expect(app.request().locator(".kv :focus")).toHaveCount(0)
+  }
+
+  // A drag inside a text still selects it.
+  const url = (await app.url().boundingBox())!
+  await page.mouse.move(url.x + 2, url.y + url.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(url.x + 90, url.y + url.height / 2, { steps: 5 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => String(getSelection()))).not.toBe("")
+})

@@ -57,11 +57,8 @@ export function Divider({
         if (key === "ArrowUp" || key === "ArrowLeft") move(value - step)
         if (key === "ArrowDown" || key === "ArrowRight") move(value + step)
       }}
-      // Else the drag selects the texts that it passes, also with `user-select: none`.
-      onMouseDown={(event) => event.preventDefault()}
       onPointerDown={(event) => {
         start.current = value
-        event.currentTarget.focus() // For the arrows.
         event.currentTarget.setPointerCapture(event.pointerId)
       }}
       onPointerMove={(event) => {
