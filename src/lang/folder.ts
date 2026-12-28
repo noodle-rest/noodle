@@ -5,6 +5,16 @@ import { authToObj, parseAuth } from "./auth"
 import { parseDescription, serializeDescription } from "./description"
 import { parseKvMap, parseTags } from "./parse"
 
+export const FOLDER_FIELDS = [
+  "meta",
+  "description",
+  "tags",
+  "headers",
+  "auth",
+  "scripts",
+  "tests",
+] as const
+
 interface RawFolderMeta {
   name?: unknown
   seq?: unknown
@@ -41,15 +51,7 @@ export function parseFolder(yamlText: string): {
 
   const raw = doc as RawFolder
 
-  const knownKeys = new Set([
-    "meta",
-    "description",
-    "tags",
-    "headers",
-    "auth",
-    "scripts",
-    "tests",
-  ])
+  const knownKeys = new Set<string>(FOLDER_FIELDS)
   for (const key of Object.keys(raw)) {
     if (!knownKeys.has(key)) {
       throw new Error(`lang.parseFolder: unknown field "${key}"`)
