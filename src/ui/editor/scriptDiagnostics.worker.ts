@@ -1,4 +1,4 @@
-import { formatScript } from "./scriptFormatter"
+import { formatScript, formatYaml } from "./scriptFormatter"
 import { createScriptSemanticChecker } from "./scriptSemanticChecker"
 import type { ScriptDiagnosticsRequest } from "./scriptDiagnostics"
 
@@ -16,7 +16,7 @@ self.onmessage = async ({ data }: MessageEvent<ScriptDiagnosticsRequest>) => {
     if (!checker) throw new Error("Checker not initialized")
     const result =
       data.kind === "format"
-        ? await formatScript(data.source)
+        ? await (data.phase === "yaml" ? formatYaml : formatScript)(data.source)
         : data.kind === "check"
           ? checker.check(data.source, data.phase)
           : data.kind === "assist"

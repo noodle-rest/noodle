@@ -22,12 +22,12 @@ export type {
   CertificateChange,
   CollectionChange,
   EnvironmentFile,
-  FolderFields,
   FolderFile,
   OpenRequest,
   PathSetting,
   SendResult,
 } from "../../../src/app/serve"
+export type { FolderFields } from "../../../src/folderFields"
 
 export class NoodleError extends Error {
   constructor(

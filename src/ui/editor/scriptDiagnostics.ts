@@ -11,7 +11,7 @@ import type {
 
 type Input = { source: string; phase: ScriptPhase }
 type Jobs = {
-  format: Input
+  format: { source: string; phase: ScriptPhase | "yaml" }
   check: Input
   assist: Input & {
     cursor: number
@@ -180,7 +180,7 @@ export function createScriptDiagnostics(
     })
   }
   return {
-    format(source: string, phase: ScriptPhase) {
+    format(source: string, phase: ScriptPhase | "yaml") {
       return request("format", { source, phase })
     },
     check(source: string, phase: ScriptPhase, signal?: AbortSignal) {

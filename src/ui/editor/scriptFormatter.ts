@@ -1,6 +1,9 @@
+import { isDeepStrictEqual } from "node:util"
 import * as babel from "prettier/plugins/babel"
 import * as estree from "prettier/plugins/estree"
+import * as yaml from "prettier/plugins/yaml"
 import { format } from "prettier/standalone"
+import { load } from "../../yaml"
 import type { CodeEdit } from "./codeFormatting"
 
 /** Formats a script, or returns null when its code is not valid. */
@@ -11,14 +14,36 @@ export async function formatScript(source: string): Promise<CodeEdit[] | null> {
       plugins: [babel, estree],
       embeddedLanguageFormatting: "off", // Texts stay as they are.
     })
-    // A line that was just started at the end stays, with the cursor on it.
-    const endsWithLine = /\n\s*$/.test(source)
-    return editsBetween(source, endsWithLine ? formatted : formatted.trimEnd())
+    return editsBetween(source, withEndOf(source, formatted))
   } catch (error) {
     if (error instanceof SyntaxError) return null
     throw error
   }
 }
+
+/** Formats YAML with its comments, or returns null when it is not valid. */
+export async function formatYaml(source: string): Promise<CodeEdit[] | null> {
+  if (!source.trim()) return [] // Such as a folder without a file.
+  try {
+    const formatted = withEndOf(
+      source,
+      await format(source, {
+        parser: "yaml",
+        plugins: [yaml],
+        embeddedLanguageFormatting: "off",
+      }),
+    )
+    // The formatter reads YAML with another parser, which must not change a value.
+    if (!isDeepStrictEqual(load(source), load(formatted))) return null
+    return editsBetween(source, formatted)
+  } catch {
+    return null
+  }
+}
+
+/** A line that was just started at the end stays, with the cursor on it. */
+const withEndOf = (source: string, formatted: string) =>
+  /\n\s*$/.test(source) ? formatted : formatted.trimEnd()
 
 /** Small edits, so that the cursor stays at its code. */
 function editsBetween(before: string, after: string): CodeEdit[] {

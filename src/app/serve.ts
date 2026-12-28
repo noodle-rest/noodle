@@ -59,6 +59,7 @@ import {
   saveSettings,
   saveTimelineEntry,
 } from "../filestore"
+import { folderOf, parseFolderFields, type FolderFields } from "../folderFields"
 import { lang } from "../lang"
 import { isExternalScriptSource } from "../lang/scriptSource"
 import { detectExternalEditors, resolveExternalEditor } from "../externalEditor"
@@ -91,17 +92,13 @@ import {
   type SecretMutation,
 } from "../secrets"
 import type {
-  Auth,
   ClientCertificateProfile,
   CollectionSettings,
   CollectionTlsSettings,
   Environment,
-  Folder,
-  KvEntry,
   NetworkEvent,
   Request,
   Response,
-  ScriptFields,
   SecretStatus,
   SseEvent,
   TimelineBodyRef,
@@ -225,22 +222,15 @@ export interface OpenRequest {
   request: Request
   // Identifies the file content, so a save can detect a change on disk.
   version: string
-}
-
-/** What folder.yml says, without the requests inside. */
-export interface FolderFields extends ScriptFields {
-  path: string
-  name: string
-  seq?: number
-  description?: string
-  tags?: string[]
-  headers: Record<string, KvEntry>
-  auth: Auth
+  /** The YAML of the file. */
+  text: string
 }
 
 export interface FolderFile {
   folder: FolderFields
   version: string
+  /** The YAML of the file; empty without one. */
+  text: string
 }
 
 export interface EnvironmentRow {
@@ -375,19 +365,7 @@ async function readRequest(root: string, id: string): Promise<OpenRequest> {
   return {
     request: lang.parseRequest(id, text),
     version: createHash("sha256").update(text).digest("hex"),
-  }
-}
-
-const parseFolderFields = (path: string, text: string): FolderFields => {
-  // An empty file is valid, but no mapping.
-  const { meta, overrides, ...fields } = text ? lang.parseFolder(text) : {}
-  return {
-    path,
-    name: meta?.name ?? basename(path),
-    seq: meta?.seq,
-    ...fields,
-    headers: overrides?.headers ?? {},
-    auth: overrides?.auth ?? { type: "inherit" },
+    text,
   }
 }
 
@@ -404,6 +382,7 @@ async function readFolder(root: string, path: string): Promise<FolderFile> {
   return {
     folder: parseFolderFields(path, text),
     version: createHash("sha256").update(text).digest("hex"),
+    text,
   }
 }
 
@@ -1461,6 +1440,11 @@ export function createServer(
       return scripts.format(params.source, params.phase)
     },
 
+    /** The changes that format YAML, or null when it is not valid. */
+    async formatYaml(params: { source: string }) {
+      return scripts.format(params.source, "yaml")
+    },
+
     /**
      * Files and folders that complete a path: an absolute one or `@/` below the
      * home folder, or with a collection, `./` to one of its scripts.
@@ -1524,16 +1508,25 @@ export function createServer(
     },
 
     // Without a version, the save replaces whatever is on disk.
-    async save(params: { dir: string; request: Request; version?: string }) {
+    async save(params: {
+      dir: string
+      request: Request
+      version?: string
+      /** The YAML of the request as it was typed, to write in place of its fields. */
+      text?: string
+    }) {
       const root = await requireCollectionRoot(params.dir)
-      const { version } = params
+      const { version, text } = params
       validateId(params.request.id)
-      const { fields: request, warning } = await formatted(params.request)
+      const { fields: request, warning } =
+        text === undefined
+          ? await formatted(params.request)
+          : { fields: params.request }
       // Reject a draft that Noodle could not read back.
-      lang.parseRequest(request.id, lang.serializeRequest(request))
+      lang.parseRequest(request.id, text ?? lang.serializeRequest(request))
       return withRequestLock(root, async () => {
         await assertUnchanged(root, request.id, version)
-        await saveRequest(root, request)
+        await saveRequest(root, request, { text })
         return { ...(await readRequest(root, request.id)), warning }
       })
     },
@@ -1590,20 +1583,18 @@ export function createServer(
       dir: string
       folder: FolderFields
       version?: string
+      /** The folder.yml as it was typed, to write in place of the fields. */
+      text?: string
     }) {
       const root = await requireCollectionRoot(params.dir)
-      const { fields: saved, warning } = await formatted(params.folder)
-      const { headers, auth, ...fields } = saved
-      const { path } = fields
-      const name = fields.name.trim()
-      if (!name) throw new Error("Enter a name for the folder")
-      const folder: Folder = {
-        ...fields,
-        id: basename(path),
-        name,
-        overrides: { headers, auth },
-        children: [],
-      }
+      const { text } = params
+      const { path } = params.folder
+      const { fields, warning } =
+        text === undefined
+          ? await formatted(params.folder)
+          : { fields: parseFolderFields(path, text) }
+      const folder = folderOf(fields)
+      if (!folder.name) throw new Error("Enter a name for the folder")
       // Reject a draft that Noodle could not read back.
       parseFolderFields(path, lang.serializeFolder(folder))
       return withRequestLock(root, async () => {
@@ -1612,7 +1603,7 @@ export function createServer(
           if (current?.version !== params.version)
             throw new ServeError("The folder changed on disk.", "conflict")
         }
-        await saveFolder(root, folder)
+        await saveFolder(root, folder, text)
         return { ...(await readFolder(root, path)), warning }
       })
     },

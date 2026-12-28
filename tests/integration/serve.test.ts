@@ -283,6 +283,8 @@ describe("noodle serve", () => {
       call("formatScript", { source, phase: "pre" })
     expect(await format("const a=1")).not.toBeEmpty()
     expect(await format("const =")).toBeNull()
+    expect(await call("formatYaml", { source: "a:   1" })).not.toBeEmpty()
+    expect(await call("formatYaml", { source: "a: [" })).toBeNull()
 
     const paths = async (value: string) =>
       (await call("paths", { value, dir })).map((item) => item.value)
@@ -445,6 +447,34 @@ describe("noodle serve", () => {
 
     await call("save", { dir, request: saved.request })
     expect((await call("get", { dir, id: "ping" })).request.name).toBe("Ping")
+  })
+
+  it("saves typed YAML as it is, but only when it is valid", async () => {
+    const { request, version } = await call("get", { dir, id: "ping" })
+    const text = "# mine\nurl: /typed # here\nmethod: PUT\nname: Ping\n"
+    const saved = await call("save", { dir, version, request, text })
+    expect(saved.request).toMatchObject({ method: "PUT", url: "/typed" })
+    expect(saved.text).toBe(text)
+    expect(await readFile(requestFile("ping"), "utf8")).toBe(text)
+    await expect(
+      call("save", { dir, version, request, text: `${text}# old\n` }),
+    ).rejects.toMatchObject({ code: "conflict" })
+    await expect(
+      call("save", { dir, request, text: "name: Ping\nmethod: GOT\nurl: a\n" }),
+    ).rejects.toThrow("invalid method")
+    expect(await readFile(requestFile("ping"), "utf8")).toBe(text)
+
+    const file = requestFile("users/folder")
+    const { folder } = await call("folder", { dir, path: "users" })
+    const save = (text: string) => call("saveFolder", { dir, folder, text })
+    const typed = "# team\nmeta: { name: People }\n"
+    expect(await save(typed)).toMatchObject({
+      text: typed,
+      folder: { name: "People" },
+    })
+    await expect(save("met: 1\n")).rejects.toThrow('unknown field "met"')
+    await expect(save('meta: { name: " " }\n')).rejects.toThrow("Enter a name")
+    expect(await readFile(file, "utf8")).toBe(typed)
   })
 
   it("lets only one of two changes to the same version win", async () => {
