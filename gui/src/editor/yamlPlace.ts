@@ -109,7 +109,7 @@ function valuePlace(
   from: number,
   typed: string,
 ): YamlPlace | null {
-  if (/^[|>]|(^|\s)#/.test(typed)) return null
+  if (/^[|>]/.test(typed) || COMMENT.test(typed)) return null
   // Fields in one line, like { value: a, enabled: false }.
   if (typed.startsWith("{")) {
     const parts = typed.slice(1).split(",")
@@ -169,7 +169,7 @@ export function yamlValue(text: string, { from, typed }: YamlPlace) {
 /** Writes a path as a value, which without quotes can end at a " #" or not be valid. */
 export function writtenPath(path: string, quote?: string): string {
   if (quote === "'") return path.replaceAll("'", "''")
-  const escaped = path.replace(/["\\]/g, "\\$&")
+  const escaped = JSON.stringify(path).slice(1, -1)
   if (quote) return escaped
   return /^[./][\w./ -]*$/.test(path) && !path.endsWith(" ")
     ? path

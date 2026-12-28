@@ -107,7 +107,7 @@ const completeFields =
           boost: -index,
           info: () => explanation({ name: value, description: field.text }),
           // In quotes, it would be a text.
-          ...(quote && isBoolean && { apply: withoutQuotes }),
+          ...(quote && isBoolean && { apply: withoutQuotes(written) }),
         })) satisfies Row[],
       }
     }
@@ -140,23 +140,22 @@ const completeFields =
       : null
   }
 
-const withoutQuotes: NonNullable<Extract<Row["apply"], Function>> = (
-  view,
-  completion,
-  from,
-  to,
-) => {
-  const closes = /["']/.test(view.state.sliceDoc(to, to + 1))
-  view.dispatch({
-    ...insertCompletionText(
-      view.state,
-      completion.label,
-      from - 1,
-      to + (closes ? 1 : 0),
-    ),
-    annotations: pickedCompletion.of(completion),
-  })
-}
+/** Puts the value in the place of the text and its quotes. */
+const withoutQuotes =
+  (written: string): Exclude<Row["apply"], string | undefined> =>
+  (view, completion, from) => {
+    const end = from + written.length
+    const closes = /["']/.test(view.state.sliceDoc(end, end + 1))
+    view.dispatch({
+      ...insertCompletionText(
+        view.state,
+        completion.label,
+        from - 1,
+        end + (closes ? 1 : 0),
+      ),
+      annotations: pickedCompletion.of(completion),
+    })
+  }
 
 function completeNames(
   fields: Record<string, YamlField>,

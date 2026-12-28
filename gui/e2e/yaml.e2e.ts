@@ -187,7 +187,8 @@ test("completes a boolean and an expression up to the end of the value", async (
   await app.open("Ping")
   await toggle(app, "Edit YAML")
   const { keyboard } = app.page
-  await write(app, 'name: Ping\nmethod: GET\nurl: a\nfollowRedirects: ""')
+  await write(app, 'name: Ping\nmethod: GET\nurl: a\nfollowRedirects: " "')
+  await keyboard.press("ArrowLeft")
   await keyboard.press("ArrowLeft")
   await keyboard.type("fa")
   await expect(completions(app)).toHaveText(["false"])
@@ -223,7 +224,7 @@ test("formats a file with the line ends of Windows", async ({ app }) => {
 })
 
 test("quotes a path that would end at its #", async ({ app }) => {
-  await app.write("my files/report #2.pdf", "")
+  await app.write("my #1 files/report #2.pdf", "")
   await app.open("Ping")
   await toggle(app, "Edit YAML")
   await write(
@@ -231,12 +232,12 @@ test("quotes a path that would end at its #", async ({ app }) => {
     "name: Ping\nmethod: POST\nurl: a\nbody_type: binary\nfile_path: ",
   )
   await app.page.keyboard.type(`${app.dir}/my`)
-  await expect(completions(app)).toHaveText(["my files/"])
+  await expect(completions(app)).toHaveText(["my #1 files/"])
   await app.page.keyboard.press("Enter")
   await expect(completions(app)).toHaveText(["report #2.pdf"])
   await app.page.keyboard.press("Enter")
   await expect(editor(app)).toContainText(
-    `file_path: "${app.dir}/my files/report #2.pdf"`,
+    `file_path: "${app.dir}/my #1 files/report #2.pdf"`,
   )
   // In a folder of the home folder, the path goes on before the quote.
   await write(

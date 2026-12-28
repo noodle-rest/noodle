@@ -93,6 +93,8 @@ describe("yamlPlace", () => {
     expect(at("scripts:\n  pre: >\n    a\n\n    b|")).toBeNull()
     expect(at("# method: |")).toBeNull()
     expect(at("url: a # met|")).toBeNull()
+    expect(at('url: "a" # met|')).toBeNull()
+    expect(at('file_path: "/a #2/|"')).toMatchObject({ typed: "/a #2/" })
     expect(names("body: >-\n  text\n|")).toContain("auth")
     expect(at("scripts:\n  pre: >\n    a\n  po|")).toMatchObject({
       path: ["scripts"],
