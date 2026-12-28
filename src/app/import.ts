@@ -313,6 +313,13 @@ export interface ImportOptions {
   signal?: AbortSignal
   // The last moment at which aborting the signal still has an effect.
   onDownloaded?: () => void
+  // From loadImportSource, so that another plan for it reads nothing again.
+  loaded?: LoadedSource
+}
+
+export interface LoadedSource {
+  content: string
+  documentUrl?: string
 }
 
 let _importersRegistered = false
@@ -326,9 +333,9 @@ async function globalProxyPolicy(): Promise<ProxyPolicy> {
   })
 }
 
-async function loadSource(
+export async function loadImportSource(
   options: ImportOptions,
-): Promise<{ content: string; documentUrl?: string }> {
+): Promise<LoadedSource> {
   const { source } = options
   if (isImportUrl(source)) {
     const downloaded = await downloadImportSource(
@@ -469,7 +476,8 @@ export async function planImport(options: ImportOptions): Promise<ImportPlan> {
     _importersRegistered = true
   }
   const { format, outputDir = "./collections" } = options
-  const { content, documentUrl } = await loadSource(options)
+  const { content, documentUrl } =
+    options.loaded ?? (await loadImportSource(options))
 
   let importerType = format
   if (!importerType) {

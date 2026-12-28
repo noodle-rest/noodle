@@ -46,6 +46,7 @@ export function PathInput({
         </span>
       )}
       <button
+        type="button"
         className="icon-button browse"
         aria-label={label}
         title={label}

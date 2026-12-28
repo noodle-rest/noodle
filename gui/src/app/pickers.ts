@@ -292,6 +292,19 @@ export function appPickers(app: AppState) {
               },
             ]
           : []),
+        {
+          ...((!collection || inEditor) && { group: "Create" }),
+          label: "Import collection",
+          run: () => setDialog("import"),
+        },
+        ...(collection
+          ? [
+              {
+                label: "Export collection",
+                run: () => setDialog("export"),
+              },
+            ]
+          : []),
         ...(collection
           ? [
               {
@@ -371,6 +384,10 @@ export function appPickers(app: AppState) {
     collections: () => ({
       placeholder: "Switch collection",
       stacked: true,
+      action: {
+        label: "Import a collection",
+        run: () => setDialog("import"),
+      },
       items: collections.map(({ path, name }) => ({
         label: name,
         detail: fromHome(path),

@@ -388,15 +388,26 @@ export function useWorkspace(
       dir,
       folder: source ? parentPath(source.id) : values.folder!,
       name: values.name!,
-      request: source
-        ? source
-        : {
-            method: values.method as Method,
-            ...urlPatch(EMPTY_REQUEST, values.url!),
-          },
+      ...(values.curl === undefined
+        ? {
+            request: source ?? {
+              method: values.method as Method,
+              ...urlPatch(EMPTY_REQUEST, values.url!),
+            },
+          }
+        : { curl: values.curl }),
     })
     await reload()
     select(id)
+  }
+
+  /** Writes a previewed import. Returns the path of its collection. */
+  async function writeImport(plan: number) {
+    const { path, counts } = await call("writeImport", { plan })
+    if (path === dir) await reload()
+    else setSettings(await call("settings", undefined))
+    setNotice({ text: `Imported ${counts}` })
+    return path
   }
 
   /** Renames or moves the request too; `before` is how it was when the form opened. Returns its key. */
@@ -582,6 +593,7 @@ export function useWorkspace(
     send,
     cancel,
     create,
+    writeImport,
     editRequest,
     discard,
     remove,

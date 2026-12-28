@@ -19,6 +19,8 @@ export interface ExportOptions {
   collection: string
   format: string
   output: string
+  /** Fails instead of replacing an OpenAPI file; Postman never replaces one. */
+  keepExisting?: boolean
 }
 
 export interface ExportResult {
@@ -192,7 +194,10 @@ export async function runExport(options: ExportOptions): Promise<ExportResult> {
 
   try {
     await mkdir(dirname(outputPath), { recursive: true })
-    await writeFile(outputPath, serializeOpenApiYaml(exported.document), "utf8")
+    await writeFile(outputPath, serializeOpenApiYaml(exported.document), {
+      encoding: "utf8",
+      flag: options.keepExisting ? "wx" : "w",
+    })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     throw new Error(`failed to write export: ${message}`, { cause: error })

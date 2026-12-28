@@ -1723,6 +1723,7 @@ name = "noodle-gui"
 version = "0.0.0"
 dependencies = [
  "objc2",
+ "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

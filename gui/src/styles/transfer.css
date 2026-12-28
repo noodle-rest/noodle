@@ -1,0 +1,231 @@
+/* A row of a form that is no label, because it has several controls. */
+dialog .form-row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  align-items: start;
+  margin-bottom: 8px;
+}
+dialog .form-row > span {
+  line-height: 32px;
+}
+dialog .form-row > .choice {
+  justify-self: start;
+}
+dialog .form-row .choice label {
+  display: flex;
+  margin: 0;
+}
+:is(.form-row, .import) small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.form-row small {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.form-row small.review {
+  margin-top: 12px;
+}
+.form-row textarea {
+  display: block;
+  height: 116px;
+  padding-block: 6px;
+  line-height: 20px;
+  resize: none;
+}
+
+/* Import: one size, so that it stays in place when the result shows. */
+.import {
+  --body: min(414px, calc(100vh - 140px));
+  width: min(820px, calc(100vw - 40px));
+  padding: 0;
+}
+.import h2 {
+  height: 52px;
+  margin: 0;
+  padding: 0 20px;
+  line-height: 52px;
+}
+.import footer {
+  align-items: center;
+  height: 54px;
+  margin: 0;
+  padding: 0 20px;
+  border-top: 1px solid var(--line);
+}
+.import footer > small {
+  flex: 1;
+}
+.import form > .error {
+  padding: 6px 20px;
+}
+/* Only the button that closes it, at the top. */
+.import.start footer {
+  display: contents;
+}
+.import.start footer > button {
+  position: absolute;
+  top: 11px;
+  right: 20px;
+}
+.drop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  height: calc(var(--body) - 20px);
+  margin: 0 20px 20px;
+  padding: 0 24px;
+  border: 1px dashed color-mix(in srgb, var(--text) 26%, transparent);
+  border-radius: 9px;
+}
+.drop > .hit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+}
+.drop > .hit:focus-visible {
+  outline: 1px solid var(--primary);
+}
+.drop > .drop-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+  /* The button behind it takes the clicks. */
+  pointer-events: none;
+}
+.drop > .drop-text[role="alert"] {
+  max-height: 60%;
+  overflow: hidden;
+}
+.drop > .drop-text > :first-child {
+  flex: none;
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+.drop > .drop-text[role="alert"] > svg {
+  color: var(--error);
+}
+.drop > .drop-text > .spinner {
+  margin: 6px 0 18px;
+}
+.drop b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.drop > .field {
+  position: relative;
+  max-width: 400px;
+}
+.drop > .field > button {
+  height: 24px;
+  margin-right: -5px;
+  padding: 0 7px;
+  color: var(--muted);
+}
+.drop > .field > button > kbd {
+  margin: 0 -4px;
+}
+.drop[data-over] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.drop[data-over] > .drop-text > svg {
+  color: var(--primary);
+}
+.drop[data-over] > .field {
+  visibility: hidden;
+}
+.halves {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  height: calc(var(--body) - 54px);
+}
+.halves > * {
+  overflow-y: auto;
+}
+.halves > :first-child {
+  padding: 4px 20px 20px;
+}
+.halves .form-row {
+  grid-template-columns: 62px minmax(0, 1fr);
+}
+.halves .error {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.halves > .scroll {
+  padding: 4px 12px 14px;
+  border-left: 1px solid var(--line);
+}
+.halves .item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 8px 0 calc(8px + var(--depth, 0) * 16px);
+}
+.halves .item > svg {
+  flex: none;
+  color: var(--muted);
+}
+.halves .item > svg.warn,
+.halves .item.note > svg {
+  color: var(--warning);
+}
+.halves .item .name {
+  flex: 0 1 auto;
+}
+/* The word after the name of an environment. */
+.halves .item > small {
+  padding: 0;
+}
+.halves .item > .warn {
+  margin-left: auto;
+}
+.halves .item .method {
+  flex: none;
+  width: 30px;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  font-weight: 400;
+}
+.halves .skipped .name {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+/* Under the name that it is about. */
+.halves li > small {
+  padding: 0 8px 6px calc(46px + var(--depth, 0) * 16px);
+}
+.halves .item.note {
+  align-items: start;
+  padding-block: 5px;
+}
+.halves .item.note > svg {
+  margin-top: 2px;
+}
+.halves ul ul {
+  position: relative;
+}
+.halves ul ul::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(var(--depth) * 16px - 2px);
+  width: 1px;
+  background: color-mix(in srgb, var(--muted) 20%, transparent);
+}
+/* The row of the collection settings, whose controls fill their column. */
+.table .setting > .btn {
+  justify-self: start;
+}
