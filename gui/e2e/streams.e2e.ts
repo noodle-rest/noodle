@@ -2,7 +2,7 @@ import { expect, test, type App } from "./app"
 
 test("shows a stream while it arrives", async ({ app }) => {
   await app.open("Ping")
-  await app.url().fill("$base_url/stream/events")
+  await app.fillUrl("$base_url/stream/events")
   await app.button("Send").click()
   const status = app.response().getByRole("status")
   await expect(status).toContainText("200 OK")
@@ -32,7 +32,7 @@ test("follows the raw text of a stream until the user scrolls up", async ({
   app,
 }) => {
   await app.open("Ping")
-  await app.url().fill("$base_url/stream/events")
+  await app.fillUrl("$base_url/stream/events")
   await app.button("Send").click()
   await expect(app.response()).toContainText("200 OK")
   const send = (from: number) =>
@@ -66,7 +66,7 @@ test("keeps the start of a slow JSON body in view, and formats it at the end", a
   app,
 }) => {
   await app.open("Ping")
-  await app.url().fill("$base_url/stream/json")
+  await app.fillUrl("$base_url/stream/json")
   await app.button("Send").click()
   await expect(app.response()).toContainText("200 OK")
   const body = app.response().getByLabel("Response body")
@@ -84,7 +84,7 @@ test("keeps the start of a slow JSON body in view, and formats it at the end", a
 /** Sends to an open stream, and waits for its headers. */
 async function start(app: App, path: string) {
   await app.open("Ping")
-  await app.url().fill(`$base_url/stream/${path}`)
+  await app.fillUrl(`$base_url/stream/${path}`)
   await app.button("Send").click()
   await expect(app.response()).toContainText("200 OK")
 }
@@ -257,7 +257,7 @@ test("lists the lines of NDJSON, and marks the invalid ones", async ({
 
 test("shows a stream of the timeline as a list", async ({ app, page }) => {
   await app.open("Ping")
-  await app.url().fill("$base_url/stream/events")
+  await app.fillUrl("$base_url/stream/events")
   await app.button("Send").click()
   await expect(app.response()).toContainText("200 OK")
   app.push('event: price\ndata: {"id":7}\n\ndata: second\n\n')

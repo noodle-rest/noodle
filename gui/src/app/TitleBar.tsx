@@ -118,6 +118,8 @@ export function TitleBar({ app }: { app: AppState }) {
             aria-haspopup="dialog"
             aria-label="Commands"
             title="Commands"
+            // The selected row keeps the focus, for the command that restores it.
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => setPicker("commands")}
           >
             <SquareChevronRight size={14} />

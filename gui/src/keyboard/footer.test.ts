@@ -112,7 +112,10 @@ it("shows what the settings of the collection can do", () => {
   expect(left({ settings, pane: "sidebar", request: false })).toBe(
     "new, new folder",
   )
-  expect(left({ settings, focus: "row" })).toBe("edit, on or off, remove")
+  expect(left({ settings, focus: "certificate" })).toBe(
+    "edit, on or off, remove",
+  )
+  expect(left({ settings, focus: "row" })).toBe("change")
   expect(left({ settings: "Proxy", focus: "row" })).toBe("change")
   expect(left({ settings, focus: "text" })).toBe("save, cancel")
 })

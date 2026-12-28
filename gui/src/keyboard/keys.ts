@@ -99,6 +99,21 @@ export function usableKey(binding: string): string | null {
   ].join("+")
 }
 
+/** The editor of environments and the requests are never open together. */
+function areApart(one: ActionName, other: ActionName) {
+  const areas = ["Request", "Environments"]
+  const [a] = ACTIONS[one]
+  const [b] = ACTIONS[other]
+  return a !== b && areas.includes(a) && areas.includes(b)
+}
+
+/** The action of this app that would lose its key to another one. */
+export const actionWithKey = (key: string, name: ActionName, keys: Keys) =>
+  actionNames.find(
+    (other) =>
+      other !== name && keys[other].includes(key) && !areApart(name, other),
+  )
+
 /** The keys of each action: changed ones win, and free their key for no other action. */
 export function appKeys(changed: KeybindOverrides): Keys {
   const own = actionNames.flatMap((name) => {
@@ -107,15 +122,8 @@ export function appKeys(changed: KeybindOverrides): Keys {
     return usable === null ? [] : [[name, usable] as const]
   })
   const changedKeys = new Map<ActionName, string>(own)
-  // The editor of environments and the requests are never open together.
-  const areas = new Set(["Request", "Environments"])
-  const apart = (one: ActionName, other: ActionName) => {
-    const [a] = ACTIONS[one]
-    const [b] = ACTIONS[other]
-    return a !== b && areas.has(a) && areas.has(b)
-  }
   const isTaken = (key: string, name: ActionName) =>
-    own.some(([other, used]) => used === key && !apart(name, other))
+    own.some(([other, used]) => used === key && !areApart(name, other))
   return Object.fromEntries(
     actionNames.map((name) => {
       const key = changedKeys.get(name)

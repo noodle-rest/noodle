@@ -7,6 +7,7 @@ import { isMac } from "../platform"
 export type FocusKind =
   | "none"
   | "row"
+  | "certificate"
   | "text"
   | "code"
   | "description"
@@ -121,7 +122,7 @@ const DESCRIPTION: Hint[] = [
   { key: "Esc", word: "cancel" },
 ]
 
-function settingsHints({ focus, settings }: State): Hint[] {
+function settingsHints({ focus }: State): Hint[] {
   if (focus === "description") return DESCRIPTION
   if (focus === "code") return [fold]
   if (focus === "text")
@@ -129,8 +130,8 @@ function settingsHints({ focus, settings }: State): Hint[] {
       { key: ENTER, word: "save" },
       { key: "Esc", word: "cancel" },
     ]
-  if (focus !== "row") return []
-  if (settings !== "Certificates") return [{ key: ENTER, word: "change" }]
+  if (focus === "row") return [{ key: ENTER, word: "change" }]
+  if (focus !== "certificate") return []
   return [
     { key: ENTER, word: "edit" },
     { key: "Space", word: "on or off" },

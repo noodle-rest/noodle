@@ -132,6 +132,17 @@ describe("noodle serve settings", () => {
     }
   })
 
+  it("chooses what to change in the vault from what is saved by then", async () => {
+    await change({ proxy: PROXY })
+    // Either can be first; without the proxy, the login is refused.
+    await Promise.allSettled([
+      methods.saveProxyLogin({ dir, username: "user-ada", password: "pass" }),
+      change({ proxy: { mode: "off" } }),
+    ])
+    expect(vault.size).toBe(0)
+    expect(await read("settings.yml")).not.toContain("auth: true")
+  })
+
   it("keeps passphrases in the vault, as long as their certificate", async () => {
     const one = { host: "one.test", certFile: "a.pem", keyFile: "a.key" }
     const two = { ...one, host: "two.test", keyFile: "" }
@@ -167,6 +178,72 @@ describe("noodle serve settings", () => {
     await change({ shown: left, change: {}, passphrase: "" })
     expect((await certificates())[0]!.secretId).toBeUndefined()
     expect(vault.size).toBe(0)
+  })
+
+  it("changes the one of two equal certificates that it means", async () => {
+    const certificate = { host: "a.test", certFile: "a", keyFile: "b" }
+    await change({
+      tls: { clientCertificates: [certificate, certificate] },
+    } as never)
+    const shown = (await methods.collectionSettings({ dir })).tls!
+      .clientCertificates![1]!
+    await methods.changeCertificate({
+      dir,
+      shown,
+      place: 1,
+      change: { host: "b.test" },
+    })
+    const { tls } = await methods.collectionSettings({ dir })
+    expect(tls!.clientCertificates!.map(({ host }) => host)).toEqual([
+      "a.test",
+      "b.test",
+    ])
+  })
+
+  it("returns no other certificate for one that loses its last text", async () => {
+    const empty = { certFile: "", keyFile: "" }
+    const add = (host: string) =>
+      methods.changeCertificate({ dir, change: { ...empty, host } })
+    const shown = await add("a.test")
+    await add("b.test")
+    const change = { host: "" }
+    expect(
+      await methods.changeCertificate({ dir, shown, change }),
+    ).toBeUndefined()
+    const { tls } = await methods.collectionSettings({ dir })
+    expect(tls!.clientCertificates!.map(({ host }) => host)).toEqual(["b.test"])
+  })
+
+  it("sends through the proxy of its own settings", async () => {
+    using proxy = Bun.serve({ port: 0, fetch: () => new Response("proxied") })
+    await methods.configure({
+      proxy: { mode: "custom", url: `http://127.0.0.1:${proxy.port}` },
+    })
+    const { request } = await methods.get({ dir, id: "login" })
+    const url = "http://noodle.invalid/"
+    const params = { dir, request: { ...request, url } }
+    const { response } = await methods.send(params, 1)
+    expect(response?.body).toBe("proxied")
+  })
+
+  it("saves and warns when a script cannot be formatted", async () => {
+    const other = createServer(() => {}, config)
+    other.close() // Also the service that formats.
+    await methods.configure({ format_on_save: true })
+    const scripts = { pre: "const a=1" }
+    const { request, version } = await methods.get({ dir, id: "login" })
+    const warning = expect.stringContaining("could not be formatted")
+    expect(
+      await other.methods.changeCollection({ dir, change: { scripts } }),
+    ).toEqual({ warning })
+    expect(
+      await other.methods.save({
+        dir,
+        version,
+        request: { ...request, scripts },
+      }),
+    ).toMatchObject({ warning, request: { scripts } })
+    expect(await read("settings.yml")).toContain("const a=1")
   })
 
   it("changes a certificate beside one with a host that is not valid", async () => {
@@ -221,8 +298,17 @@ describe("noodle serve settings", () => {
       await expect(save("theme_picker", key)).rejects.toThrow("cannot be used")
     await expect(save("request_send", "f9")).rejects.toThrow("cannot be")
     await expect(save("toString", "f9")).rejects.toThrow("cannot be")
+    // Its default key belongs to another action for now.
+    await save("theme_picker", "ctrl+l")
+    await expect(save("layout_toggle")).rejects.toThrow("Already used by")
+    await save("theme_picker")
     await save("layout_toggle")
     expect((await methods.settings()).keybinds).toEqual({})
+    await expect(save("script_complete", "space")).rejects.toThrow("needs Ctrl")
+    await Promise.all([save("layout_toggle", "f7"), save("theme_picker", "f8")])
+    const both = { layout_toggle: "f7", theme_picker: "f8" }
+    expect((await methods.settings()).keybinds).toEqual(both)
+    await Promise.all([save("layout_toggle"), save("theme_picker")])
     // A file with a mistake would lose its other keys.
     await writeFile(join(config, "keybinds.yml"), "nope: f7\n")
     await expect(save("layout_toggle", "f7")).rejects.toThrow("nope")

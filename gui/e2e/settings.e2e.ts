@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type App } from "./app"
 
@@ -138,6 +138,18 @@ test("hides the shortcuts and the footer, and shows them again", async ({
   await expect(visibleKeys).toHaveCount(0)
   await page.getByRole("option", { name: "Save request" }).click()
   await expect.poll(() => app.read("ping.yml")).toContain("/ping2")
+  // It can restore one row too.
+  await page
+    .getByRole("button", { name: "Settings", exact: true })
+    .last()
+    .click()
+  const timeout = app.request().getByLabel("Timeout")
+  await timeout.fill("7")
+  await page.keyboard.press("Enter")
+  await expect(app.unsaved("Ping")).toBeVisible()
+  await page.getByRole("button", { name: "Commands" }).click()
+  await page.getByRole("option", { name: "Remove or restore the row" }).click()
+  await expect(app.unsaved("Ping")).toBeHidden()
   await page.keyboard.press("F1")
   await expect(app.dialog("Keyboard shortcuts")).toBeVisible()
   await expect(visibleKeys.first()).toBeVisible()
@@ -215,6 +227,12 @@ test("changes a key, and resets it", async ({ app, page }) => {
   await key.click()
   await page.keyboard.press("F3")
   await expect(pane(app, "Keyboard")).toContainText("Already used by")
+  // One that only this app uses at the same time.
+  await page.getByRole("button", { name: /^Next environment:/ }).click()
+  await page.keyboard.press("s")
+  await expect(pane(app, "Keyboard")).toContainText(
+    'Already used by "Variable: plain or secret"',
+  )
   await expect(key).toContainText("F9")
   await page.getByRole("button", { name: "Reset Change theme" }).click()
   await expect(key).toContainText("T")
@@ -241,6 +259,25 @@ test("adds, moves, and removes a collection", async ({ app, page }) => {
     .click()
   await expect.poll(app.config).not.toContain("third")
   await expect(pane(app, "Collections")).toBeVisible()
+})
+
+test("asks before it closes while a setting waits to be saved", async ({
+  app,
+  page,
+}) => {
+  await openTab(app, "Certificates")
+  const verify = page.getByRole("switch", { name: "Verify TLS" })
+  await expect(verify).toBeChecked()
+  const asks = (clicks: number) =>
+    verify.evaluate(async (element, clicks) => {
+      for (let i = 0; i < clicks; i++) (element as HTMLElement).click()
+      await null // The page updates after the click.
+      return !dispatchEvent(new Event("beforeunload", { cancelable: true }))
+    }, clicks)
+  expect(await asks(0)).toBe(false)
+  expect(await asks(1)).toBe(true)
+  await expect.poll(() => asks(0)).toBe(false)
+  expect(await app.read("settings.yml")).toContain("verify: false")
 })
 
 test("adds a client certificate in the last row", async ({ app, page }) => {
@@ -286,4 +323,119 @@ test("adds a client certificate in the last row", async ({ app, page }) => {
   await expect.poll(settings).not.toContain("host: api.example.com")
   await expect(host).toHaveValue("b.example.com")
   expect(await settings()).toContain("host: b.example.com")
+})
+
+test("never changes another certificate after a change on disk", async ({
+  app,
+  page,
+}) => {
+  const settings = () => app.read("settings.yml")
+  const base = await settings()
+  const saveOnDisk = async (...hosts: string[]) => {
+    const list = hosts.map(
+      (host) =>
+        `    - host: ${host}\n      cert_file: a.pem\n      key_file: a.key\n`,
+    )
+    await app.write(
+      "settings.yml",
+      `${base}tls:\n  client_certificates:\n${list.join("")}`,
+    )
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+  }
+  await saveOnDisk("a.test")
+  await openTab(app, "Certificates")
+  const host = (at: number) => page.getByLabel("Host", { exact: true }).nth(at)
+  await host(0).fill("b.test")
+  await page.keyboard.press("Tab")
+  await expect.poll(settings).toContain("host: b.test")
+  // One like the older one comes back beside it.
+  await saveOnDisk("b.test", "a.test")
+  await expect(host(1)).toHaveValue("a.test")
+  await page.getByRole("button", { name: "Remove a.test" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click()
+  await expect.poll(settings).not.toContain("host: a.test")
+  expect(await settings()).toContain("host: b.test")
+  // And in its place.
+  await saveOnDisk("a.test")
+  await expect(host(0)).toHaveValue("a.test")
+  await host(0).fill("c.test")
+  await page.keyboard.press("Tab")
+  await expect.poll(settings).toContain("host: c.test")
+})
+
+test("keeps the last value while an earlier one is being saved", async ({
+  app,
+  page,
+}) => {
+  /** All at once, before the first save is done. */
+  const type = (label: string, ...values: (string | string[])[]) =>
+    page.evaluate(
+      async ({ label, values }) => {
+        const { set } = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )!
+        for (const value of values) {
+          if (typeof value !== "string") {
+            for (const tab of value) {
+              const tabs =
+                document.querySelectorAll<HTMLElement>(".tabs button")
+              ;[...tabs].find((it) => it.textContent!.startsWith(tab))!.click()
+              await null
+            }
+            continue
+          }
+          const input = [...document.querySelectorAll("input")].find(
+            (it) =>
+              it.ariaLabel === label || it.labels?.[0]?.textContent === label,
+          )!
+          input.focus()
+          set!.call(input, value)
+          input.dispatchEvent(new Event("input", { bubbles: true }))
+          await null
+          input.blur()
+          await null
+        }
+      },
+      { label, values },
+    )
+  const settings = () => app.read("settings.yml")
+  await openTab(app, "General")
+  const name = collection(app).getByLabel("Name", { exact: true })
+  await name.fill("First")
+  await page.keyboard.press("Enter")
+  await expect.poll(settings).toContain("name: First")
+  await type("Name", "Second", "First")
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        dispatchEvent(new Event("beforeunload", { cancelable: true })),
+      ),
+    )
+    .toBe(true) // Nothing waits to be saved.
+  expect(await settings()).toContain("name: First")
+  await expect(name).toHaveValue("First")
+
+  // Another tab in between forgets nothing either.
+  await openTab(app, "Certificates")
+  await expect(page.getByPlaceholder("Add host")).toBeVisible()
+  await type("Host", "a.test", ["Proxy", "Certificates"], "b.test")
+  await expect.poll(settings).toContain("host: b.test")
+  expect(await settings()).not.toContain("host: a.test")
+})
+
+test("opens the settings of the app without the folder of the collection", async ({
+  app,
+  page,
+}) => {
+  await rename(app.dir, `${app.dir}-moved`)
+  await openPage(app, "Collections")
+  await expect(page.getByLabel("Add a collection")).toBeVisible()
+  await page.getByRole("button", { name: /^Remove.*shop/ }).click()
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Remove" })
+    .last()
+    .click()
+  await expect.poll(app.config).not.toContain(`${app.dir}"`)
 })

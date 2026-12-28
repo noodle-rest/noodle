@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import type { ClientCertificateProfile } from "../../../src/schema"
 import {
   call,
   type AppSettings,
@@ -65,22 +66,42 @@ export function useSettings({
     if (!place.current.isOpen) return
     const own = (reading.current = {})
     const { dir } = place.current
+    let failure: unknown
     const [app, collection] = await Promise.all([
       call("appSettings", undefined),
-      dir ? call("collectionSettings", { dir }) : undefined,
+      // Those of the app also open when the folder of the collection is gone.
+      dir
+        ? call("collectionSettings", { dir }).catch((error): undefined => {
+            failure = error
+          })
+        : undefined,
     ])
     if (reading.current !== own) return
     setSaved({ app, collection: collection && { ...collection, dir } })
+    if (failure) throw failure
   }
+
+  /**
+   * What each certificate became, in order, for a change that waited while
+   * another was saved. Here, because the tab can close meanwhile.
+   */
+  const changedCertificates = useRef<
+    { from: string; to: ClientCertificateProfile }[]
+  >([])
 
   // In order, because each change starts from what the one before saved.
   const last = useRef<Promise<unknown>>(Promise.resolve())
+  /** How many wait or run: closing the window now would lose them. */
+  const [pending, setPending] = useState(0)
   const write = (change: () => Promise<{ warning?: string } | unknown>) => {
-    const done = last.current.then(async () => {
-      const result = (await change()) as { warning?: string } | null
-      await refresh()
-      if (result?.warning) say(result.warning, true)
-    })
+    setPending((count) => count + 1)
+    const done = last.current
+      .then(async () => {
+        const result = (await change()) as { warning?: string } | null
+        await refresh()
+        if (result?.warning) say(result.warning, true)
+      })
+      .finally(() => setPending((count) => count - 1))
     last.current = done.catch(() => {})
     return done
   }
@@ -137,10 +158,11 @@ export function useSettings({
     write,
     app: saved.app,
     collection,
+    changedCertificates,
     changeCollection: (change: CollectionChange) =>
       call("changeCollection", { dir, change }),
-    /** Whether something is typed that is not saved. */
-    unsaved: Object.keys(drafts).length > 0,
+    /** Whether something is typed or changed that is not saved. */
+    unsaved: Object.keys(drafts).length > 0 || pending > 0,
     /** Saves what is being typed. */
     commitAll: () => {
       for (const key of Object.keys(latest.current)) void commit(key)
@@ -168,7 +190,8 @@ export function useSettings({
         },
         onBlur() {
           const draft = latest.current[key]
-          if (draft && same(draft.value, saved)) put(key)
+          // What waits to be saved can still replace the value that is shown.
+          if (draft && !pending && same(draft.value, saved)) put(key)
           else void commit(key)
         },
       }

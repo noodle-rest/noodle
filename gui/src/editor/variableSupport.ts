@@ -166,7 +166,8 @@ const pathSource =
   (setting?: PathSetting): CompletionSource =>
   ({ state, pos, explicit }) => {
     const typed = state.doc.toString()
-    if (!isPath(typed) || (!typed && !explicit)) return null
+    // In a setting, a `$` or a dot at the start is part of a name.
+    if ((!setting && !isPath(typed)) || (!typed && !explicit)) return null
     return pathCompletions(
       typed,
       pos,

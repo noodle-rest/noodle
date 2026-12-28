@@ -46,6 +46,7 @@ export function focusKind(target: Element): FocusKind {
     return "search"
   if (target.matches(LINES)) return "description"
   if (isTyping(target)) return target.closest(".editor") ? "code" : "text"
+  if (target.closest(".certificates .kv")) return "certificate"
   return target.closest(`${ROW}, ${ITEMS.response}`) ? "row" : "none"
 }
 
@@ -71,9 +72,9 @@ function setText(field: HTMLElement, text: string) {
   field.dispatchEvent(new Event("input", { bubbles: true }))
 }
 
-/** The type of a variable, the list of a check, or the button of a file: also a stop of Tab in its row. */
+/** The type of a variable, the list of a check, or the button of a file or a passphrase: also a stop of Tab in its row. */
 export const TYPE =
-  ".secrets .flip:enabled, .choices .pick:enabled, .browse:enabled"
+  ".secrets .flip:enabled, .choices .pick:enabled, .browse:enabled, .forget"
 
 const isEditable = (field: Element) => !field.matches(":disabled, :read-only")
 const fieldsOf = (row: Element) => all(row, TEXT).filter(isEditable)
@@ -110,6 +111,10 @@ function moveCursor(target: Element) {
   left = text
 }
 
+/** The last row outside a dialog, which a palette over it can still change. */
+let behind: HTMLElement | null = null
+export const rowBehind = () => (behind?.isConnected ? behind : null)
+
 /** The row that is being edited, with its texts from before. */
 let editing: { row: Element; texts: string[] } | null = null
 /** The last row in the sidebar, with the open request or folder at that time. */
@@ -119,6 +124,7 @@ const openRow = () => scope().querySelector('.row[aria-current="true"]')
 
 export function noteFocus(target: Element) {
   moveCursor(target)
+  if (!target.closest("dialog")) behind = target.closest<HTMLElement>(ROW)
   const link = target.closest<HTMLElement>(".row")
   if (link) visited = { row: link, open: openRow() }
   const row = target.closest(ROW)

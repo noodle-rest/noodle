@@ -578,10 +578,6 @@ export function createGlobalLayers(
       { key: keybinds.command_palette, cmd: "app.command-palette" },
       { key: keybinds.env_editor, cmd: "env.editor-open" },
       { key: keybinds.settings_open, cmd: "app.settings-open" },
-      {
-        key: keybinds.collection_settings_open,
-        cmd: "collection.settings-open",
-      },
       { key: keybinds.request_find, cmd: "request.find" },
       { key: keybinds.collection_switcher, cmd: "collection.switcher" },
       ...(keybinds.cookie_jar_open
@@ -589,6 +585,11 @@ export function createGlobalLayers(
         : []),
       { key: keybinds.global_undo_all, cmd: "global.undo-all" },
       { key: keybinds.jump_mode, cmd: "jump.enter" },
+      // Last, so that a key from keybinds.yml goes before this newer default.
+      {
+        key: keybinds.collection_settings_open,
+        cmd: "collection.settings-open",
+      },
     ],
   }
 

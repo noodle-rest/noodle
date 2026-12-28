@@ -8,7 +8,7 @@ test("sends the unsaved request and shows the response", async ({
   const badge = (name: string) =>
     app.response().getByRole("button", { name }).locator("small")
   await expect(badge("Timeline")).toHaveCount(0)
-  await app.url().fill("$base_url/draft")
+  await app.fillUrl("$base_url/draft")
   await app.button("Send").click()
   await expect(app.response().getByRole("status")).toContainText("200 OK")
   await expect(app.response().getByLabel("Response body")).toContainText(
@@ -91,7 +91,7 @@ test("keeps the numbers of the tabs during a send", async ({ app }) => {
   const badges = app.response().locator(".tabs small")
   await expect(badges).toHaveCount(3)
   const before = await badges.allTextContents()
-  await app.url().fill("$base_url/slow")
+  await app.fillUrl("$base_url/slow")
   await app.button("Send").click()
   await expect(app.button("Cancel")).toBeVisible()
   expect(await badges.allTextContents()).toEqual(before)
@@ -102,19 +102,19 @@ test("keeps the numbers of the tabs during a send", async ({ app }) => {
 
 test("cancels a request", async ({ app }) => {
   await app.open("Ping")
-  await app.url().fill("$base_url/slow")
+  await app.fillUrl("$base_url/slow")
   await app.button("Send").click()
   await expect(app.response()).toContainText("Waiting for the response")
   await app.button("Cancel").click()
   await expect(app.response()).toContainText("Request cancelled")
-  await app.url().fill("$base_url/fast")
+  await app.fillUrl("$base_url/fast")
   await app.button("Send again").click()
   await expect(app.response()).toContainText("200 OK")
 })
 
 test("cancels a request with the key that sends it", async ({ app, page }) => {
   await app.open("Ping")
-  await app.url().fill("$base_url/slow")
+  await app.fillUrl("$base_url/slow")
   await page.keyboard.press("Meta+Enter")
   await expect(app.response()).toContainText("Waiting for the response")
   await expect(app.button("Cancel")).toBeVisible()
@@ -134,7 +134,7 @@ test("shows a tip in the tabs that are empty before a send", async ({
     await open(name)
     await expect(tip).toHaveText(/\S/)
   }
-  await app.url().fill("$base_url/slow")
+  await app.fillUrl("$base_url/slow")
   await app.button("Send").click()
   await expect(app.response()).toContainText("Waiting for the response")
   await expect(tip).toHaveCount(0)
@@ -150,7 +150,7 @@ test("explains a failed request in every tab without content", async ({
   app,
 }) => {
   await app.open("Ping")
-  await app.url().fill("$base_url/$missing")
+  await app.fillUrl("$base_url/$missing")
   await app.button("Send").click()
   for (const name of ["Body", "Headers", "Network", "Cookies", "Results"]) {
     await app.response().getByRole("button", { name }).click()
@@ -167,7 +167,7 @@ test("shows how long a request already takes", async ({ app }) => {
     parseFloat((await status.locator("time").textContent())!)
   await app.button("Send").click()
   await expect(status).toContainText("200 OK")
-  await app.url().fill("$base_url/slow")
+  await app.fillUrl("$base_url/slow")
   await app.button("Send").click()
   await expect(status).toContainText("Sending")
   await expect(status).toContainText(/last time \d+ ms/)
@@ -175,7 +175,7 @@ test("shows how long a request already takes", async ({ app }) => {
   await app.button("Cancel").click()
   await expect(status).not.toContainText("Sending")
 
-  await app.url().fill("$base_url/stream/events")
+  await app.fillUrl("$base_url/stream/events")
   await app.button("Send").click()
   await expect(status).toContainText("Receiving")
   await expect.poll(seconds).toBeGreaterThan(0.1)
@@ -185,7 +185,7 @@ test("shows how long a request already takes", async ({ app }) => {
 
 test("sends once while the key is held", async ({ app, page }) => {
   await app.open("Ping")
-  await app.url().fill("$base_url/slow")
+  await app.fillUrl("$base_url/slow")
   await page.keyboard.down("Meta")
   await page.keyboard.down("Enter")
   await expect(app.response()).toContainText("Waiting for the response")
@@ -198,7 +198,7 @@ test("sends once while the key is held", async ({ app, page }) => {
 
 test("shows the steps and events of a redirect", async ({ app, page }) => {
   await app.open("Ping")
-  await app.url().fill("$base_url/moved")
+  await app.fillUrl("$base_url/moved")
   await page.keyboard.press("Meta+Enter")
   await expect(app.response().getByRole("status")).toContainText("200 OK")
   await app.response().getByRole("button", { name: "Network" }).click()
@@ -249,7 +249,7 @@ test("adds the variable that a request misses, with the mouse and the keyboard",
     ["two", () => page.keyboard.press("F3")],
   ] as const
   for (const [name, add] of steps) {
-    await app.url().fill(`$base_url/$${name}`)
+    await app.fillUrl(`$base_url/$${name}`)
     await page.keyboard.press("Meta+Enter")
     await expect(alert).toContainText(`${name} has no value`)
     await expect(alert).toContainText("The URL uses it")
@@ -275,7 +275,7 @@ test("turns on the variable that a request misses", async ({ app, page }) => {
   await app.write(".environments/local.env", `base_url=${app.api}\n#key=ping\n`)
   await page.reload()
   await app.open("Ping")
-  await app.url().fill("$base_url/$key")
+  await app.fillUrl("$base_url/$key")
   await app.button("Send").click()
   await app.button("Add it to local").click()
   await expect(page.getByLabel("Use key")).toBeChecked()
@@ -295,7 +295,7 @@ test("offers to send again after the environment changed", async ({
   )
   await page.reload()
   await app.open("Ping")
-  await app.url().fill("$base_url/$route")
+  await app.fillUrl("$base_url/$route")
   await app.button("Send").click()
   await app.button("Switch environment").click()
   await page.getByRole("option", { name: "other" }).click()
@@ -351,7 +351,7 @@ test("reads the history in a window", async ({ app, page }) => {
   await app.response().getByRole("button", { name: "Timeline" }).click()
   const rows = app.response().getByRole("listitem").getByRole("button")
   for (const [index, path] of ["first", "second", "third"].entries()) {
-    await app.url().fill(`$base_url/${path}`)
+    await app.fillUrl(`$base_url/${path}`)
     await page.keyboard.press("Meta+Enter")
     await expect(rows).toHaveCount(index + 1)
   }
@@ -429,7 +429,7 @@ test("shows what the scripts wrote, in the pane and in the history", async ({
 
 test("shows a send without a response in the timeline", async ({ app }) => {
   await app.open("Ping")
-  await app.url().fill("http://127.0.0.1:1")
+  await app.fillUrl("http://127.0.0.1:1")
   await app.button("Send").click()
   const timeline = app.response().getByRole("button", { name: /^Timeline/ })
   await expect(timeline).toContainText("1")

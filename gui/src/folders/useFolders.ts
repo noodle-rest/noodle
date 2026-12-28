@@ -101,7 +101,7 @@ export function useFolders({
     saving.current.add(key)
     const showSaved = noteSaving()
     try {
-      const file = await call("saveFolder", {
+      const { warning, ...file } = await call("saveFolder", {
         dir,
         folder: draft,
         ...(!overwrite && { version }),
@@ -114,7 +114,7 @@ export function useFolders({
           draft: open.draft === draft ? file.folder : open.draft,
         })),
       )
-      say(`Saved ${file.folder.name}`)
+      say(warning ?? `Saved ${file.folder.name}`)
       await reload()
     } catch (error) {
       // The dialog stays open and shows it.

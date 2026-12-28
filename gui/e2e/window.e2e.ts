@@ -356,7 +356,7 @@ test("types nothing in the URL after the focus left it", async ({
   page,
 }) => {
   await app.open("Ping")
-  await app.url().fill("$base_url/ping")
+  await app.fillUrl("$base_url/ping")
   await app.response().getByRole("button", { name: "Headers" }).click()
   await page.keyboard.press("x")
   await expect(app.url()).toHaveText("$base_url/ping")

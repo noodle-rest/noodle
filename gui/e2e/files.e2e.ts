@@ -6,7 +6,7 @@ import { expect, FILES, test, type App } from "./app"
 /** Sends the open request to one of the files of the server. */
 async function receive(app: App, path: string) {
   await app.open("Ping")
-  await app.url().fill(`$base_url${path}`)
+  await app.fillUrl(`$base_url${path}`)
   await app.button("Send").click()
   await expect(app.response().getByRole("status")).toContainText("200 OK")
 }
@@ -16,7 +16,7 @@ const isDrawn = (app: App) =>
   picture(app).evaluate((img: HTMLImageElement) => img.naturalWidth > 0)
 /** What was copied. The engine lets a page only paste it, not read it. */
 async function pasted(app: App, page: Page) {
-  await app.url().fill("")
+  await app.fillUrl("")
   await page.keyboard.press("Meta+v")
   await expect(app.url()).not.toHaveText("")
   return app.url().innerText()
@@ -58,7 +58,7 @@ test("shows, saves, and copies a picture", async ({ app, page }) => {
   expect(await pasted(app, page)).toContain("Filename: Ping.png")
 
   // The next response has not been saved.
-  await app.url().fill("$base_url/picture")
+  await app.fillUrl("$base_url/picture")
   await app.button("Send").click()
   await expect.poll(() => isDrawn(app)).toBe(true)
   await expect(app.button("Open")).toHaveCount(0)

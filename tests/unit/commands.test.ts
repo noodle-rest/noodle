@@ -1452,6 +1452,7 @@ describe("buildCommandPaletteCommands", () => {
       expect(ids).toContain("runner.stop")
       expect(ids).toContain("collection.runner")
       expect(ids).toContain("env.editor-open")
+      expect(ids).toContain("collection.settings-open")
       for (const id of [
         "request.send",
         "collection.reload",

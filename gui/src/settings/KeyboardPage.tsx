@@ -7,6 +7,7 @@ import {
   ACTION_GROUPS,
   ACTIONS,
   actionNames,
+  actionWithKey,
   keyLabel,
   pressedKey,
   usableKey,
@@ -38,6 +39,7 @@ export function KeyboardPage({
                   key={name}
                   name={name}
                   binding={keys[name][0]}
+                  keys={keys}
                   isChanged={changed[name] !== undefined}
                   write={settings.write}
                 />
@@ -52,11 +54,13 @@ export function KeyboardPage({
 function KeySetting({
   name,
   binding,
+  keys,
   isChanged,
   write,
 }: {
   name: ActionName
   binding?: string
+  keys: Keys
   isChanged: boolean
   write: SettingsState["write"]
 }) {
@@ -78,8 +82,13 @@ function KeySetting({
     event.currentTarget.closest<HTMLElement>(".setting")!.focus()
     if (event.key === "Escape") return
     const key = pressedKey(event.nativeEvent, false)
-    if (key && usableKey(key)) save(key)
-    else setError("This key cannot be used. Add Ctrl or Alt.")
+    if (!key || !usableKey(key))
+      return setError("This key cannot be used. Add Ctrl or Alt.")
+    if (key === binding) return
+    // Noodle knows only where the terminal app uses each key.
+    const other = actionWithKey(key, name, keys)
+    if (other) setError(`Already used by "${ACTIONS[other][1]}"`)
+    else save(key)
   }
   return (
     <Setting label={label} help={error || undefined} warn>

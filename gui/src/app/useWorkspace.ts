@@ -289,7 +289,7 @@ export function useWorkspace(
     saving.current.add(key)
     const showSaved = noteSaving()
     try {
-      const file = await call("save", {
+      const { warning, ...file } = await call("save", {
         dir,
         request: draft,
         ...(!overwrite && { version }),
@@ -302,7 +302,7 @@ export function useWorkspace(
           draft: open.draft === draft ? file.request : open.draft,
         })),
       )
-      setNotice({ text: `Saved ${draft.name}` })
+      setNotice({ text: warning ?? `Saved ${draft.name}` })
       await reload()
     } catch (error) {
       // The dialog stays open and shows it.

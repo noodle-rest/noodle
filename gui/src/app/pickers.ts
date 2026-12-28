@@ -2,7 +2,9 @@ import type { PaletteAction, PaletteItem } from "../components/Palette"
 import { allRequests, parentPath } from "../requests/tree"
 import { applyTheme, themeChoices } from "../theme"
 import { SWITCH_LABELS } from "../response/bodyView"
-import { openActions } from "./actions"
+import { ACTIONS } from "../keyboard/keys"
+import { rowBehind } from "../keyboard/navigation"
+import { appActions, openActions } from "./actions"
 import { searchEditor } from "../editor/CodeEditor"
 import type { AppState, Picker } from "./useAppState"
 
@@ -72,6 +74,11 @@ export function appPickers(app: AppState) {
       ? null
       : document.querySelector<HTMLElement>('[data-pane="request"] .editor')
   const kind = inEditor ? "environment" : folder ? "folder" : "request"
+  const row = activePane === "request" ? rowBehind() : null
+  const canRevert =
+    !!row?.dataset.field ||
+    !!row?.querySelector(".remove:enabled") ||
+    (!!row && !!current && app.requestTab === "Path")
   /** The first command of what is open. */
   const mainItem: PaletteItem | undefined = busy
     ? {
@@ -112,6 +119,18 @@ export function appPickers(app: AppState) {
         shortcut: action && keyFor(action),
         run: () => ask(dialog),
       })),
+    ...(canRevert
+      ? [
+          {
+            label: ACTIONS.browse_delete[1],
+            shortcut: keyFor("browse_delete"),
+            run: () => {
+              row!.focus()
+              appActions(app).run.browse_delete(row!)
+            },
+          },
+        ]
+      : []),
     ...(requestEditor
       ? [
           {

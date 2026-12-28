@@ -1,5 +1,5 @@
 import { X } from "lucide-react"
-import { Fragment, useRef, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import type { ClientCertificateProfile } from "../../../src/schema"
 import { call, type CertificateChange } from "../backend/noodle"
 import { Setting, Switch } from "../components/controls"
@@ -41,21 +41,22 @@ export function CertificatesTab({
   const [removing, setRemoving] = useState<{
     index: number
     shown: ClientCertificateProfile
+    /** What it is by the time that it is removed. */
+    now: () => ClientCertificateProfile | undefined
   }>()
   const run = (action: () => Promise<unknown>) =>
     void write(action).catch(settings.fail)
 
-  // What each one became, for a change that waited while another was saved.
-  const became = useRef(new Map<string, ClientCertificateProfile>())
-  const count = useRef(certificates.length)
-  // The next new one can take the place of one that is gone.
-  if (certificates.length < count.current) became.current.clear()
-  count.current = certificates.length
+  const became = settings.changedCertificates
+  // Not what happened before this list was read: one that looks like an older
+  // one, such as after a change on disk, is another one.
+  const since = useMemo(() => became.current.length, [settings.collection])
   const keyOf = (index: number, shown?: ClientCertificateProfile) =>
-    shown ? JSON.stringify(shown) : `new ${index}`
+    shown ? `${index} ${JSON.stringify(shown)}` : `new ${index}`
   const latest = (index: number, shown?: ClientCertificateProfile) => {
     let now = shown
-    for (let next; (next = became.current.get(keyOf(index, now)));) now = next
+    for (const { from, to } of became.current.slice(since))
+      if (from === keyOf(index, now)) now = to
     return now
   }
   const patch = async (
@@ -72,12 +73,11 @@ export function CertificatesTab({
     const saved = await call("changeCertificate", {
       dir,
       shown: now,
+      place: index,
       change: completes ? { ...change, enabled: true } : change,
       passphrase,
     })
-    if (!saved || JSON.stringify(saved) === JSON.stringify(now)) return
-    became.current.delete(JSON.stringify(saved)) // It is not an older one again.
-    became.current.set(keyOf(index, now), saved)
+    if (saved) became.current.push({ from: keyOf(index, now), to: saved })
   }
 
   /** The last row has none yet. It stays, with the focus, when the first text is saved. */
@@ -118,6 +118,7 @@ export function CertificatesTab({
           setting="file"
           label={label}
           placeholder={label}
+          aria-invalid={!!value.error}
           value={value.value}
           onChange={value.change}
         />
@@ -164,11 +165,15 @@ export function CertificatesTab({
             />
             {shown?.secretId && (
               <button
-                className="icon-button"
+                className="icon-button forget"
                 aria-label="Remove the stored passphrase"
                 title="Remove the stored passphrase"
                 tabIndex={-1}
-                onClick={() => run(() => patch(index, shown, {}, ""))}
+                onClick={({ currentTarget }) => {
+                  // The button goes away.
+                  currentTarget.closest<HTMLElement>(".kv")!.focus()
+                  run(() => patch(index, shown, {}, ""))
+                }}
               >
                 <X size={14} />
               </button>
@@ -180,7 +185,13 @@ export function CertificatesTab({
             title="Remove"
             tabIndex={-1}
             disabled={!shown}
-            onClick={() => setRemoving({ index, shown: shown! })}
+            onClick={() =>
+              setRemoving({
+                index,
+                shown: shown!,
+                now: () => latest(index, shown),
+              })
+            }
           >
             <X size={14} />
           </button>
@@ -242,7 +253,8 @@ export function CertificatesTab({
             await write(() =>
               call("changeCertificate", {
                 dir,
-                shown: latest(removing.index, removing.shown),
+                shown: removing.now(),
+                place: removing.index,
                 change: null,
               }),
             )

@@ -5,7 +5,7 @@ import { expect, test } from "./app"
 test("edits and saves a request with the mouse", async ({ app, page }) => {
   await app.open("Ping")
   await expect(app.url()).toHaveText("$base_url/ping")
-  await app.url().fill("$base_url/pong?page=2")
+  await app.fillUrl("$base_url/pong?page=2")
   await app.choose("Method", "POST", page.getByRole("main"))
   await expect(app.unsaved("Ping")).toBeVisible()
   const save = page
@@ -61,7 +61,7 @@ test("adds a header and turns it off", async ({ app, page }) => {
 
 test("keeps unsaved changes when another request opens", async ({ app }) => {
   await app.open("Ping")
-  await app.url().fill("$base_url/draft")
+  await app.fillUrl("$base_url/draft")
   await app.row("users").click()
   await app.open("List users")
   await expect(app.unsaved("Ping")).toBeVisible()
@@ -75,7 +75,7 @@ test.describe("when the file changed on disk", () => {
 
   test.beforeEach(async ({ app, page }) => {
     await app.open("Ping")
-    await app.url().fill("$base_url/mine")
+    await app.fillUrl("$base_url/mine")
     await app.write("ping.yml", theirs)
     await page.keyboard.press("Meta+s")
     await expect(app.dialog("This request changed on disk")).toBeVisible()
@@ -208,9 +208,9 @@ test("discards the changes of one request, or of all", async ({
 }) => {
   await app.row("users").click()
   await app.open("List users")
-  await app.url().fill("$base_url/a")
+  await app.fillUrl("$base_url/a")
   await app.open("Ping")
-  await app.url().fill("$base_url/b")
+  await app.fillUrl("$base_url/b")
 
   await app.row("Ping").click({ button: "right" })
   await page.getByRole("menuitem", { name: "Discard changes" }).click()
@@ -218,7 +218,7 @@ test("discards the changes of one request, or of all", async ({
   await expect(app.url()).toHaveText("$base_url/ping")
   await expect(app.unsaved("List users")).toBeVisible()
 
-  await app.url().fill("$base_url/c")
+  await app.fillUrl("$base_url/c")
   await app.row("Ping").focus()
   await page.keyboard.press("Meta+z")
   await expect(app.dialog(/Discard all/).getByRole("listitem")).toHaveText([
@@ -239,7 +239,7 @@ test("asks before another collection discards the changes", async ({
     await page.getByRole("option", { name }).click()
   }
   await app.open("Ping")
-  await app.url().fill("$base_url/draft")
+  await app.fillUrl("$base_url/draft")
   await switchTo("blog")
   await page.getByRole("button", { name: "Cancel" }).click()
   await expect(app.url()).toHaveText("$base_url/draft")
@@ -623,7 +623,7 @@ test("edits the extra parameters of OAuth 2.0", async ({ app, page }) => {
 test("shows unsaved changes on a closed folder", async ({ app }) => {
   await app.row("users").click()
   await app.open("List users")
-  await app.url().fill("$base_url/draft")
+  await app.fillUrl("$base_url/draft")
   await expect(app.unsaved("List users")).toBeVisible()
   await expect(app.unsaved("users")).toBeHidden()
   await app.row("users").locator(".arrow").click()

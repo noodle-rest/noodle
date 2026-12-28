@@ -61,6 +61,7 @@ export function PathSetting({
             setting={kind}
             label={label}
             placeholder={placeholder}
+            aria-invalid={!!field.error}
             value={field.value}
             onChange={field.change}
           />

@@ -1261,6 +1261,24 @@ describe("app keymap layers", () => {
     cleanup()
   })
 
+  it.each([
+    "request_find",
+    "collection_switcher",
+    "cookie_jar_open",
+    "global_undo_all",
+    "jump_mode",
+  ] as const)("keeps f6 for %s when keybinds.yml says so", (name) => {
+    const { keymap, host, cleanup } = setup()
+    const { context, calls } = createContext(keymap)
+    context.keybinds = { ...context.keybinds, [name]: "f6" }
+    const disposers = register(context)
+
+    host.press("f6")
+    expect(calls.settingsOpened).toBe(false)
+    disposers.forEach((dispose) => dispose())
+    cleanup()
+  })
+
   it("dispatches a live settings shortcut override instead of the old key", () => {
     const { keymap, host, cleanup } = setup()
     const { context, calls } = createContext(keymap)

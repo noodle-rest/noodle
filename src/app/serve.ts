@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto"
+import { existsSync, readFileSync } from "node:fs"
 import { access, readFile, realpath, rm } from "node:fs/promises"
 import { homedir } from "node:os"
 import {
@@ -303,21 +304,20 @@ const requestPath = (root: string, id: string) => {
   return join(root, `${id}.yml`)
 }
 
-async function readKeybinds(configDir: string) {
+/** At once, so that nothing changes the file between this and a save. */
+function readKeybinds(configDir: string) {
   const file = join(configDir, KEYBINDS_FILE_NAME)
-  const saved = (await exists(file))
-    ? yaml.load(await readFile(file, "utf8"))
-    : {}
+  const saved = existsSync(file) ? yaml.load(readFileSync(file, "utf8")) : {}
   return parseOverrides((saved ?? {}) as Record<string, unknown>)
 }
 
 /** The keys that differ from the terminal app's defaults, or why they cannot be read. */
-async function changedKeybinds(configDir: string): Promise<{
+function changedKeybinds(configDir: string): {
   keybinds: KeybindOverrides
   keybindError?: string
-}> {
+} {
   try {
-    return { keybinds: keybindOverrides(await readKeybinds(configDir)) }
+    return { keybinds: keybindOverrides(readKeybinds(configDir)) }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     return { keybinds: {}, keybindError: `${KEYBINDS_FILE_NAME}: ${reason}` }
@@ -422,17 +422,24 @@ async function withRequestLock<T>(root: string, change: () => Promise<T>) {
   }
 }
 
-/** In order, because each change writes all of settings.yml. Also locks requests, which can be hooks. */
+/**
+ * In order, because each change writes all of settings.yml. Also locks requests,
+ * which can be hooks. Returns what is saved, before another process changes it.
+ */
 const changeSettings = (
   root: string,
   change: (settings: CollectionSettings) => CollectionSettings,
-  secrets: SecretMutation[] = [],
+  /** What changes in the vault. It can still refuse the change. */
+  secrets: (settings: CollectionSettings) => SecretMutation[] = () => [],
 ) =>
-  withRequestLock(root, () =>
-    applySettingsSecretTransaction(secrets, async () =>
-      saveSettings(root, change(await loadSettings(root))),
-    ),
-  )
+  withRequestLock(root, async () => {
+    await applySettingsSecretTransaction(
+      secrets(await loadSettings(root)),
+      // Again, because the first secret gives the collection its ID.
+      async () => saveSettings(root, change(await loadSettings(root))),
+    )
+    return loadSettings(root)
+  })
 
 /** Refuses a broken file, which loadConfig reads as empty: saving that would lose it. */
 async function changeConfig(
@@ -607,10 +614,16 @@ export function createServer(
   /** Before a save, when the settings ask for it. What cannot be formatted stays as it is. */
   const formatted = async <T extends Parameters<typeof formatCodeFields>[0]>(
     fields: T,
-  ): Promise<T> =>
-    loadConfig(configDir).format_on_save
-      ? (await formatCodeFields(fields, scripts)).fields
-      : fields
+  ): Promise<{ fields: T; warning?: string }> => {
+    if (!loadConfig(configDir).format_on_save) return { fields }
+    const { fields: next, failed } = await formatCodeFields(fields, scripts)
+    return {
+      fields: next,
+      warning: failed
+        ? "Saved, but the scripts could not be formatted"
+        : undefined,
+    }
+  }
 
   async function send(
     params: { dir: string; request: Request; environment?: string },
@@ -685,6 +698,7 @@ export function createServer(
         settings,
         false,
         systemProxy,
+        configDir,
       )
       const tlsPolicy = await tlsPolicyFor(root, settings, false)
       cookieAccess = await cookieJarFor(root, settings, configDir)
@@ -814,7 +828,7 @@ export function createServer(
         confirm_undo_all: config.confirm_undo_all,
         format_on_save: config.format_on_save ?? false,
         gui_shortcuts: config.gui_shortcuts ?? true,
-        ...(await changedKeybinds(configDir)),
+        ...changedKeybinds(configDir),
         collections: await Promise.all(
           collections.map(async (path) => ({
             path,
@@ -893,7 +907,7 @@ export function createServer(
         Object.entries(rest).map(([name, value]) => [name, value ?? undefined]),
       )
       const before = await loadSettings(root)
-      const change = await formatted(fields)
+      const { fields: change, warning } = await formatted(fields)
       await changeSettings(
         root,
         (settings) => ({
@@ -913,9 +927,10 @@ export function createServer(
             },
           }),
         }),
-        "proxy" in change && losesLogin(change.proxy, before.proxy)
-          ? noProxyLogin(root)
-          : [],
+        ({ proxy }) =>
+          "proxy" in change && losesLogin(change.proxy, proxy)
+            ? noProxyLogin(root)
+            : [],
       )
       const limitOf = ({ timelineMaxEntries }: CollectionFields) =>
         timelineMaxEntries ?? DEFAULT_TIMELINE_MAX_ENTRIES
@@ -923,10 +938,10 @@ export function createServer(
         !("timelineMaxEntries" in change) ||
         limitOf(change) >= limitOf(before)
       )
-        return {}
+        return { warning }
       // The setting is saved, so this must not look like a failed save.
       return pruneTimeline(root, limitOf(change)).then(
-        () => ({}),
+        () => ({ warning }),
         () => ({
           warning: "Saved, but some older history could not be removed",
         }),
@@ -944,26 +959,28 @@ export function createServer(
     }) {
       const root = params.dir && (await requireCollectionRoot(params.dir))
       const { username, password } = params
-      const { proxy } = root ? await loadSettings(root) : loadConfig(configDir)
-      if (proxy?.mode !== "custom") throw new Error("Enter the proxy URL first")
-      if (username !== undefined ? !username : !proxy.auth)
-        throw new Error("Enter a username")
-      const secrets = [
-        ...(username ? [proxySecret(root, "proxy:username", username)] : []),
-        // A new login never gets a password that an older one left behind.
-        ...(password !== undefined || !proxy.auth
-          ? [proxySecret(root, "proxy:password", password)]
-          : []),
-      ]
+      const secrets = ({ proxy }: { proxy?: AnyProxy }) => {
+        if (proxy?.mode !== "custom")
+          throw new Error("Enter the proxy URL first")
+        if (username !== undefined ? !username : !proxy.auth)
+          throw new Error("Enter a username")
+        return [
+          ...(username ? [proxySecret(root, "proxy:username", username)] : []),
+          // A new login never gets a password that an older one left behind.
+          ...(password !== undefined || !proxy.auth
+            ? [proxySecret(root, "proxy:password", password)]
+            : []),
+        ]
+      }
       const login = <T extends AnyProxy>(proxy: T): T =>
         proxy?.mode === "custom" ? { ...proxy, auth: true } : proxy
       if (root)
-        return changeSettings(
+        return void (await changeSettings(
           root,
           (settings) => ({ ...settings, proxy: login(settings.proxy) }),
           secrets,
-        )
-      await applySettingsSecretTransaction(secrets, () =>
+        ))
+      await applySettingsSecretTransaction(secrets(loadConfig(configDir)), () =>
         changeConfig(configDir, (config) => ({
           ...config,
           proxy: login(config.proxy),
@@ -976,11 +993,11 @@ export function createServer(
       const logout = <T extends AnyProxy>(proxy: T): T =>
         proxy?.mode === "custom" ? { ...proxy, auth: undefined } : proxy
       if (root)
-        return changeSettings(
+        return void (await changeSettings(
           root,
           (settings) => ({ ...settings, proxy: logout(settings.proxy) }),
-          noProxyLogin(root),
-        )
+          () => noProxyLogin(root),
+        ))
       await applySettingsSecretTransaction(noProxyLogin(), () =>
         changeConfig(configDir, (config) => ({
           ...config,
@@ -997,6 +1014,8 @@ export function createServer(
       dir: string
       /** As the window shows it, because its place in the list can have changed. */
       shown?: ClientCertificateProfile
+      /** Its place there, which only tells apart those that are the same. */
+      place?: number
       change: CertificateChange | null
       passphrase?: string
     }) {
@@ -1006,12 +1025,14 @@ export function createServer(
         const list = tls?.clientCertificates ?? []
         if (!shown) return list.length
         const text = JSON.stringify(shown)
-        const place = list.findIndex((it) => JSON.stringify(it) === text)
+        const isShown = (it?: ClientCertificateProfile) =>
+          JSON.stringify(it) === text
+        const { place: at = -1 } = params
+        const place = isShown(list[at]) ? at : list.findIndex(isShown)
         if (place < 0)
           throw new Error("The certificates changed on disk. Try again.")
         return place
       }
-      placeIn(await loadSettings(root)) // Before the vault changes.
       const value = change === null ? "" : params.passphrase
       const id = shown?.secretId ?? (value ? randomUUID() : undefined)
       const next =
@@ -1028,21 +1049,27 @@ export function createServer(
           secretId: value === "" ? undefined : id,
         })
       let place = 0
-      await changeSettings(
+      let count = 0
+      const { tls } = await changeSettings(
         root,
         (settings) => {
           place = placeIn(settings)
           const list = [...(settings.tls?.clientCertificates ?? [])]
           list.splice(place, 1, ...(next ? [next] : []))
+          count = list.length
           return {
             ...settings,
             tls: { ...settings.tls, clientCertificates: list },
           }
         },
-        id && value !== undefined ? [passphrase(root, id, value)] : [],
+        (settings) => {
+          placeIn(settings) // Before the vault changes.
+          return id && value !== undefined ? [passphrase(root, id, value)] : []
+        },
       )
-      if (!next) return
-      return (await loadSettings(root)).tls?.clientCertificates?.[place]
+      const saved = tls?.clientCertificates ?? []
+      // One without any text is not saved, and another one has its place.
+      return next && saved.length === count ? saved[place] : undefined
     },
 
     /** Gives an action another key, or its default one again without a key. */
@@ -1051,7 +1078,7 @@ export function createServer(
       if (!Object.hasOwn(Definitions, name) || Definitions[name].fixed)
         throw new Error("This key cannot be changed")
       const key = params.key ?? Definitions[name].default
-      const keybinds = await readKeybinds(configDir)
+      const keybinds = readKeybinds(configDir)
       if (params.key !== undefined) {
         const parts = key.split("+")
         const last = parts.pop()!
@@ -1066,11 +1093,12 @@ export function createServer(
           hyper: false,
         })
         if (known !== key) throw new Error("This key cannot be used")
-        const other = findKeybindConflict(name, key, keybinds)
-        if (other)
-          throw new Error(`Already used by "${Definitions[other].description}"`)
       }
-      saveKeybinds(configDir, { ...keybinds, [name]: key })
+      // Another action can have the default key by now.
+      const other = key && findKeybindConflict(name, key, keybinds)
+      if (other)
+        throw new Error(`Already used by "${Definitions[other].description}"`)
+      saveKeybinds(configDir, parseOverrides({ ...keybinds, [name]: key }))
     },
 
     /** Adds a collection to the list that both apps show. */
@@ -1491,13 +1519,13 @@ export function createServer(
       const root = await requireCollectionRoot(params.dir)
       const { version } = params
       validateId(params.request.id)
-      const request = await formatted(params.request)
+      const { fields: request, warning } = await formatted(params.request)
       // Reject a draft that Noodle could not read back.
       lang.parseRequest(request.id, lang.serializeRequest(request))
       return withRequestLock(root, async () => {
         await assertUnchanged(root, request.id, version)
         await saveRequest(root, request)
-        return readRequest(root, request.id)
+        return { ...(await readRequest(root, request.id)), warning }
       })
     },
 
@@ -1555,7 +1583,8 @@ export function createServer(
       version?: string
     }) {
       const root = await requireCollectionRoot(params.dir)
-      const { headers, auth, ...fields } = await formatted(params.folder)
+      const { fields: saved, warning } = await formatted(params.folder)
+      const { headers, auth, ...fields } = saved
       const { path } = fields
       const name = fields.name.trim()
       if (!name) throw new Error("Enter a name for the folder")
@@ -1575,7 +1604,7 @@ export function createServer(
             throw new ServeError("The folder changed on disk.", "conflict")
         }
         await saveFolder(root, folder)
-        return readFolder(root, path)
+        return { ...(await readFolder(root, path)), warning }
       })
     },
 
