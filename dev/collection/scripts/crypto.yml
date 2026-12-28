@@ -3,21 +3,23 @@ description: Uses the SHA-256, HMAC, and random byte helpers, and checks the len
 method: GET
 url: $base_url/echo
 timeout: 5000
+followRedirects: true
+maxRedirects: 5
 body_type: none
-auth:
-  type: none
+scripts:
+  pre: |2-
+    noodle.request.headers.set("X-Digest", noodle.crypto.sha256("Noodle", "hex"));
+    noodle.run.set("randomBytes", noodle.crypto.randomBytes(16, "hex"));
+    noodle.run.set("hmac", noodle.crypto.hmacSha256("local", "Noodle", "hex"));
 assert:
   - expression: status
     operator: equals
     value: 200
-scripts:
-  pre: >-
-    noodle.request.headers.set("X-Digest", noodle.crypto.sha256("Noodle",
-    "hex")); noodle.run.set("randomBytes", noodle.crypto.randomBytes(16,
-    "hex")); noodle.run.set("hmac", noodle.crypto.hmacSha256("local", "Noodle",
-    "hex"))
-tests: >-
+tests: |2-
   test("crypto helpers return bounded values", () => {
-  expect(noodle.request.headers.get("X-Digest")).toHaveLength(64);
-  expect(noodle.run.get("randomBytes")).toHaveLength(32);
-  expect(noodle.run.get("hmac")).toHaveLength(64) })
+    expect(noodle.request.headers.get("X-Digest")).toHaveLength(64);
+    expect(noodle.run.get("randomBytes")).toHaveLength(32);
+    expect(noodle.run.get("hmac")).toHaveLength(64);
+  });
+auth:
+  type: none
