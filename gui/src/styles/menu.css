@@ -246,6 +246,29 @@
   border-radius: 7px;
   box-shadow: 0 12px 32px rgb(0 0 0 / 40%);
 }
+/* The name of a button, and its key. */
+.tooltip {
+  inset: auto;
+  /* Else it wraps near the right edge, where it was before. */
+  width: max-content;
+  max-width: min(420px, 100vw - 12px);
+  margin: 0;
+  padding: 4px 9px;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--pop);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 35%);
+  font-size: 12.5px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.tooltip > kbd {
+  margin-left: 9px;
+}
 :root .value.note {
   color: var(--muted);
 }

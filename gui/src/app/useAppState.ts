@@ -94,13 +94,13 @@ export function useAppState(initial: Settings) {
   } = workspace
   const { theme, layout, keybinds, keybindError } = settings
   const keys = appKeys(keybinds)
+  const labelOf = (name: ActionName) => keys[name][0] && keyLabel(keys[name][0])
   /** The shortcut of an action as text, unless it has none or the settings hide them. */
   const keyFor = (name: ActionName) =>
-    settings.gui_shortcuts && keys[name][0]
-      ? keyLabel(keys[name][0])
-      : undefined
+    settings.gui_shortcuts ? labelOf(name) : undefined
+  /** For a title. Its tooltip shows the key only while the settings hide the others. */
   const withKey = (label: string, name: ActionName) =>
-    [label, keyFor(name)].filter(Boolean).join("  ")
+    [label, labelOf(name)].filter(Boolean).join("  ")
   const [dismissed, setDismissed] = useState<string>()
   // Stays while requests open and close, until it is read or the file is fixed.
   const shownNotice =
@@ -422,7 +422,7 @@ export function useAppState(initial: Settings) {
         : workspace.updateOpen(requestYaml.type(current!, text)),
     toggle: toggleYaml,
     label: openItem?.inYaml ? "Close YAML" : "Edit YAML",
-    shortcut: keyFor("request_edit_yaml"),
+    shortcut: labelOf("request_edit_yaml"),
   }
 
   const inDocs =

@@ -1,5 +1,5 @@
-import { WandSparkles } from "lucide-react"
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { FormatButton } from "../components/FormatButton"
 import { createResponseExpressionCompleter } from "../../../src/response"
 import type { YamlFileKind } from "../../../src/ui/editor/yamlValidation"
 import { call, type SendResult } from "../backend/noodle"
@@ -85,18 +85,7 @@ export function YamlEditor({
             {yaml.problem ?? refused?.reason}
           </p>
         )}
-        <button
-          type="button"
-          className="icon-button"
-          data-action="format"
-          aria-label="Format"
-          title="Format"
-          onClick={({ currentTarget }) =>
-            void format(currentTarget.closest<HTMLElement>(".pane")!)
-          }
-        >
-          <WandSparkles size={13} />
-        </button>
+        <FormatButton onFormat={(pane) => void format(pane)} />
       </div>
     </>
   )

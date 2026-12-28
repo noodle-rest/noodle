@@ -1,5 +1,5 @@
-import { WandSparkles } from "lucide-react"
 import { useEffect, useState } from "react"
+import { FormatButton } from "../components/FormatButton"
 import type { BodyType, FormEntry, Request } from "../../../src/schema"
 import { formatJsonCode } from "../../../src/ui/editor/codeFormatting"
 import { call } from "../backend/noodle"
@@ -128,19 +128,13 @@ export function BodyTab({
           onChange={(bodyType) => edit({ bodyType })}
         />
         {type === "json" && (
-          <button
-            className="icon-button"
-            data-action="format"
-            aria-label="Format"
-            title="Format"
-            onClick={({ currentTarget }) => {
+          <FormatButton
+            onFormat={(pane) => {
               const edits = formatJsonCode(body)
-              if (edits) editCode(currentTarget.closest(".pane")!, edits)
+              if (edits) editCode(pane, edits)
               else setFormatError(true)
             }}
-          >
-            <WandSparkles size={13} />
-          </button>
+          />
         )}
       </div>
     </>

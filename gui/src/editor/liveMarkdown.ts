@@ -206,7 +206,7 @@ function live(state: EditorState, focused: boolean): Live {
           Decoration.mark({
             class: INLINE[name],
             attributes: url
-              ? { title: doc.sliceString(url.from, url.to) }
+              ? { "data-tip": doc.sliceString(url.from, url.to) }
               : undefined,
           }),
           text.from,

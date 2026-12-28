@@ -297,7 +297,7 @@ async function valueDetails(
 export const variableMark = (className: string, missing?: boolean) =>
   Decoration.mark({
     class: missing ? `${className} missing` : className,
-    ...(missing && { attributes: { title: "Not defined or not valid" } }),
+    ...(missing && { attributes: { "data-tip": "Not defined or not valid" } }),
   })
 
 /** Shows the variables of a text as badges. */

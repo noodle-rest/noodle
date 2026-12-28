@@ -128,7 +128,7 @@ test("shows the signs only at the cursor", async ({ app, page }) => {
   await expect(shown.locator(".md-bold")).toHaveText("one")
   await expect(shown.locator("td")).toHaveText(["1", "2"])
   await expect(shown.locator(".md-link").first()).toHaveAttribute(
-    "title",
+    "data-tip",
     "https://example.com",
   )
   await expect(shown).not.toContainText("**")

@@ -4,11 +4,13 @@ import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import { App } from "./app/App"
 import { keepSelectionInText } from "./app/textSelection"
+import { showTooltips } from "./app/tooltips"
 import { call } from "./backend/noodle"
 import "./styles/index.css"
 import { applyTheme } from "./theme"
 
 keepSelectionInText()
+showTooltips()
 const root = createRoot(document.getElementById("root")!)
 try {
   const settings = await call("settings", undefined)
