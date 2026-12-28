@@ -247,7 +247,7 @@ small:has(> .s5) {
   }
 }
 /* In the place of the tabs. */
-.yaml-file {
+.instead {
   min-width: 0;
   padding: 0 4px;
   overflow: hidden;

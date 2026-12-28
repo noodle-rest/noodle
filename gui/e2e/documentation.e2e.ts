@@ -33,23 +33,27 @@ async function choose(app: App, name: string) {
   await expect(text(app)).toBeFocused()
 }
 
-/** Opens the tab, which is hidden while it is empty, from its menu. */
-async function add(app: App, region: string) {
-  await expect(tab(app, region)).toBeHidden()
-  await app.page
+const more = ({ page }: App, region: string) =>
+  page
     .getByRole("region", { name: region })
     .getByRole("button", { name: "More" })
-    .click()
+
+/** Opens it with the menu; it is never a tab. */
+async function open(app: App, region: string) {
+  await more(app, region).click()
   await app.page.getByRole("menuitem", { name: "Documentation" }).click()
-  await expect(tab(app, region)).toHaveAttribute("aria-pressed", "true")
+  await expect(text(app)).toBeVisible()
+  await expect(more(app, region)).toBeHidden()
+  await expect(tab(app, region)).toBeHidden()
 }
 
-test("documents a request, which hides the tab while it is empty", async ({
-  app,
-  page,
-}) => {
+test("documents a request in the place of its tabs", async ({ app, page }) => {
   await app.open("Ping")
-  await add(app, "Request")
+  const shown = (name: string) =>
+    app.request().getByRole("button", { name, exact: true })
+  await shown("Auth").click()
+  await open(app, "Request")
+  await expect(shown("Auth")).toBeHidden()
   await text(app).click()
   await page.keyboard.type("# Health\n- one\ntwo")
   // The list goes on by itself, and the signs are away from the cursor.
@@ -59,20 +63,57 @@ test("documents a request, which hides the tab while it is empty", async ({
   await expect
     .poll(() => app.read("ping.yml"))
     .toContain("description: |-\n  # Health\n  - one\n  - two\n")
-  await page.reload()
-  await expect(tab(app, "Request")).toBeVisible()
+  // It goes back to the tab from before, and the menu says that there is a text.
+  await app.button("Close documentation").click()
+  await expect(text(app)).toBeHidden()
+  await expect(shown("Auth")).toHaveAttribute("aria-pressed", "true")
+  await more(app, "Request").click()
+  await expect(page.getByRole("menuitem").getByLabel("Not empty")).toBeVisible()
+  await page.keyboard.press("Escape")
 
-  // Without its text, the next session does not have the tab.
+  // With the keyboard: its letter, and the command palette.
   await page.keyboard.press("g")
   await page.keyboard.press("w")
+  await expect(app.request().locator(".toolbar")).toBeFocused()
+  await page.keyboard.press("g")
+  await page.keyboard.press("w")
+  await expect(shown("Auth")).toHaveAttribute("aria-pressed", "true")
+  // The arrows reach the button that closes it.
+  await page.keyboard.press("g")
+  await page.keyboard.press("w")
+  await expect(app.request().locator(".toolbar")).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await expect(app.button("Close documentation")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(shown("Auth")).toHaveAttribute("aria-pressed", "true")
+  // Escape closes it from its text too.
+  await page.keyboard.press("g")
+  await page.keyboard.press("w")
+  await page.keyboard.press("Enter")
+  await expect(text(app)).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(shown("Auth")).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("Meta+p")
+  await page.keyboard.type("documentation")
+  await page.keyboard.press("Enter")
+  await expect(text(app)).toBeVisible()
+
+  // The YAML goes over it.
+  await page.keyboard.press("Meta+Alt+e")
+  await expect(text(app)).toBeHidden()
+  await page.keyboard.press("Meta+Alt+e")
+  await expect(text(app)).toBeVisible()
+
+  // The next session opens it again, but not without its text.
+  await page.reload()
   await text(app).click()
   await page.keyboard.press("Meta+a")
   await page.keyboard.press("Backspace")
   await page.keyboard.press("Meta+s")
   await expect.poll(() => app.read("ping.yml")).not.toContain("description")
   await page.reload()
-  await expect(app.request()).toBeVisible()
-  await expect(tab(app, "Request")).toBeHidden()
+  await expect(shown("Headers")).toHaveAttribute("aria-pressed", "true")
+  await expect(text(app)).toBeHidden()
 })
 
 test("shows the signs only at the cursor", async ({ app, page }) => {
@@ -81,7 +122,7 @@ test("shows the signs only at the cursor", async ({ app, page }) => {
     `description: ${JSON.stringify(TEXT.trim())}\n`,
   )
   await app.open("users")
-  await tab(app, "Folder").click()
+  await open(app, "Folder")
   const shown = text(app)
   await expect(shown.locator(".md-h1")).toHaveText("People")
   await expect(shown.locator(".md-bold")).toHaveText("one")
@@ -115,7 +156,7 @@ test("shows the signs only at the cursor", async ({ app, page }) => {
 
 test("formats with the buttons and the keys", async ({ app, page }) => {
   await app.open("Ping")
-  await add(app, "Request")
+  await open(app, "Request")
   // Its buttons have the focus; Enter goes to the text.
   await expect(app.request().locator(".toolbar")).toBeFocused()
   await page.keyboard.press("Enter")
@@ -133,7 +174,7 @@ test("formats with the buttons and the keys", async ({ app, page }) => {
   await app.button("Bulleted list").click()
   await app.button("Heading").click()
   await expect(text(app).locator(".md-h1")).toHaveText("# one *two*")
-  await page.keyboard.press("Escape")
+  await page.keyboard.press("Shift+Tab")
   await expect(app.request().locator(".toolbar")).toBeFocused()
   await page.keyboard.press("Meta+s")
   await expect
@@ -169,7 +210,7 @@ test("formats from the command palette, for the keyboard", async ({
   page,
 }) => {
   await app.open("Ping")
-  await add(app, "Request")
+  await open(app, "Request")
   await text(app).click()
   await page.keyboard.type("one two")
   await page.keyboard.press("Shift+Alt+ArrowLeft")

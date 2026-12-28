@@ -10,6 +10,7 @@ import {
 } from "../backend/noodle"
 import { useCopied } from "../components/useCopied"
 import { searchEditor } from "../editor/CodeEditor"
+import type { DocumentationView } from "../editor/paneMenu"
 import type { YamlView } from "../editor/YamlEditor"
 import { folderYaml } from "../folders/useFolders"
 import { colorOf } from "../environments/colors"
@@ -18,6 +19,7 @@ import type { FocusKind } from "../keyboard/footer"
 import { appKeys, keyLabel, type ActionName } from "../keyboard/keys"
 import { enterPane, type Pane } from "../keyboard/navigation"
 import { getVisibleRequestTabs } from "../../../src/ui/requestTabContent"
+import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
 import { allRequests } from "../requests/tree"
 import {
   REQUEST_TAB_KINDS,
@@ -125,12 +127,19 @@ export function useAppState(initial: Settings) {
     "headers",
     revealed[key],
   )
-  const requestTabs = REQUEST_TABS.filter((tab) =>
+  const usedTabs = REQUEST_TABS.filter((tab) =>
     visible.includes(REQUEST_TAB_KINDS[tab]),
   )
   const requestTab =
-    requestTabs.find((tab) => REQUEST_TAB_KINDS[tab] === openTabs.requestTab) ??
+    usedTabs.find((tab) => REQUEST_TAB_KINDS[tab] === openTabs.requestTab) ??
     "Headers"
+  const inPath =
+    requestTab === "Path" ||
+    syncPathParamsWithUrl([], current?.draft.url ?? "").length > 0
+  // The documentation opens from the menu, like the YAML.
+  const requestTabs = usedTabs.filter(
+    (tab) => tab !== "Documentation" && (tab !== "Path" || inPath),
+  )
   const reveal = (tab: RequestTab) =>
     setRevealed((all) => {
       const kind = REQUEST_TAB_KINDS[tab]
@@ -416,6 +425,37 @@ export function useAppState(initial: Settings) {
     shortcut: keyFor("request_edit_yaml"),
   }
 
+  const inDocs =
+    (folder ? folders.tab : REQUEST_TAB_KINDS[requestTab]) === "documentation"
+  /** The tab that the documentation took the place of. */
+  const beforeDocs = useRef<Record<string, () => void>>({})
+  const docs: DocumentationView = {
+    isOpen: inDocs && !yaml.isOpen,
+    filled: !!openItem?.draft.description?.trim(),
+    label: inDocs && !yaml.isOpen ? "Close documentation" : "Documentation",
+    toggle: () => {
+      if (!openItem || yaml.isOpen) return
+      const at = folder ? `${dir}\n${folder.folder.path}/` : key
+      const { tab } = folders
+      flushSync(() => {
+        if (inDocs) {
+          const back = beforeDocs.current[at]
+          if (back) back()
+          else if (folder) folders.openTab("meta")
+          else openRequestTab("Headers")
+        } else {
+          beforeDocs.current[at] = () =>
+            folder ? folders.openTab(tab) : openRequestTab(requestTab)
+          if (folder) folders.openTab("documentation")
+          else openRequestTab("Documentation")
+        }
+        if (full === "response") setFull(null)
+      })
+      // After its menu, which gives the focus back to its button.
+      queueMicrotask(() => enterPane("request"))
+    },
+  }
+
   const openEditor = () => {
     if (!collection) return
     if (!inEditor) flushSync(environments.open)
@@ -537,6 +577,7 @@ export function useAppState(initial: Settings) {
     bodyText,
     searchPane,
     yaml,
+    docs,
     showYaml,
     openEditor,
     openVariable,

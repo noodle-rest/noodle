@@ -49,6 +49,7 @@ export function Content({ app }: { app: AppState }) {
     busy,
     requestIds,
     yaml,
+    docs,
   } = app
   return (
     <>
@@ -60,7 +61,7 @@ export function Content({ app }: { app: AppState }) {
       ) : folder ? (
         <FolderPane
           key={folder.folder.path}
-          {...{ folders, dir, variables, requestIds, yaml }}
+          {...{ folders, dir, variables, requestIds, yaml, docs }}
           activity={{
             dir,
             environment,
@@ -105,6 +106,7 @@ export function Content({ app }: { app: AppState }) {
               saved={current.request}
               edit={edit}
               yaml={yaml}
+              docs={docs}
               dir={dir}
               environment={environment}
               variables={variables}

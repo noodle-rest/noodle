@@ -990,3 +990,21 @@ test("keeps what is typed before the last change is on the screen", async ({
   await expect(app.unsaved("Ping")).toBeVisible()
   await expect(body).toHaveText("123")
 })
+
+test("shows the Path tab only for a URL with a path parameter", async ({
+  app,
+}) => {
+  await app.open("Ping")
+  const path = app.request().getByRole("button", { name: /^Path/ })
+  await expect(
+    app.request().getByRole("button", { name: "Auth" }),
+  ).toBeVisible()
+  await expect(path).toBeHidden()
+  await app.fillUrl("$base_url/:id")
+  await path.click()
+  // It does not close under the user.
+  await app.fillUrl("$base_url/ping")
+  await expect(path).toHaveAttribute("aria-pressed", "true")
+  await app.request().getByRole("button", { name: "Headers" }).click()
+  await expect(path).toBeHidden()
+})

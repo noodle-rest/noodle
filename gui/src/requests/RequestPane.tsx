@@ -1,5 +1,4 @@
 import {
-  BookText,
   CircleCheck,
   FileInput,
   FileOutput,
@@ -14,7 +13,8 @@ import type { SendResult, TabPrefs } from "../backend/noodle"
 import { headersToRows, rowsToHeaders } from "../components/rows"
 import { RowsEditor } from "../components/RowsEditor"
 import { Filled, Tabs } from "../components/Tabs"
-import { YamlEditor, yamlMenu, type YamlView } from "../editor/YamlEditor"
+import { paneMenu, type DocumentationView } from "../editor/paneMenu"
+import { YamlEditor, type YamlView } from "../editor/YamlEditor"
 import { AuthTab } from "./AuthTab"
 import { BodyTab } from "./BodyTab"
 import { AssertTab, CaptureTab } from "./CheckTabs"
@@ -44,7 +44,6 @@ const OPTIONAL_TABS = [
   ["Pre Script", FileInput],
   ["Post Script", FileOutput],
   ["Tests", FlaskConical],
-  ["Documentation", BookText],
 ] as const
 /** The names of the tabs in the terminal app, which reopens them too. */
 export const REQUEST_TAB_KINDS: Record<RequestTab, TabPrefs["requestTab"]> = {
@@ -84,6 +83,7 @@ export function RequestPane({
   saved,
   edit,
   yaml,
+  docs,
   tab,
   tabs,
   onTab,
@@ -100,6 +100,7 @@ export function RequestPane({
   saved: Request
   edit: Edit
   yaml: YamlView
+  docs: DocumentationView
   tab: RequestTab
   /** The tabs in view. */
   tabs: RequestTab[]
@@ -133,8 +134,7 @@ export function RequestPane({
         tabs={tabs}
         more={{
           tabs: OPTIONAL_TABS,
-          jump: "o",
-          ...yamlMenu(yaml),
+          ...paneMenu(yaml, docs),
         }}
         jumps={REQUEST_JUMPS}
         value={tab}
@@ -154,7 +154,6 @@ export function RequestPane({
           "Pre Script": content.preScript && <Filled />,
           "Post Script": content.postScript && <Filled />,
           Tests: content.tests && <Filled />,
-          Documentation: content.documentation && <Filled />,
           Settings: content.settings && <Filled />,
         }}
       />

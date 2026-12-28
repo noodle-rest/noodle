@@ -1,4 +1,4 @@
-import { BookText, FileInput, FileOutput, FlaskConical } from "lucide-react"
+import { FileInput, FileOutput, FlaskConical } from "lucide-react"
 import type { ScriptFields } from "../../../src/schema"
 import { scriptPhase, scriptText } from "../../../src/scriptAuthoring"
 import type { FolderFieldKind } from "../../../src/ui/editMode"
@@ -6,7 +6,8 @@ import { headersToRows, rowsToHeaders } from "../components/rows"
 import { RowsEditor } from "../components/RowsEditor"
 import { Setting } from "../components/controls"
 import { Filled, Tabs } from "../components/Tabs"
-import { YamlEditor, yamlMenu, type YamlView } from "../editor/YamlEditor"
+import { paneMenu, type DocumentationView } from "../editor/paneMenu"
+import { YamlEditor, type YamlView } from "../editor/YamlEditor"
 import { AuthTab } from "../requests/AuthTab"
 import { ScriptTab } from "../requests/ScriptTab"
 import { DocumentationTab } from "../requests/DocumentationTab"
@@ -40,7 +41,6 @@ const OPTIONAL_TABS = [
   ["Pre Script", FileInput],
   ["Post Script", FileOutput],
   ["Tests", FlaskConical],
-  ["Documentation", BookText],
 ] as const
 
 export const folderTab = ({ tab }: Pick<Folders, "tab">): FolderTab =>
@@ -56,6 +56,7 @@ export function FolderPane({
   requestIds,
   activity,
   yaml,
+  docs,
 }: {
   folders: Folders
   dir: string
@@ -64,6 +65,7 @@ export function FolderPane({
   requestIds: string[]
   activity: ActivityProps
   yaml: YamlView
+  docs: DocumentationView
 }) {
   const { edit, openTab, tabs } = folders
   const { draft, folder } = folders.current!
@@ -77,13 +79,14 @@ export function FolderPane({
       tabIndex={-1}
     >
       <Tabs
-        tabs={FOLDER_TABS.filter((name) =>
-          tabs.includes(FOLDER_TAB_KINDS[name]),
+        tabs={FOLDER_TABS.filter(
+          (name) =>
+            // It opens from the menu, like the YAML.
+            name !== "Documentation" && tabs.includes(FOLDER_TAB_KINDS[name]),
         )}
         more={{
           tabs: OPTIONAL_TABS,
-          jump: "o",
-          ...yamlMenu(yaml),
+          ...paneMenu(yaml, docs),
         }}
         jumps={FOLDER_JUMPS}
         value={tab}
@@ -96,7 +99,6 @@ export function FolderPane({
           "Pre Script": filled(draft, "pre"),
           "Post Script": filled(draft, "post"),
           Tests: filled(draft, "tests"),
-          Documentation: !!draft.description?.trim() && <Filled />,
         }}
       />
       {yaml.isOpen ? (

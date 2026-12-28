@@ -1,4 +1,4 @@
-import { FileCode, WandSparkles } from "lucide-react"
+import { WandSparkles } from "lucide-react"
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createResponseExpressionCompleter } from "../../../src/response"
 import type { YamlFileKind } from "../../../src/ui/editor/yamlValidation"
@@ -20,22 +20,6 @@ export interface YamlView {
   label: string
   shortcut?: string
 }
-
-/** What the menu of the tabs has for the YAML, whose file shows in their place. */
-export const yamlMenu = ({
-  isOpen,
-  file,
-  label,
-  shortcut,
-  toggle,
-}: YamlView) => ({
-  first: { label, shortcut, icon: FileCode, run: toggle },
-  instead: isOpen ? (
-    <span className="yaml-file mono" title={file}>
-      {file}
-    </span>
-  ) : undefined,
-})
 
 export function YamlEditor({
   kind,

@@ -1,4 +1,5 @@
 import {
+  BookText,
   CodeXml,
   Copy,
   FileCode,
@@ -248,7 +249,8 @@ interface OpenAction {
 
 /** The actions on the open request, folder, or environment, for the menu and the command palette. */
 export function openActions(app: AppState): OpenAction[] {
-  const { environments, inEditor, current, folders, dirty, busy, yaml } = app
+  const { environments, inEditor, current, folders, dirty, busy, yaml, docs } =
+    app
   const discard: OpenAction = {
     label: "Discard changes",
     icon: Undo2,
@@ -262,6 +264,12 @@ export function openActions(app: AppState): OpenAction[] {
     run: yaml.toggle,
     off: !current && !app.folder,
     action: "request_edit_yaml",
+  }
+  const documentation: OpenAction = {
+    label: docs.label,
+    icon: BookText,
+    run: docs.toggle,
+    off: (!current && !app.folder) || yaml.isOpen,
   }
   // Also while it still loads, when the menu opens with it.
   if (!inEditor && folders.path !== null)
@@ -279,6 +287,7 @@ export function openActions(app: AppState): OpenAction[] {
         action: "folder_new",
       },
       editYaml,
+      documentation,
       discard,
       {
         label: "Delete",
@@ -301,6 +310,7 @@ export function openActions(app: AppState): OpenAction[] {
             off: !current || busy || !!yaml.problem,
           } as const,
           editYaml,
+          documentation,
         ]),
     {
       label: "Duplicate",

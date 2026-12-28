@@ -1,4 +1,4 @@
-import { Ellipsis, type LucideIcon } from "lucide-react"
+import { Ellipsis, X, type LucideIcon } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal, flushSync } from "react-dom"
 import { enterPane, type Pane } from "../keyboard/navigation"
@@ -32,12 +32,18 @@ export function Tabs<T extends string>({
   /** The menu at the end. */
   more?: {
     /** Always at the top of it. */
-    first: MenuItem
+    first: MenuItem[]
     /** The tabs that show only when they hold something, which it opens. */
     tabs: readonly (readonly [T, LucideIcon])[]
     jump: string
-    /** Shows in the place of all tabs, which the menu does not open then. */
-    instead?: ReactNode
+    /** Shows in the place of the tabs, with a button that closes it in that of the menu. */
+    instead?: {
+      title: ReactNode
+      /** What the button does, and its key. */
+      label: string
+      shortcut?: string
+      close: () => void
+    }
   }
 }) {
   const [menuAt, setMenuAt] = useState<DOMRect>()
@@ -50,7 +56,7 @@ export function Tabs<T extends string>({
   }, [value])
   return (
     <div className="tabs" ref={list}>
-      {more?.instead ??
+      {more?.instead?.title ??
         tabs.map((tab) => (
           <button
             key={tab}
@@ -67,22 +73,43 @@ export function Tabs<T extends string>({
             {!!badges[tab] && <small>{badges[tab]}</small>}
           </button>
         ))}
-      {more && (
+      {more?.instead ? (
         <button
+          key="close"
           type="button"
-          className="add"
-          aria-label="More"
-          title="More"
-          aria-haspopup="menu"
-          aria-expanded={!!menuAt}
+          className="add close"
+          aria-label={more.instead.label}
+          title={[more.instead.label, more.instead.shortcut]
+            .filter(Boolean)
+            .join("  ")}
           data-jump={more.jump}
-          onClick={({ currentTarget }) => {
-            currentTarget.focus() // Safari's engine does not focus a clicked button.
-            setMenuAt(currentTarget.getBoundingClientRect())
+          onClick={({ currentTarget, detail }) => {
+            // A question before it closes gives the focus back, also to the text after Escape.
+            if (detail) currentTarget.focus()
+            more.instead!.close()
           }}
         >
-          <Ellipsis size={14} />
+          <X size={14} />
         </button>
+      ) : (
+        more && (
+          <button
+            key="more"
+            type="button"
+            className="add"
+            aria-label="More"
+            title="More"
+            aria-haspopup="menu"
+            aria-expanded={!!menuAt}
+            data-jump={more.jump}
+            onClick={({ currentTarget }) => {
+              currentTarget.focus() // Safari's engine does not focus a clicked button.
+              setMenuAt(currentTarget.getBoundingClientRect())
+            }}
+          >
+            <Ellipsis size={14} />
+          </button>
+        )
       )}
       {more &&
         menuAt &&
@@ -92,11 +119,14 @@ export function Tabs<T extends string>({
             x={menuAt.left}
             y={menuAt.bottom + 4}
             items={[
-              { ...more.first, line: true },
+              ...more.first.map((item, at) => ({
+                ...item,
+                line: at === more.first.length - 1,
+              })),
               ...more.tabs.map(([tab, icon]) => ({
                 label: tab,
                 icon,
-                off: !!more.instead || tabs.includes(tab),
+                off: tabs.includes(tab),
                 run: () => {
                   flushSync(() => onChange(tab))
                   // After the menu, which gives the focus back to its button.

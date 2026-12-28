@@ -6,8 +6,9 @@ const PING =
 const editor = (app: App) => app.page.getByRole("textbox", { name: "YAML" })
 const more = (app: App) =>
   app.page.getByRole("main").getByRole("button", { name: "More" })
-/** With the menu of the tabs. */
+/** With the menu of the tabs, or the button that takes its place. */
 async function toggle(app: App, name: "Edit YAML" | "Close YAML") {
+  if (name === "Close YAML") return app.button(name).click()
   await more(app).click()
   await app.page.getByRole("menuitem", { name }).click()
 }
@@ -25,13 +26,7 @@ test("edits the YAML of a request and keeps its comments", async ({ app }) => {
   await app.open("Ping")
   await toggle(app, "Edit YAML")
   await expect(editor(app)).toBeFocused()
-  await more(app).click()
-  // The tabs stay in it, but there is nothing to add them to.
-  await expect(app.page.getByRole("menuitem")).toHaveCount(7)
-  await expect(app.page.locator(".menu button:enabled")).toHaveText([
-    /^Close YAML/,
-  ])
-  await app.page.keyboard.press("Escape")
+  await expect(more(app)).toBeHidden()
   await expect(app.request().getByText("ping.yml")).toBeVisible()
   await expect(editor(app)).toContainText("# mine")
   await expect(app.unsaved("Ping")).toBeHidden()
@@ -98,7 +93,8 @@ test("does not save, send, or lose YAML with a problem", async ({ app }) => {
   // Its copy fades out.
   await expect(dialog).toHaveCount(0)
   await expect(editor(app)).toContainText("GOT")
-  await toggle(app, "Close YAML")
+  await editor(app).click()
+  await app.page.keyboard.press("Escape")
   await dialog.getByRole("button", { name: "Discard" }).click()
   await expect(editor(app)).toBeHidden()
   await expect(app.unsaved("Ping")).toBeHidden()
@@ -224,10 +220,44 @@ test("leaves the YAML with the keyboard", async ({ app }) => {
   await app.open("Ping")
   await app.page.keyboard.press("Meta+Alt+e")
   await expect(editor(app)).toBeFocused()
-  await app.page.keyboard.press("Escape")
-  await expect(editor(app)).not.toBeFocused()
-  await app.page.keyboard.press("Enter")
+  // Escape closes a list of completions first.
+  const { keyboard } = app.page
+  await keyboard.press("Meta+ArrowDown")
+  await keyboard.press("Enter")
+  await keyboard.type("he")
+  await expect(completions(app).first()).toHaveText("headers")
+  await keyboard.press("Escape")
+  await expect(completions(app)).toHaveCount(0)
   await expect(editor(app)).toBeFocused()
-  await app.page.keyboard.press("Shift+Tab")
+  await keyboard.press("Backspace")
+  await keyboard.press("Backspace")
+  await keyboard.press("Escape")
+  await expect(editor(app)).toBeHidden()
+  await expect(more(app)).toBeVisible()
+
+  // The button that closes it is before the text.
+  const close = app.button("Close YAML")
+  await keyboard.press("Meta+Alt+e")
+  await expect(editor(app)).toBeFocused()
+  await keyboard.press("Shift+Tab")
+  await expect(close).toBeFocused()
+  await keyboard.press("Tab")
+  await expect(editor(app)).toBeFocused()
+  await keyboard.press("Shift+Tab")
+  await keyboard.press("Shift+Tab")
   await expect(app.url()).toBeFocused()
+  await keyboard.press("Tab")
+  await keyboard.press("Shift+Tab")
+  await keyboard.press("Enter")
+  await expect(editor(app)).toBeHidden()
+
+  // Its letter is that of the menu.
+  await keyboard.press("Meta+Alt+e")
+  await expect(editor(app)).toBeFocused()
+  await keyboard.press("Shift+Tab")
+  await keyboard.press("g")
+  await keyboard.press("o")
+  await expect(close).toBeFocused()
+  await keyboard.press("Enter")
+  await expect(editor(app)).toBeHidden()
 })
