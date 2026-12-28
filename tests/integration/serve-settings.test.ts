@@ -286,6 +286,17 @@ describe("noodle serve settings", () => {
     )
     await methods.saveProxyLogin({ username: "bob" })
     expect([...vault.values()]).toEqual(["bob"])
+    // Changes at the same time never mix two logins, or keep one without a proxy.
+    await Promise.all([
+      methods.saveProxyLogin({ username: "one", password: "first" }),
+      methods.saveProxyLogin({ username: "two", password: "second" }),
+    ])
+    expect([...vault.values()].sort()).toEqual(["second", "two"])
+    await Promise.all([
+      methods.saveProxyLogin({ username: "one", password: "first" }),
+      methods.configure({ proxy: { mode: "off" } }),
+    ])
+    expect(vault.size).toBe(0)
   })
 
   it("changes and resets a key of both apps", async () => {

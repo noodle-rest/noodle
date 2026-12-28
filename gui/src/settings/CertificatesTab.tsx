@@ -52,7 +52,8 @@ export function CertificatesTab({
   // one, such as after a change on disk, is another one.
   const since = useMemo(() => became.current.length, [settings.collection])
   const keyOf = (index: number, shown?: ClientCertificateProfile) =>
-    shown ? `${index} ${JSON.stringify(shown)}` : `new ${index}`
+    // The history is that of every collection.
+    `${dir}\n${index} ${JSON.stringify(shown)}`
   const latest = (index: number, shown?: ClientCertificateProfile) => {
     let now = shown
     for (const { from, to } of became.current.slice(since))

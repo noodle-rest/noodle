@@ -278,6 +278,18 @@ test("asks before it closes while a setting waits to be saved", async ({
   expect(await asks(1)).toBe(true)
   await expect.poll(() => asks(0)).toBe(false)
   expect(await app.read("settings.yml")).toContain("verify: false")
+
+  // One that applies at once waits too.
+  await openPage(app, "Behavior")
+  const format = page.getByRole("switch", { name: "Format on save" })
+  const asked = await format.evaluate(async (element) => {
+    ;(element as HTMLElement).click()
+    await null
+    return !dispatchEvent(new Event("beforeunload", { cancelable: true }))
+  })
+  expect(asked).toBe(true)
+  await expect.poll(() => asks(0)).toBe(false)
+  expect(await app.config()).toContain("format_on_save: true")
 })
 
 test("adds a client certificate in the last row", async ({ app, page }) => {

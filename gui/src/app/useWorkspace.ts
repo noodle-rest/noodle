@@ -132,8 +132,11 @@ export function useWorkspace(
   // ── Settings shared with the TUI ────────────────────────────────────
   // Writes run in order, and a read that a write overtook is out of date.
   const writes = useRef({ count: 0, last: Promise.resolve() })
+  /** How many wait or run: closing the window now would lose them. */
+  const [storing, setStoring] = useState(0)
   const store = (write: () => Promise<unknown>) => {
     writes.current.count++
+    setStoring((count) => count + 1)
     writes.current.last = writes.current.last.then(write).then(
       () => {},
       (error) => {
@@ -142,6 +145,7 @@ export function useWorkspace(
         void refreshRef.current()
       },
     )
+    void writes.current.last.then(() => setStoring((count) => count - 1))
   }
   const configure = (
     change: Partial<
@@ -496,7 +500,8 @@ export function useWorkspace(
   ]
   const hasUnsaved = unsaved.length + environments.unsaved.length > 0
   /** Whether quitting now loses something. */
-  const losesChanges = hasUnsaved || preferences.unsaved
+  const unsavedSettings = preferences.unsaved || storing > 0
+  const losesChanges = hasUnsaved || unsavedSettings
   useEffect(() => setUnsaved(losesChanges), [losesChanges])
   const discardAll = () => {
     for (const [target] of unsavedRequests)
@@ -558,6 +563,7 @@ export function useWorkspace(
     unsaved,
     hasUnsaved,
     losesChanges,
+    unsavedSettings,
     discardAll,
     notice,
     setNotice,

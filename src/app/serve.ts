@@ -609,8 +609,23 @@ export function createServer(
       copyError: isText ? undefined : binaryCopyError(response, cancelled),
     }
   }
-  /** Starts its worker at the first script. */
-  const scripts = createScriptDiagnostics()
+  /** Starts its worker at the first script, which takes a slow computer more than 5 seconds. */
+  const scripts = createScriptDiagnostics(undefined, 15_000)
+
+  let lastChange: Promise<unknown> = Promise.resolve()
+  /** One at a time, because a login is in the vault and its use in the file. */
+  const changeApp = (
+    change: (config: NoodleConfig) => NoodleConfig,
+    secrets: (config: NoodleConfig) => SecretMutation[],
+  ) => {
+    const done = lastChange.then(() =>
+      applySettingsSecretTransaction(secrets(loadConfig(configDir)), () =>
+        changeConfig(configDir, change),
+      ),
+    )
+    lastChange = done.catch(() => {})
+    return done
+  }
   /** Before a save, when the settings ask for it. What cannot be formatted stays as it is. */
   const formatted = async <T extends Parameters<typeof formatCodeFields>[0]>(
     fields: T,
@@ -858,9 +873,8 @@ export function createServer(
     ) {
       const { theme, layout, confirm_undo_all, format_on_save } = change
       const { gui_shortcuts, external_editor, proxy } = change
-      const { proxy: before } = loadConfig(configDir)
-      const save = () =>
-        changeConfig(configDir, (config) => ({
+      await changeApp(
+        (config) => ({
           ...config,
           ...(theme && { theme }),
           ...(layout && { layout }),
@@ -869,10 +883,9 @@ export function createServer(
           ...(gui_shortcuts !== undefined && { gui_shortcuts }),
           ...(external_editor && { external_editor }),
           ...(proxy && { proxy: withLogin(proxy, config.proxy) }),
-        }))
-      await applySettingsSecretTransaction(
-        proxy && losesLogin(proxy, before) ? noProxyLogin() : [],
-        save,
+        }),
+        (config) =>
+          proxy && losesLogin(proxy, config.proxy) ? noProxyLogin() : [],
       )
     },
 
@@ -980,11 +993,9 @@ export function createServer(
           (settings) => ({ ...settings, proxy: login(settings.proxy) }),
           secrets,
         ))
-      await applySettingsSecretTransaction(secrets(loadConfig(configDir)), () =>
-        changeConfig(configDir, (config) => ({
-          ...config,
-          proxy: login(config.proxy),
-        })),
+      await changeApp(
+        (config) => ({ ...config, proxy: login(config.proxy) }),
+        secrets,
       )
     },
 
@@ -998,11 +1009,9 @@ export function createServer(
           (settings) => ({ ...settings, proxy: logout(settings.proxy) }),
           () => noProxyLogin(root),
         ))
-      await applySettingsSecretTransaction(noProxyLogin(), () =>
-        changeConfig(configDir, (config) => ({
-          ...config,
-          proxy: logout(config.proxy),
-        })),
+      await changeApp(
+        (config) => ({ ...config, proxy: logout(config.proxy) }),
+        () => noProxyLogin(),
       )
     },
 
