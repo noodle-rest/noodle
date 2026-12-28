@@ -799,6 +799,23 @@ describe("lang.serializeRequest — disabled entries", () => {
     expect(out).toContain("X-Debug: { value: 'true', enabled: false }")
   })
 
+  it("keeps every value of a disabled header, in requests and folders", () => {
+    const values = ["text/html, application/json", "x]", "tail}", "a\nb", ""]
+    const headers = Object.fromEntries(
+      values.map((value, index) => [`X-${index}`, { value, enabled: false }]),
+    )
+    const request = lang.serializeRequest(makeReq({ headers }))
+    expect(lang.parseRequest("r", request).headers).toEqual(headers)
+    const folder = lang.serializeFolder({
+      id: "f",
+      name: "f",
+      path: "f",
+      children: [],
+      overrides: { headers },
+    })
+    expect(lang.parseFolder(folder).overrides?.headers).toEqual(headers)
+  })
+
   it("serializes disabled param as {value, enabled: false} flow mapping", () => {
     const out = lang.serializeRequest(
       makeReq({
