@@ -28,3 +28,4 @@ emptyfolder
 /noodle
 *.bun-build
 .claude/settings.local.json
+.impeccable/
