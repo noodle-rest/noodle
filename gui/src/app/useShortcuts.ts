@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react"
 import { flushSync } from "react-dom"
 import {
   actionNames,
+  FORMAT_KEYS,
   pressedKey,
   shiftedDigit,
   type ActionName,
@@ -52,6 +53,11 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
       event,
       typing && !target.matches("input:read-only"),
     )
+    if (
+      target.closest(".markdown") &&
+      Object.values(FORMAT_KEYS).includes(pressed!)
+    )
+      return
     const digit = pressed && shiftedDigit(event)
     if (digit && actionNames.some((name) => keys[name].includes(digit)))
       pressed = digit

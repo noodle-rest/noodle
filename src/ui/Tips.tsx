@@ -15,7 +15,7 @@ const TIPS = [
   "toggle header or param on/off with {Space} in browse mode",
   "delete a header, param, assertion, or capture row with {^D} in request browse mode",
   "edit assertions in {Assert}, captures in {Capture}, and tags in {Settings}",
-  "reveal empty {Assert}, {Capture}, or script tabs from the request pane's {+} menu",
+  "reveal empty {Assert}, {Capture}, script, or {Documentation} tabs from the request pane's {+} menu",
   "press {g} then {o} to focus the request pane's {+} menu",
   "response {Results} shows {✓}/{✗}/{–} for passed, failed, or unevaluated outcomes",
   "edit {Pre Script}, {Post Script}, and {Tests} in request or folder tabs; save with {^S}",

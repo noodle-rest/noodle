@@ -1,12 +1,10 @@
 import { describe, expect, it } from "bun:test"
 import { act, useState } from "react"
-import {
-  type BoxRenderable,
-  type InputRenderable,
-  type TextareaRenderable,
-} from "@opentui/core"
+import { type BoxRenderable, type InputRenderable } from "@opentui/core"
 import { MouseButtons } from "@opentui/core/testing"
 import { KeymapProvider } from "@opentui/keymap/react"
+import { useRenderer } from "@opentui/react"
+import { createNoodleKeymap } from "../../src/hooks/useKeymap"
 import { createTestRender } from "../testRender"
 import { THEMES, ThemeProvider } from "../../src/ui/theme"
 import { bindingDefaults } from "../../src/ui/keybind"
@@ -404,7 +402,7 @@ describe("SettingsView", () => {
     await act(async () => host.press("right"))
     await renderOnce()
     expect(captureCharFrame()).toContain("Active environment")
-    expect(captureCharFrame()).toContain("Describe this collection")
+    expect(captureCharFrame()).toContain("Name this collection")
     expect(captureCharFrame()).toContain("history.")
     cleanup()
   })
@@ -466,7 +464,7 @@ describe("SettingsView", () => {
     cleanup()
   })
 
-  it.each([0, 1, 2])(
+  it.each([0, 1])(
     "commits collection general field %s before the Runner shortcut",
     async (index) => {
       const { keymap, host, cleanup } = setupKeymap()
@@ -503,22 +501,16 @@ describe("SettingsView", () => {
       await h.renderOnce()
       for (let i = 0; i < index; i++) await act(async () => host.press("tab"))
       await act(async () => host.press("return"))
-      if (index === 2) {
+      if (index === 1) {
         await act(async () => h.mockInput.pressBackspace())
         await act(async () => h.mockInput.pressBackspace())
       }
       await act(async () =>
-        h.mockInput.typeText(
-          index === 0 ? "Saved name" : index === 1 ? "Saved description" : "75",
-        ),
+        h.mockInput.typeText(index === 0 ? "Saved name" : "75"),
       )
       await act(async () => host.press("f5"))
       expect(patches).toEqual([
-        index === 0
-          ? { name: "Saved name" }
-          : index === 1
-            ? { description: "Saved description" }
-            : { timelineMaxEntries: 75 },
+        index === 0 ? { name: "Saved name" } : { timelineMaxEntries: 75 },
       ])
       expect(opened).toBe(1)
       dispose()
@@ -593,75 +585,39 @@ describe("SettingsView", () => {
     },
   )
 
-  it("commits collection name and multiline description when tabbing", async () => {
-    const { keymap, host, cleanup } = setupKeymap()
+  it("edits the documentation of the collection with lines and saves it on Tab", async () => {
     const patches: Array<Partial<CollectionSettings>> = []
-    const { renderOnce, mockInput, captureCharFrame } = await testRender(
-      <KeymapProvider keymap={keymap}>
-        <ThemeProvider activeIndex={0} previewIndex={null}>
-          <Harness
-            initialScope="collection"
-            initialCategory="general"
-            initialFocus="settings-content"
-            onCollectionSettingsChange={(patch) => {
-              patches.push(patch)
-              return true
-            }}
-          />
-        </ThemeProvider>
-      </KeymapProvider>,
-      { width: 90, height: 26 },
-    )
-    await renderOnce()
-
-    await act(async () => host.press("return"))
-    await act(async () => mockInput.typeText("Payments API"))
-    await act(async () => host.press("tab"))
-    await act(async () => host.press("return"))
-    await act(async () => mockInput.typeText("First line"))
-    await act(async () => host.press("return"))
-    await act(async () => mockInput.typeText("Second line"))
-    await act(async () => host.press("tab"))
-    await renderOnce()
-
-    expect(patches).toEqual([
-      { name: "Payments API" },
-      { description: "First line\nSecond line" },
-    ])
-    expect(captureCharFrame()).toContain("Timeline entries")
-    cleanup()
-  })
-
-  it("keeps ordinary inputs inline while preserving the description surface", async () => {
-    const { keymap, host, cleanup } = setupKeymap()
-    const { renderOnce, renderer } = await testRender(
-      <KeymapProvider keymap={keymap}>
-        <ThemeProvider activeIndex={0} previewIndex={null}>
-          <Harness
-            initialScope="collection"
-            initialCategory="general"
-            initialFocus="settings-content"
-          />
-        </ThemeProvider>
-      </KeymapProvider>,
-      { width: 90, height: 26 },
-    )
-    await renderOnce()
-
-    await act(async () => host.press("return"))
-    const nameInput = renderer.root.findDescendantById(
-      "settings-collection-name-field-input",
-    ) as InputRenderable
-    expect(nameInput.backgroundColor.a).toBe(0)
-    await act(async () => host.press("tab"))
-    await act(async () => host.press("return"))
-    const descriptionInput = renderer.root.findDescendantById(
-      "settings-collection-description-field-input",
-    ) as TextareaRenderable
-    expect(
-      (descriptionInput.parent as BoxRenderable).backgroundColor.a,
-    ).toBeGreaterThan(0)
-    cleanup()
+    function App() {
+      const renderer = useRenderer()
+      const [keymap] = useState(() => createNoodleKeymap(renderer))
+      return (
+        <KeymapProvider keymap={keymap}>
+          <ThemeProvider activeIndex={0} previewIndex={null}>
+            <Harness
+              initialScope="collection"
+              initialCategory="documentation"
+              initialFocus="settings-content"
+              onCollectionSettingsChange={(patch) => {
+                patches.push(patch)
+                return true
+              }}
+            />
+          </ThemeProvider>
+        </KeymapProvider>
+      )
+    }
+    const h = await testRender(<App />, { width: 90, height: 26 })
+    await h.renderOnce()
+    expect(h.captureCharFrame()).toContain("No documentation yet")
+    await act(async () => h.mockInput.pressEnter())
+    await act(async () => h.mockInput.typeText("# Payments"))
+    await act(async () => h.mockInput.pressEnter())
+    await act(async () => h.mockInput.typeText("More"))
+    await h.renderOnce()
+    expect(patches).toEqual([])
+    expect(h.captureCharFrame()).toContain("# Payments")
+    await act(async () => h.mockInput.pressTab())
+    expect(patches).toEqual([{ description: "# Payments\nMore" }])
   })
 
   it("keeps invalid timeline retention unsaved with an inline error", async () => {
@@ -684,7 +640,6 @@ describe("SettingsView", () => {
       { width: 90, height: 26 },
     )
     await renderOnce()
-    await act(async () => host.press("tab"))
     await act(async () => host.press("tab"))
     await act(async () => host.press("return"))
     await act(async () => mockInput.pressBackspace())
@@ -723,7 +678,6 @@ describe("SettingsView", () => {
       { width: 90, height: 26 },
     )
     await renderOnce()
-    await act(async () => host.press("tab"))
     await act(async () => host.press("tab"))
     await act(async () => host.press("return"))
     await act(async () => mockInput.pressBackspace())

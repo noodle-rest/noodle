@@ -1,4 +1,4 @@
-import type { ActionName } from "./keys"
+import { FORMAT_KEYS, keyLabel, type ActionName } from "./keys"
 import type { Pane } from "./navigation"
 import type { CollectionTab } from "../settings/pages"
 import { isMac } from "../platform"
@@ -10,6 +10,7 @@ export type FocusKind =
   | "certificate"
   | "text"
   | "code"
+  | "markdown"
   | "description"
   | "search"
 
@@ -122,9 +123,15 @@ const DESCRIPTION: Hint[] = [
   { key: "Esc", word: "cancel" },
 ]
 
+const MARKDOWN: Hint[] = [
+  { key: keyLabel(FORMAT_KEYS.bold), word: "bold" },
+  { key: keyLabel(FORMAT_KEYS.italic), word: "italic" },
+]
+
 function settingsHints({ focus }: State): Hint[] {
   if (focus === "description") return DESCRIPTION
   if (focus === "code") return [fold]
+  if (focus === "markdown") return MARKDOWN
   if (focus === "text")
     return [
       { key: ENTER, word: "save" },
@@ -204,6 +211,7 @@ function requestHints(state: State): Hint[] {
   }
   if (focus === "description") return DESCRIPTION
   if (focus === "code") return [fold]
+  if (focus === "markdown") return MARKDOWN
   if (focus === "text") return []
   const revertAll = state.dirty ? [hint("browse_revert_all", "revert all")] : []
   if (requestTab === "Activity")

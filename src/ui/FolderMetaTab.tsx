@@ -1,15 +1,13 @@
 import type { Environment } from "../schema"
 import { MouseButton } from "@opentui/core"
 import { useState } from "react"
-import { DescriptionField } from "./DescriptionField"
-import { FOLDER_DESCRIPTION_ROW, type EditState } from "./editMode"
+import type { EditState } from "./editMode"
 import type { Theme } from "./theme"
 import { LeftBar } from "./borders"
 import { VarInput } from "./VarInput"
 
 export interface FolderMetaTabProps {
   name: string
-  description?: string
   editState: EditState
   editValue: string
   setEditValue: (v: string) => void
@@ -21,7 +19,6 @@ export interface FolderMetaTabProps {
 
 export function FolderMetaTab({
   name,
-  description,
   editState,
   setEditValue,
   browseActive,
@@ -92,21 +89,6 @@ export function FolderMetaTab({
           />
         )}
       </box>
-      <DescriptionField
-        id={`folder-meta-${FOLDER_DESCRIPTION_ROW}`}
-        value={description}
-        hint="Markdown notes saved in folder.yml. Never sent."
-        active={
-          browseActive &&
-          cursorHere &&
-          editState.cursor.row === FOLDER_DESCRIPTION_ROW
-        }
-        editing={editingRow === FOLDER_DESCRIPTION_ROW}
-        onChange={setEditValue}
-        onActivate={
-          onActivate ? () => onActivate(FOLDER_DESCRIPTION_ROW) : undefined
-        }
-      />
     </box>
   )
 }

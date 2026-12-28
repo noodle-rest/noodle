@@ -1,4 +1,4 @@
-import { FileInput, FileOutput, FlaskConical } from "lucide-react"
+import { BookText, FileInput, FileOutput, FlaskConical } from "lucide-react"
 import type { ScriptFields } from "../../../src/schema"
 import { scriptPhase, scriptText } from "../../../src/scriptAuthoring"
 import type { FolderFieldKind } from "../../../src/ui/editMode"
@@ -8,7 +8,7 @@ import { Setting } from "../components/controls"
 import { Filled, Tabs } from "../components/Tabs"
 import { AuthTab } from "../requests/AuthTab"
 import { ScriptTab } from "../requests/ScriptTab"
-import { DescriptionSetting } from "../requests/SettingsTab"
+import { DocumentationTab } from "../requests/DocumentationTab"
 import { Activity, type ActivityProps } from "./Activity"
 import type { Folders } from "./useFolders"
 
@@ -20,6 +20,7 @@ export const FOLDER_TAB_KINDS = {
   "Pre Script": "preScript",
   "Post Script": "postScript",
   Tests: "tests",
+  Documentation: "documentation",
   Activity: "activity",
 } as const satisfies Record<string, FolderFieldKind>
 export type FolderTab = keyof typeof FOLDER_TAB_KINDS
@@ -31,12 +32,14 @@ export const FOLDER_JUMPS: Record<FolderTab, string> = {
   "Pre Script": "d",
   "Post Script": "f",
   Tests: "j",
+  Documentation: "w",
   Activity: "y",
 }
 const OPTIONAL_TABS = [
   ["Pre Script", FileInput],
   ["Post Script", FileOutput],
   ["Tests", FlaskConical],
+  ["Documentation", BookText],
 ] as const
 
 export const folderTab = ({ tab }: Pick<Folders, "tab">): FolderTab =>
@@ -74,7 +77,11 @@ export function FolderPane({
         tabs={FOLDER_TABS.filter((name) =>
           tabs.includes(FOLDER_TAB_KINDS[name]),
         )}
-        more={{ tabs: OPTIONAL_TABS, jump: "o", label: "Add a script" }}
+        more={{
+          tabs: OPTIONAL_TABS,
+          jump: "o",
+          label: "Add a script or documentation",
+        }}
         jumps={FOLDER_JUMPS}
         value={tab}
         onChange={(name) => openTab(FOLDER_TAB_KINDS[name])}
@@ -86,6 +93,7 @@ export function FolderPane({
           "Pre Script": filled(draft, "pre"),
           "Post Script": filled(draft, "post"),
           Tests: filled(draft, "tests"),
+          Documentation: !!draft.description?.trim() && <Filled />,
         }}
       />
       {tab === "General" ? (
@@ -101,11 +109,12 @@ export function FolderPane({
               />
             )}
           </Setting>
-          <DescriptionSetting
-            value={draft.description}
-            onChange={(description) => edit({ description })}
-          />
         </div>
+      ) : tab === "Documentation" ? (
+        <DocumentationTab
+          value={draft.description}
+          onChange={(description) => edit({ description })}
+        />
       ) : tab === "Headers" ? (
         <RowsEditor
           nouns="header"

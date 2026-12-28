@@ -5,7 +5,8 @@ import { SWITCH_LABELS } from "../response/bodyView"
 import { ACTIONS } from "../keyboard/keys"
 import { rowBehind } from "../keyboard/navigation"
 import { appActions, openActions } from "./actions"
-import { searchEditor } from "../editor/CodeEditor"
+import { formatMarkdown, searchEditor } from "../editor/CodeEditor"
+import { FORMAT_BUTTONS } from "../requests/DocumentationTab"
 import type { AppState, Picker } from "./useAppState"
 
 /** The content of each list that the palette can show. */
@@ -140,6 +141,27 @@ export function appPickers(app: AppState) {
         ]
       : []),
   ]
+  /** Of what is open, which can also be the collection. */
+  const documentation = document.querySelector<HTMLElement>(
+    '[data-pane="request"]:not([inert]) .editor.markdown',
+  )
+  const formatItems: PaletteItem[] = documentation
+    ? [
+        ...FORMAT_BUTTONS.map(([format, label]) => ({
+          label: `Format: ${label}`,
+          run: () => formatMarkdown(documentation.parentElement!, format),
+        })),
+        ...(documentation.querySelector(".md-task")
+          ? [
+              {
+                label: "Check or uncheck the task",
+                run: () =>
+                  formatMarkdown(documentation.parentElement!, "check"),
+              },
+            ]
+          : []),
+      ]
+    : []
   const responseItems: PaletteItem[] = [
     ...(tab
       ? [
@@ -247,6 +269,10 @@ export function appPickers(app: AppState) {
             ...item,
           }),
         ),
+        ...formatItems.map((item, index) => ({
+          ...(!index && { group: "Documentation" }),
+          ...item,
+        })),
         ...responseItems.map((item, index) => ({
           ...(!index && { group: "Response" }),
           ...item,

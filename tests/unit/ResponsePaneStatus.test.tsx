@@ -1195,6 +1195,7 @@ describe("computeRequestTabLabels", () => {
       preScript: "Pre Script",
       postScript: "Post Script",
       tests: "Tests",
+      documentation: "Documentation",
       settings: "Settings",
     })
   })

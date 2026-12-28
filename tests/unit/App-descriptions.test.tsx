@@ -26,7 +26,13 @@ const testRender = createTestRender()
 const noop = () => {}
 const yes = () => true
 
-function Harness({ dir }: { dir: string }) {
+function Harness({
+  dir,
+  mode = "collection",
+}: {
+  dir: string
+  mode?: "collection" | "browse"
+}) {
   const renderer = useRenderer()
   const [keymap] = useState(() => createNoodleKeymap(renderer))
   return (
@@ -85,7 +91,7 @@ function Harness({ dir }: { dir: string }) {
             onReloadCollection={noop}
             onCollectionBootstrapped={noop}
             onCollectionImported={noop}
-            mode="collection"
+            mode={mode}
           />
         </RendererProvider>
       </ThemeProvider>
@@ -93,7 +99,7 @@ function Harness({ dir }: { dir: string }) {
   )
 }
 
-describe("descriptions in the TUI", () => {
+describe("documentation in the TUI", () => {
   let dir: string
   let h: Awaited<ReturnType<typeof testRender>>
   let view!: ComponentProps<typeof viewModule.MainView>
@@ -162,42 +168,21 @@ describe("descriptions in the TUI", () => {
       "utf8",
     )
 
-  // The text area is always visible; the row around it is never filled.
-  function expectFill(id: string, area: "backgroundElement" | "borderSubtle") {
-    const row = h.renderer.root.findDescendantById(id)!
-    const background = (x: number, y: number) => {
-      let end = 0
-      return h
-        .captureSpans()
-        .lines[y]!.spans.find((span) => (end += span.width) > x)
-        ?.bg.toString()
-    }
-    const color = (name: "backgroundPanel" | typeof area) =>
-      RGBA.fromHex(THEMES[0]![name]).toString()
-    expect(background(row.x + 20, row.y)).toBe(color("backgroundPanel"))
-    expect(background(row.x + 20, row.y + 1)).toBe(color(area))
-  }
-
   async function open(kind: "request" | "folder") {
     if (kind === "folder") {
       await act(async () => view.onFolderSelect?.("users"))
       await act(async () => view.onPaneFocus?.("folder"))
-      await act(async () => view.folderEb.enterBrowseAt("meta", 0))
-      await key(() => h.mockInput.pressArrow("down"))
+      await act(async () => view.folderEb.enterBrowseAt("documentation", 0))
     } else {
       await act(async () => view.onPaneFocus?.("request"))
-      await act(async () => view.eb.enterBrowseAt("settings", 0))
-      for (let i = 0; i < 5; i++)
-        await key(() => h.mockInput.pressArrow("down"))
+      await act(async () => view.eb.enterBrowseAt("documentation", 0))
     }
-    const id = kind === "folder" ? "folder-meta-1" : "settings-5"
-    expectFill(id, "backgroundElement")
+    const id = `${kind}-documentation`
     await key(() => h.mockInput.pressEnter())
     const input = h.renderer.root.findDescendantById(
       `${id}-input`,
     ) as TextareaRenderable
     expect(input.cursorOffset).toBe(0)
-    expectFill(id, "borderSubtle")
     await key(() => input.gotoBufferEnd())
     return input
   }
@@ -218,11 +203,6 @@ describe("descriptions in the TUI", () => {
     "edits, saves, and cancels a %s description with the keyboard",
     async (kind) => {
       const before = await file(kind)
-      if (kind === "folder") {
-        await act(async () => view.onFolderSelect?.("users"))
-        await h.renderOnce()
-        expectFill("folder-meta-1", "backgroundElement")
-      }
       const input = await open(kind)
       expect(input.plainText).toBe("old")
       expect(h.captureCharFrame()).toContain("new line")
@@ -281,7 +261,7 @@ describe("descriptions in the TUI", () => {
       await key(() => h.mockInput.pressEnter())
       await act(async () => {
         const field = h.renderer.root.findDescendantById(
-          kind === "folder" ? "folder-meta-1-input" : "settings-5-input",
+          `${kind}-documentation-input`,
         ) as TextareaRenderable
         field.setText("")
       })
@@ -312,7 +292,7 @@ describe("descriptions in the TUI", () => {
   )
 
   it.each(["request", "folder"] as const)(
-    "commits a %s description edit when its title is clicked, not its text",
+    "commits a %s description edit when the pane is clicked, not its text",
     async (kind) => {
       const input = await open(kind)
       await act(async () => h.mockInput.typeText(" more"))
@@ -328,7 +308,7 @@ describe("descriptions in the TUI", () => {
   )
 
   it.each(["request", "folder"] as const)(
-    "scrolls a long %s description inside a fixed height at 80x24",
+    "scrolls a long %s description inside the pane at 80x24",
     async (kind) => {
       const lines = Array.from({ length: 20 }, (_, i) => `L${i + 1}`)
       if (kind === "folder")
@@ -343,13 +323,13 @@ describe("descriptions in the TUI", () => {
       await act(async () => h.mockInput.typeText("LAST"))
       await h.renderOnce()
       expect(h.captureCharFrame()).toContain("LAST")
-      const id = kind === "folder" ? "folder-meta-1" : "settings-5"
+      const id = `${kind}-documentation`
       const bar = h.renderer.root.findDescendantById(`${id}-scrollbar`)!
       const barX = bar.x
       expect(bar.visible).toBe(true)
       const thumb = h
         .captureSpans()
-        .lines.slice(bar.y, bar.y + 4)
+        .lines.slice(bar.y, bar.y + bar.height)
         .flatMap((line) => line.spans)
         .find((span) => span.text === "▄")
       expect(thumb?.fg.toString()).toBe(
@@ -372,8 +352,8 @@ describe("descriptions in the TUI", () => {
       const box = h.renderer.root.findDescendantById(
         `${id}-text`,
       ) as ScrollBoxRenderable
-      // The field keeps its size and scrolls inside.
-      expect([box.height, input.height]).toEqual([4, 4])
+      // The text keeps its size and scrolls inside.
+      expect(box.height).toBe(input.height)
       expect(box.verticalScrollBar.x).toBe(barX)
       expect(h.captureCharFrame()).not.toContain("LAST")
       const pane = box.y
@@ -389,6 +369,103 @@ describe("descriptions in the TUI", () => {
       })
       await h.renderOnce()
       expect(h.captureCharFrame()).toContain("LAST")
+    },
+  )
+
+  it.each(["request", "folder"] as const)(
+    "shows the Markdown of a %s formatted until it is edited",
+    async (kind) => {
+      if (kind === "folder")
+        await act(async () => view.onFolderSelect?.("users"))
+      await act(async () => {
+        const draft = kind === "request" ? view.draft : view.folderDraft
+        draft.setDescription("# Title\n\nSome **bold** text")
+      })
+      await act(async () =>
+        kind === "request"
+          ? view.eb.enterBrowseAt("documentation", 0)
+          : view.folderEb.enterBrowseAt("documentation", 0),
+      )
+      await waitForHookState(h, () =>
+        h.captureCharFrame().includes("Some bold text"),
+      )
+      expect(h.captureCharFrame()).not.toContain("# Title")
+      const input = await open(kind)
+      expect(input.plainText).toBe("# Title\n\nSome **bold** text")
+      expect(h.captureCharFrame()).toContain("**bold**")
+    },
+  )
+
+  it.each(["request", "folder"] as const)(
+    "hides the empty Documentation tab of a %s until it is opened",
+    async (kind) => {
+      if (kind === "folder")
+        await act(async () => view.onFolderSelect?.("users"))
+      const setText = (text: string) =>
+        act(async () => {
+          const draft = kind === "request" ? view.draft : view.folderDraft
+          draft.setDescription(text)
+        })
+      await h.renderOnce()
+      const tab = () => h.renderer.root.findDescendantById("tab-documentation")
+      expect(tab()).toBeDefined()
+      await setText("")
+      await h.renderOnce()
+      expect(tab()).toBeUndefined()
+      await act(async () => {
+        if (kind === "request") view.eb.enterBrowseAt("documentation", 0)
+        else view.folderEb.enterBrowseAt("documentation", 0)
+      })
+      await h.renderOnce()
+      expect(tab()).toBeDefined()
+      expect(h.captureCharFrame()).toContain("No documentation yet")
+    },
+  )
+
+  it.each(["request", "folder"] as const)(
+    "focuses and scrolls the documentation of a %s in browse mode",
+    async (kind) => {
+      const text = Array.from({ length: 60 }, (_, i) => `- L${i + 1}`)
+      const file = kind === "request" ? "get.yml" : "folder.yml"
+      const path = join(dir, "users", file)
+      await writeFile(
+        path,
+        (await readFile(path, "utf8")).replace(
+          "description: old",
+          `description: |-\n${text.map((line) => `  ${line}`).join("\n")}`,
+        ),
+      )
+      view = undefined!
+      h = await act(async () =>
+        testRender(<Harness dir={dir} mode="browse" />, {
+          width: 100,
+          height: 40,
+          kittyKeyboard: true,
+        }),
+      )
+      await waitForHookState(h, () => view?.draft.draft?.id === "users/get")
+      if (kind === "folder")
+        await act(async () => view.onFolderSelect?.("users"))
+      await act(async () => {
+        if (kind === "request") view.eb.enterBrowseAt("documentation", 0)
+        else view.folderEb.enterBrowseAt("documentation", 0)
+      })
+      if (kind === "request") await act(async () => view.eb.exitBrowse())
+      await act(async () => view.onPaneFocus?.("sidebar"))
+      await h.renderOnce()
+      const box = h.renderer.root.findDescendantById(
+        `${kind}-documentation-text`,
+      ) as ScrollBoxRenderable
+      await act(async () => h.mockMouse.click(box.x + 2, box.y + 1))
+      await h.renderOnce()
+      expect(view.focus).toBe(kind)
+      expect(state(kind).mode).not.toBe("editing")
+      await key(() => h.mockInput.pressArrow("down"))
+      expect(box.scrollTop).toBe(1)
+      // Not behind the hints of the jump mode.
+      await key(() => h.mockInput.pressKey("g"))
+      await key(() => h.mockInput.pressArrow("down"))
+      expect(box.scrollTop).toBe(1)
     },
   )
 

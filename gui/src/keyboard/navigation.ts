@@ -12,7 +12,7 @@ export type Pane = "sidebar" | "url" | "request" | "response"
 const TEXT =
   'textarea, .cm-content, input:not([type="checkbox"], [type="radio"])'
 /** A text of many lines, where Enter adds a line. */
-const LINES = "textarea, .lines .cm-content"
+const LINES = ".lines .cm-content"
 const ROW = ".toolbar, .kv, .setting, .activity button"
 /** The text of the bar at the top: an address, or the name of an environment. */
 const BAR_TEXT = ".cm-content, input"
@@ -45,7 +45,10 @@ export function focusKind(target: Element): FocusKind {
   if (target.closest(".cm-panel") || target.matches(".filter input"))
     return "search"
   if (target.matches(LINES)) return "description"
-  if (isTyping(target)) return target.closest(".editor") ? "code" : "text"
+  if (isTyping(target)) {
+    if (target.closest(".markdown")) return "markdown"
+    return target.closest(".editor") ? "code" : "text"
+  }
   if (target.closest(".certificates .kv")) return "certificate"
   return target.closest(`${ROW}, ${ITEMS.response}`) ? "row" : "none"
 }
@@ -202,6 +205,9 @@ function editRow(row: HTMLElement, key: string) {
   const choices = all(row, 'input[type="radio"]')
   const chosen = choices.findIndex((choice) => choice.matches(":checked"))
   if (choices.length) choices[(chosen + 1) % choices.length]!.click()
+  // Its buttons format what is selected in the text.
+  else if (row.matches(".formats"))
+    row.parentElement!.querySelector<HTMLElement>(".cm-content")!.focus()
   else
     row
       .querySelector<HTMLElement>('button:not([tabindex="-1"]), .switch')

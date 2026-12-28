@@ -37,6 +37,7 @@ const REQUEST_TABS = new Set<FieldKind>([
   "preScript",
   "postScript",
   "tests",
+  "documentation",
   "settings",
 ])
 

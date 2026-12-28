@@ -137,3 +137,133 @@
   color: var(--muted);
   font-size: 18px;
 }
+
+/* Markdown that shows formatted. Its signs only show at the cursor. */
+.editor.markdown {
+  font: inherit;
+}
+.markdown .cm-content {
+  max-width: 780px;
+  padding-top: 8px;
+}
+.markdown .cm-line {
+  padding: 0 14px;
+}
+.markdown .cm-placeholder {
+  color: var(--muted);
+}
+.md-sign {
+  color: var(--muted);
+  font-weight: normal;
+}
+.md-heading {
+  font-weight: 600;
+}
+.md-h1 {
+  font-size: 20px;
+  line-height: 32px;
+}
+.md-h2 {
+  font-size: 17px;
+  line-height: 28px;
+}
+.md-h3 {
+  font-size: 15px;
+}
+.md-bold {
+  font-weight: 600;
+}
+.md-italic {
+  font-style: italic;
+}
+.md-strike {
+  text-decoration: line-through;
+}
+.md-link {
+  color: var(--info);
+}
+.md-inline-code,
+.markdown :is(.md-code, .md-source) {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+.md-inline-code {
+  padding: 1px 4px;
+  background: var(--hover);
+  border-radius: 4px;
+}
+.markdown .md-code {
+  background: linear-gradient(var(--hover), var(--hover)) 14px 0 /
+    calc(100% - 28px) no-repeat;
+  padding: 0 26px;
+}
+.markdown .md-quote {
+  background: linear-gradient(var(--line-strong), var(--line-strong)) 14px 0 /
+    2px no-repeat;
+  padding-left: 26px;
+  color: var(--muted);
+}
+.markdown .md-rule {
+  background: linear-gradient(var(--line-strong), var(--line-strong)) 14px 50% /
+    calc(100% - 28px) 1px no-repeat;
+}
+/* The text of an item starts after its sign, also on its next lines. */
+.markdown .md-item {
+  padding-left: calc(14px + var(--depth) * 22px);
+  text-indent: -22px;
+}
+.md-item > * {
+  text-indent: 0;
+}
+.md-bullet,
+.md-number,
+.md-task {
+  display: inline-block;
+}
+.md-bullet {
+  width: 22px;
+  color: var(--muted);
+}
+.md-bullet::before {
+  content: "•";
+  padding-left: 5px;
+}
+.md-number {
+  min-width: 18px;
+  color: var(--muted);
+}
+.markdown .md-task {
+  width: 14px;
+  height: 14px;
+  margin: 0 8px 0 0;
+  vertical-align: -2px;
+  accent-color: var(--primary);
+}
+.md-done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.md-table {
+  padding: 4px 14px;
+  overflow-x: auto;
+}
+.md-table table {
+  width: auto;
+  border-collapse: collapse;
+  font: inherit;
+}
+.md-table :is(th, td) {
+  width: auto;
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.md-table th {
+  font-weight: 600;
+}
+/* The width of the buttons can be more than that of a small pane. */
+.formats {
+  gap: 4px;
+}

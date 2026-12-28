@@ -10,7 +10,7 @@
   border: 1px solid var(--line-input);
   border-radius: 6px;
 }
-.field:not(textarea) > input {
+.field > input {
   flex: 1;
   height: 100%;
   padding: 0;
@@ -128,15 +128,6 @@
 }
 dialog .field.pick {
   width: 100%;
-}
-textarea.field {
-  display: block;
-  height: auto;
-  min-height: 84px;
-  max-height: 240px;
-  padding: 6px 9px;
-  resize: none;
-  field-sizing: content;
 }
 .field.tags {
   flex-wrap: wrap;

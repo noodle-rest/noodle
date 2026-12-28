@@ -27,7 +27,7 @@ export interface KeybindingHintsContext {
   responseFileSaved?: boolean
   settingsCategory?: SettingsCategory
   settingsEditing?: SettingsEditing
-  editingDescription?: boolean
+  editingDocumentation?: boolean
   runnerPhase?: RunnerPhase
   runnerStopping?: boolean
   keybinds: Keybinds
@@ -292,7 +292,7 @@ function getFooterHints(ctx: KeybindingHintsContext): HintSegment[] {
   }
 
   if (
-    ctx.editingDescription &&
+    ctx.editingDocumentation &&
     (ctx.focus === "request" || ctx.focus === "folder")
   ) {
     return [

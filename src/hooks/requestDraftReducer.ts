@@ -8,7 +8,7 @@ import type {
   KvEntry,
   ResponseAssertion,
 } from "../schema"
-import { SETTINGS_DESCRIPTION_ROW, type FieldKind } from "../ui/editMode"
+import type { FieldKind } from "../ui/editMode"
 import { syncParamsWithUrl, syncPathParamsWithUrl } from "../ui/urlParams"
 import {
   replaceRow,
@@ -324,10 +324,7 @@ export function applyDraft(
         draft.bodyType = original.bodyType
         draft.formData = original.formData
         draft.filePath = original.filePath
-      } else if (
-        op.field === "settings" &&
-        op.row === SETTINGS_DESCRIPTION_ROW
-      ) {
+      } else if (op.field === "documentation") {
         draft.description = original.description
       } else if (op.field === "settings") {
         draft.timeout = original.timeout

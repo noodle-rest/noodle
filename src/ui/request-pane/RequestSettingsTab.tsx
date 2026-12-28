@@ -1,12 +1,7 @@
 import type { Request, Environment } from "../../schema"
 import { MouseButton } from "@opentui/core"
 import { useState } from "react"
-import {
-  SETTINGS_DESCRIPTION_ROW,
-  SETTINGS_FIXED_ROW_COUNT,
-  type EditState,
-} from "../editMode"
-import { DescriptionField } from "../DescriptionField"
+import { SETTINGS_FIXED_ROW_COUNT, type EditState } from "../editMode"
 import type { Theme } from "../theme"
 import { VarInput } from "../VarInput"
 import { Checkbox } from "../Checkbox"
@@ -96,9 +91,6 @@ export function SettingsSection({
     (inEdit || browseActive) &&
     editState.cursor.field === "settings" &&
     editState.cursor.row >= SETTINGS_FIXED_ROW_COUNT
-  const descriptionFocused =
-    editState.cursor.field === "settings" &&
-    editState.cursor.row === SETTINGS_DESCRIPTION_ROW
 
   return (
     <box style={{ flexDirection: "column", gap: 1 }}>
@@ -291,19 +283,6 @@ export function SettingsSection({
           </box>
         )
       })}
-      <DescriptionField
-        id={`settings-${SETTINGS_DESCRIPTION_ROW}`}
-        value={request.description}
-        flush
-        active={descriptionFocused && browseActive}
-        editing={descriptionFocused && inEdit}
-        onChange={setEditValue}
-        onActivate={
-          interactive && onActivateRow
-            ? () => onActivateRow(SETTINGS_DESCRIPTION_ROW)
-            : undefined
-        }
-      />
     </box>
   )
 }

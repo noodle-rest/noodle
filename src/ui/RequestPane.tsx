@@ -13,7 +13,12 @@ import type {
   Environment,
   Response,
 } from "../schema"
-import type { EditState, FieldKind, FieldSubfield } from "./editMode"
+import {
+  isOptionalTab,
+  type EditState,
+  type FieldKind,
+  type FieldSubfield,
+} from "./editMode"
 import type { BodyType } from "../schema"
 
 import { CenterText } from "./CenterText"
@@ -28,6 +33,7 @@ import {
   REQUEST_TAB_HINTS,
 } from "./useJumpMode"
 import { getVisibleRequestTabs } from "./requestTabContent"
+import { DocumentationField } from "./DocumentationField"
 import { Frame } from "./Frame"
 import { Badge } from "./Badge"
 import { BodyTypeSelector, BodySection } from "./request-pane/RequestBodyTab"
@@ -105,6 +111,7 @@ const BASE_TAB_DEFS: TabDef[] = [
   { id: "assertions", label: "Assert" },
   { id: "captures", label: "Capture" },
   ...SCRIPT_TABS,
+  { id: "documentation", label: "Documentation" },
   { id: "settings", label: "Settings" },
 ]
 
@@ -236,11 +243,8 @@ export function RequestPane({
       revealedOptionalTabs,
     )
     return {
-      optionalTabMenuItems: BASE_TAB_DEFS.filter(
-        (tab) =>
-          tab.id === "assertions" ||
-          tab.id === "captures" ||
-          !!scriptPhase(tab.id),
+      optionalTabMenuItems: BASE_TAB_DEFS.filter((tab) =>
+        isOptionalTab(tab.id),
       ).map((tab) => ({
         ...tab,
         disabled: visibleTabs.includes(tab.id as FieldKind),
@@ -351,7 +355,7 @@ export function RequestPane({
                     fitContent
                     showIndicator={false}
                     dropdownAlign="right"
-                    maxDropdownHeight={5}
+                    maxDropdownHeight={6}
                     onActivate={activateTabMenu}
                     onChange={addOptionalTab}
                     onOpenChange={handleTabMenuOpenChange}
@@ -402,6 +406,25 @@ export function RequestPane({
                   }}
                   onExit={() => onScriptExit?.()}
                   onSelectOpenChange={onSelectOpenChange}
+                />
+              ) : activeTab === "documentation" ? (
+                <DocumentationField
+                  key={request.id}
+                  id="request-documentation"
+                  value={request.description}
+                  // Also before browsing, which a read-only folder never starts.
+                  active={focused && !tabMenuActive}
+                  editing={inEdit}
+                  onChange={setEditValue}
+                  onActivate={
+                    interactive && onFieldActivate
+                      ? () => {
+                          if (onInteraction?.() === false) return
+                          onPaneFocus?.()
+                          onFieldActivate("documentation", 0)
+                        }
+                      : undefined
+                  }
                 />
               ) : isTextBody ? (
                 <BodySection

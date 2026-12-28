@@ -62,6 +62,7 @@ export type CollectionSettingsCategory =
   | "network"
   | "tls"
   | "scripts"
+  | "documentation"
   | "auth"
 export type SettingsCategory =
   | GlobalSettingsCategory
@@ -85,6 +86,7 @@ export const COLLECTION_CATEGORIES: readonly {
   { id: "general", label: "General" },
   { id: "auth", label: "Auth" },
   { id: "scripts", label: "Scripts" },
+  { id: "documentation", label: "Documentation" },
   { id: "network", label: "Proxy" },
   { id: "tls", label: "Certificates" },
 ]
@@ -266,6 +268,7 @@ export function SettingsView({
   const contentLocked =
     runLocked && !(scope === "global" && category === "appearance")
   const section = contentLocked ? null : category
+  const inDocumentation = scope === "collection" && section === "documentation"
   const keymap = useKeymap()
   const scrollRef = useRef<ScrollBoxRenderable | null>(null)
   // A run that starts mid-edit drops the draft instead of saving it.
@@ -390,7 +393,6 @@ export function SettingsView({
     } else if (scope === "collection" && category === "general") {
       const id = [
         "settings-collection-name",
-        "settings-collection-description",
         "settings-timeline-max-entries",
         "settings-active-environment",
         "settings-cookies-enabled",
@@ -529,9 +531,9 @@ export function SettingsView({
               event.name === "home"
                 ? 0
                 : event.name === "end"
-                  ? 6
+                  ? 5
                   : Math.min(
-                      6,
+                      5,
                       Math.max(
                         0,
                         contentIndex + (event.name === "up" ? -1 : 1),
@@ -542,11 +544,11 @@ export function SettingsView({
             event.preventDefault()
             event.stopPropagation()
             const next = contentIndex + (event.shift ? -1 : 1)
-            if (next < 0 || next >= 7) onPaneFocus("settings-sidebar")
+            if (next < 0 || next >= 6) onPaneFocus("settings-sidebar")
             else setContentIndex(next)
           } else if (
             (event.name === "space" || event.name === "return") &&
-            contentIndex === 4
+            contentIndex === 3
           ) {
             event.preventDefault()
             event.stopPropagation()
@@ -797,8 +799,24 @@ export function SettingsView({
         onPaneFocus={() => onPaneFocus("settings-content")}
       >
         {jumpMode && <JumpBadge letter="c" style={JUMP_BADGE_TOP_INDENT} />}
+        {inDocumentation && (
+          <SettingsTextField
+            key={activeCollectionDir}
+            {...textField(0)}
+            id="settings-collection-documentation"
+            title="Documentation"
+            multiline
+            value={collectionDescription}
+            placeholder=""
+            onEditingChange={(active) => setEditing(active && "multiline")}
+            onCommit={(description) =>
+              saveGeneral({ description: description.trim() || undefined })
+            }
+          />
+        )}
         <scrollbox
           ref={scrollRef}
+          visible={!inDocumentation}
           scrollY
           style={{ flexGrow: 1, minHeight: 0 }}
           verticalScrollbarOptions={{
@@ -1113,7 +1131,7 @@ export function SettingsView({
             )}
             {scope === "collection" && section === "general" && (
               <>
-                <SettingsSectionHeader description="Describe this collection and control its local history." />
+                <SettingsSectionHeader description="Name this collection and control its local history." />
                 <box id="settings-collection-name">
                   <SettingsTextField
                     {...textField(0)}
@@ -1128,29 +1146,9 @@ export function SettingsView({
                     }
                   />
                 </box>
-                <box id="settings-collection-description">
-                  <SettingsTextField
-                    {...textField(1)}
-                    key={`description:${activeCollectionDir}`}
-                    id="settings-collection-description-field"
-                    title="Description"
-                    description="Optional notes stored with this collection."
-                    multiline
-                    value={collectionDescription}
-                    placeholder="What is this collection for?"
-                    onEditingChange={(active) =>
-                      setEditing(active && "multiline")
-                    }
-                    onCommit={(description) =>
-                      saveGeneral({
-                        description: description.trim() || undefined,
-                      })
-                    }
-                  />
-                </box>
                 <box id="settings-timeline-max-entries">
                   <SettingsTextField
-                    {...textField(2)}
+                    {...textField(1)}
                     key={`timeline:${activeCollectionDir}`}
                     id="settings-timeline-max-entries-field"
                     title="Timeline entries"
@@ -1171,10 +1169,10 @@ export function SettingsView({
                   <SettingsField
                     title="Active environment"
                     description="Used for variable substitution when sending requests."
-                    {...row(3)}
+                    {...row(2)}
                   >
                     <Select
-                      {...selectProps(3)}
+                      {...selectProps(2)}
                       items={envNames.map((name) => ({
                         id: name,
                         label: name,
@@ -1194,9 +1192,9 @@ export function SettingsView({
                   <SettingsField
                     title="Cookie jar"
                     description="Capture Set-Cookie responses and send them back to matching hosts. Toggle off to disable per collection."
-                    active={focus === "settings-content" && contentIndex === 4}
+                    active={focus === "settings-content" && contentIndex === 3}
                     onMouseDown={() => {
-                      selectRow(4)
+                      selectRow(3)
                       onCollectionSettingsChange({
                         cookies: { enabled: !cookiesEnabled },
                       })
@@ -1216,10 +1214,10 @@ export function SettingsView({
                           ? "Run before selected requests, once per data row."
                           : "Run after selected requests, including failures. Cancellation skips cleanup."
                       }
-                      {...row(index + 5)}
+                      {...row(index + 4)}
                     >
                       <Select
-                        {...selectProps(index + 5)}
+                        {...selectProps(index + 4)}
                         items={[
                           { id: "", label: "None" },
                           ...hookRequests
