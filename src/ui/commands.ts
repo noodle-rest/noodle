@@ -735,6 +735,21 @@ export function buildCommandPaletteCommands(
         return true
       },
     },
+    ...(mode === "collection"
+      ? [
+          {
+            id: "collection.settings-open",
+            label: "Open Collection Settings",
+            section: "System",
+            keybinding: displayKey(keybinds.collection_settings_open),
+            run: () => {
+              if (!openSettings(c, view)) return false
+              openSettingsView("collection")
+              return true
+            },
+          },
+        ]
+      : []),
     {
       id: "app.help",
       label: "Keyboard Shortcuts",

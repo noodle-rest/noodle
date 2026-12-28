@@ -40,6 +40,17 @@
   margin: 0 -5px 0 0;
   line-height: 18px;
 }
+/* The collection and its settings share the line between them. */
+.joined {
+  display: flex;
+}
+.joined > :not(:last-child) {
+  border-radius: 6px 0 0 6px;
+}
+.joined > :nth-child(2) {
+  border-left: 0;
+  border-radius: 0 6px 6px 0;
+}
 .titlebar
   :is(.lucide-panel-left, .lucide-columns-2, .lucide-rows-2, .lucide-settings) {
   stroke-width: 1.25;

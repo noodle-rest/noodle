@@ -226,6 +226,10 @@ export function getHelpSections(keybinds: Keybinds): HelpSection[] {
           key: displayKey(keybinds.settings_open),
           description: "Open settings",
         },
+        {
+          key: displayKey(keybinds.collection_settings_open),
+          description: "Open collection settings",
+        },
         { key: keybinds.help_toggle, description: "Toggle help" },
         {
           key: displayKey(keybinds.theme_picker),

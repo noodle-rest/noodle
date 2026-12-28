@@ -124,16 +124,6 @@
   padding: 0 10px;
 }
 
-/* The open collection, above its requests. */
-.row.collection {
-  gap: 7px;
-  margin-bottom: 6px;
-  padding-left: 6px;
-  color: var(--text);
-}
-.row.collection > svg {
-  opacity: 0.7;
-}
 .certificates {
   container-type: inline-size;
 }

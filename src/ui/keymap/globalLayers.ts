@@ -432,6 +432,19 @@ export function createGlobalLayers(
         },
       },
       {
+        name: "collection.settings-open",
+        enabled: () =>
+          global.modeRef.current === "collection" &&
+          shortcutEnabled(
+            keybinds.collection_settings_open,
+            keymap.getData("app.overlay") === "none",
+          ),
+        run: () => {
+          if (!openSettings(actions, global.viewRef.current)) return
+          global.openSettingsView("collection")
+        },
+      },
+      {
         name: "request.find",
         enabled: () =>
           shortcutEnabled(
@@ -565,6 +578,10 @@ export function createGlobalLayers(
       { key: keybinds.command_palette, cmd: "app.command-palette" },
       { key: keybinds.env_editor, cmd: "env.editor-open" },
       { key: keybinds.settings_open, cmd: "app.settings-open" },
+      {
+        key: keybinds.collection_settings_open,
+        cmd: "collection.settings-open",
+      },
       { key: keybinds.request_find, cmd: "request.find" },
       { key: keybinds.collection_switcher, cmd: "collection.switcher" },
       ...(keybinds.cookie_jar_open

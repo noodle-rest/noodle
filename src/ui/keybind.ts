@@ -107,6 +107,7 @@ export const Definitions = {
   ]),
   env_editor: keybind("f3", "Open environment editor", false, "Environment"),
   settings_open: keybind("f4", "Open settings"),
+  collection_settings_open: keybind("f6", "Open collection settings"),
   help_toggle: keybind("f1", "Toggle help overlay"),
   theme_picker: keybind("ctrl+t", "Open theme picker", false, "System", [
     "main",
@@ -377,6 +378,7 @@ export const CommandMap = {
   env_picker: "env.picker-open",
   env_editor: "env.editor-open",
   settings_open: "app.settings-open",
+  collection_settings_open: "collection.settings-open",
   help_toggle: "app.help",
   theme_picker: "app.theme",
   request_edit_yaml: "request.edit-yaml",

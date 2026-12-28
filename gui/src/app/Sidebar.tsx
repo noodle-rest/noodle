@@ -1,4 +1,3 @@
-import { Box } from "lucide-react"
 import { EnvironmentList } from "../environments/EnvironmentList"
 import { RequestTree } from "../requests/RequestTree"
 import type { AppState } from "./useAppState"
@@ -23,9 +22,6 @@ export function Sidebar({ app }: { app: AppState }) {
     leave,
     sidebarHidden,
     ask,
-    collectionName,
-    inCollection,
-    selectCollection,
   } = app
   return (
     <aside
@@ -74,17 +70,6 @@ export function Sidebar({ app }: { app: AppState }) {
           />
         ) : (
           <>
-            {collection && (
-              <button
-                className="row collection"
-                aria-current={inCollection}
-                title={`Settings of ${collectionName}`}
-                onClick={selectCollection}
-              >
-                <Box size={15} />
-                <span className="name">{collectionName}</span>
-              </button>
-            )}
             {collection && !collection.tree.length && (
               <p className="hint">No requests here yet.</p>
             )}

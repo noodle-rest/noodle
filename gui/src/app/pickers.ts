@@ -36,7 +36,6 @@ export function appPickers(app: AppState) {
     fromHome,
     preferences,
     openCollection,
-    collectionName,
     openEditor,
     closeEditor,
     leave,
@@ -263,7 +262,8 @@ export function appPickers(app: AppState) {
               },
               editorItem,
               {
-                label: `Settings of ${collectionName}`,
+                label: "Collection settings",
+                shortcut: keyFor("collection_settings_open"),
                 run: openCollection,
               },
             ]

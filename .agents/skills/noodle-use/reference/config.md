@@ -72,6 +72,7 @@ Each entry shows: ID, default key, description, whether it's `fixed` (cannot be 
 | `env_editor` | `F3` | Open environment editor | no |
 | `runner_open` | `F5` | Open collection Runner | no |
 | `settings_open` | `F4` | Open Settings | no |
+| `collection_settings_open` | `F6` | Open the settings of the collection | no |
 | `help_toggle` | `F1` | Toggle help overlay | no |
 | `theme_picker` | `Ctrl+T` | Open theme picker | no |
 | `browse_delete` | `Ctrl+D` | Revert current field (browse mode) | no |

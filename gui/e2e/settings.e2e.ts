@@ -19,10 +19,12 @@ async function openPage(app: App, name: string) {
   await appWindow(app).getByRole("button", { name, exact: true }).click()
   await expect(pane(app, name)).toBeVisible()
 }
+const collectionButton = ({ page }: App) =>
+  page.getByRole("button", { name: "Collection settings" })
 const collection = ({ page }: App) =>
   page.getByRole("region", { name: "Collection" })
 async function openTab(app: App, name: string) {
-  if (!(await collection(app).isVisible())) await app.row("shop").click()
+  if (!(await collection(app).isVisible())) await collectionButton(app).click()
   await collection(app)
     .getByRole("button", { name: new RegExp(`^${name}`) })
     .click()
@@ -35,7 +37,7 @@ test("opens over the request, and closes with the keyboard", async ({
   await app.open("Ping")
   await page
     .getByRole("banner")
-    .getByRole("button", { name: "Settings" })
+    .getByRole("button", { name: "Settings", exact: true })
     .click()
   await expect(pane(app, "Appearance")).toBeVisible()
   await expect(app.url()).toBeVisible()
@@ -77,14 +79,14 @@ test("keeps the window open while a list or the themes close", async ({
   await expect(appWindow(app)).toBeHidden()
 })
 
-test("opens the collection from its row, with the arrows too", async ({
+test("opens the collection from its button and with its key", async ({
   app,
   page,
 }) => {
   await app.open("Ping")
-  await page.keyboard.press("Home")
+  await collectionButton(app).click()
   await expect(collection(app)).toBeVisible()
-  await page.keyboard.press("Tab")
+  await expect(collectionButton(app)).toHaveAttribute("aria-pressed", "true")
   await page.keyboard.press("ArrowRight")
   await expect(
     collection(app).getByRole("button", { name: "Auth", pressed: true }),
@@ -96,6 +98,13 @@ test("opens the collection from its row, with the arrows too", async ({
   await expect(collection(app)).toBeVisible()
   await app.open("Ping")
   await expect(collection(app)).toBeHidden()
+  // Its key works in the environments too.
+  await page.keyboard.press("F6")
+  await expect(collection(app)).toBeVisible()
+  await page.keyboard.press("F3")
+  await expect(collection(app)).toBeHidden()
+  await page.keyboard.press("F6")
+  await expect(collection(app)).toBeVisible()
 })
 
 test("saves a text when it loses the focus, and Escape restores it", async ({
@@ -107,7 +116,9 @@ test("saves a text when it loses the focus, and Escape restores it", async ({
   await name.fill("Shop API")
   await page.keyboard.press("Enter")
   await expect.poll(() => app.read("settings.yml")).toContain("name: Shop API")
-  await expect(app.row("Shop API")).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Collection: Shop API" }),
+  ).toBeVisible()
   await name.fill("Other")
   await page.keyboard.press("Escape")
   await expect(name).toHaveValue("Shop API")

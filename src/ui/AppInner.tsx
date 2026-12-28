@@ -8,6 +8,7 @@ import { resolveRunnerSource, type RunnerSourceTarget } from "./runnerSource"
 import type { ScriptField } from "../scriptAuthoring"
 import type { RunnerSnapshot } from "../runnerSession"
 import type { SaveCollectionScripts } from "./settings/CollectionScripts"
+import { activeSettingsEdit } from "./settings/SettingsTextField"
 import { scriptEnvironmentKeys } from "./editor/scriptCompletion"
 import type { ScriptOrder } from "./overlays/ScriptOrderOverlay"
 import { createScriptDiagnostics } from "./editor/scriptDiagnostics"
@@ -1620,6 +1621,8 @@ export function AppInner({
       scope?: SettingsScope,
       category?: GlobalSettingsCategory | CollectionSettingsCategory,
     ) => {
+      // A refused value stays on its row instead of going away with the page.
+      if (scope && activeSettingsEdit.commit?.() === false) return
       if (viewRef.current !== "settings") {
         settingsReturnFocusRef.current = settingsReturnFocus(
           viewRef.current,

@@ -1,4 +1,11 @@
-import { Columns2, PanelLeft, Rows2, Search, Settings } from "lucide-react"
+import {
+  Columns2,
+  PanelLeft,
+  Rows2,
+  Search,
+  Settings,
+  SlidersHorizontal,
+} from "lucide-react"
 import type { AppState } from "./useAppState"
 
 export function TitleBar({ app }: { app: AppState }) {
@@ -15,6 +22,8 @@ export function TitleBar({ app }: { app: AppState }) {
     switchLayout,
     layoutLabel,
     inSettings,
+    inCollection,
+    openCollection,
     preferences,
     collectionName: name,
   } = app
@@ -37,16 +46,30 @@ export function TitleBar({ app }: { app: AppState }) {
           <PanelLeft size={14} />
           <kbd>{keyFor("sidebar_toggle")}</kbd>
         </button>
-        <button
-          className="outline keyed"
-          aria-haspopup="dialog"
-          aria-label={`Collection: ${collectionName}`}
-          title={withKey("Switch collection", "collection_switcher")}
-          onClick={() => setPicker("collections")}
-        >
-          <span className="name">{collectionName}</span>
-          <kbd>{keyFor("collection_switcher")}</kbd>
-        </button>
+        <span className="joined">
+          <button
+            className="outline keyed"
+            aria-haspopup="dialog"
+            aria-label={`Collection: ${collectionName}`}
+            title={withKey("Switch collection", "collection_switcher")}
+            onClick={() => setPicker("collections")}
+          >
+            <span className="name">{collectionName}</span>
+            <kbd>{keyFor("collection_switcher")}</kbd>
+          </button>
+          {collection && (
+            <button
+              className="outline keyed"
+              aria-label="Collection settings"
+              aria-pressed={inCollection}
+              title={withKey("Collection settings", "collection_settings_open")}
+              onClick={openCollection}
+            >
+              <SlidersHorizontal size={14} />
+              <kbd>{keyFor("collection_settings_open")}</kbd>
+            </button>
+          )}
+        </span>
       </div>
       <div data-tauri-drag-region>
         <button

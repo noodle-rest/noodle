@@ -1009,6 +1009,11 @@ describe("buildCommandPaletteCommands", () => {
 
     expect(settings.keybinding).toBe("f4")
     expect(settings.run()).toBe(true)
+    const collection = commands.find(
+      (item) => item.id === "collection.settings-open",
+    )!
+    expect(collection.keybinding).toBe("f6")
+    expect(collection.run()).toBe(true)
     expect(appearance.section).toBe("Application Settings")
     expect(appearance.run()).toBe(true)
     expect(certificates.label).toBe("Certificates")
@@ -1016,6 +1021,7 @@ describe("buildCommandPaletteCommands", () => {
     expect(certificates.run()).toBe(true)
     expect(opened).toEqual([
       [undefined, undefined],
+      ["collection", undefined],
       ["global", "appearance"],
       ["collection", "tls"],
     ])

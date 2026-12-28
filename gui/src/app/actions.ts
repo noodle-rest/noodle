@@ -59,6 +59,7 @@ export function appActions(app: AppState) {
     cancel,
     dirty,
     folderBusy,
+    openCollection,
   } = app
   const variableRow = () =>
     inEditor && activePane === "request" ? selectedRow() : null
@@ -179,6 +180,7 @@ export function appActions(app: AppState) {
     theme_picker: () => setPicker("themes"),
     settings_open: () =>
       inSettings ? preferences.close() : preferences.open(),
+    collection_settings_open: () => collection && openCollection(),
     help_toggle: () => setDialog("shortcuts"),
     request_send: () => (busy ? cancel() : send()),
     request_save: () => !inEditor && saveOpen(),
