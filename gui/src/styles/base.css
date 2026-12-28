@@ -36,6 +36,7 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;
+  -webkit-user-select: none; /* The window on macOS knows only this one. */
   cursor: default;
 }
 button,
