@@ -1,6 +1,7 @@
 import {
   CodeXml,
   Copy,
+  FileCode,
   FilePlus,
   FolderPlus,
   Pencil,
@@ -60,6 +61,7 @@ export function appActions(app: AppState) {
     dirty,
     folderBusy,
     openCollection,
+    yaml,
   } = app
   const variableRow = () =>
     inEditor && activePane === "request" ? selectedRow() : null
@@ -120,6 +122,7 @@ export function appActions(app: AppState) {
     request_new: () => !inEditor,
     folder_new: () => !inEditor,
     request_edit_overlay: () => !inEditor,
+    request_edit_yaml: () => !!current || (!!folder && !inEditor),
     request_delete: (typing) => !typing && !inEditor,
     response_query: () => !!bodyText,
     response_body_view: () => inBody && !!responseActions.view.other,
@@ -186,12 +189,14 @@ export function appActions(app: AppState) {
     request_save: () => !inEditor && saveOpen(),
     request_new: () => collection && setDialog("new-request"),
     folder_new: () => collection && setDialog("new-folder"),
-    request_edit_overlay: () => current && !busy && setDialog("edit"),
-    request_clone: () => current && setDialog("duplicate"),
+    request_edit_overlay: () =>
+      current && !busy && !yaml.problem && setDialog("edit"),
+    request_edit_yaml: yaml.toggle,
+    request_clone: () => current && !yaml.problem && setDialog("duplicate"),
     request_delete: () =>
       (folder ? !folderBusy : current && !current.sending) &&
       setDialog("delete"),
-    // Only a JSON body and a script have this button.
+    // Only a JSON body, a script, and YAML have this button.
     editor_format: () =>
       inBody
         ? responseActions.view.format && responseActions.run.switchFormat?.()
@@ -234,20 +239,29 @@ export type AppActions = ReturnType<typeof appActions>
 interface OpenAction {
   label: string
   icon: LucideIcon
-  dialog: DialogKind
+  /** What it opens, or else what it does. */
+  dialog?: DialogKind
+  run?: () => void
   off?: boolean
   action?: ActionName
 }
 
 /** The actions on the open request, folder, or environment, for the menu and the command palette. */
 export function openActions(app: AppState): OpenAction[] {
-  const { environments, inEditor, current, folders, dirty, busy } = app
+  const { environments, inEditor, current, folders, dirty, busy, yaml } = app
   const discard: OpenAction = {
     label: "Discard changes",
     icon: Undo2,
     dialog: "discard",
     off: !dirty,
     action: "browse_revert_all",
+  }
+  const editYaml: OpenAction = {
+    label: yaml.isOpen ? "Close YAML" : "Edit YAML",
+    icon: FileCode,
+    run: yaml.toggle,
+    off: !current && !app.folder,
+    action: "request_edit_yaml",
   }
   // Also while it still loads, when the menu opens with it.
   if (!inEditor && folders.path !== null)
@@ -264,6 +278,7 @@ export function openActions(app: AppState): OpenAction[] {
         dialog: "new-folder",
         action: "folder_new",
       },
+      editYaml,
       discard,
       {
         label: "Delete",
@@ -283,14 +298,15 @@ export function openActions(app: AppState): OpenAction[] {
             icon: Pencil,
             dialog: "edit",
             action: "request_edit_overlay",
-            off: !current || busy,
+            off: !current || busy || !!yaml.problem,
           } as const,
+          editYaml,
         ]),
     {
       label: "Duplicate",
       icon: Copy,
       dialog: "duplicate",
-      off: !current && !environments.current,
+      off: inEditor ? !environments.current : !current || !!yaml.problem,
       action: inEditor ? "env_clone" : "request_clone",
     },
     ...(inEditor
@@ -300,7 +316,7 @@ export function openActions(app: AppState): OpenAction[] {
             label: "Generate code",
             icon: CodeXml,
             dialog: "code",
-            off: !current,
+            off: !current || !!yaml.problem,
           } as const,
         ]),
     discard,

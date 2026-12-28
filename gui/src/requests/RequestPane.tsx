@@ -14,6 +14,7 @@ import type { SendResult, TabPrefs } from "../backend/noodle"
 import { headersToRows, rowsToHeaders } from "../components/rows"
 import { RowsEditor } from "../components/RowsEditor"
 import { Filled, Tabs } from "../components/Tabs"
+import { YamlEditor, YamlHead, type YamlView } from "../editor/YamlEditor"
 import { AuthTab } from "./AuthTab"
 import { BodyTab } from "./BodyTab"
 import { AssertTab, CaptureTab } from "./CheckTabs"
@@ -82,6 +83,7 @@ export function RequestPane({
   request,
   saved,
   edit,
+  yaml,
   tab,
   tabs,
   onTab,
@@ -97,6 +99,7 @@ export function RequestPane({
   request: Request
   saved: Request
   edit: Edit
+  yaml: YamlView
   tab: RequestTab
   /** The tabs in view. */
   tabs: RequestTab[]
@@ -126,36 +129,40 @@ export function RequestPane({
       inert={hidden}
       tabIndex={-1}
     >
-      <Tabs
-        tabs={tabs}
-        more={{
-          tabs: OPTIONAL_TABS,
-          jump: "o",
-          label: "Add a check, a script, or documentation",
-        }}
-        jumps={REQUEST_JUMPS}
-        value={tab}
-        onChange={onTab}
-        badges={{
-          Headers: enabled(Object.values(request.headers)),
-          Params: enabled(request.params),
-          Path: pathParams.length || undefined,
-          Body: content.body && <Filled />,
-          Auth: content.auth && <Filled />,
-          Assert: enabled(
-            (request.assertions ?? []).map(({ enabled = true }) => ({
-              enabled,
-            })),
-          ),
-          Capture: enabled(Object.values(request.captures ?? {})),
-          "Pre Script": content.preScript && <Filled />,
-          "Post Script": content.postScript && <Filled />,
-          Tests: content.tests && <Filled />,
-          Documentation: content.documentation && <Filled />,
-          Settings: content.settings && <Filled />,
-        }}
-      />
-      {tab === "Headers" ? (
+      <YamlHead yaml={yaml}>
+        <Tabs
+          tabs={tabs}
+          more={{
+            tabs: OPTIONAL_TABS,
+            jump: "o",
+            label: "Add a check, a script, or documentation",
+          }}
+          jumps={REQUEST_JUMPS}
+          value={tab}
+          onChange={onTab}
+          badges={{
+            Headers: enabled(Object.values(request.headers)),
+            Params: enabled(request.params),
+            Path: pathParams.length || undefined,
+            Body: content.body && <Filled />,
+            Auth: content.auth && <Filled />,
+            Assert: enabled(
+              (request.assertions ?? []).map(({ enabled = true }) => ({
+                enabled,
+              })),
+            ),
+            Capture: enabled(Object.values(request.captures ?? {})),
+            "Pre Script": content.preScript && <Filled />,
+            "Post Script": content.postScript && <Filled />,
+            Tests: content.tests && <Filled />,
+            Documentation: content.documentation && <Filled />,
+            Settings: content.settings && <Filled />,
+          }}
+        />
+      </YamlHead>
+      {yaml.isOpen ? (
+        <YamlEditor kind="request" {...{ yaml, dir, variables, response }} />
+      ) : tab === "Headers" ? (
         <RowsEditor
           nouns="header"
           uniqueNames

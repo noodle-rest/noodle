@@ -48,6 +48,7 @@ export function Content({ app }: { app: AppState }) {
     withKey,
     busy,
     requestIds,
+    yaml,
   } = app
   return (
     <>
@@ -59,7 +60,7 @@ export function Content({ app }: { app: AppState }) {
       ) : folder ? (
         <FolderPane
           key={folder.folder.path}
-          {...{ folders, dir, variables, requestIds }}
+          {...{ folders, dir, variables, requestIds, yaml }}
           activity={{
             dir,
             environment,
@@ -75,11 +76,13 @@ export function Content({ app }: { app: AppState }) {
             request={current.draft}
             edit={edit}
             variables={variables}
+            locked={!!yaml.problem}
           >
             <button
               className="icon-button"
               aria-label="Generate code"
               title="Generate code"
+              disabled={!!yaml.problem}
               onClick={() => setDialog("code")}
             >
               <CodeXml />
@@ -101,6 +104,7 @@ export function Content({ app }: { app: AppState }) {
               request={current.draft}
               saved={current.request}
               edit={edit}
+              yaml={yaml}
               dir={dir}
               environment={environment}
               variables={variables}

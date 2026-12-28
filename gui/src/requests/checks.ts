@@ -1,4 +1,7 @@
-import type { CompletionSource } from "@codemirror/autocomplete"
+import type {
+  CompletionResult,
+  CompletionSource,
+} from "@codemirror/autocomplete"
 import {
   assertionOperatorRequiresValue,
   assertionValueValidationError,
@@ -113,26 +116,35 @@ export function captureProblem({ name, value }: Row) {
     : `Invalid variable name "${name}"; use letters, numbers, or _`
 }
 
-/** Completes a response expression with what the last response had. */
+/** What a response expression can become, with what the last response had. */
+export function expressionMatches(
+  complete: ResponseExpressionCompleter,
+  text: string,
+  explicit: boolean,
+  /** Where the expression starts. */
+  from = 0,
+): CompletionResult | null {
+  if (!text && !explicit) return null
+  const found = complete(text)
+  // Enter must not change a finished expression into a longer one.
+  const finished = found.some(({ value }) => value === text)
+  if (finished && !explicit && !text.endsWith(".")) return null
+  const options = found.filter(({ value }) => value !== text)
+  return {
+    from,
+    to: from + text.length,
+    filter: false,
+    getMatch: ({ label }) => {
+      const { matchQuery = text } = options.find((it) => it.label === label)!
+      const at = label.toLowerCase().indexOf(matchQuery.toLowerCase())
+      return matchQuery && at >= 0 ? [at, at + matchQuery.length] : []
+    },
+    options: options.map(({ label, value }) => ({ label, apply: value })),
+  }
+}
+
+/** Completes a field that holds only a response expression. */
 export const completeExpression =
   (complete: ResponseExpressionCompleter): CompletionSource =>
-  ({ state, explicit }) => {
-    const text = state.doc.toString()
-    if (!text && !explicit) return null
-    const found = complete(text)
-    // Enter must not change a finished expression into a longer one.
-    const finished = found.some(({ value }) => value === text)
-    if (finished && !explicit && !text.endsWith(".")) return null
-    const options = found.filter(({ value }) => value !== text)
-    return {
-      from: 0,
-      to: text.length,
-      filter: false,
-      getMatch: ({ label }) => {
-        const { matchQuery = text } = options.find((it) => it.label === label)!
-        const at = label.toLowerCase().indexOf(matchQuery.toLowerCase())
-        return matchQuery && at >= 0 ? [at, at + matchQuery.length] : []
-      },
-      options: options.map(({ label, value }) => ({ label, apply: value })),
-    }
-  }
+  ({ state, explicit }) =>
+    expressionMatches(complete, state.doc.toString(), explicit)

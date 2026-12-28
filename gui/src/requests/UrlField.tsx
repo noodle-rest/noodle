@@ -28,35 +28,46 @@ export function UrlField({
   request,
   edit,
   variables,
+  locked,
   children,
 }: {
   request: Request
   edit: Edit
+  /** The YAML has a problem, and a change here would replace it. */
+  locked: boolean
   /** Names in the active environment, when they are known. */
   variables?: string[]
   /** The buttons at the end. */
   children: ReactNode
 }) {
   return (
-    <div className="url" data-pane="url" tabIndex={-1}>
-      <Select
-        look="quiet"
-        jump="m"
-        aria-label="Method"
-        options={METHODS}
-        value={request.method}
-        onChange={(method) => edit({ method })}
-      />
-      <VarInput
-        url
-        jump="u"
-        label="URL"
-        placeholder="https://api.example.com/users"
-        value={buildDisplayUrl(request.url, request.params) ?? ""}
-        pathParams={request.pathParams}
-        variables={variables}
-        onChange={(url) => edit(urlPatch(request, url))}
-      />
+    <div
+      className="url"
+      data-pane="url"
+      data-locked={locked || undefined}
+      title={locked ? "Fix the YAML first" : undefined}
+      tabIndex={-1}
+    >
+      <div className="parts" inert={locked}>
+        <Select
+          look="quiet"
+          jump="m"
+          aria-label="Method"
+          options={METHODS}
+          value={request.method}
+          onChange={(method) => edit({ method })}
+        />
+        <VarInput
+          url
+          jump="u"
+          label="URL"
+          placeholder="https://api.example.com/users"
+          value={buildDisplayUrl(request.url, request.params) ?? ""}
+          pathParams={request.pathParams}
+          variables={variables}
+          onChange={(url) => edit(urlPatch(request, url))}
+        />
+      </div>
       {children}
     </div>
   )

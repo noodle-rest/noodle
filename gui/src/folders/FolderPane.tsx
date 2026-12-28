@@ -6,6 +6,7 @@ import { headersToRows, rowsToHeaders } from "../components/rows"
 import { RowsEditor } from "../components/RowsEditor"
 import { Setting } from "../components/controls"
 import { Filled, Tabs } from "../components/Tabs"
+import { YamlEditor, YamlHead, type YamlView } from "../editor/YamlEditor"
 import { AuthTab } from "../requests/AuthTab"
 import { ScriptTab } from "../requests/ScriptTab"
 import { DocumentationTab } from "../requests/DocumentationTab"
@@ -54,6 +55,7 @@ export function FolderPane({
   variables,
   requestIds,
   activity,
+  yaml,
 }: {
   folders: Folders
   dir: string
@@ -61,6 +63,7 @@ export function FolderPane({
   /** Of the whole collection. */
   requestIds: string[]
   activity: ActivityProps
+  yaml: YamlView
 }) {
   const { edit, openTab, tabs } = folders
   const { draft, folder } = folders.current!
@@ -73,30 +76,34 @@ export function FolderPane({
       aria-label="Folder"
       tabIndex={-1}
     >
-      <Tabs
-        tabs={FOLDER_TABS.filter((name) =>
-          tabs.includes(FOLDER_TAB_KINDS[name]),
-        )}
-        more={{
-          tabs: OPTIONAL_TABS,
-          jump: "o",
-          label: "Add a script or documentation",
-        }}
-        jumps={FOLDER_JUMPS}
-        value={tab}
-        onChange={(name) => openTab(FOLDER_TAB_KINDS[name])}
-        badges={{
-          Headers:
-            Object.values(draft.headers).filter(({ enabled }) => enabled)
-              .length || undefined,
-          Auth: draft.auth.type !== "inherit" && <Filled />,
-          "Pre Script": filled(draft, "pre"),
-          "Post Script": filled(draft, "post"),
-          Tests: filled(draft, "tests"),
-          Documentation: !!draft.description?.trim() && <Filled />,
-        }}
-      />
-      {tab === "General" ? (
+      <YamlHead yaml={yaml}>
+        <Tabs
+          tabs={FOLDER_TABS.filter((name) =>
+            tabs.includes(FOLDER_TAB_KINDS[name]),
+          )}
+          more={{
+            tabs: OPTIONAL_TABS,
+            jump: "o",
+            label: "Add a script or documentation",
+          }}
+          jumps={FOLDER_JUMPS}
+          value={tab}
+          onChange={(name) => openTab(FOLDER_TAB_KINDS[name])}
+          badges={{
+            Headers:
+              Object.values(draft.headers).filter(({ enabled }) => enabled)
+                .length || undefined,
+            Auth: draft.auth.type !== "inherit" && <Filled />,
+            "Pre Script": filled(draft, "pre"),
+            "Post Script": filled(draft, "post"),
+            Tests: filled(draft, "tests"),
+            Documentation: !!draft.description?.trim() && <Filled />,
+          }}
+        />
+      </YamlHead>
+      {yaml.isOpen ? (
+        <YamlEditor kind="folder" {...{ yaml, dir, variables }} />
+      ) : tab === "General" ? (
         <div className="settings table">
           <Setting field="name" label="Name">
             {(field) => (

@@ -5,6 +5,13 @@
   height: 36px;
   padding: 0 4px;
 }
+/* The method and the URL, which wait while the YAML has a problem. */
+.url > .parts {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
 /* As small as the variables, but as easy to click as before. */
 .url :is(.pick, .icon-button) {
   position: relative;

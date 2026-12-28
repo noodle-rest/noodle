@@ -13,7 +13,8 @@ const TEXT =
   'textarea, .cm-content, input:not([type="checkbox"], [type="radio"])'
 /** A text of many lines, where Enter adds a line. */
 const LINES = ".lines .cm-content"
-const ROW = ".toolbar, .kv, .setting, .activity button"
+/** Not the button over YAML, whose text is all of the pane. */
+const ROW = ".toolbar:not(.over-yaml), .kv, .setting, .activity button"
 /** The text of the bar at the top: an address, or the name of an environment. */
 const BAR_TEXT = ".cm-content, input"
 const ITEMS: Record<Pane, string> = {
@@ -32,7 +33,8 @@ const isShown = (element: HTMLElement) =>
 /** The window of the settings while it is open, which has panes of its own, or the page. */
 const scope = () => document.querySelector(".settings-window[open]") ?? document
 /** The panes in view, in the order of Tab. */
-const panes = () => all(scope(), "[data-pane]").filter(isShown)
+const panes = () =>
+  all(scope(), "[data-pane]:not([data-locked])").filter(isShown)
 const paneElement = (name: Pane) =>
   panes().find(({ dataset }) => dataset.pane === name)
 
@@ -272,7 +274,7 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   }
 
   const body = root?.querySelector<HTMLElement>(".editor .cm-content")
-  const inBody = typing && active === "request"
+  const inBody = typing && active === "request" && !!root?.querySelector(ROW)
   if (key === "Tab") {
     if (inBody && shiftKey) return enterPane("request")
     if (active === "request" && row?.matches(".toolbar") && body && !shiftKey) {

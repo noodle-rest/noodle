@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { lang } from "../../../src/lang"
 import type { Method, Request } from "../../../src/schema"
 import {
   call,
@@ -11,6 +12,7 @@ import {
   type Settings,
   type TabPrefs,
 } from "../backend/noodle"
+import { problemNotice, yamlDraft, type WithYaml } from "../editor/yamlDraft"
 import { useEnvironments } from "../environments/useEnvironments"
 import { useFolders } from "../folders/useFolders"
 import { noteSaving } from "../keyboard/navigation"
@@ -24,7 +26,7 @@ import { urlPatch } from "../requests/UrlField"
 import { receive, type Sending } from "../response/sending"
 import { useSettings } from "../settings/useSettings"
 
-export interface Open extends OpenRequest {
+export interface Open extends OpenRequest, WithYaml {
   draft: Request
   result?: SendResult
   failure?: string
@@ -39,8 +41,13 @@ const DEFAULT_TABS: TabPrefs = { requestTab: "headers", responseTab: "body" }
 export const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
 
-export const isDirty = ({ request, draft }: Open) =>
-  request !== draft && JSON.stringify(request) !== JSON.stringify(draft)
+export const requestYaml = yamlDraft<Request, Open>({
+  kind: "request",
+  saved: ({ request }) => request,
+  parse: (text, { id }) => lang.parseRequest(id, text),
+  serialize: lang.serializeRequest,
+})
+export const { isDirty } = requestYaml
 
 const EMPTY_REQUEST = { url: "", params: [] } as unknown as Request
 
@@ -97,7 +104,10 @@ export function useWorkspace(
         : all,
     )
   const edit = (patch: Partial<Request>) =>
-    update(key, ({ draft }) => ({ draft: { ...draft, ...patch } }))
+    update(key, ({ draft }) => ({
+      draft: { ...draft, ...patch },
+      yaml: undefined,
+    }))
 
   // In order, so that the last change wins.
   const remembered = useRef(Promise.resolve())
@@ -220,7 +230,10 @@ export function useWorkspace(
     setOpened((all) => {
       const open = all[target]
       if (open && (isDirty(open) || open.version === file.version)) return all
-      return { ...all, [target]: { ...open, ...file, draft: file.request } }
+      return {
+        ...all,
+        [target]: { ...open, ...file, draft: file.request, yaml: undefined },
+      }
     })
   }
 
@@ -289,13 +302,16 @@ export function useWorkspace(
   async function save(overwrite = false) {
     if (!current || (!isDirty(current) && !overwrite)) return
     if (saving.current.has(key)) return
-    const { draft, version } = current
+    const { draft, version, yaml } = current
+    if (yaml?.problem)
+      return setNotice({ text: problemNotice(yaml.problem), error: true })
     saving.current.add(key)
     const showSaved = noteSaving()
     try {
       const { warning, ...file } = await call("save", {
         dir,
         request: draft,
+        text: yaml?.text,
         ...(!overwrite && { version }),
       })
       saves.current++
@@ -304,6 +320,7 @@ export function useWorkspace(
           ...file,
           // Keep what was typed while saving.
           draft: open.draft === draft ? file.request : open.draft,
+          yaml: open.yaml === yaml ? undefined : open.yaml,
         })),
       )
       setNotice({ text: warning ?? `Saved ${draft.name}` })
@@ -327,6 +344,11 @@ export function useWorkspace(
 
   async function send() {
     if (!current || current.sending) return
+    if (current.yaml?.problem)
+      return setNotice({
+        text: problemNotice(current.yaml.problem),
+        error: true,
+      })
     const start = Date.now()
     const { id, result } = sendRequest(
       {
@@ -399,6 +421,7 @@ export function useWorkspace(
       [keyOf(id)]: {
         ...open,
         ...file,
+        yaml: undefined,
         // The other changes stay unsaved.
         draft: isDirty(before)
           ? {
@@ -428,7 +451,7 @@ export function useWorkspace(
 
   /** The open request goes back to its file. */
   const discard = () => {
-    update(key, ({ request }) => ({ draft: request }))
+    update(key, ({ request }) => ({ draft: request, yaml: undefined }))
     return read(selectedId!)
   }
 
@@ -505,7 +528,7 @@ export function useWorkspace(
   useEffect(() => setUnsaved(losesChanges), [losesChanges])
   const discardAll = () => {
     for (const [target] of unsavedRequests)
-      update(target, ({ request }) => ({ draft: request }))
+      update(target, ({ request }) => ({ draft: request, yaml: undefined }))
     folders.revert()
   }
 
@@ -553,6 +576,8 @@ export function useWorkspace(
     openTabs,
     openTab,
     edit,
+    /** Changes what is open of the request, such as its YAML. */
+    updateOpen: (change: Partial<Open>) => update(key, () => change),
     save,
     send,
     cancel,

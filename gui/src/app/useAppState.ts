@@ -10,6 +10,8 @@ import {
 } from "../backend/noodle"
 import { useCopied } from "../components/useCopied"
 import { searchEditor } from "../editor/CodeEditor"
+import type { YamlView } from "../editor/YamlEditor"
+import { folderYaml } from "../folders/useFolders"
 import { colorOf } from "../environments/colors"
 import { saveOrAsk } from "../environments/EnvironmentDialogs"
 import type { FocusKind } from "../keyboard/footer"
@@ -29,7 +31,7 @@ import { RESPONSE_TABS, type ResponseTab } from "../response/ResponsePane"
 import { tabText } from "../response/tabText"
 import { useJsonPath } from "../response/useJsonPath"
 import { applyTheme } from "../theme"
-import { isDirty, message, useWorkspace } from "./useWorkspace"
+import { isDirty, message, requestYaml, useWorkspace } from "./useWorkspace"
 
 export type DialogKind =
   | "new-request"
@@ -46,6 +48,7 @@ export type DialogKind =
   | "shortcuts"
   | "discard-all"
   | "code"
+  | "leave-yaml"
 
 export type Picker =
   | "commands"
@@ -374,6 +377,46 @@ export function useAppState(initial: Settings) {
     else if (canExpand) setFull(activePane)
   }
 
+  /** Puts the YAML of the request or folder in the place of its form, or takes it away. */
+  const showYaml = (inYaml: boolean) => {
+    try {
+      const show = () => {
+        if (folder) folders.updateOpen(folderYaml.show(folder, inYaml))
+        else if (current)
+          workspace.updateOpen(requestYaml.show(current, inYaml))
+        setFull(null)
+      }
+      flushSync(show)
+      enterPane("request")
+    } catch (error) {
+      setNotice({ text: message(error), error: true })
+    }
+  }
+  const openItem = folder ?? current
+  const toggleYaml = () => {
+    if (openItem?.yaml?.problem) setDialog("leave-yaml")
+    else if (openItem) showYaml(!openItem.inYaml)
+  }
+  const yaml: YamlView = {
+    isOpen: !!openItem?.inYaml,
+    file: folder ? `${folder.folder.path}/folder.yml` : `${selectedId}.yml`,
+    text: !openItem?.inYaml
+      ? ""
+      : folder
+        ? folderYaml.text(folder)
+        : requestYaml.text(current!),
+    problem: openItem?.yaml?.problem,
+    type: (text) =>
+      folder
+        ? folders.updateOpen(folderYaml.type(folder, text))
+        : workspace.updateOpen(requestYaml.type(current!, text)),
+    toggle: toggleYaml,
+    title: withKey(
+      openItem?.inYaml ? "Back to the form" : "Edit YAML",
+      "request_edit_yaml",
+    ),
+  }
+
   const openEditor = () => {
     if (!collection) return
     if (!inEditor) flushSync(environments.open)
@@ -494,6 +537,8 @@ export function useAppState(initial: Settings) {
     response,
     bodyText,
     searchPane,
+    yaml,
+    showYaml,
     openEditor,
     openVariable,
     closeEditor,

@@ -111,14 +111,14 @@ export function appPickers(app: AppState) {
       : []),
     ...openActions(app)
       // The commands to create something have their own group.
-      .filter(({ off, dialog }) => !off && !/^new-/.test(dialog))
-      .map(({ label, dialog, action }) => ({
+      .filter(({ off, dialog = "" }) => !off && !/^new-/.test(dialog))
+      .map(({ label, dialog, run, action }) => ({
         // The menus say it with their place.
         label: /^(Edit|Duplicate|Delete)$/.test(label)
           ? `${label} ${kind}`
           : label,
         shortcut: action && keyFor(action),
-        run: () => ask(dialog),
+        run: run ?? (() => ask(dialog!)),
       })),
     ...(canRevert
       ? [
