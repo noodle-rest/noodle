@@ -140,18 +140,28 @@ export function appPickers(app: AppState) {
           },
         ]
       : []),
-    ...(requestEditor?.matches(".markdown")
-      ? [
-          ...FORMAT_BUTTONS.map(([format, label]) => ({ format, label })),
-          ...(requestEditor.querySelector(".md-task")
-            ? [{ format: "check" as const, label: "Check or uncheck the task" }]
-            : []),
-        ].map(({ format, label }) => ({
-          label: format === "check" ? label : `Format: ${label}`,
-          run: () => formatMarkdown(requestEditor.parentElement!, format),
-        }))
-      : []),
   ]
+  /** Of what is open, which can also be the collection. */
+  const documentation = document.querySelector<HTMLElement>(
+    '[data-pane="request"]:not([inert]) .editor.markdown',
+  )
+  const formatItems: PaletteItem[] = documentation
+    ? [
+        ...FORMAT_BUTTONS.map(([format, label]) => ({
+          label: `Format: ${label}`,
+          run: () => formatMarkdown(documentation.parentElement!, format),
+        })),
+        ...(documentation.querySelector(".md-task")
+          ? [
+              {
+                label: "Check or uncheck the task",
+                run: () =>
+                  formatMarkdown(documentation.parentElement!, "check"),
+              },
+            ]
+          : []),
+      ]
+    : []
   const responseItems: PaletteItem[] = [
     ...(tab
       ? [
@@ -259,6 +269,10 @@ export function appPickers(app: AppState) {
             ...item,
           }),
         ),
+        ...formatItems.map((item, index) => ({
+          ...(!index && { group: "Documentation" }),
+          ...item,
+        })),
         ...responseItems.map((item, index) => ({
           ...(!index && { group: "Response" }),
           ...item,

@@ -25,6 +25,14 @@ const tab = ({ page }: App, region: string) =>
     .getByRole("region", { name: region })
     .getByRole("button", { name: /^Documentation/ })
 
+/** Runs a command of the palette, which gives the focus back to the text. */
+async function choose(app: App, name: string) {
+  await app.page.keyboard.press("Meta+p")
+  await app.page.keyboard.type(name)
+  await app.page.keyboard.press("Enter")
+  await expect(text(app)).toBeFocused()
+}
+
 /** Opens the tab, which is hidden while it is empty, from its menu. */
 async function add(app: App, region: string) {
   await expect(tab(app, region)).toBeHidden()
@@ -142,13 +150,14 @@ test("documents the collection", async ({ app, page }) => {
   await tab(app, "Collection").click()
   await text(app).click()
   await page.keyboard.type("The **shop**")
+  await choose(app, "Format: Quote")
   await tab(app, "Collection")
     .locator("..")
     .getByRole("button", { name: /^General/ })
     .click()
   await expect
     .poll(() => app.read("settings.yml"))
-    .toContain("description: The **shop**")
+    .toContain("description: '> The **shop**'")
   await page.reload()
   await page.getByRole("button", { name: "Collection settings" }).click()
   await tab(app, "Collection").click()
@@ -164,17 +173,11 @@ test("formats from the command palette, for the keyboard", async ({
   await text(app).click()
   await page.keyboard.type("one two")
   await page.keyboard.press("Shift+Alt+ArrowLeft")
-  const choose = async (name: string) => {
-    await page.keyboard.press("Meta+p")
-    await page.keyboard.type(name)
-    await page.keyboard.press("Enter")
-    await expect(text(app)).toBeFocused()
-  }
-  await choose("Format: Strikethrough")
+  await choose(app, "Format: Strikethrough")
   await expect(text(app)).toContainText("one ~~two~~")
-  await choose("Format: Task list")
+  await choose(app, "Format: Task list")
   await expect(text(app).getByRole("checkbox")).not.toBeChecked()
-  await choose("Check or uncheck the task")
+  await choose(app, "Check or uncheck the task")
   await expect(text(app).getByRole("checkbox")).toBeChecked()
 })
 
