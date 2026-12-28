@@ -20,8 +20,9 @@ interface Level {
 }
 
 const PAIR =
-  /^("(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^\s"'#{}[\],][^#]*?)\s*:(\s+|$)/
+  /^("(?:\\.|[^"\\])*"\s*|'(?:''|[^'])*'\s*|[^\s"'#{}[\],][^#]*?):(\s+|$)/
 const BLOCK_TEXT = /^[|>][-+\d]*\s*(#.*)?$/
+const COMMENT = /^("(?:\\.|[^"\\])*"|'(?:''|[^'])*'|(?!["']).*?)(?:^|\s)#.*$/
 const bare = (text: string) => text.trim().replace(/^(["'])(.*)\1$/, "$2")
 
 /**
@@ -92,7 +93,7 @@ export function yamlPlace(text: string, cursor: number): YamlPlace | null {
     if (!pair) continue
     levels.length = depth
     const value = rest.slice(pair[0].length)
-    beside.set(name!, bare(value))
+    beside.set(name!, bare(value.replace(COMMENT, "$1")))
     levels.push({ indent: column, name: name!, beside: new Map() })
     if (BLOCK_TEXT.test(value)) block = column
   }
@@ -149,9 +150,10 @@ export function yamlValue(text: string, { from, typed }: YamlPlace) {
         ? /^(?:''|[^'])*/
         : // In a line like { value: a, enabled: false }, the next field stays.
           before.includes("{")
-          ? /^[^,}]*?(?=\s*(?:[,}]|\s#|$))/
-          : /^.*?(?=\s*$|\s+#)/
-  const written = typed + (end.exec(rest)?.[0] ?? "")
+          ? /^[^,}]*?(?=[,}]|\s#|$)/
+          : /^.*?(?=\s#|$)/
+  const after = end.exec(rest)![0]
+  const written = typed + (quote ? after : after.trimEnd())
   return {
     quote,
     written,
@@ -204,20 +206,48 @@ const TOP = /^(["']?)(\w+)\1\s*:/
 
 /**
  * The same text, in which only the fields with this kind of variables keep their
- * "$". A script, a name, or a comment uses it for something else.
+ * "$". A script, the name of a header, or a comment uses it for something else.
  */
 export function variableText(
   text: string,
   fields: YamlFields,
   kind: YamlField["variables"],
 ): string {
-  let keeps = false
+  const without = (part: string) => part.replaceAll("$", " ")
+  let field: YamlField | undefined
+  let isHeaders = false
+  /** The indentation of the field with a text of many lines, which has no comments. */
+  let block: number | null = null
   return text
     .split("\n")
     .map((line) => {
       const top = TOP.exec(line)
-      if (top) keeps = fields[top[2]!]?.variables === kind
-      return keeps && !/^#/.test(line) ? line : line.replaceAll("$", " ")
+      if (top) {
+        field = fields[top[2]!]
+        isHeaders = top[2] === "headers"
+      }
+      const keeps = field?.variables === kind
+      const indent = line.search(/\S/)
+      if (block !== null && (indent < 0 || indent > block))
+        return keeps ? line : without(line)
+      const column = /^\s*(?:-\s+)*/.exec(line)![0].length
+      const rest = line.slice(column)
+      const pair = PAIR.exec(rest)
+      const start = column + (pair?.[0].length ?? 0)
+      const value = line.slice(start)
+      block = BLOCK_TEXT.test(value) ? column - (pair ? 0 : 1) : null
+      if (!keeps || !line.includes("$")) return without(line)
+      const { list } = field!
+      const inner = pair && typeof list === "object" && list[bare(pair[1]!)]
+      if (inner && inner.is === "expression") return without(line)
+      const name = line.slice(0, start)
+      return (
+        (isHeaders ? without(name) : name) +
+        value.replace(
+          /"(?:\\.|[^"\\])*"|'(?:''|[^'])*'|(?:^|\s)#.*$/g,
+          (part) => (/^["']/.test(part) ? part : without(part)),
+        )
+      )
     })
     .join("\n")
 }

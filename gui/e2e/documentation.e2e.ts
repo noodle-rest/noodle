@@ -64,9 +64,14 @@ test("documents a request in the place of its tabs", async ({ app, page }) => {
     .poll(() => app.read("ping.yml"))
     .toContain("description: |-\n  # Health\n  - one\n  - two\n")
   // It goes back to the tab from before, and the menu says that there is a text.
+  // The response keeps the tab that was opened meanwhile.
+  await app.response().getByRole("button", { name: "Network" }).click()
   await app.button("Close documentation").click()
   await expect(text(app)).toBeHidden()
   await expect(shown("Auth")).toHaveAttribute("aria-pressed", "true")
+  await expect(
+    app.response().getByRole("button", { name: "Network" }),
+  ).toHaveAttribute("aria-pressed", "true")
   await more(app, "Request").click()
   await expect(page.getByRole("menuitem").getByLabel("Not empty")).toBeVisible()
   await page.keyboard.press("Escape")

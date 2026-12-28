@@ -145,12 +145,7 @@ export function showTooltips() {
   document.documentElement.addEventListener("pointerleave", leave)
   document.addEventListener("focusin", ({ target }) => {
     const element = target as Element
-    if (
-      element !== current &&
-      byKey &&
-      element.matches(`button:is(${TIP})`) &&
-      isIcon(element)
-    )
+    if (byKey && element.matches(`button:is(${TIP})`) && isIcon(element))
       enter(element)
   })
   // In the capture phase, so before a key moves the focus to the next icon.

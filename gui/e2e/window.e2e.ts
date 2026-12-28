@@ -443,6 +443,14 @@ test("shows the name of an icon soon, for the mouse and the keyboard", async ({
     await page.keyboard.press("Tab")
     await expect(tip).toBeHidden()
   }
+  // Also the icon under the mouse.
+  await app.button("Close YAML").hover()
+  await expect(tip).toBeVisible()
+  await page.keyboard.press("Shift+Tab")
+  await expect(app.button("Close YAML")).toBeFocused()
+  await expect(tip).toHaveText("Close YAML")
+  await expect(tip).toBeVisible()
+  await page.mouse.move(5, 300)
   await page.keyboard.press("Escape")
   await expect(tip).toBeHidden()
 

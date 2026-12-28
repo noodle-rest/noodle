@@ -18,6 +18,8 @@ describe("formatYaml", () => {
       '# mine\nname: "it" # here\nheaders:\n  A: { value: $x, enabled: false }\n\nbody: |-\n  {\n    "a":   1\n  }\nassert:\n  - expression: status\n    operator: isNumber',
     )
     expect(await formatted("a: 1\n")).toBe("a: 1\n")
+    // The spaces at the end are a part of the text.
+    expect(await formatted("b:   1\na: |-\n  c   ")).toBe("b: 1\na: |-\n  c   ")
     expect(await formatted("")).toBe("")
   })
 

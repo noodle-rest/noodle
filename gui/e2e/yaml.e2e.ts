@@ -181,6 +181,33 @@ test("formats the YAML, but not with a problem in it", async ({ app }) => {
   await expect(editor(app)).toContainText("name:   Ping")
 })
 
+test("completes a boolean and an expression up to the end of the value", async ({
+  app,
+}) => {
+  await app.open("Ping")
+  await toggle(app, "Edit YAML")
+  const { keyboard } = app.page
+  await write(app, 'name: Ping\nmethod: GET\nurl: a\nfollowRedirects: ""')
+  await keyboard.press("ArrowLeft")
+  await keyboard.type("fa")
+  await expect(completions(app)).toHaveText(["false"])
+  await keyboard.press("Enter")
+  await expect(editor(app)).toContainText("followRedirects: false")
+  await expect(editor(app)).not.toContainText('"')
+
+  const rest = ", enabled: true }"
+  await write(
+    app,
+    `name: Ping\nmethod: GET\nurl: a\ncapture:\n  a: { value: ${rest}`,
+  )
+  for (let left = rest.length; left; left--) await keyboard.press("ArrowLeft")
+  await keyboard.type("sta")
+  await expect(completions(app)).toHaveText(["status"])
+  await keyboard.press("Enter")
+  await expect(editor(app)).toContainText("a: { value: status, enabled: true }")
+  await expect(app.request().getByRole("status")).toBeHidden()
+})
+
 test("formats a file with the line ends of Windows", async ({ app }) => {
   await app.write(
     "ping.yml",

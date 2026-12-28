@@ -93,7 +93,9 @@ const completeFields =
     const field = fields?.[place.field]
     if (!field || place.typed.startsWith("$")) return null
     const { from, typed, beside } = place
+    const { quote, written, value } = yamlValue(text, place)
     if (field.values) {
+      const isBoolean = field.values.includes("true")
       // Enter ends the line of a finished value.
       if (!explicit && field.values.includes(typed)) return null
       return {
@@ -104,11 +106,12 @@ const completeFields =
           kind: "value",
           boost: -index,
           info: () => explanation({ name: value, description: field.text }),
+          // In quotes, it would be a text.
+          ...(quote && isBoolean && { apply: withoutQuotes }),
         })) satisfies Row[],
       }
     }
     if (!typed && !explicit) return null
-    const { quote, written, value } = yamlValue(text, place)
     const write = (path: string) => writtenPath(path, quote)
     if (field.is === "expression")
       return expressionMatches(expressions, written, explicit, from)
@@ -136,6 +139,24 @@ const completeFields =
         )
       : null
   }
+
+const withoutQuotes: NonNullable<Extract<Row["apply"], Function>> = (
+  view,
+  completion,
+  from,
+  to,
+) => {
+  const closes = /["']/.test(view.state.sliceDoc(to, to + 1))
+  view.dispatch({
+    ...insertCompletionText(
+      view.state,
+      completion.label,
+      from - 1,
+      to + (closes ? 1 : 0),
+    ),
+    annotations: pickedCompletion.of(completion),
+  })
+}
 
 function completeNames(
   fields: Record<string, YamlField>,

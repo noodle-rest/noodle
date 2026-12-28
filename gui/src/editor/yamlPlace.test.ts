@@ -155,3 +155,31 @@ describe("the value at the cursor", () => {
       }
   })
 })
+
+it("ignores what is not a value", () => {
+  // The comment beside the field.
+  expect(names("auth:\n  type: basic # it\n  |")).toContain("pass")
+  expect(names('auth:\n  type: "basic" # it\n  |')).toContain("pass")
+
+  const kept = (text: string, kind: "names" | "generated" = "names") =>
+    variableText(text, YAML_FIELDS.request, kind).match(/\$\w+/g) ?? []
+  expect(
+    kept("headers:\n  # $a\n  $b: $c # $d\n  E:\n    value: '$f # $g'"),
+  ).toEqual(["$c", "$f", "$g"])
+  expect(
+    kept("params:\n  - name: $a\n    value: $b\n  - { name: $c }"),
+  ).toEqual(["$a", "$b", "$c"])
+  expect(
+    kept("assert:\n  - expression: body.$a\n    value: $b\n  - value: $c"),
+  ).toEqual(["$b", "$c"])
+  // The text of a body has no comments.
+  expect(
+    kept("body: |-\n  # $a\n\n  $b: 1 # $c\nurl: $d", "generated"),
+  ).toEqual(["$a", "$b", "$c"])
+})
+
+it("reads long lines of spaces fast", () => {
+  const start = performance.now()
+  yamlPlace(`body: first\n  second${" ".repeat(100_000)}`, 3)
+  expect(performance.now() - start).toBeLessThan(500)
+})

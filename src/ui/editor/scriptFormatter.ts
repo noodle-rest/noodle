@@ -43,7 +43,7 @@ export async function formatYaml(source: string): Promise<CodeEdit[] | null> {
 
 /** A line that was just started at the end stays, with the cursor on it. */
 const withEndOf = (source: string, formatted: string) =>
-  /\n\s*$/.test(source) ? formatted : formatted.trimEnd()
+  /\n\s*$/.test(source) ? formatted : formatted.replace(/\n$/, "")
 
 /** Small edits, so that the cursor stays at its code. */
 function editsBetween(before: string, after: string): CodeEdit[] {

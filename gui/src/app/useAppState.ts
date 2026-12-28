@@ -16,6 +16,7 @@ import { folderYaml } from "../folders/useFolders"
 import { colorOf } from "../environments/colors"
 import { saveOrAsk } from "../environments/EnvironmentDialogs"
 import type { FocusKind } from "../keyboard/footer"
+import type { FolderFieldKind } from "../../../src/ui/editMode"
 import { appKeys, keyLabel, type ActionName } from "../keyboard/keys"
 import { enterPane, type Pane } from "../keyboard/navigation"
 import { getVisibleRequestTabs } from "../../../src/ui/requestTabContent"
@@ -428,7 +429,7 @@ export function useAppState(initial: Settings) {
   const inDocs =
     (folder ? folders.tab : REQUEST_TAB_KINDS[requestTab]) === "documentation"
   /** The tab that the documentation took the place of. */
-  const beforeDocs = useRef<Record<string, () => void>>({})
+  const beforeDocs = useRef<Record<string, RequestTab | FolderFieldKind>>({})
   const docs: DocumentationView = {
     isOpen: inDocs && !yaml.isOpen,
     filled: !!openItem?.draft.description?.trim(),
@@ -440,12 +441,10 @@ export function useAppState(initial: Settings) {
       flushSync(() => {
         if (inDocs) {
           const back = beforeDocs.current[at]
-          if (back) back()
-          else if (folder) folders.openTab("meta")
-          else openRequestTab("Headers")
+          if (folder) folders.openTab((back as FolderFieldKind) ?? "meta")
+          else openRequestTab((back as RequestTab) ?? "Headers")
         } else {
-          beforeDocs.current[at] = () =>
-            folder ? folders.openTab(tab) : openRequestTab(requestTab)
+          beforeDocs.current[at] = folder ? tab : requestTab
           if (folder) folders.openTab("documentation")
           else openRequestTab("Documentation")
         }
