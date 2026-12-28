@@ -5,7 +5,8 @@ import { SWITCH_LABELS } from "../response/bodyView"
 import { ACTIONS } from "../keyboard/keys"
 import { rowBehind } from "../keyboard/navigation"
 import { appActions, openActions } from "./actions"
-import { searchEditor } from "../editor/CodeEditor"
+import { formatMarkdown, searchEditor } from "../editor/CodeEditor"
+import { FORMAT_BUTTONS } from "../requests/DocumentationTab"
 import type { AppState, Picker } from "./useAppState"
 
 /** The content of each list that the palette can show. */
@@ -138,6 +139,17 @@ export function appPickers(app: AppState) {
             run: () => searchEditor(requestEditor),
           },
         ]
+      : []),
+    ...(requestEditor?.matches(".markdown")
+      ? [
+          ...FORMAT_BUTTONS.map(([format, label]) => ({ format, label })),
+          ...(requestEditor.querySelector(".md-task")
+            ? [{ format: "check" as const, label: "Check or uncheck the task" }]
+            : []),
+        ].map(({ format, label }) => ({
+          label: format === "check" ? label : `Format: ${label}`,
+          run: () => formatMarkdown(requestEditor.parentElement!, format),
+        }))
       : []),
   ]
   const responseItems: PaletteItem[] = [

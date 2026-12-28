@@ -203,14 +203,28 @@ function code(state: EditorState): TransactionSpec {
     const last = doc.lineAt(fenced.to)
     const closed =
       last.number > first.number && fenced.lastChild?.name === "CodeMark"
+    const before = state.sliceDoc(first.from, fenced.from)
+    // After the sign of an item, the code takes the place of its first line.
+    const inItem = /[^\s>]/.test(before)
+    const next = inItem && last.number > first.number ? first.number + 1 : 0
+    const text = next
+      ? doc.line(next).from +
+        Math.min(before.length, /^[\s>]*/.exec(doc.line(next).text)![0].length)
+      : inItem
+        ? first.to
+        : Math.min(first.to + 1, doc.length)
+    const hasBody = last.number > first.number + 1
     return {
       changes: [
-        { from: first.from, to: Math.min(first.to + 1, doc.length) },
-        ...(closed && last.from > first.to + 1
-          ? [{ from: last.from - 1, to: last.to }]
-          : closed
-            ? [{ from: last.from, to: last.to }]
-            : []),
+        { from: inItem ? fenced.from : first.from, to: text },
+        ...(closed
+          ? [
+              {
+                from: hasBody ? last.from - 1 : Math.max(text, last.from),
+                to: last.to,
+              },
+            ]
+          : []),
       ],
     }
   }
@@ -225,6 +239,20 @@ function code(state: EditorState): TransactionSpec {
       { from: to, insert: `\n${fence}` },
     ],
   }
+}
+
+/** Checks the selected tasks, or unchecks them when all are done. */
+function check(state: EditorState): TransactionSpec {
+  const boxes = state.selection.ranges
+    .flatMap((range) => linesOf(state, range))
+    .flatMap(({ from, text }) => {
+      const at = START.exec(text)![0].search(/\[[ xX]\]/)
+      return at < 0
+        ? []
+        : [{ from: from + at + 1, isDone: text[at + 1] !== " " }]
+    })
+  const insert = boxes.every(({ isDone }) => isDone) ? " " : "x"
+  return { changes: boxes.map(({ from }) => ({ from, to: from + 1, insert })) }
 }
 
 /** Selects the address, which is typed or pasted next. */
@@ -254,5 +282,6 @@ export const FORMATS = {
   numbers: block(/^\d/, (index) => `${index + 1}. `),
   tasks: block(/\[/, () => "- [ ] "),
   quote,
+  check,
 }
 export type Format = keyof typeof FORMATS

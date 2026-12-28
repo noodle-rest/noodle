@@ -7,7 +7,12 @@ import {
   toggleFold,
 } from "@codemirror/language"
 import { openSearchPanel, search } from "@codemirror/search"
-import { Compartment, EditorState, type Extension } from "@codemirror/state"
+import {
+  Compartment,
+  EditorState,
+  Transaction,
+  type Extension,
+} from "@codemirror/state"
 import { keymap } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 import { basicSetup, EditorView, minimalSetup } from "codemirror"
@@ -180,6 +185,11 @@ export function CodeEditor({
         EditorView.contentAttributes.of({ "aria-label": label }),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged || !changed.current) return
+          // A new value from outside is not an edit, which would be saved again.
+          if (
+            update.transactions.some((it) => it.annotation(Transaction.remote))
+          )
+            return
           const text = update.state.doc.toString()
           reported.current.push(text)
           changed.current(text)
@@ -228,6 +238,7 @@ export function CodeEditor({
     if (editor.state.doc.toString() === value) return
     editor.dispatch({
       changes: { from: 0, to: editor.state.doc.length, insert: value },
+      annotations: Transaction.remote.of(true),
     })
   }, [value])
   // Now a value that is not the text of the editor comes from elsewhere again.

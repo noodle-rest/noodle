@@ -15,7 +15,8 @@ import { CodeEditor, formatMarkdown } from "../editor/CodeEditor"
 import type { Format } from "../editor/markdownFormats"
 import { FORMAT_KEYS, keyLabel } from "../keyboard/keys"
 
-const BUTTONS: [Format, string, LucideIcon][] = [
+/** Also in the command palette, for the keyboard. */
+export const FORMAT_BUTTONS: [Format, string, LucideIcon][] = [
   ["heading", "Heading", Heading],
   ["bold", "Bold", Bold],
   ["italic", "Italic", Italic],
@@ -46,12 +47,12 @@ export function DocumentationTab({
         onChange={(text) => onChange(text || undefined)}
       />
       <div className="toolbar formats" tabIndex={-1} data-field="description">
-        {BUTTONS.map(([format, label, Icon]) => (
+        {FORMAT_BUTTONS.map(([format, label, Icon]) => (
           <button
             key={format}
             type="button"
             className="icon-button"
-            // With the keyboard, the signs are typed.
+            // The keyboard has them in the command palette, which keeps the selection.
             tabIndex={-1}
             aria-label={label}
             title={KEYS[format] ? `${label}  ${keyLabel(KEYS[format])}` : label}

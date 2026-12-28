@@ -188,8 +188,9 @@ function live(state: EditorState, focused: boolean): Live {
       at = line.to + 1
     }
   }
+  // Not the end of the line, which would join the next one.
   const spaceAfter = (at: number) =>
-    at + Number(/\s/.test(doc.sliceString(at, at + 1)))
+    at + Number(/[ \t]/.test(doc.sliceString(at, at + 1)))
   let depth = 0
   const tree = ensureSyntaxTree(state, doc.length, 100) ?? syntaxTree(state)
   tree.iterate({

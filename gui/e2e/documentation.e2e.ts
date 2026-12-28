@@ -154,3 +154,52 @@ test("documents the collection", async ({ app, page }) => {
   await tab(app, "Collection").click()
   await expect(text(app).locator(".md-bold")).toHaveText("shop")
 })
+
+test("formats from the command palette, for the keyboard", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  await add(app, "Request")
+  await text(app).click()
+  await page.keyboard.type("one two")
+  await page.keyboard.press("Shift+Alt+ArrowLeft")
+  const choose = async (name: string) => {
+    await page.keyboard.press("Meta+p")
+    await page.keyboard.type(name)
+    await page.keyboard.press("Enter")
+    await expect(text(app)).toBeFocused()
+  }
+  await choose("Format: Strikethrough")
+  await expect(text(app)).toContainText("one ~~two~~")
+  await choose("Format: Task list")
+  await expect(text(app).getByRole("checkbox")).not.toBeChecked()
+  await choose("Check or uncheck the task")
+  await expect(text(app).getByRole("checkbox")).toBeChecked()
+})
+
+test("shows a change of the file without saving it again", async ({
+  app,
+  page,
+}) => {
+  const settings = await app.read("settings.yml")
+  await app.write("settings.yml", `${settings}description: before\n`)
+  await page.reload()
+  await page.getByRole("button", { name: "Collection settings" }).click()
+  await tab(app, "Collection").click()
+  await expect(text(app)).toContainText("before")
+  // The signs without a text stay on their own lines.
+  const changed = `${settings}# mine\ndescription: "#\\nafter\\n\\n-\\nlast"\n`
+  await app.write("settings.yml", changed)
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+  await expect(text(app)).toContainText("after")
+  await expect(text(app).locator(".cm-line")).toHaveCount(5)
+  await tab(app, "Collection")
+    .locator("..")
+    .getByRole("button", { name: /^General/ })
+    .click()
+  await expect(page.getByLabel("Timeline entries")).toBeVisible()
+  // A save would lose the comment.
+  await page.getByLabel("Name", { exact: true }).focus()
+  expect(await app.read("settings.yml")).toBe(changed)
+})
