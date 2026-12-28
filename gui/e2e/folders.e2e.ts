@@ -296,3 +296,36 @@ test("reopens on the last folder and its tab", async ({ app, page }) => {
   await page.reload()
   await expect(page.getByRole("main", { name: "List admins" })).toBeVisible()
 })
+
+for (const [name, text] of [
+  ["lines", "One\nTwo  \nThree\n\nFour"],
+  [
+    "Markdown",
+    "# Title\n\nOne\nTwo\n\n- a\n- b\n\n```\ncode\n```\n\n| a |\n| - |\n| 1 |",
+  ],
+])
+  test(`keeps the size of a description with ${name} on a click`, async ({
+    app,
+    page,
+  }) => {
+    await app.write(
+      "users/folder.yml",
+      `description: ${JSON.stringify(text)}\n`,
+    )
+    await app.open("users")
+    const formatted = pane(app).locator(".markdown")
+    await expect(formatted.locator("p").first()).toBeVisible()
+    const row = pane(app).locator('[data-field="description"]')
+    const before = await row.boundingBox()
+    // Each line that was typed has its own.
+    if (name === "lines")
+      expect((await formatted.locator("p").first().boundingBox())!.height).toBe(
+        3 * 20,
+      )
+    await formatted.click()
+    await expect(pane(app).getByLabel("Description")).toBeFocused()
+    expect(await row.boundingBox()).toEqual(before)
+    await page.keyboard.press("Tab")
+    await expect(formatted).toBeVisible()
+    expect(await row.boundingBox()).toEqual(before)
+  })
