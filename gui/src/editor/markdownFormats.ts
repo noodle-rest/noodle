@@ -243,14 +243,21 @@ function code(state: EditorState): TransactionSpec {
 
 /** Checks the selected tasks, or unchecks them when all are done. */
 function check(state: EditorState): TransactionSpec {
-  const boxes = state.selection.ranges
-    .flatMap((range) => linesOf(state, range))
-    .flatMap(({ from, text }) => {
-      const at = START.exec(text)![0].search(/\[[ xX]\]/)
-      return at < 0
-        ? []
-        : [{ from: from + at + 1, isDone: text[at + 1] !== " " }]
+  const boxes: { from: number; isDone: boolean }[] = []
+  for (const range of state.selection.ranges) {
+    const lines = linesOf(state, range)
+    syntaxTree(state).iterate({
+      from: lines[0]!.from,
+      to: lines.at(-1)!.to,
+      enter({ name, from }) {
+        if (name === "TaskMarker")
+          boxes.push({
+            from: from + 1,
+            isDone: state.sliceDoc(from + 1, from + 2) !== " ",
+          })
+      },
     })
+  }
   const insert = boxes.every(({ isDone }) => isDone) ? " " : "x"
   return { changes: boxes.map(({ from }) => ({ from, to: from + 1, insert })) }
 }

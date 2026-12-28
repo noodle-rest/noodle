@@ -187,13 +187,22 @@ test("shows a change of the file without saving it again", async ({
 }) => {
   const settings = await app.read("settings.yml")
   await app.write("settings.yml", `${settings}description: before\n`)
+  const saves: string[] = []
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      if (String(payload).includes("changeCollection"))
+        saves.push(String(payload))
+    }),
+  )
   await page.reload()
   await page.getByRole("button", { name: "Collection settings" }).click()
   await tab(app, "Collection").click()
   await expect(text(app)).toContainText("before")
   // The signs without a text stay on their own lines.
-  const changed = `${settings}# mine\ndescription: "#\\nafter\\n\\n-\\nlast"\n`
-  await app.write("settings.yml", changed)
+  await app.write(
+    "settings.yml",
+    `${settings}description: "#\\nafter\\n\\n-\\nlast"\n`,
+  )
   await page.evaluate(() => window.dispatchEvent(new Event("focus")))
   await expect(text(app)).toContainText("after")
   await expect(text(app).locator(".cm-line")).toHaveCount(5)
@@ -201,8 +210,12 @@ test("shows a change of the file without saving it again", async ({
     .locator("..")
     .getByRole("button", { name: /^General/ })
     .click()
-  await expect(page.getByLabel("Timeline entries")).toBeVisible()
-  // A save would lose the comment.
-  await page.getByLabel("Name", { exact: true }).focus()
-  expect(await app.read("settings.yml")).toBe(changed)
+  // The next save goes after one of the text, if there is any.
+  await page.getByLabel("Timeline entries").fill("7")
+  await page.keyboard.press("Enter")
+  await expect
+    .poll(() => app.read("settings.yml"))
+    .toContain("timeline_max_entries: 7")
+  expect(saves).toHaveLength(1)
+  expect(saves[0]).toContain("timelineMaxEntries")
 })
