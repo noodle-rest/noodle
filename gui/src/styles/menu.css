@@ -31,6 +31,9 @@
   flex: 1;
   text-align: left;
 }
+.menu .name + kbd {
+  margin-left: 32px;
+}
 .menu svg {
   color: var(--muted);
 }
