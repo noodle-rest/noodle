@@ -3,13 +3,17 @@ description: Sets the cookies, then calls `/echo`. Checks that `session` is sent
 method: GET
 url: $base_url/echo
 timeout: 5000
+followRedirects: true
+maxRedirects: 5
 body_type: none
 scripts:
-  pre: |-
+  pre: |2-
     await noodle.sendRequest({ url: noodle.env.get("base_url") + "/cookies/set" });
-tests: |-
+tests: |2-
   test("cookie outside its path is omitted", () => {
     expect(noodle.response.json().headers.cookie).not.toContain("scoped=");
     expect(noodle.response.json().headers.cookie).not.toContain("expired=");
-    expect(noodle.response.json().headers.cookie).toContain("session=noodle-session");
+    expect(noodle.response.json().headers.cookie).toContain(
+      "session=noodle-session",
+    );
   });

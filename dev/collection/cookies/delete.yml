@@ -3,12 +3,15 @@ description: The server expires `session`. The test checks that scripts can no l
 method: GET
 url: $base_url/cookies/delete
 timeout: 5000
+followRedirects: true
+maxRedirects: 5
 body_type: none
-tests: |-
-  test("deleted cookie is unavailable", () => expect(noodle.cookies.get("session")).toBeNull());
-auth:
-  type: none
 assert:
   - expression: status
     operator: equals
     value: 200
+tests: |2-
+  test("deleted cookie is unavailable", () =>
+    expect(noodle.cookies.get("session")).toBeNull());
+auth:
+  type: none

@@ -3,19 +3,23 @@ description: Sets the cookies in the pre script, then checks that `session` was 
 method: GET
 url: $base_url/cookies/echo
 timeout: 5000
+followRedirects: true
+maxRedirects: 5
 body_type: none
-auth:
-  type: none
 scripts:
-  pre: >-
-    const response = await noodle.sendRequest({ url: noodle.env.get("base_url")
-    + "/cookies/set" }); if (response.status !== 200) throw Error("cookie setup
-    failed")
-  post: noodle.cookies.delete("post_cookie")
-tests: >-
-  test("received cookie is sent", () =>
-  expect(noodle.response.json().cookie).toContain("session=noodle-session"))
+  pre: |2-
+    const response = await noodle.sendRequest({
+      url: noodle.env.get("base_url") + "/cookies/set",
+    });
+    if (response.status !== 200) throw Error("cookie setup failed");
+  post: |2-
+    noodle.cookies.delete("post_cookie")
 assert:
   - expression: status
     operator: equals
     value: 200
+tests: |2-
+  test("received cookie is sent", () =>
+    expect(noodle.response.json().cookie).toContain("session=noodle-session"));
+auth:
+  type: none
