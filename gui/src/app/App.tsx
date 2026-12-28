@@ -1,4 +1,4 @@
-import { useMemo } from "react"
+import { useLayoutEffect, useMemo } from "react"
 import { call, type Settings } from "../backend/noodle"
 import { VariableValues, type ReadVariable } from "../editor/variableValues"
 import { focusKind, noteFocus, type Pane } from "../keyboard/navigation"
@@ -31,6 +31,11 @@ export function App({ initial }: { initial: Settings }) {
     setJumping,
   } = app
   const { dir, environment } = app
+  const { gui_shortcuts } = app.settings
+  // On the root, because a dialog that fades out is outside the app.
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle("no-shortcuts", !gui_shortcuts)
+  }, [gui_shortcuts])
   const readVariable = useMemo<ReadVariable | undefined>(
     () =>
       environment
@@ -96,7 +101,7 @@ export function App({ initial }: { initial: Settings }) {
           {!app.inSettings && <AppNotice app={app} />}
         </main>
 
-        <StatusBar app={app} actions={actions} />
+        {gui_shortcuts && <StatusBar app={app} actions={actions} />}
         <Overlays app={app} />
       </div>
     </VariableValues>

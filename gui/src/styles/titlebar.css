@@ -52,6 +52,12 @@
   border-radius: 0 6px 6px 0;
 }
 .titlebar
-  :is(.lucide-panel-left, .lucide-columns-2, .lucide-rows-2, .lucide-settings) {
+  :is(
+    .lucide-panel-left,
+    .lucide-columns-2,
+    .lucide-rows-2,
+    .lucide-square-chevron-right,
+    .lucide-settings
+  ) {
   stroke-width: 1.25;
 }

@@ -813,6 +813,7 @@ export function createServer(
         layout,
         confirm_undo_all: config.confirm_undo_all,
         format_on_save: config.format_on_save ?? false,
+        gui_shortcuts: config.gui_shortcuts ?? true,
         ...(await changedKeybinds(configDir)),
         collections: await Promise.all(
           collections.map(async (path) => ({
@@ -835,13 +836,14 @@ export function createServer(
           | "layout"
           | "confirm_undo_all"
           | "format_on_save"
+          | "gui_shortcuts"
           | "external_editor"
           | "proxy"
         >
       >,
     ) {
       const { theme, layout, confirm_undo_all, format_on_save } = change
-      const { external_editor, proxy } = change
+      const { gui_shortcuts, external_editor, proxy } = change
       const { proxy: before } = loadConfig(configDir)
       const save = () =>
         changeConfig(configDir, (config) => ({
@@ -850,6 +852,7 @@ export function createServer(
           ...(layout && { layout }),
           ...(confirm_undo_all !== undefined && { confirm_undo_all }),
           ...(format_on_save !== undefined && { format_on_save }),
+          ...(gui_shortcuts !== undefined && { gui_shortcuts }),
           ...(external_editor && { external_editor }),
           ...(proxy && { proxy: withLogin(proxy, config.proxy) }),
         }))

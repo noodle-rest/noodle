@@ -107,6 +107,47 @@ test("opens the collection from its button and with its key", async ({
   await expect(collection(app)).toBeVisible()
 })
 
+test("hides the shortcuts and the footer, and shows them again", async ({
+  app,
+  page,
+}) => {
+  const footer = page.getByRole("contentinfo", { name: "Shortcuts" })
+  const visibleKeys = page.locator("kbd:visible")
+  await app.open("Ping")
+  await expect(footer).toBeVisible()
+  await openPage(app, "Appearance")
+  const show = page.getByRole("switch", { name: "Show shortcuts" })
+  await expect(show).toBeChecked()
+  await show.click()
+  await expect.poll(app.config).toContain("gui_shortcuts: false")
+  await expect(footer).toBeHidden()
+  // Where the keys are changed, they stay.
+  await appWindow(app).getByRole("button", { name: "Keyboard" }).click()
+  await expect(visibleKeys.first()).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(visibleKeys).toHaveCount(0)
+  await page.reload()
+  await app.open("Ping")
+  await expect(visibleKeys).toHaveCount(0)
+  // The keys still work, and the mouse can still save.
+  await app.url().click()
+  await page.keyboard.press("End")
+  await page.keyboard.type("2")
+  await expect(app.unsaved("Ping")).toBeVisible()
+  await page.getByRole("button", { name: "Commands" }).click()
+  await expect(visibleKeys).toHaveCount(0)
+  await page.getByRole("option", { name: "Save request" }).click()
+  await expect.poll(() => app.read("ping.yml")).toContain("/ping2")
+  await page.keyboard.press("F1")
+  await expect(app.dialog("Keyboard shortcuts")).toBeVisible()
+  await expect(visibleKeys.first()).toBeVisible()
+  await page.keyboard.press("Escape")
+  await openPage(app, "Appearance")
+  await show.click()
+  await expect(footer).toBeVisible()
+  await expect.poll(app.config).not.toContain("gui_shortcuts: false")
+})
+
 test("saves a text when it loses the focus, and Escape restores it", async ({
   app,
   page,

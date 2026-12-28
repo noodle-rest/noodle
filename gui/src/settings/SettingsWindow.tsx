@@ -174,6 +174,18 @@ function Appearance({ app }: { app: AppState }) {
           />
         )}
       </Setting>
+      <Setting
+        label="Show shortcuts"
+        help="On buttons, in lists, and in the bar at the bottom"
+      >
+        {(props) => (
+          <Switch
+            {...props}
+            checked={settings.gui_shortcuts}
+            onChange={(on) => configure({ gui_shortcuts: on })}
+          />
+        )}
+      </Setting>
     </div>
   )
 }

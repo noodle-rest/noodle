@@ -214,9 +214,9 @@ describe("noodle serve settings", () => {
   it("changes and resets a key of both apps", async () => {
     const save = (name: string, key?: string) =>
       methods.saveKeybind({ name: name as "layout_toggle", key })
-    await save("layout_toggle", "f6")
-    expect((await methods.settings()).keybinds).toEqual({ layout_toggle: "f6" })
-    await expect(save("theme_picker", "f6")).rejects.toThrow("Already used by")
+    await save("layout_toggle", "f7")
+    expect((await methods.settings()).keybinds).toEqual({ layout_toggle: "f7" })
+    await expect(save("theme_picker", "f7")).rejects.toThrow("Already used by")
     for (const key of ["ctrl+c", "escape", "shift+ctrl+x", "", "nope"])
       await expect(save("theme_picker", key)).rejects.toThrow("cannot be used")
     await expect(save("request_send", "f9")).rejects.toThrow("cannot be")
@@ -224,9 +224,9 @@ describe("noodle serve settings", () => {
     await save("layout_toggle")
     expect((await methods.settings()).keybinds).toEqual({})
     // A file with a mistake would lose its other keys.
-    await writeFile(join(config, "keybinds.yml"), "nope: f6\n")
-    await expect(save("layout_toggle", "f6")).rejects.toThrow("nope")
-    expect(await readConfig("keybinds.yml")).toBe("nope: f6\n")
+    await writeFile(join(config, "keybinds.yml"), "nope: f7\n")
+    await expect(save("layout_toggle", "f7")).rejects.toThrow("nope")
+    expect(await readConfig("keybinds.yml")).toBe("nope: f7\n")
   })
 
   it("adds, moves, and takes out collections", async () => {

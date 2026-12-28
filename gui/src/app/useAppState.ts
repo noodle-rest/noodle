@@ -89,8 +89,11 @@ export function useAppState(initial: Settings) {
   } = workspace
   const { theme, layout, keybinds, keybindError } = settings
   const keys = appKeys(keybinds)
-  /** The shortcut of an action as text, unless it has none. */
-  const keyFor = (name: ActionName) => keys[name][0] && keyLabel(keys[name][0])
+  /** The shortcut of an action as text, unless it has none or the settings hide them. */
+  const keyFor = (name: ActionName) =>
+    settings.gui_shortcuts && keys[name][0]
+      ? keyLabel(keys[name][0])
+      : undefined
   const withKey = (label: string, name: ActionName) =>
     [label, keyFor(name)].filter(Boolean).join("  ")
   const [dismissed, setDismissed] = useState<string>()

@@ -145,7 +145,14 @@ export function useWorkspace(
   }
   const configure = (
     change: Partial<
-      Pick<Settings, "theme" | "layout" | "confirm_undo_all" | "format_on_save">
+      Pick<
+        Settings,
+        | "theme"
+        | "layout"
+        | "confirm_undo_all"
+        | "format_on_save"
+        | "gui_shortcuts"
+      >
     >,
   ) => {
     setSettings((all) => ({ ...all, ...change }))

@@ -5,6 +5,7 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
+  SquareChevronRight,
 } from "lucide-react"
 import type { AppState } from "./useAppState"
 
@@ -108,6 +109,18 @@ export function TitleBar({ app }: { app: AppState }) {
           >
             <Search size={13} />
             <kbd>{keyFor("request_find")}</kbd>
+          </button>
+        )}
+        {/* Without the footer, the mouse has no other way to them, or to Save. */}
+        {!settings.gui_shortcuts && (
+          <button
+            className="outline keyed"
+            aria-haspopup="dialog"
+            aria-label="Commands"
+            title="Commands"
+            onClick={() => setPicker("commands")}
+          >
+            <SquareChevronRight size={14} />
           </button>
         )}
         <button
