@@ -12,6 +12,7 @@ theme: noodle
 layout: stacked
 confirm_undo_all: true
 format_on_save: false
+gui_shortcuts: true
 external_editor: vscode
 collections:
   - /Users/me/Projects/noodle-api
@@ -31,6 +32,7 @@ All fields are optional; missing fields use defaults.
 | `layout` | `"stacked"` \| `"side-by-side"` | `"stacked"` | Pane arrangement. `stacked` = vertical (sidebar top, request middle, response bottom). `side-by-side` = horizontal split. Invalid values fall back to `"stacked"`. |
 | `confirm_undo_all` | boolean | `true` | Whether `Ctrl+Z` (undo all unsaved request and folder changes outside an editor) shows a confirmation dialog before reverting. Set to `false` to skip the confirmation. |
 | `format_on_save` | boolean | `false` | Format inline scripts/tests and JSON bodies through TUI request, folder, and collection saves. Preserve external files, XML, invalid source, and unevaluated body templates. |
+| `gui_shortcuts` | boolean | `true` | Whether the desktop app shows its shortcuts: on buttons, in lists, and in the footer, which `false` hides too. The keys keep working. The terminal app ignores it. |
 | `external_editor` | string | first detected editor | Preferred editor for opening the active collection, Noodle settings, or validated external scripts. Valid values: `zed`, `vscode`, `sublime`, `cursor`, `windsurf`, `vscodium`. Invalid values are ignored. |
 | `collections` | string[] | `[]` | List of absolute paths to noodle collections. These appear in the workspace selector. Paths are resolved and normalized on load/save (duplicates and empty strings removed). Noodle prepends the current collection to this list when switching directories. TUI startup selects the first registered path that is still a directory, then falls back to the current working directory. |
 | `proxy` | object | system proxy | Optional global policy: `system`, `off`, or `custom`. A custom policy needs a credential-free `http` or `https` URL, may include a string-array `bypass` list, and persists `auth: true` when OS-vault authentication is enabled. Configure credentials in Settings; URLs containing credentials or variables are invalid. |
@@ -72,6 +74,7 @@ Each entry shows: ID, default key, description, whether it's `fixed` (cannot be 
 | `env_editor` | `F3` | Open environment editor | no |
 | `runner_open` | `F5` | Open collection Runner | no |
 | `settings_open` | `F4` | Open Settings | no |
+| `collection_settings_open` | `F6` | Open the settings of the collection | no |
 | `help_toggle` | `F1` | Toggle help overlay | no |
 | `theme_picker` | `Ctrl+T` | Open theme picker | no |
 | `browse_delete` | `Ctrl+D` | Revert current field (browse mode) | no |

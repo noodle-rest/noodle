@@ -28,6 +28,10 @@ export function appActions(app: AppState) {
     environment,
     environments,
     inEditor,
+    inSettings,
+    preferences,
+    settings,
+    discardAll,
     current,
     folder,
     folders,
@@ -55,6 +59,7 @@ export function appActions(app: AppState) {
     cancel,
     dirty,
     folderBusy,
+    openCollection,
   } = app
   const variableRow = () =>
     inEditor && activePane === "request" ? selectedRow() : null
@@ -71,7 +76,8 @@ export function appActions(app: AppState) {
   }
   const revertRow = (row: HTMLElement) => {
     const remove = row.querySelector<HTMLElement>(".remove:enabled")
-    if (inEditor) return remove?.click()
+    // The settings save each change, so there is nothing to go back to.
+    if (inSettings || (!current && !folder)) return remove?.click()
     const { field } = row.dataset
     if (folder) {
       const phase = scriptPhase(field ?? "")
@@ -122,7 +128,8 @@ export function appActions(app: AppState) {
     response_save_file: () => !!response?.file?.complete,
     response_open_file: () => !!responseActions.saved,
     response_copy_metadata: () => !!response?.file?.details,
-    browse_delete: () => activePane === "request" && !!selectedRow(),
+    browse_delete: () =>
+      (inSettings || activePane === "request") && !!selectedRow(),
     browse_toggle_form_type: () =>
       !!current &&
       activePane === "request" &&
@@ -171,6 +178,9 @@ export function appActions(app: AppState) {
     env_reveal: () =>
       variableRow()!.querySelector<HTMLElement>(".eye:enabled")?.click(),
     theme_picker: () => setPicker("themes"),
+    settings_open: () =>
+      inSettings ? preferences.close() : preferences.open(),
+    collection_settings_open: () => collection && openCollection(),
     help_toggle: () => setDialog("shortcuts"),
     request_send: () => (busy ? cancel() : send()),
     request_save: () => !inEditor && saveOpen(),
@@ -208,7 +218,8 @@ export function appActions(app: AppState) {
       })
     },
     browse_revert_all: () => setDialog("discard"),
-    global_undo_all: () => setDialog("discard-all"),
+    global_undo_all: () =>
+      settings.confirm_undo_all ? setDialog("discard-all") : discardAll(),
     jump_mode: () => setJumping(true),
     sidebar_toggle: toggleSidebar,
     pane_expand: toggleFull,

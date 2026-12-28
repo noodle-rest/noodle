@@ -105,3 +105,17 @@ it("shows what the focused place can do", () => {
     "save, toggle, secret, reveal, revert",
   )
 })
+
+it("shows what the settings of the collection can do", () => {
+  const settings = "Certificates"
+  const left = (state: Parameters<typeof words>[0]) => words(state)[0]
+  expect(left({ settings, pane: "sidebar", request: false })).toBe(
+    "new, new folder",
+  )
+  expect(left({ settings, focus: "certificate" })).toBe(
+    "edit, on or off, remove",
+  )
+  expect(left({ settings, focus: "row" })).toBe("change")
+  expect(left({ settings: "Proxy", focus: "row" })).toBe("change")
+  expect(left({ settings, focus: "text" })).toBe("save, cancel")
+})

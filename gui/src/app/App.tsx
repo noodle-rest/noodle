@@ -1,11 +1,11 @@
-import { useMemo } from "react"
+import { useLayoutEffect, useMemo } from "react"
 import { call, type Settings } from "../backend/noodle"
 import { VariableValues, type ReadVariable } from "../editor/variableValues"
 import { focusKind, noteFocus, type Pane } from "../keyboard/navigation"
 import { isMac } from "../platform"
 import { appActions } from "./actions"
 import { Content } from "./Content"
-import { Notice } from "./Notice"
+import { AppNotice } from "./Notice"
 import { Overlays } from "./Overlays"
 import { Sidebar } from "./Sidebar"
 import { Divider } from "./Split"
@@ -17,12 +17,9 @@ import { useShortcuts } from "./useShortcuts"
 export function App({ initial }: { initial: Settings }) {
   const app = useAppState(initial)
   const {
-    settings,
     environments,
     current,
     folder,
-    notice,
-    setNotice,
     sidebar,
     setSidebar,
     toggleSidebar,
@@ -32,10 +29,13 @@ export function App({ initial }: { initial: Settings }) {
     setFocused,
     jumping,
     setJumping,
-    setDismissed,
-    shownNotice,
   } = app
   const { dir, environment } = app
+  const { gui_shortcuts } = app.settings
+  // On the root, because a dialog that fades out is outside the app.
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle("no-shortcuts", !gui_shortcuts)
+  }, [gui_shortcuts])
   const readVariable = useMemo<ReadVariable | undefined>(
     () =>
       environment
@@ -59,7 +59,8 @@ export function App({ initial }: { initial: Settings }) {
       setFocused(focusKind(target as Element))
     } else setJumping(false)
     const area = (target as Element).closest<HTMLElement>("[data-pane]")
-    if (!area) return
+    // The window of the settings has panes of its own.
+    if (!area || area.closest(".settings-window")) return
     setPane(area.dataset.pane as Pane)
   }
 
@@ -92,23 +93,15 @@ export function App({ initial }: { initial: Settings }) {
           aria-label={
             current?.request.name ??
             folder?.folder.name ??
-            environments.current?.file.name
+            environments.current?.file.name ??
+            (app.inCollection ? app.collectionName : undefined)
           }
         >
           <Content app={app} />
-          {shownNotice && (
-            <Notice
-              {...shownNotice}
-              onDismiss={() =>
-                notice
-                  ? setNotice(undefined)
-                  : setDismissed(settings.keybindError)
-              }
-            />
-          )}
+          {!app.inSettings && <AppNotice app={app} />}
         </main>
 
-        <StatusBar app={app} actions={actions} />
+        {gui_shortcuts && <StatusBar app={app} actions={actions} />}
         <Overlays app={app} />
       </div>
     </VariableValues>

@@ -1856,8 +1856,9 @@ export async function proxyPolicyFor(
   settings: CollectionSettings,
   noProxy: boolean,
   systemProxy: SystemProxySettings,
+  configDir = CONFIG_DIR,
 ): Promise<ProxyPolicy> {
-  const appProxy = loadConfig(CONFIG_DIR).proxy
+  const appProxy = loadConfig(configDir).proxy
   const policy = resolveProxyPolicy({
     noProxy,
     appProxy,

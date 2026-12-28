@@ -12,6 +12,8 @@ export const ACTIONS = {
   env_picker: ["General", "Switch environment", "e"],
   env_cycle: ["General", "Next environment", "ctrl+u"],
   theme_picker: ["General", "Change theme", "ctrl+t"],
+  settings_open: ["General", "Settings", "f4"],
+  collection_settings_open: ["General", "Collection settings", "f6"],
   help_toggle: ["General", "Keyboard shortcuts", "f1"],
   request_send: ["Request", "Send, or cancel while it runs", "ctrl+return"],
   request_save: ["Request", "Save", "ctrl+s"],
@@ -59,6 +61,14 @@ export const ACTIONS = {
 export type ActionName = keyof typeof ACTIONS
 export type Keys = Record<ActionName, string[]>
 export const actionNames = Object.keys(ACTIONS) as ActionName[]
+// In this order, the columns of the shortcuts get about the same height.
+export const ACTION_GROUPS = [
+  "General",
+  "Environments",
+  "Request",
+  "View",
+  "Navigation",
+]
 
 const MODIFIERS: Record<string, string> = {
   ctrl: "ctrl",
@@ -71,7 +81,7 @@ const MODIFIERS: Record<string, string> = {
 const isFunctionKey = (key: string) => /^f\d+$/.test(key)
 
 /** The binding with its modifiers in one order, or null when the app cannot use it. */
-function normalize(binding: string): string | null {
+export function usableKey(binding: string): string | null {
   const parts = binding.toLowerCase().split("+")
   const key = parts.pop()!
   const modifiers = new Set(parts.map((part) => MODIFIERS[part]))
@@ -89,23 +99,31 @@ function normalize(binding: string): string | null {
   ].join("+")
 }
 
+/** The editor of environments and the requests are never open together. */
+function areApart(one: ActionName, other: ActionName) {
+  const areas = ["Request", "Environments"]
+  const [a] = ACTIONS[one]
+  const [b] = ACTIONS[other]
+  return a !== b && areas.includes(a) && areas.includes(b)
+}
+
+/** The action of this app that would lose its key to another one. */
+export const actionWithKey = (key: string, name: ActionName, keys: Keys) =>
+  actionNames.find(
+    (other) =>
+      other !== name && keys[other].includes(key) && !areApart(name, other),
+  )
+
 /** The keys of each action: changed ones win, and free their key for no other action. */
 export function appKeys(changed: KeybindOverrides): Keys {
   const own = actionNames.flatMap((name) => {
     const key = changed[name]
-    const usable = key ? normalize(key) : key === "" ? "" : null
+    const usable = key ? usableKey(key) : key === "" ? "" : null
     return usable === null ? [] : [[name, usable] as const]
   })
   const changedKeys = new Map<ActionName, string>(own)
-  // The editor of environments and the requests are never open together.
-  const areas = new Set(["Request", "Environments"])
-  const apart = (one: ActionName, other: ActionName) => {
-    const [a] = ACTIONS[one]
-    const [b] = ACTIONS[other]
-    return a !== b && areas.has(a) && areas.has(b)
-  }
   const isTaken = (key: string, name: ActionName) =>
-    own.some(([other, used]) => used === key && !apart(name, other))
+    own.some(([other, used]) => used === key && !areApart(name, other))
   return Object.fromEntries(
     actionNames.map((name) => {
       const key = changedKeys.get(name)

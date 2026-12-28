@@ -4,7 +4,7 @@ import { expect, test, type App } from "./app"
 /** Sends the open request to one of the files of the server. */
 async function receive(app: App, path: string) {
   await app.open("Ping")
-  await app.url().fill(`$base_url${path}`)
+  await app.fillUrl(`$base_url${path}`)
   await app.button("Send").click()
   const status = app.response().getByRole("status")
   await expect(status).toContainText("200 OK")
@@ -18,7 +18,7 @@ const focusBody = (app: App) =>
   app.response().getByRole("button", { name: "Body", exact: true }).click()
 /** The clipboard, which the engine lets a page only paste. */
 async function pasted(app: App, page: Page) {
-  await app.url().fill("")
+  await app.fillUrl("")
   await page.keyboard.press("Meta+v")
   await expect(app.url()).not.toHaveText("")
   return app.url().innerText()

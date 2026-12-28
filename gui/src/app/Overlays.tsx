@@ -5,6 +5,7 @@ import { FolderDialogs } from "../folders/FolderDialogs"
 import { CodeGenerator } from "../requests/CodeGenerator"
 import { RequestDialogs } from "../requests/RequestDialogs"
 import { allRequests, folderPaths, parentPath } from "../requests/tree"
+import { SettingsWindow } from "../settings/SettingsWindow"
 import { openActions } from "./actions"
 import { appPickers } from "./pickers"
 import { Shortcuts } from "./Shortcuts"
@@ -51,6 +52,8 @@ export function Overlays({ app }: { app: AppState }) {
   } = app
   return (
     <>
+      {/* First, because the others open over it. */}
+      {app.inSettings && <SettingsWindow app={app} />}
       {picker && (
         <Palette
           key={picker}
@@ -155,6 +158,7 @@ export function Overlays({ app }: { app: AppState }) {
           dialog={dialog}
           unsaved={unsaved}
           environments={environments.unsaved}
+          settings={app.unsavedSettings}
           nextCollection={nextCollection.name}
           onDiscardAll={discardAll}
           onSwitch={() => {

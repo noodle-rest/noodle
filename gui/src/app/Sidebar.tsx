@@ -45,8 +45,8 @@ export function Sidebar({ app }: { app: AppState }) {
         )}
         {!dir && (
           <p className="hint">
-            No collections yet. Run <code>noodle collection create</code>, then
-            come back to this window.
+            No collections yet. Run <code>noodle collection create</code>, or
+            add one in the settings, under Collections.
           </p>
         )}
         {dir && !collection && !loadError && (

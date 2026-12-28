@@ -2,7 +2,9 @@ import type { PaletteAction, PaletteItem } from "../components/Palette"
 import { allRequests, parentPath } from "../requests/tree"
 import { applyTheme, themeChoices } from "../theme"
 import { SWITCH_LABELS } from "../response/bodyView"
-import { openActions } from "./actions"
+import { ACTIONS } from "../keyboard/keys"
+import { rowBehind } from "../keyboard/navigation"
+import { appActions, openActions } from "./actions"
 import { searchEditor } from "../editor/CodeEditor"
 import type { AppState, Picker } from "./useAppState"
 
@@ -33,6 +35,9 @@ export function appPickers(app: AppState) {
     keyFor,
     switchLayout,
     layoutLabel,
+    fromHome,
+    preferences,
+    openCollection,
     openEditor,
     closeEditor,
     leave,
@@ -57,11 +62,6 @@ export function appPickers(app: AppState) {
         shortcut: keyFor("env_editor"),
         run: openEditor,
       }
-  const fromHome = (path: string) =>
-    path.startsWith(settings.home) &&
-    /^[/\\]/.test(path.slice(settings.home.length))
-      ? `~${path.slice(settings.home.length)}`
-      : path
   const { view, saved, run, tab } = responseActions
   const file = response?.file
   /** Only the Visual view knows its selected row. */
@@ -74,6 +74,11 @@ export function appPickers(app: AppState) {
       ? null
       : document.querySelector<HTMLElement>('[data-pane="request"] .editor')
   const kind = inEditor ? "environment" : folder ? "folder" : "request"
+  const row = activePane === "request" ? rowBehind() : null
+  const canRevert =
+    !!row?.dataset.field ||
+    !!row?.querySelector(".remove:enabled") ||
+    (!!row && !!current && app.requestTab === "Path")
   /** The first command of what is open. */
   const mainItem: PaletteItem | undefined = busy
     ? {
@@ -114,6 +119,18 @@ export function appPickers(app: AppState) {
         shortcut: action && keyFor(action),
         run: () => ask(dialog),
       })),
+    ...(canRevert
+      ? [
+          {
+            label: ACTIONS.browse_delete[1],
+            shortcut: keyFor("browse_delete"),
+            run: () => {
+              row!.focus()
+              appActions(app).run.browse_delete(row!)
+            },
+          },
+        ]
+      : []),
     ...(requestEditor
       ? [
           {
@@ -263,6 +280,11 @@ export function appPickers(app: AppState) {
                 run: () => setPicker("environments"),
               },
               editorItem,
+              {
+                label: "Collection settings",
+                shortcut: keyFor("collection_settings_open"),
+                run: openCollection,
+              },
             ]
           : []),
         {
@@ -270,6 +292,11 @@ export function appPickers(app: AppState) {
           label: "Switch collection",
           shortcut: keyFor("collection_switcher"),
           run: () => setPicker("collections"),
+        },
+        {
+          label: "Settings",
+          shortcut: keyFor("settings_open"),
+          run: () => preferences.open(),
         },
         {
           label: "Change theme",

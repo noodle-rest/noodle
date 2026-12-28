@@ -70,6 +70,7 @@ const markUrl = (variables?: string[]) =>
 export function VarInput({
   id,
   "aria-describedby": describedBy,
+  "aria-invalid": invalid = false,
   value,
   variables,
   url,
@@ -87,6 +88,7 @@ export function VarInput({
   /** Of the text itself, for its label. Fixed for the life of the input. */
   id?: string
   "aria-describedby"?: string
+  "aria-invalid"?: boolean
   value: string
   /** Names in the active environment; without them, no variable is marked as missing. */
   variables?: string[]
@@ -169,6 +171,7 @@ export function VarInput({
     view.current!.dispatch({
       effects: support.current.reconfigure([
         placeholderText(placeholder),
+        EditorView.contentAttributes.of({ "aria-invalid": String(invalid) }),
         url ? markUrl(variables) : markVariables(variables, body),
         completeVariables(
           variables,
@@ -197,7 +200,17 @@ export function VarInput({
           : [],
       ]),
     })
-  }, [variables, url, body, paths, complete, label, placeholder, readVariable])
+  }, [
+    variables,
+    url,
+    body,
+    paths,
+    complete,
+    label,
+    placeholder,
+    readVariable,
+    invalid,
+  ])
 
   return (
     <div

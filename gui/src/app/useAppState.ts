@@ -3,6 +3,7 @@ import { flushSync } from "react-dom"
 import {
   call,
   onQuitRequest,
+  quit,
   saveResponse,
   type Settings,
   type TabPrefs,
@@ -15,6 +16,7 @@ import type { FocusKind } from "../keyboard/footer"
 import { appKeys, keyLabel, type ActionName } from "../keyboard/keys"
 import { enterPane, type Pane } from "../keyboard/navigation"
 import { getVisibleRequestTabs } from "../../../src/ui/requestTabContent"
+import { allRequests } from "../requests/tree"
 import {
   REQUEST_TAB_KINDS,
   REQUEST_TABS,
@@ -68,6 +70,11 @@ export function useAppState(initial: Settings) {
     collection,
     environments,
     inEditor,
+    preferences,
+    inSettings,
+    inCollection,
+    selectCollection,
+    losesChanges,
     key,
     current,
     folder,
@@ -82,8 +89,11 @@ export function useAppState(initial: Settings) {
   } = workspace
   const { theme, layout, keybinds, keybindError } = settings
   const keys = appKeys(keybinds)
-  /** The shortcut of an action as text, unless it has none. */
-  const keyFor = (name: ActionName) => keys[name][0] && keyLabel(keys[name][0])
+  /** The shortcut of an action as text, unless it has none or the settings hide them. */
+  const keyFor = (name: ActionName) =>
+    settings.gui_shortcuts && keys[name][0]
+      ? keyLabel(keys[name][0])
+      : undefined
   const withKey = (label: string, name: ActionName) =>
     [label, keyFor(name)].filter(Boolean).join("  ")
   const [dismissed, setDismissed] = useState<string>()
@@ -197,9 +207,15 @@ export function useAppState(initial: Settings) {
   }, [theme, picker])
 
   useEffect(() => onQuitRequest(() => setDialog("quit")), [])
+  // The dialog takes the focus from a setting, which saves it.
+  useEffect(() => {
+    if (dialog !== "quit" || losesChanges) return
+    setDialog(null)
+    quit()
+  }, [dialog, losesChanges])
 
   const activePane =
-    current || folder || environments.current ? pane : "sidebar"
+    current || folder || environments.current || inCollection ? pane : "sidebar"
   /** Part of a response, which still arrives. */
   const partial = current?.sending?.response
   const response = partial ?? current?.result?.response
@@ -395,17 +411,25 @@ export function useAppState(initial: Settings) {
       flushSync(environments.close)
       if (!enterPane("sidebar")) enterPane("url")
     })
+  /** The settings of the collection, for when its row is out of view. */
+  const openCollection = () =>
+    leave(() => {
+      flushSync(selectCollection)
+      enterPane("request")
+    })
   /** Opens a dialog; these two end in another environment. */
   const ask = (dialog: DialogKind) =>
     dialog === "new-environment" || dialog === "duplicate"
       ? leave(() => setDialog(dialog))
       : setDialog(dialog)
   const saveOpen = () =>
-    inEditor
-      ? saveOrAsk(environments, setDialog)
-      : folder
-        ? folders.save()
-        : save()
+    inSettings || inCollection
+      ? preferences.commitAll()
+      : inEditor
+        ? saveOrAsk(environments, setDialog)
+        : folder
+          ? folders.save()
+          : save()
   /** Not another one that opened since, to quit for example. */
   const close = () => setDialog((open) => (open === dialog ? null : open))
 
@@ -415,6 +439,18 @@ export function useAppState(initial: Settings) {
     ? environments.dirty
     : folders.dirty || (!!current && isDirty(current))
   const busy = !!current?.sending
+  const tree = collection?.tree
+  const requestIds = useMemo(
+    () => allRequests(tree ?? []).map(({ id }) => id),
+    [tree],
+  )
+  const { home } = settings
+  const collectionName =
+    settings.collections.find(({ path }) => path === dir)?.name ?? dir
+  const fromHome = (path: string) =>
+    path.startsWith(home) && /^[/\\]/.test(path.slice(home.length))
+      ? `~${path.slice(home.length)}`
+      : path
 
   return {
     ...workspace,
@@ -461,6 +497,8 @@ export function useAppState(initial: Settings) {
     openEditor,
     openVariable,
     closeEditor,
+    openCollection,
+    collectionName,
     leaving,
     leave,
     nextCollection,
@@ -473,6 +511,8 @@ export function useAppState(initial: Settings) {
     openActivity,
     dirty,
     busy,
+    requestIds,
+    fromHome,
   }
 }
 

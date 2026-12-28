@@ -142,7 +142,7 @@ test("deletes a folder with the unsaved requests inside", async ({
   await page.evaluate(() => window.dispatchEvent(new Event("focus")))
   await expect(app.row("old")).toBeHidden()
   await app.open("List users")
-  await app.url().fill("$base_url/draft")
+  await app.fillUrl("$base_url/draft")
   await app.row("users").click({ button: "right" })
   await page.getByRole("menuitem", { name: "Delete" }).click()
   const question = app.dialog("Delete users?")
@@ -194,7 +194,7 @@ test("asks when folder.yml changed on disk, and discards", async ({
 
   await name.fill("Draft")
   await app.open("Ping")
-  await app.url().fill("$base_url/draft")
+  await app.fillUrl("$base_url/draft")
   await app.row("Ping").focus()
   await page.keyboard.press("Meta+z")
   await expect(app.dialog(/Discard all/).getByRole("listitem")).toHaveText([

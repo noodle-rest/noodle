@@ -30,8 +30,8 @@ export function ScriptTab({
   requestIds,
 }: {
   /** Whose script it is. */
-  owner: "request" | "folder"
-  /** Of the request, or the path of the folder. */
+  owner: "request" | "folder" | "collection"
+  /** Of the request, or the path of the folder; empty for a collection. */
   id: string
   phase: ScriptPhase
   fields: ScriptFields

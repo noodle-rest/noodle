@@ -19,7 +19,7 @@ import {
   type BodyCompletion,
   type VariableCompletionItem,
 } from "../../../src/ui/variable-completion/variableCompletion"
-import { call } from "../backend/noodle"
+import { call, type PathSetting } from "../backend/noodle"
 import { callHelp } from "./callHelp"
 import { explanation, rowParts, type Row } from "./completionRow"
 import { EXAMPLES } from "./examples"
@@ -162,14 +162,23 @@ export const completionList = (parent: HTMLElement): Extension => [
 const isPath = (value: string) => !/^[$.]/.test(value)
 
 /** Completes a path with the files and folders of the computer. */
-const completePath: CompletionSource = ({ state, pos, explicit }) => {
-  const typed = state.doc.toString()
-  if (!isPath(typed) || (!typed && !explicit)) return null
-  return pathCompletions(
-    typed,
-    pos,
-    /^(@|\/|[a-z]:[\\/])/i.test(typed) ? typed : `@/${typed}`,
-  )
+const pathSource =
+  (setting?: PathSetting): CompletionSource =>
+  ({ state, pos, explicit }) => {
+    const typed = state.doc.toString()
+    // In a setting, a `$` or a dot at the start is part of a name.
+    if ((!setting && !isPath(typed)) || (!typed && !explicit)) return null
+    return pathCompletions(
+      typed,
+      pos,
+      /^(@|\/|[a-z]:[\\/])/i.test(typed) ? typed : `@/${typed}`,
+      { setting },
+    )
+  }
+const completePath = pathSource()
+export const settingPaths: Record<PathSetting, CompletionSource> = {
+  file: pathSource("file"),
+  folder: pathSource("folder"),
 }
 
 /** Completes the path of a script with the files of the collection. */
@@ -178,7 +187,9 @@ export const completeScriptPath =
   ({ state, pos, explicit }) => {
     const typed = state.doc.toString()
     if (!typed && !explicit) return null
-    return pathCompletions(typed, pos, typed.replace(/^\.?\/?/, "./"), dir)
+    return pathCompletions(typed, pos, typed.replace(/^\.?\/?/, "./"), {
+      dir,
+    })
   }
 
 /** The files and folders for a path, in place of the typed text. */
@@ -186,9 +197,9 @@ async function pathCompletions(
   typed: string,
   pos: number,
   value: string,
-  dir?: string,
+  options: { dir?: string; setting?: PathSetting },
 ): Promise<CompletionResult | null> {
-  const items = await call("paths", { value, dir }).catch(() => [])
+  const items = await call("paths", { value, ...options }).catch(() => [])
   const query = value.slice(Math.max(1, value.lastIndexOf("/") + 1))
   return {
     // The list goes here. At the start of a long path, it would be out of view.

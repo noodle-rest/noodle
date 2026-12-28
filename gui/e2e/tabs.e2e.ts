@@ -17,7 +17,7 @@ async function openTab(app: App, name: string) {
 }
 /** What was copied. The engine lets a page only paste it, not read it. */
 async function pasted(app: App, page: Page) {
-  await app.url().fill("")
+  await app.fillUrl("")
   await page.keyboard.press("Meta+v")
   await expect(app.url()).not.toHaveText("")
   return app.url().innerText()

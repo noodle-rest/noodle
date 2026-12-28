@@ -68,6 +68,7 @@ function createContext(keymap: ReturnType<typeof createTestKeymap>["keymap"]) {
     view: "",
     jumpMode: false,
     settingsOpened: false,
+    settingsScope: undefined as string | undefined,
     cookieExpand: 0,
     cookieEdit: 0,
     runnerClose: 0,
@@ -277,8 +278,9 @@ function createContext(keymap: ReturnType<typeof createTestKeymap>["keymap"]) {
       setJumpMode: (jumpMode: boolean) => {
         calls.jumpMode = jumpMode
       },
-      openSettingsView: () => {
+      openSettingsView: (scope?: string) => {
         calls.settingsOpened = true
+        calls.settingsScope = scope
       },
       setEnvironmentPickerVisible: (visible: boolean) => {
         calls.environmentPicker = visible
@@ -1237,6 +1239,42 @@ describe("app keymap layers", () => {
     editable = false
     host.press("f8")
     expect(formatted).toBe(1)
+    disposers.forEach((dispose) => dispose())
+    cleanup()
+  })
+
+  it("opens the collection settings with f6, only in a collection", () => {
+    const { keymap, host, cleanup } = setup()
+    const { context, calls } = createContext(keymap)
+    const disposers = register(context)
+
+    host.press("f4")
+    expect(calls.settingsScope).toBeUndefined()
+    host.press("f6")
+    expect(calls.settingsScope).toBe("collection")
+
+    calls.settingsOpened = false
+    context.global.modeRef.current = "browse"
+    host.press("f6")
+    expect(calls.settingsOpened).toBe(false)
+    disposers.forEach((dispose) => dispose())
+    cleanup()
+  })
+
+  it.each([
+    "request_find",
+    "collection_switcher",
+    "cookie_jar_open",
+    "global_undo_all",
+    "jump_mode",
+  ] as const)("keeps f6 for %s when keybinds.yml says so", (name) => {
+    const { keymap, host, cleanup } = setup()
+    const { context, calls } = createContext(keymap)
+    context.keybinds = { ...context.keybinds, [name]: "f6" }
+    const disposers = register(context)
+
+    host.press("f6")
+    expect(calls.settingsOpened).toBe(false)
     disposers.forEach((dispose) => dispose())
     cleanup()
   })

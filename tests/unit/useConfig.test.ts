@@ -41,6 +41,12 @@ describe("loadConfig", () => {
     writeFileSync(join(dir, CONFIG_FILE_NAME), 'format_on_save: "true"\n')
     expect(loadConfig(dir).format_on_save).toBe(false)
   })
+  it("keeps the hidden shortcuts of the desktop app", () => {
+    saveConfig(dir, { ...DEFAULTS, gui_shortcuts: false })
+    expect(loadConfig(dir).gui_shortcuts).toBe(false)
+    writeFileSync(join(dir, CONFIG_FILE_NAME), 'gui_shortcuts: "false"\n')
+    expect(loadConfig(dir).gui_shortcuts).toBeUndefined()
+  })
   it("returns defaults when file does not exist", () => {
     const result = loadConfig(dir)
     expect(result).toEqual(DEFAULTS)

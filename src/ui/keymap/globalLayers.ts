@@ -432,6 +432,19 @@ export function createGlobalLayers(
         },
       },
       {
+        name: "collection.settings-open",
+        enabled: () =>
+          global.modeRef.current === "collection" &&
+          shortcutEnabled(
+            keybinds.collection_settings_open,
+            keymap.getData("app.overlay") === "none",
+          ),
+        run: () => {
+          if (!openSettings(actions, global.viewRef.current)) return
+          global.openSettingsView("collection")
+        },
+      },
+      {
         name: "request.find",
         enabled: () =>
           shortcutEnabled(
@@ -572,6 +585,11 @@ export function createGlobalLayers(
         : []),
       { key: keybinds.global_undo_all, cmd: "global.undo-all" },
       { key: keybinds.jump_mode, cmd: "jump.enter" },
+      // Last, so that a key from keybinds.yml goes before this newer default.
+      {
+        key: keybinds.collection_settings_open,
+        cmd: "collection.settings-open",
+      },
     ],
   }
 

@@ -74,6 +74,7 @@ export function runnerAllowsCommand(name: string): boolean {
       "app.theme",
       "app.command-palette",
       "app.settings-open",
+      "collection.settings-open",
       "script.execution-order",
       "console.copy",
       "jump.enter",

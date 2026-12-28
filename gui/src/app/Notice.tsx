@@ -1,9 +1,22 @@
 import { X } from "lucide-react"
 import { useRef } from "react"
 import { useExit } from "../components/useExit"
+import type { AppState } from "./useAppState"
 
-/** A message over the panes. */
-export function Notice({
+/** What the app says now, over the panes or in the window of the settings. */
+export const AppNotice = ({ app }: { app: AppState }) =>
+  app.shownNotice && (
+    <Notice
+      {...app.shownNotice}
+      onDismiss={() =>
+        app.notice
+          ? app.setNotice(undefined)
+          : app.setDismissed(app.settings.keybindError)
+      }
+    />
+  )
+
+function Notice({
   text,
   error,
   onDismiss,

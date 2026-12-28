@@ -163,6 +163,13 @@ export class App {
     await this.row(name).click()
     await expect(this.page.getByRole("main", { name })).toBeVisible()
   }
+  /** Not `fill`, whose selection the editor can undo on a slow computer, so that the text is only added. */
+  async fillUrl(text: string) {
+    await this.url().click()
+    await this.page.keyboard.press("Meta+a")
+    if (text) await this.page.keyboard.insertText(text)
+    else await this.page.keyboard.press("Delete")
+  }
   /** Chooses in the list of a Select. */
   async choose(
     select: string,

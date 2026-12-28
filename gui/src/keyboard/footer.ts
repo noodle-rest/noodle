@@ -1,11 +1,13 @@
 import type { ActionName } from "./keys"
 import type { Pane } from "./navigation"
+import type { CollectionTab } from "../settings/pages"
 import { isMac } from "../platform"
 
 /** What has the focus in a pane: nothing, a selected row, or a text. Code can fold. */
 export type FocusKind =
   | "none"
   | "row"
+  | "certificate"
   | "text"
   | "code"
   | "description"
@@ -34,6 +36,8 @@ const fold: Hint = { key: FOLD_KEY, word: "fold" }
 export function footerHints(state: {
   /** Whether the environment editor is open. */
   environments?: boolean
+  /** The open tab of the settings of the collection. */
+  settings?: CollectionTab
   /** Whether what is open has unsaved changes. */
   dirty?: boolean
   pane: Pane
@@ -97,7 +101,9 @@ export function footerHints(state: {
   return {
     left: [
       ...(dirty ? [{ ...hint("request_save", "save"), main: true }] : []),
-      ...requestHints(state),
+      ...(state.settings && pane === "request"
+        ? settingsHints(state)
+        : requestHints(state)),
     ],
     right: [
       ...(canExpand
@@ -109,6 +115,29 @@ export function footerHints(state: {
 }
 
 type State = Parameters<typeof footerHints>[0]
+
+const DESCRIPTION: Hint[] = [
+  { key: "Enter", word: "new line" },
+  { key: "Tab", word: "done" },
+  { key: "Esc", word: "cancel" },
+]
+
+function settingsHints({ focus }: State): Hint[] {
+  if (focus === "description") return DESCRIPTION
+  if (focus === "code") return [fold]
+  if (focus === "text")
+    return [
+      { key: ENTER, word: "save" },
+      { key: "Esc", word: "cancel" },
+    ]
+  if (focus === "row") return [{ key: ENTER, word: "change" }]
+  if (focus !== "certificate") return []
+  return [
+    { key: ENTER, word: "edit" },
+    { key: "Space", word: "on or off" },
+    hint("browse_delete", "remove"),
+  ]
+}
 
 function environmentHints({ pane, focus }: State): Hint[] {
   const create = hint("env_new", "new")
@@ -173,12 +202,7 @@ function requestHints(state: State): Hint[] {
       ...save,
     ]
   }
-  if (focus === "description")
-    return [
-      { key: "Enter", word: "new line" },
-      { key: "Tab", word: "done" },
-      { key: "Esc", word: "cancel" },
-    ]
+  if (focus === "description") return DESCRIPTION
   if (focus === "code") return [fold]
   if (focus === "text") return []
   const revertAll = state.dirty ? [hint("browse_revert_all", "revert all")] : []

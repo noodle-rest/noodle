@@ -11,6 +11,8 @@ export interface NoodleConfig {
   layout: "stacked" | "side-by-side"
   confirm_undo_all: boolean
   format_on_save?: boolean
+  /** Whether the desktop app shows its shortcuts, which it does by default. */
+  gui_shortcuts?: boolean
   collections: string[]
   external_editor?: ExternalEditorId
   proxy?: AppProxySettings
@@ -77,6 +79,7 @@ export function loadConfig(configDir: string): NoodleConfig {
         ? obj.confirm_undo_all
         : DEFAULT_CONFIG.confirm_undo_all,
     format_on_save: obj.format_on_save === true,
+    ...(obj.gui_shortcuts === false && { gui_shortcuts: false }),
     collections: Array.isArray(obj.collections)
       ? obj.collections.filter((v): v is string => typeof v === "string")
       : [],

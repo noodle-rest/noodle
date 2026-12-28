@@ -29,8 +29,10 @@ const all = (root: ParentNode, selector: string) => [
 /** A hidden pane is inert at once, also while it still moves out of view. */
 const isShown = (element: HTMLElement) =>
   !!element.offsetParent && !element.closest("[inert]")
+/** The window of the settings while it is open, which has panes of its own, or the page. */
+const scope = () => document.querySelector(".settings-window[open]") ?? document
 /** The panes in view, in the order of Tab. */
-const panes = () => all(document, "[data-pane]").filter(isShown)
+const panes = () => all(scope(), "[data-pane]").filter(isShown)
 const paneElement = (name: Pane) =>
   panes().find(({ dataset }) => dataset.pane === name)
 
@@ -44,6 +46,7 @@ export function focusKind(target: Element): FocusKind {
     return "search"
   if (target.matches(LINES)) return "description"
   if (isTyping(target)) return target.closest(".editor") ? "code" : "text"
+  if (target.closest(".certificates .kv")) return "certificate"
   return target.closest(`${ROW}, ${ITEMS.response}`) ? "row" : "none"
 }
 
@@ -69,9 +72,9 @@ function setText(field: HTMLElement, text: string) {
   field.dispatchEvent(new Event("input", { bubbles: true }))
 }
 
-/** The type of a variable, the list of a check, or the button of a file: also a stop of Tab in its row. */
+/** The type of a variable, the list of a check, or the button of a file or a passphrase: also a stop of Tab in its row. */
 export const TYPE =
-  ".secrets .flip:enabled, .choices .pick:enabled, .browse:enabled"
+  ".secrets .flip:enabled, .choices .pick:enabled, .browse:enabled, .forget"
 
 const isEditable = (field: Element) => !field.matches(":disabled, :read-only")
 const fieldsOf = (row: Element) => all(row, TEXT).filter(isEditable)
@@ -108,15 +111,20 @@ function moveCursor(target: Element) {
   left = text
 }
 
+/** The last row outside a dialog, which a palette over it can still change. */
+let behind: HTMLElement | null = null
+export const rowBehind = () => (behind?.isConnected ? behind : null)
+
 /** The row that is being edited, with its texts from before. */
 let editing: { row: Element; texts: string[] } | null = null
 /** The last row in the sidebar, with the open request or folder at that time. */
 let visited: { row: HTMLElement; open: Element | null } | null = null
 
-const openRow = () => document.querySelector('.row[aria-current="true"]')
+const openRow = () => scope().querySelector('.row[aria-current="true"]')
 
 export function noteFocus(target: Element) {
   moveCursor(target)
+  if (!target.closest("dialog")) behind = target.closest<HTMLElement>(ROW)
   const link = target.closest<HTMLElement>(".row")
   if (link) visited = { row: link, open: openRow() }
   const row = target.closest(ROW)
@@ -194,7 +202,10 @@ function editRow(row: HTMLElement, key: string) {
   const choices = all(row, 'input[type="radio"]')
   const chosen = choices.findIndex((choice) => choice.matches(":checked"))
   if (choices.length) choices[(chosen + 1) % choices.length]!.click()
-  else row.querySelector<HTMLElement>("button, .switch")?.click()
+  else
+    row
+      .querySelector<HTMLElement>('button:not([tabindex="-1"]), .switch')
+      ?.click()
 }
 
 /** The selected row of the request, while none of its texts is being edited. */

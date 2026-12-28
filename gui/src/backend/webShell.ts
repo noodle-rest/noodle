@@ -13,6 +13,7 @@ interface Args {
   message?: string
   unsaved?: boolean
   name?: string
+  directory?: boolean
 }
 
 let messages = new Channel<string>()
@@ -29,7 +30,8 @@ export async function invoke(command: string, args: Args = {}) {
   } else if (command === "send") hot.send("noodle:send", args.message)
   else if (command === "set_unsaved") unsaved = args.unsaved!
   // A page cannot learn the path of a file that is chosen in a browser.
-  else if (command === "pick_file") return prompt("Path of the file")
+  else if (command === "pick_file")
+    return prompt(args.directory ? "Path of the folder" : "Path of the file")
   else if (command === "save_file")
     return prompt("Save as", `@/Downloads/${args.name}`)
 }

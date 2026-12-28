@@ -22,6 +22,7 @@ import {
 } from "../requests/tree"
 import { urlPatch } from "../requests/UrlField"
 import { receive, type Sending } from "../response/sending"
+import { useSettings } from "../settings/useSettings"
 
 export interface Open extends OpenRequest {
   draft: Request
@@ -74,6 +75,15 @@ export function useWorkspace(
   })
   /** The environment editor takes the place of the requests. */
   const inEditor = environments.name !== null
+  const preferences = useSettings({
+    dir,
+    refresh: () => refreshRef.current(),
+    say: (text, error) => setNotice({ text, error }),
+  })
+  /** The settings of the app are a window over everything. */
+  const inSettings = preferences.page !== null
+  /** Those of the collection take the place of the request. */
+  const inCollection = preferences.inCollection && !inEditor
   const current: Open | undefined = inEditor ? undefined : opened[key]
   const variables = environment
     ? collection.environments.find(({ name }) => name === environment)
@@ -114,7 +124,7 @@ export function useWorkspace(
     remember({ tabs: { [id]: next } })
   }
 
-  // Without a key while the environment editor covers the request.
+  // Without a key while something covers the request.
   const now = { dir, selectedId, opened, key: current && key }
   const latest = useRef(now)
   latest.current = now
@@ -122,8 +132,11 @@ export function useWorkspace(
   // ── Settings shared with the TUI ────────────────────────────────────
   // Writes run in order, and a read that a write overtook is out of date.
   const writes = useRef({ count: 0, last: Promise.resolve() })
+  /** How many wait or run: closing the window now would lose them. */
+  const [storing, setStoring] = useState(0)
   const store = (write: () => Promise<unknown>) => {
     writes.current.count++
+    setStoring((count) => count + 1)
     writes.current.last = writes.current.last.then(write).then(
       () => {},
       (error) => {
@@ -132,8 +145,20 @@ export function useWorkspace(
         void refreshRef.current()
       },
     )
+    void writes.current.last.then(() => setStoring((count) => count - 1))
   }
-  const configure = (change: Partial<Pick<Settings, "theme" | "layout">>) => {
+  const configure = (
+    change: Partial<
+      Pick<
+        Settings,
+        | "theme"
+        | "layout"
+        | "confirm_undo_all"
+        | "format_on_save"
+        | "gui_shortcuts"
+      >
+    >,
+  ) => {
     setSettings((all) => ({ ...all, ...change }))
     store(() => call("configure", change))
   }
@@ -165,6 +190,7 @@ export function useWorkspace(
     setSelectedId(null)
     environments.close()
     folders.close()
+    preferences.closeCollection()
     reload().then(
       (loaded) => {
         if (latest.current.dir !== dir) return
@@ -200,6 +226,7 @@ export function useWorkspace(
 
   function select(id: string) {
     environments.close()
+    preferences.closeCollection()
     folders.close()
     setSelectedId(id)
     setOpenError("")
@@ -213,11 +240,20 @@ export function useWorkspace(
   }
 
   function selectFolder(path: string) {
+    preferences.closeCollection()
     setSelectedId(null)
     setNotice(undefined)
     setExpanded((all) => new Set([...all, ...ancestors(path)]))
     remember({ lastRequest: `${path}/` })
     folders.select(path)
+  }
+
+  function selectCollection() {
+    environments.close()
+    folders.close()
+    setSelectedId(null)
+    setNotice(undefined)
+    preferences.openCollection()
   }
 
   // The terminal app, an editor, or git may have changed the files meanwhile.
@@ -227,6 +263,7 @@ export function useWorkspace(
       const { count } = writes.current
       const shared = await call("settings", undefined)
       if (count === writes.current.count) setSettings(shared)
+      await preferences.read()
       if (!dir) return setDir(shared.collections[0]?.path ?? "")
       const { tree, environments: listed } = await reload()
       await environments.refresh(listed.map(({ name }) => name))
@@ -256,7 +293,7 @@ export function useWorkspace(
     saving.current.add(key)
     const showSaved = noteSaving()
     try {
-      const file = await call("save", {
+      const { warning, ...file } = await call("save", {
         dir,
         request: draft,
         ...(!overwrite && { version }),
@@ -269,7 +306,7 @@ export function useWorkspace(
           draft: open.draft === draft ? file.request : open.draft,
         })),
       )
-      setNotice({ text: `Saved ${draft.name}` })
+      setNotice({ text: warning ?? `Saved ${draft.name}` })
       await reload()
     } catch (error) {
       // The dialog stays open and shows it.
@@ -462,7 +499,10 @@ export function useWorkspace(
     })),
   ]
   const hasUnsaved = unsaved.length + environments.unsaved.length > 0
-  useEffect(() => setUnsaved(hasUnsaved), [hasUnsaved])
+  /** Whether quitting now loses something. */
+  const unsavedSettings = preferences.unsaved || storing > 0
+  const losesChanges = hasUnsaved || unsavedSettings
+  useEffect(() => setUnsaved(losesChanges), [losesChanges])
   const discardAll = () => {
     for (const [target] of unsavedRequests)
       update(target, ({ request }) => ({ draft: request }))
@@ -487,6 +527,10 @@ export function useWorkspace(
     environment,
     environments,
     inEditor,
+    preferences,
+    inSettings,
+    inCollection,
+    selectCollection,
     expanded,
     toggleFolder,
     createFolder,
@@ -518,6 +562,8 @@ export function useWorkspace(
     remove,
     unsaved,
     hasUnsaved,
+    losesChanges,
+    unsavedSettings,
     discardAll,
     notice,
     setNotice,

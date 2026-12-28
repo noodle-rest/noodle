@@ -5,6 +5,10 @@
   grid-template: 46px 1fr 40px / calc(var(--side) * var(--open)) var(--gap) 1fr;
   height: 100%;
 }
+/* No footer: only the space that the other sides have. */
+.no-shortcuts .app {
+  grid-template-rows: 46px 1fr 6px;
+}
 
 main {
   position: relative;

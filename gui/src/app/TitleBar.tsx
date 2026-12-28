@@ -1,10 +1,17 @@
-import { Columns2, PanelLeft, Rows2, Search } from "lucide-react"
+import {
+  Columns2,
+  PanelLeft,
+  Rows2,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  SquareChevronRight,
+} from "lucide-react"
 import type { AppState } from "./useAppState"
 
 export function TitleBar({ app }: { app: AppState }) {
   const {
     settings,
-    dir,
     collection,
     environment,
     setPicker,
@@ -15,12 +22,15 @@ export function TitleBar({ app }: { app: AppState }) {
     environmentColor,
     switchLayout,
     layoutLabel,
+    inSettings,
+    inCollection,
+    openCollection,
+    preferences,
+    collectionName: name,
   } = app
   // The layout that it changes to, like the buttons of a body.
   const LayoutIcon = settings.layout === "stacked" ? Columns2 : Rows2
-  const collectionName =
-    settings.collections.find(({ path }) => path === dir)?.name ??
-    (dir || "No collection")
+  const collectionName = name || "No collection"
   return (
     <header className="titlebar" data-tauri-drag-region>
       <div data-tauri-drag-region>
@@ -37,16 +47,30 @@ export function TitleBar({ app }: { app: AppState }) {
           <PanelLeft size={14} />
           <kbd>{keyFor("sidebar_toggle")}</kbd>
         </button>
-        <button
-          className="outline keyed"
-          aria-haspopup="dialog"
-          aria-label={`Collection: ${collectionName}`}
-          title={withKey("Switch collection", "collection_switcher")}
-          onClick={() => setPicker("collections")}
-        >
-          <span className="name">{collectionName}</span>
-          <kbd>{keyFor("collection_switcher")}</kbd>
-        </button>
+        <span className="joined">
+          <button
+            className="outline keyed"
+            aria-haspopup="dialog"
+            aria-label={`Collection: ${collectionName}`}
+            title={withKey("Switch collection", "collection_switcher")}
+            onClick={() => setPicker("collections")}
+          >
+            <span className="name">{collectionName}</span>
+            <kbd>{keyFor("collection_switcher")}</kbd>
+          </button>
+          {collection && (
+            <button
+              className="outline keyed"
+              aria-label="Collection settings"
+              aria-pressed={inCollection}
+              title={withKey("Collection settings", "collection_settings_open")}
+              onClick={openCollection}
+            >
+              <SlidersHorizontal size={14} />
+              <kbd>{keyFor("collection_settings_open")}</kbd>
+            </button>
+          )}
+        </span>
       </div>
       <div data-tauri-drag-region>
         <button
@@ -87,6 +111,31 @@ export function TitleBar({ app }: { app: AppState }) {
             <kbd>{keyFor("request_find")}</kbd>
           </button>
         )}
+        {/* Without the footer, the mouse has no other way to them, or to Save. */}
+        {!settings.gui_shortcuts && (
+          <button
+            className="outline keyed"
+            aria-haspopup="dialog"
+            aria-label="Commands"
+            title="Commands"
+            // The selected row keeps the focus, for the command that restores it.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setPicker("commands")}
+          >
+            <SquareChevronRight size={14} />
+          </button>
+        )}
+        <button
+          className="outline keyed"
+          aria-haspopup="dialog"
+          aria-label="Settings"
+          aria-pressed={inSettings}
+          title={withKey("Settings", "settings_open")}
+          onClick={() => preferences.open()}
+        >
+          <Settings size={14} />
+          <kbd>{keyFor("settings_open")}</kbd>
+        </button>
       </div>
     </header>
   )
