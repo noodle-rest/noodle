@@ -137,21 +137,28 @@ try {
 catch {
   $installError = $_.Exception.Message
   $preserveRecovery = $null -ne $stagedPath
-  try {
-    if ($backupPath -and (Test-Path -LiteralPath $backupPath -PathType Leaf)) {
-      if ($replaced -and (Test-Path -LiteralPath $destination -PathType Leaf)) {
-        [IO.File]::Replace($backupPath, $destination, $stagedPath, $false)
+  # Windows can lock an executable for a moment after it ran.
+  for ($attempt = 1; $attempt -le 20; $attempt++) {
+    try {
+      if ($backupPath -and (Test-Path -LiteralPath $backupPath -PathType Leaf)) {
+        if ($replaced -and (Test-Path -LiteralPath $destination -PathType Leaf)) {
+          [IO.File]::Replace($backupPath, $destination, $stagedPath, $false)
+        }
+        elseif (-not (Test-Path -LiteralPath $destination)) {
+          [IO.File]::Move($backupPath, $destination)
+        }
       }
-      elseif (-not (Test-Path -LiteralPath $destination)) {
-        [IO.File]::Move($backupPath, $destination)
+      elseif ($replaced -and -not $hadDestination) {
+        [IO.File]::Move($destination, $stagedPath)
       }
+      break
     }
-    elseif ($replaced -and -not $hadDestination) {
-      [IO.File]::Move($destination, $stagedPath)
+    catch {
+      if ($attempt -eq 20) {
+        [Console]::Error.WriteLine("Rollback failed: $($_.Exception.Message)")
+      }
+      else { Start-Sleep -Milliseconds 250 }
     }
-  }
-  catch {
-    [Console]::Error.WriteLine("Rollback failed: $($_.Exception.Message)")
   }
   [Console]::Error.WriteLine("Failed to install Noodle: $installError. Close any running Noodle processes and retry.")
   if ($preserveRecovery) {
