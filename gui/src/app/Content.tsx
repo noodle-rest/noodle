@@ -2,6 +2,7 @@ import { CodeXml, Send } from "lucide-react"
 import { useMemo } from "react"
 import type { TabPrefs } from "../backend/noodle"
 import { EnvironmentEditor } from "../environments/EnvironmentEditor"
+import { FolderPane } from "../folders/FolderPane"
 import { RequestPane } from "../requests/RequestPane"
 import { allRequests } from "../requests/tree"
 import { UrlField } from "../requests/UrlField"
@@ -9,7 +10,7 @@ import { ResponsePane } from "../response/ResponsePane"
 import { Split } from "./Split"
 import type { AppState } from "./useAppState"
 
-/** The open request with its response, or the open environment. */
+/** The open request with its response, or the open folder or environment. */
 export function Content({ app }: { app: AppState }) {
   const {
     settings,
@@ -23,8 +24,14 @@ export function Content({ app }: { app: AppState }) {
     key,
     openError,
     current,
+    folder,
+    folders,
     variables,
     openTab,
+    folderBusy,
+    openActivity,
+    entry,
+    setEntry,
     edit,
     send,
     cancel,
@@ -52,6 +59,18 @@ export function Content({ app }: { app: AppState }) {
       {" "}
       {inEditor ? (
         <EnvironmentEditor environments={environments} />
+      ) : folder ? (
+        <FolderPane
+          key={folder.folder.path}
+          {...{ folders, dir, variables, requestIds }}
+          activity={{
+            dir,
+            environment,
+            tree: tree ?? [],
+            busy: folderBusy,
+            onOpen: openActivity,
+          }}
+        />
       ) : current ? (
         <>
           <UrlField
@@ -117,9 +136,19 @@ export function Content({ app }: { app: AppState }) {
               onSend={() => void send()}
               onEnvironment={() => setPicker("environments")}
               onVariable={(name) => void openVariable(name)}
+              entry={entry}
+              onEntry={setEntry}
             />
           </Split>
         </>
+      ) : folders.path !== null ? (
+        folders.error ? (
+          <p className="error" role="alert">
+            {folders.error}
+          </p>
+        ) : (
+          <p className="empty">Loading…</p>
+        )
       ) : openError ? (
         <p className="error" role="alert">
           {openError}

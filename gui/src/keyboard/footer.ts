@@ -40,6 +40,8 @@ export function footerHints(state: {
   focus: FocusKind
   /** Whether a request is open. */
   request: boolean
+  /** Whether a folder is open instead. */
+  folder?: boolean
   /** Whether the request or the response hides the other one. */
   full?: boolean
   /** Whether a collection is open. */
@@ -130,7 +132,9 @@ function requestHints(state: State): Hint[] {
       hint("folder_new", "new folder"),
       ...(state.request
         ? [hint("request_clone", "clone"), hint("request_delete", "delete")]
-        : []),
+        : state.folder
+          ? [hint("request_delete", "delete")]
+          : []),
     ]
   // Send is on the button in the URL bar.
   if (pane === "url") return []
@@ -177,12 +181,18 @@ function requestHints(state: State): Hint[] {
     ]
   if (focus === "code") return [fold]
   if (focus === "text") return []
+  const revertAll = state.dirty ? [hint("browse_revert_all", "revert all")] : []
+  if (requestTab === "Activity")
+    return [
+      ...(focus === "row" ? [{ key: ENTER, word: "open" }] : []),
+      ...revertAll,
+    ]
   const canToggle =
     /^(Headers|Params|Assert|Capture)$/.test(requestTab) ||
     (requestTab === "Body" && /^(urlencoded|multipart)$/.test(bodyType ?? ""))
   return [
     ...(focus === "row" && canToggle ? [{ key: "Space", word: "toggle" }] : []),
     ...(focus === "row" ? [hint("browse_delete", "revert")] : []),
-    ...(state.dirty ? [hint("browse_revert_all", "revert all")] : []),
+    ...revertAll,
   ]
 }

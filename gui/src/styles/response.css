@@ -91,11 +91,13 @@ th {
   margin-bottom: 14px;
 }
 .timing .bar {
-  display: flex;
-  gap: 2px;
   margin: 4px 0 8px;
 }
-.timing i {
+:is(.timing, .activity) .bar {
+  display: flex;
+  gap: 2px;
+}
+:is(.timing, .activity) .bar i {
   flex: 0 0 3px;
   height: 10px;
   border-radius: 2px;
@@ -396,4 +398,73 @@ div.preview {
   /* Shows black and white pictures with a clear background in every theme. */
   background: repeating-conic-gradient(#d8d8d8 0 25%, #f4f4f4 0 50%) 0 0 / 16px
     16px;
+}
+
+/* The activity of a folder, with one timing bar for each request. */
+.activity {
+  container-type: inline-size;
+}
+.activity .note {
+  margin: 0 0 14px;
+  color: var(--muted);
+}
+.activity section {
+  margin-bottom: 14px;
+}
+.activity .entries {
+  display: grid;
+  grid-template-columns: 34px fit-content(36%) minmax(40px, 1fr) auto auto;
+  column-gap: 14px;
+}
+.activity .failures {
+  grid-template-columns: auto auto 34px fit-content(30%) minmax(40px, 1fr);
+}
+.activity button {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  gap: inherit;
+  height: 27px;
+  margin: 0 -8px;
+  text-align: left;
+}
+.activity button:focus-visible {
+  outline: none;
+  background: var(--hover);
+}
+.activity .method {
+  font-size: 12px;
+}
+.activity .bar {
+  align-items: center;
+  margin: 0;
+}
+.activity .bar i {
+  flex: 0 1 auto;
+  min-width: 3px;
+}
+[data-step="Typical"] {
+  --step: var(--info);
+}
+[data-step="Slowest"] {
+  --step: color-mix(in srgb, var(--info) 35%, var(--background));
+}
+.activity .timing .entries {
+  margin-bottom: 8px;
+}
+.activity .missing {
+  grid-column: 3 / 5;
+}
+.activity :is(.missing, .source, time) {
+  color: var(--muted);
+}
+.activity .unreadable {
+  color: var(--warning);
+}
+.activity .reason {
+  color: var(--error);
+}
+.activity :is(.missing, .reason) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

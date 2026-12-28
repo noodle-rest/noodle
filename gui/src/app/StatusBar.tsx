@@ -1,3 +1,4 @@
+import { folderTab } from "../folders/FolderPane"
 import { footerHints, type Hint } from "../keyboard/footer"
 import type { AppActions } from "./actions"
 import type { AppState } from "./useAppState"
@@ -13,6 +14,8 @@ export function StatusBar({
     collection,
     inEditor,
     current,
+    folder,
+    folders,
     full,
     dialog,
     picker,
@@ -34,9 +37,10 @@ export function StatusBar({
     pane: activePane,
     focus: focused,
     request: !!current,
+    folder: !!folder,
     full: !!full,
     collection: !!collection,
-    requestTab,
+    requestTab: folder ? folderTab(folders) : requestTab,
     bodyType: current?.draft.bodyType,
     responseText: !!bodyText,
     file:

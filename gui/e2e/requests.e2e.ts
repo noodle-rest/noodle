@@ -626,7 +626,7 @@ test("shows unsaved changes on a closed folder", async ({ app }) => {
   await app.url().fill("$base_url/draft")
   await expect(app.unsaved("List users")).toBeVisible()
   await expect(app.unsaved("users")).toBeHidden()
-  await app.row("users").click()
+  await app.row("users").locator(".arrow").click()
   await expect(app.unsaved("users")).toBeVisible()
 })
 

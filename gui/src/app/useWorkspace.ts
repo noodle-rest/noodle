@@ -12,8 +12,14 @@ import {
   type TabPrefs,
 } from "../backend/noodle"
 import { useEnvironments } from "../environments/useEnvironments"
+import { useFolders } from "../folders/useFolders"
 import { noteSaving } from "../keyboard/navigation"
-import { allRequests, ancestors, parentPath } from "../requests/tree"
+import {
+  allRequests,
+  ancestors,
+  folderPaths,
+  parentPath,
+} from "../requests/tree"
 import { urlPatch } from "../requests/UrlField"
 import { receive, type Sending } from "../response/sending"
 
@@ -40,7 +46,7 @@ const EMPTY_REQUEST = { url: "", params: [] } as unknown as Request
 /** The open collection: its settings, requests, and environments, and what is not saved yet. */
 export function useWorkspace(
   initial: Settings,
-  /** The file of the open request changed since it was read. */
+  /** The file of the open request or folder changed since it was read. */
   onConflict: () => void,
 ) {
   const [settings, setSettings] = useState(initial)
@@ -92,6 +98,16 @@ export function useWorkspace(
       .then(() => call("remember", { dir, ...change }))
       .catch(() => {})
   }
+  const folders = useFolders({
+    dir,
+    covered: inEditor,
+    reload: () => reload(),
+    rememberTabs: (folderTabs) => remember({ folderTabs }),
+    say: (text, error) => setNotice({ text, error }),
+    onConflict,
+  })
+  /** The open folder; it takes the place of the request. */
+  const folder = folders.current
   const openTab = (id: string, change: Partial<TabPrefs>) => {
     const next = { ...DEFAULT_TABS, ...tabs[id], ...change }
     setTabs((all) => ({ ...all, [id]: next }))
@@ -148,14 +164,18 @@ export function useWorkspace(
     setLoadError("")
     setSelectedId(null)
     environments.close()
+    folders.close()
     reload().then(
       (loaded) => {
         if (latest.current.dir !== dir) return
         setExpanded(new Set(loaded.expandedFolders))
         setTabs(loaded.tabs)
+        folders.start(loaded.folderTabs)
         const last = loaded.lastRequest
         if (last && allRequests(loaded.tree).some(({ id }) => id === last))
           select(last)
+        const path = last?.endsWith("/") && last.slice(0, -1)
+        if (path && folderPaths(loaded.tree).includes(path)) selectFolder(path)
       },
       (error) => latest.current.dir === dir && setLoadError(message(error)),
     )
@@ -180,6 +200,7 @@ export function useWorkspace(
 
   function select(id: string) {
     environments.close()
+    folders.close()
     setSelectedId(id)
     setOpenError("")
     setNotice(undefined)
@@ -189,6 +210,14 @@ export function useWorkspace(
       (error) =>
         latest.current.selectedId === id && setOpenError(message(error)),
     )
+  }
+
+  function selectFolder(path: string) {
+    setSelectedId(null)
+    setNotice(undefined)
+    setExpanded((all) => new Set([...all, ...ancestors(path)]))
+    remember({ lastRequest: `${path}/` })
+    folders.select(path)
   }
 
   // The terminal app, an editor, or git may have changed the files meanwhile.
@@ -203,6 +232,8 @@ export function useWorkspace(
       await environments.refresh(listed.map(({ name }) => name))
       if (selectedId && allRequests(tree).some(({ id }) => id === selectedId))
         await read(selectedId)
+      if (folders.path !== null && folderPaths(tree).includes(folders.path))
+        await folders.read(folders.path)
     } catch (error) {
       setNotice({ text: message(error), error: true })
     }
@@ -371,6 +402,41 @@ export function useWorkspace(
     await reload()
   }
 
+  /** The requests inside a folder that are open in this session. */
+  const openedIn = (path: string) =>
+    Object.entries(opened).filter(([target]) =>
+      target.startsWith(keyOf(`${path}/`)),
+    )
+  async function removeFolder() {
+    const path = folders.path!
+    const { tree } = collection!
+    const isInside = (other: string) => other.startsWith(`${path}/`)
+    await call("removeFolder", { dir, path })
+    const paths = [path, ...folderPaths(tree).filter(isInside)]
+    const ids = allRequests(tree)
+      .map(({ id }) => id)
+      .filter(isInside)
+    const gone = new Set(openedIn(path).map(([target]) => target))
+    setOpened((all) =>
+      Object.fromEntries(
+        Object.entries(all).filter(([target]) => !gone.has(target)),
+      ),
+    )
+    folders.forget(paths)
+    setTabs((all) =>
+      Object.fromEntries(Object.entries(all).filter(([id]) => !isInside(id))),
+    )
+    const open = [...expanded].filter((path) => !paths.includes(path))
+    setExpanded(new Set(open))
+    // New ones with their names start on the first tabs.
+    remember({
+      expandedFolders: open,
+      tabs: Object.fromEntries(ids.map((id) => [id, DEFAULT_TABS])),
+      folderTabs: Object.fromEntries(paths.map((path) => [path, "meta"])),
+    })
+    await reload()
+  }
+
   const toggleFolder = (path: string) => {
     const next = new Set(expanded)
     if (!next.delete(path)) next.add(path)
@@ -379,12 +445,26 @@ export function useWorkspace(
   }
 
   // ── Unsaved changes ─────────────────────────────────────────────────
-  const unsaved = Object.entries(opened).filter(([, open]) => isDirty(open))
+  const unsavedRequests = Object.entries(opened).filter(([, open]) =>
+    isDirty(open),
+  )
+  /** The requests and folders, in every collection. */
+  const unsaved = [
+    ...unsavedRequests.map(([key, { request }]) => ({
+      key,
+      name: request.name,
+    })),
+    ...folders.unsaved.map(({ key, name }) => ({
+      key: `folder ${key}`,
+      name: `${name} (folder)`,
+    })),
+  ]
   const hasUnsaved = unsaved.length + environments.unsaved.length > 0
   useEffect(() => setUnsaved(hasUnsaved), [hasUnsaved])
-  const discardRequests = () => {
-    for (const [target] of unsaved)
+  const discardAll = () => {
+    for (const [target] of unsavedRequests)
       update(target, ({ request }) => ({ draft: request }))
+    folders.revert()
   }
 
   // Errors stay until they are read.
@@ -408,6 +488,14 @@ export function useWorkspace(
     expanded,
     toggleFolder,
     createFolder,
+    folders,
+    folder,
+    selectFolder,
+    removeFolder,
+    /** A request inside is on its way. */
+    folderBusy:
+      folders.path !== null &&
+      openedIn(folders.path).some(([, { sending }]) => sending),
     selectedId,
     select,
     key,
@@ -428,7 +516,7 @@ export function useWorkspace(
     remove,
     unsaved,
     hasUnsaved,
-    discardRequests,
+    discardAll,
     notice,
     setNotice,
   }

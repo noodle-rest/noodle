@@ -13,7 +13,7 @@ const TEXT =
   'textarea, .cm-content, input:not([type="checkbox"], [type="radio"])'
 /** A text of many lines, where Enter adds a line. */
 const LINES = "textarea, .lines .cm-content"
-const ROW = ".toolbar, .kv, .setting"
+const ROW = ".toolbar, .kv, .setting, .activity button"
 /** The text of the bar at the top: an address, or the name of an environment. */
 const BAR_TEXT = ".cm-content, input"
 const ITEMS: Record<Pane, string> = {
@@ -110,7 +110,7 @@ function moveCursor(target: Element) {
 
 /** The row that is being edited, with its texts from before. */
 let editing: { row: Element; texts: string[] } | null = null
-/** The last row in the sidebar, with the open request at that time. */
+/** The last row in the sidebar, with the open request or folder at that time. */
 let visited: { row: HTMLElement; open: Element | null } | null = null
 
 const openRow = () => document.querySelector('.row[aria-current="true"]')
@@ -296,7 +296,8 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   const step = { ArrowLeft: -1, ArrowRight: 1 }[key]
   if (step && active === "sidebar") {
     const folder = sidebarRow(root)
-    if (folder?.ariaExpanded === String(step < 0)) folder.click()
+    if (folder?.ariaExpanded === String(step < 0))
+      folder.querySelector<HTMLElement>(".arrow")!.click()
     folder?.focus()
     return true
   }
@@ -345,7 +346,7 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   if (around && key.startsWith("Arrow") && !wraps) next = at
   const item = items[next]!
   item.focus()
-  // Not a folder, and not the row that creates an environment.
+  // Not the row that creates an environment.
   if (item.matches("[aria-current]") && item !== openRow()) item.click()
   return true
 }

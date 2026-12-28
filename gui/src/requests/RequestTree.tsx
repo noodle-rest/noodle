@@ -2,7 +2,7 @@ import { ChevronDown, Folder, FolderOpen } from "lucide-react"
 import type { Method } from "../../../src/schema"
 import type { TreeItem } from "../backend/noodle"
 import { shortMethod } from "../components/Palette"
-import { allRequests } from "./tree"
+import { allRequests, folderPaths } from "./tree"
 
 const UNSAVED = (
   <span
@@ -21,14 +21,19 @@ export function RequestTree({
   items: TreeItem[]
   depth?: number
   selectedId: string | null
+  /** The open folder. */
+  folderPath: string | null
   expanded: ReadonlySet<string>
   /** What a request opened in this session has that its file may not. */
   unsavedOf: (id: string) => { method: Method; dirty: boolean } | undefined
+  isFolderDirty: (path: string) => boolean
   onSelect: (id: string) => void
+  onFolder: (path: string) => void
   onToggle: (path: string) => void
   onMenu: (at: { x: number; y: number }) => void
 }) {
-  const { selectedId, expanded, unsavedOf, onSelect, onToggle, onMenu } = tree
+  const { selectedId, folderPath, expanded, unsavedOf, isFolderDirty } = tree
+  const { onSelect, onFolder, onToggle, onMenu } = tree
   return (
     <ul style={{ "--depth": depth } as React.CSSProperties}>
       {items.map((item) => {
@@ -59,22 +64,41 @@ export function RequestTree({
           )
         }
         const open = expanded.has(item.path)
+        const isCurrent = item.path === folderPath
         return (
           <li key={item.path}>
             <button
               className="row folder"
+              aria-current={isCurrent}
               aria-expanded={open}
               title={item.name}
-              onClick={() => onToggle(item.path)}
+              onClick={({ target, detail }) => {
+                if ((target as Element).closest(".arrow"))
+                  return onToggle(item.path)
+                if (!isCurrent) onFolder(item.path)
+                // The first click never hides its requests; the next ones do.
+                // ↑ and ↓ click too, without a mouse (0), and only open its view.
+                if (isCurrent || (detail && !open)) onToggle(item.path)
+              }}
+              onContextMenu={(event) => {
+                event.preventDefault()
+                // The actions work on the open folder.
+                if (!isCurrent) onFolder(item.path)
+                onMenu({ x: event.clientX, y: event.clientY })
+              }}
             >
-              <ChevronDown size={14} />
+              <span className="arrow">
+                <ChevronDown size={14} />
+              </span>
               {open ? <FolderOpen /> : <Folder />}
               <span className="name">{item.name}</span>
-              {/* Those of an open folder show it themselves. */}
-              {!open &&
-                allRequests(item.children).some(
-                  ({ id }) => unsavedOf(id)?.dirty,
-                ) &&
+              {/* Those in an expanded folder show it themselves. */}
+              {(isFolderDirty(item.path) ||
+                (!open &&
+                  (folderPaths(item.children).some(isFolderDirty) ||
+                    allRequests(item.children).some(
+                      ({ id }) => unsavedOf(id)?.dirty,
+                    )))) &&
                 UNSAVED}
             </button>
             {open && (

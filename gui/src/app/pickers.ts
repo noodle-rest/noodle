@@ -19,6 +19,7 @@ export function appPickers(app: AppState) {
     selectedId,
     select,
     current,
+    folder,
     send,
     cancel,
     setDialog,
@@ -72,6 +73,56 @@ export function appPickers(app: AppState) {
     full === "response"
       ? null
       : document.querySelector<HTMLElement>('[data-pane="request"] .editor')
+  const kind = inEditor ? "environment" : folder ? "folder" : "request"
+  /** The first command of what is open. */
+  const mainItem: PaletteItem | undefined = busy
+    ? {
+        label: "Cancel request",
+        shortcut: keyFor("request_send"),
+        run: cancel,
+      }
+    : inEditor
+      ? {
+          label: "New environment",
+          shortcut: keyFor("env_new"),
+          run: () => ask("new-environment"),
+        }
+      : current && {
+          label: "Send request",
+          shortcut: keyFor("request_send"),
+          run: () => void send(),
+        }
+  const openItems: PaletteItem[] = [
+    ...(mainItem ? [mainItem] : []),
+    ...(dirty
+      ? [
+          {
+            label: `Save ${kind}`,
+            shortcut: keyFor(inEditor ? "env_save" : "request_save"),
+            run: () => void saveOpen(),
+          },
+        ]
+      : []),
+    ...openActions(app)
+      // The commands to create something have their own group.
+      .filter(({ off, dialog }) => !off && !/^new-/.test(dialog))
+      .map(({ label, dialog, action }) => ({
+        // The menus say it with their place.
+        label: /^(Edit|Duplicate|Delete)$/.test(label)
+          ? `${label} ${kind}`
+          : label,
+        shortcut: action && keyFor(action),
+        run: () => ask(dialog),
+      })),
+    ...(requestEditor
+      ? [
+          {
+            label: `Search ${kind} text`,
+            run: () => searchEditor(requestEditor),
+          },
+        ]
+      : []),
+  ]
   const responseItems: PaletteItem[] = [
     ...(tab
       ? [
@@ -173,57 +224,12 @@ export function appPickers(app: AppState) {
       placeholder: "Search commands",
       hint: `Noodle v${settings.version}`,
       items: [
-        ...(current || inEditor
-          ? [
-              busy
-                ? {
-                    group: "Request",
-                    label: "Cancel request",
-                    shortcut: keyFor("request_send"),
-                    run: cancel,
-                  }
-                : inEditor
-                  ? {
-                      group: "Environment",
-                      label: "New environment",
-                      shortcut: keyFor("env_new"),
-                      run: () => ask("new-environment"),
-                    }
-                  : {
-                      group: "Request",
-                      label: "Send request",
-                      shortcut: keyFor("request_send"),
-                      run: () => void send(),
-                    },
-              ...(dirty
-                ? [
-                    {
-                      label: inEditor ? "Save environment" : "Save request",
-                      shortcut: keyFor(inEditor ? "env_save" : "request_save"),
-                      run: () => void saveOpen(),
-                    },
-                  ]
-                : []),
-              ...openActions(app)
-                .filter(({ off }) => !off)
-                .map(({ label, dialog, action }) => ({
-                  // The menus say it with their place.
-                  label: /^(Edit|Duplicate|Delete)$/.test(label)
-                    ? `${label} ${inEditor ? "environment" : "request"}`
-                    : label,
-                  shortcut: action && keyFor(action),
-                  run: () => ask(dialog),
-                })),
-              ...(requestEditor
-                ? [
-                    {
-                      label: "Search request text",
-                      run: () => searchEditor(requestEditor),
-                    },
-                  ]
-                : []),
-            ]
-          : []),
+        ...(current || folder || inEditor ? openItems : []).map(
+          (item, index) => ({
+            ...(!index && { group: kind[0]!.toUpperCase() + kind.slice(1) }),
+            ...item,
+          }),
+        ),
         ...responseItems.map((item, index) => ({
           ...(!index && { group: "Response" }),
           ...item,

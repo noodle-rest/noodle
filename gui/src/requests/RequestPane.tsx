@@ -12,7 +12,7 @@ import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
 import type { SendResult, TabPrefs } from "../backend/noodle"
 import { headersToRows, rowsToHeaders } from "../components/rows"
 import { RowsEditor } from "../components/RowsEditor"
-import { Tabs } from "../components/Tabs"
+import { Filled, Tabs } from "../components/Tabs"
 import { AuthTab } from "./AuthTab"
 import { BodyTab } from "./BodyTab"
 import { AssertTab, CaptureTab } from "./CheckTabs"
@@ -71,9 +71,6 @@ export const REQUEST_JUMPS: Record<RequestTab, string> = {
 
 export type Edit = (patch: Partial<Request>) => void
 
-/** Marks a tab that holds something. */
-const Filled = () => <i className="filled" role="img" aria-label="Not empty" />
-
 export function RequestPane({
   hidden,
   request,
@@ -125,7 +122,11 @@ export function RequestPane({
     >
       <Tabs
         tabs={tabs}
-        more={{ tabs: OPTIONAL_TABS, jump: "o" }}
+        more={{
+          tabs: OPTIONAL_TABS,
+          jump: "o",
+          label: "Add a check or a script",
+        }}
         jumps={REQUEST_JUMPS}
         value={tab}
         onChange={onTab}
@@ -193,7 +194,10 @@ export function RequestPane({
       ) : phase ? (
         <ScriptTab
           key={phase}
-          {...{ phase, request, edit, dir, variables, requestIds }}
+          owner="request"
+          id={request.id}
+          fields={request}
+          {...{ phase, edit, dir, variables, requestIds }}
         />
       ) : (
         <SettingsTab

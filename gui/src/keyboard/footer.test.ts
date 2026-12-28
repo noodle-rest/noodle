@@ -44,6 +44,10 @@ it("shows what the focused place can do", () => {
   const left = (state: Parameters<typeof words>[0]) => words(state)[0]
   expect(left({ pane: "sidebar" })).toBe("new, new folder, clone, delete")
   expect(left({ pane: "sidebar", request: false })).toBe("new, new folder")
+  const folder = { request: false, folder: true }
+  expect(left({ ...folder, pane: "sidebar" })).toBe("new, new folder, delete")
+  expect(left({ ...folder, dirty: true })).toBe("save, revert all")
+  expect(left({ ...folder, requestTab: "Activity", focus: "row" })).toBe("open")
   expect(left({ focus: "row" })).toBe("toggle, revert")
   expect(left({ focus: "row", requestTab: "Auth" })).toBe("revert")
   const body = { requestTab: "Body" }
