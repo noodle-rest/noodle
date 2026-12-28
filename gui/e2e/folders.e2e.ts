@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises"
+import { chmod, rm, stat } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type App } from "./app"
 
@@ -132,7 +132,15 @@ test("deletes a folder with the unsaved requests inside", async ({
   app,
   page,
 }) => {
+  await app.write("users/old/folder.yml", "meta:\n  name: old\n")
+  await page.reload()
   await app.open("users")
+  // Another app deletes a folder with a draft, which shows no more.
+  await app.open("old")
+  await pane(app).getByLabel("Name").fill("Draft")
+  await rm(join(app.dir, "users/old"), { recursive: true })
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+  await expect(app.row("old")).toBeHidden()
   await app.open("List users")
   await app.url().fill("$base_url/draft")
   await app.row("users").click({ button: "right" })
@@ -170,6 +178,20 @@ test("asks when folder.yml changed on disk, and discards", async ({
   await page.keyboard.press("Meta+s")
   await expect(app.row("Mine")).toBeVisible()
 
+  // Its own version replaces the file, once that works.
+  const file = join(app.dir, "users/folder.yml")
+  await name.fill("Ours")
+  await app.write("users/folder.yml", "meta:\n  name: Theirs\n")
+  await chmod(file, 0o444)
+  await page.keyboard.press("Meta+s")
+  const question = app.dialog("This folder changed on disk")
+  await question.getByRole("button", { name: "Keep my version" }).click()
+  await expect(question.getByRole("alert")).toBeVisible()
+  await chmod(file, 0o644)
+  await question.getByRole("button", { name: "Keep my version" }).click()
+  await expect(question).toBeHidden()
+  await expect(app.row("Ours")).toBeVisible()
+
   await name.fill("Draft")
   await app.open("Ping")
   await app.url().fill("$base_url/draft")
@@ -177,11 +199,11 @@ test("asks when folder.yml changed on disk, and discards", async ({
   await page.keyboard.press("Meta+z")
   await expect(app.dialog(/Discard all/).getByRole("listitem")).toHaveText([
     "Ping",
-    "Mine (folder)",
+    "Ours (folder)",
   ])
   await page.keyboard.press("y")
-  await app.open("Mine")
-  await expect(name).toHaveValue("Mine")
+  await app.open("Ours")
+  await expect(name).toHaveValue("Ours")
 })
 
 test("shows the activity of a folder, and opens what failed", async ({

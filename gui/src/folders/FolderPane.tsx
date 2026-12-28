@@ -123,7 +123,12 @@ export function FolderPane({
           onChange={(auth) => edit({ auth })}
         />
       ) : tab === "Activity" ? (
-        <Activity path={draft.path} {...activity} />
+        <Activity
+          // Never the results of another environment while its own load.
+          key={activity.environment}
+          path={draft.path}
+          {...activity}
+        />
       ) : (
         <ScriptTab
           key={phase}

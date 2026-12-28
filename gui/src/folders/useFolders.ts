@@ -56,6 +56,8 @@ export function useFolders({
   const saving = useRef(new Set<string>())
   /** Counts the finished saves. */
   const saves = useRef(0)
+  /** The last read of each folder; an older one may answer later. */
+  const reads = useRef<Record<string, object>>({})
 
   const update = (
     target: string,
@@ -71,7 +73,9 @@ export function useFolders({
   async function read(path: string): Promise<void> {
     const target = keyOf(path)
     const before = saves.current
+    const own = (reads.current[target] = {})
     const file = await call("folder", { dir, path })
+    if (reads.current[target] !== own) return
     // It may hold what the file had before a save.
     if (before !== saves.current)
       return shown.current === target ? read(path) : undefined
@@ -113,6 +117,8 @@ export function useFolders({
       say(`Saved ${file.folder.name}`)
       await reload()
     } catch (error) {
+      // The dialog stays open and shows it.
+      if (overwrite) throw error
       const conflict = error instanceof NoodleError && error.code === "conflict"
       // The dialog is about the open folder.
       if (conflict && shown.current === key) onConflict()
@@ -182,16 +188,20 @@ export function useFolders({
           ]),
         ),
       ),
-    /** After the folders were deleted; new ones with their names start on the first tab. */
-    forget: (paths: string[]) => {
-      const without = <T>(all: Record<string, T>, gone: string[]) =>
+    /** After the folder was deleted; new ones with these names start on the first tab. */
+    forget: (path: string) => {
+      // Also those inside that another app deleted before.
+      const without = <T>(all: Record<string, T>, gone: string) =>
         Object.fromEntries(
-          Object.entries(all).filter(([key]) => !gone.includes(key)),
+          Object.entries(all).filter(
+            ([key]) => key !== gone && !key.startsWith(`${gone}/`),
+          ),
         )
       setPath(null)
-      setAll((all) => without(all, paths.map(keyOf)))
-      setTabs((all) => without(all, paths))
-      setRevealed((all) => without(all, paths))
+      reads.current = without(reads.current, keyOf(path))
+      setAll((all) => without(all, keyOf(path)))
+      setTabs((all) => without(all, path))
+      setRevealed((all) => without(all, path))
     },
   }
 }

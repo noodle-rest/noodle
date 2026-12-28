@@ -66,6 +66,8 @@ export function Timeline({
   onOpen: (entry: string | null) => void
 }) {
   const list = useRef<HTMLUListElement>(null)
+  // One that still loads must not open when the user comes back later.
+  useEffect(() => () => setOpen(null), [])
 
   if (error)
     return (

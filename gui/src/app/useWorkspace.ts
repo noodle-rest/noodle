@@ -272,6 +272,8 @@ export function useWorkspace(
       setNotice({ text: `Saved ${draft.name}` })
       await reload()
     } catch (error) {
+      // The dialog stays open and shows it.
+      if (overwrite) throw error
       const conflict = error instanceof NoodleError && error.code === "conflict"
       // The dialog is about the open request.
       if (conflict && latest.current.key === key) onConflict()
@@ -422,7 +424,7 @@ export function useWorkspace(
         Object.entries(all).filter(([target]) => !gone.has(target)),
       ),
     )
-    folders.forget(paths)
+    folders.forget(path)
     setTabs((all) =>
       Object.fromEntries(Object.entries(all).filter(([id]) => !isInside(id))),
     )
