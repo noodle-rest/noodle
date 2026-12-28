@@ -181,6 +181,49 @@ test("formats the YAML, but not with a problem in it", async ({ app }) => {
   await expect(editor(app)).toContainText("name:   Ping")
 })
 
+test("formats a file with the line ends of Windows", async ({ app }) => {
+  await app.write(
+    "ping.yml",
+    PING.replace(": Ping", ":   Ping").replaceAll("\n", "\r\n"),
+  )
+  await app.open("Ping")
+  await toggle(app, "Edit YAML")
+  await app.request().getByRole("button", { name: "Format" }).click()
+  await expect(app.unsaved("Ping")).toBeVisible()
+  await app.page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Ping")).toBeHidden()
+  expect(await app.read("ping.yml")).toBe(PING)
+})
+
+test("quotes a path that would end at its #", async ({ app }) => {
+  await app.write("my files/report #2.pdf", "")
+  await app.open("Ping")
+  await toggle(app, "Edit YAML")
+  await write(
+    app,
+    "name: Ping\nmethod: POST\nurl: a\nbody_type: binary\nfile_path: ",
+  )
+  await app.page.keyboard.type(`${app.dir}/my`)
+  await expect(completions(app)).toHaveText(["my files/"])
+  await app.page.keyboard.press("Enter")
+  await expect(completions(app)).toHaveText(["report #2.pdf"])
+  await app.page.keyboard.press("Enter")
+  await expect(editor(app)).toContainText(
+    `file_path: "${app.dir}/my files/report #2.pdf"`,
+  )
+  // In a folder of the home folder, the path goes on before the quote.
+  await write(
+    app,
+    "name: Ping\nmethod: POST\nurl: a\nbody_type: binary\nfile_path: ",
+  )
+  await app.page.keyboard.type("@/test-")
+  await completions(app).first().click()
+  await expect(editor(app)).toContainText(/file_path: "@\/test-.+\/"/)
+  await app.page.keyboard.type("sho")
+  await expect(completions(app)).toHaveText(["shop/"])
+  await expect(app.request().getByRole("status")).toBeHidden()
+})
+
 test("completes the path of a script", async ({ app }) => {
   await app.write("scripts/login.js", "")
   await app.open("Ping")

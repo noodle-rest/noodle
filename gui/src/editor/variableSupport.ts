@@ -221,6 +221,8 @@ export async function pathCompletions(
   options: { dir?: string; setting?: PathSetting },
   /** Where the typed text starts. */
   start = 0,
+  /** How the file writes a path. */
+  write = (path: string) => path,
 ): Promise<CompletionResult | null> {
   const items = await call("paths", { value, ...options }).catch(() => [])
   const query = value.slice(Math.max(1, value.lastIndexOf("/") + 1))
@@ -236,16 +238,23 @@ export async function pathCompletions(
     options: items.map(({ name, type, value }): Row => ({
       label: type === "directory" ? `${name}/` : name,
       kind: type,
-      apply: (view, completion) =>
+      apply: (view, completion) => {
+        const text = write(value)
+        // The path goes on in a folder, so before the quote that closes it.
+        const isOpen = type === "directory" && text.endsWith('"')
         view.dispatch({
           ...insertCompletionText(
             view.state,
-            value,
+            text,
             start,
             start + typed.length,
           ),
+          ...(isOpen && {
+            selection: { anchor: start + text.length - 1 },
+          }),
           annotations: pickedCompletion.of(completion),
-        }),
+        })
+      },
     })),
   }
 }

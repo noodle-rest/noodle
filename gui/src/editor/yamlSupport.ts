@@ -23,7 +23,14 @@ import {
   variableSource,
 } from "./variableSupport"
 import type { ReadVariable } from "./variableValues"
-import { fieldsAt, variableText, yamlPlace, type YamlPlace } from "./yamlPlace"
+import {
+  fieldsAt,
+  variableText,
+  writtenPath,
+  yamlPlace,
+  yamlValue,
+  type YamlPlace,
+} from "./yamlPlace"
 
 interface YamlContext {
   dir: string
@@ -101,29 +108,31 @@ const completeFields =
       }
     }
     if (!typed && !explicit) return null
-    // Up to the end of the value, without its quote.
-    const value = typed + after.replace(/["']?\s*$/, "")
+    const { quote, written, value } = yamlValue(text, place)
+    const write = (path: string) => writtenPath(path, quote)
     if (field.is === "expression")
-      return expressionMatches(expressions, value, explicit, from)
+      return expressionMatches(expressions, written, explicit, from)
     if (field.is === "script")
       // Other text is code.
       return typed.startsWith(".")
         ? pathCompletions(
-            value,
+            written,
             pos,
             value.replace(/^\.?\/?/, "./"),
             { dir },
             from,
+            write,
           )
         : null
     return field.is === "path" ||
       (field.isFileWhen && beside.get(field.isFileWhen) === "file")
       ? pathCompletions(
-          value,
+          written,
           pos,
           /^(@|\/|[a-z]:[\\/])/i.test(value) ? value : `@/${value}`,
           {},
           from,
+          write,
         )
       : null
   }

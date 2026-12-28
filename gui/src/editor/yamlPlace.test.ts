@@ -1,6 +1,13 @@
 import { describe, expect, it } from "bun:test"
 import { YAML_FIELDS } from "../../../src/ui/editor/yamlFields"
-import { fieldsAt, variableText, yamlPlace } from "./yamlPlace"
+import { lang } from "../../../src/lang"
+import {
+  fieldsAt,
+  variableText,
+  writtenPath,
+  yamlPlace,
+  yamlValue,
+} from "./yamlPlace"
 
 /** The place of the "|" in a text; in a block header, the text uses ">". */
 const at = (marked: string) => {
@@ -113,4 +120,38 @@ it("keeps the variables only where noodle replaces them", () => {
   expect(variableText(text, YAML_FIELDS.request, "names")).toHaveLength(
     text.length,
   )
+})
+
+describe("the value at the cursor", () => {
+  const valueAt = (marked: string) => {
+    const { written, value } = yamlValue(marked.replace("|", ""), at(marked)!)
+    return [written, value]
+  }
+
+  it("ends at its quote, a comment, or the next field of the line", () => {
+    expect(valueAt("file_path: /a b|c  # it")).toEqual(["/a bc", "/a bc"])
+    expect(valueAt("file_path: /a,|b\nname: c")).toEqual(["/a,b", "/a,b"])
+    expect(valueAt('file_path: "/a|\\"b" # it')).toEqual(['/a\\"b', '/a"b'])
+    expect(valueAt("file_path: '/it''s|' # it")).toEqual(["/it''s", "/it's"])
+    expect(
+      valueAt("auth: { type: oauth1, private_key_file: /a|b, realm: c }"),
+    ).toEqual(["/ab", "/ab"])
+  })
+
+  it("is written so that the file has the same path", () => {
+    expect(writtenPath("/tmp/a - b.pdf")).toBe("/tmp/a - b.pdf")
+    expect(writtenPath("./login.js")).toBe("./login.js")
+    for (const path of [
+      "/tmp/report #2.pdf",
+      "@/a.bin",
+      '/tmp/it\'s: "x"',
+      "C:\\new\\a.bin",
+      "/tmp/a, b}",
+    ])
+      for (const quote of [undefined, "'", '"']) {
+        const value = `${quote ?? ""}${writtenPath(path, quote)}${quote ?? ""}`
+        const text = `name: a\nmethod: POST\nurl: b\nbody_type: binary\nfile_path: ${value}\n`
+        expect(lang.parseRequest("a", text).filePath).toBe(path)
+      }
+  })
 })

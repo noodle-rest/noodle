@@ -57,14 +57,16 @@ export function YamlEditor({
     }
   }, [yaml.text])
   const format = async (pane: HTMLElement) => {
-    const source = yaml.text
+    const { text } = yaml
+    // As the editor counts them, a line of Windows ends with one character too.
+    const source = text.replace(/\r\n?/g, "\n")
     let reason: string | undefined
     const edits = await call("formatYaml", { source }).catch((error: Error) => {
       reason = error.message
       return null
     })
-    if (latest.current !== source) return // A newer text stays as it is.
-    setRefused(edits ? undefined : { text: source, reason })
+    if (latest.current !== text) return // A newer text stays as it is.
+    setRefused(edits ? undefined : { text, reason })
     if (edits) editCode(pane, edits)
   }
   const notFormatted = refused?.text === yaml.text

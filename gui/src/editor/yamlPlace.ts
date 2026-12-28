@@ -137,6 +137,43 @@ function valuePlace(
   return { path, beside, field, from: from + quote, typed: typed.slice(quote) }
 }
 
+/** The value at the cursor: how it is written, up to its end, and what it says. */
+export function yamlValue(text: string, { from, typed }: YamlPlace) {
+  const before = text.slice(text.lastIndexOf("\n", from - 1) + 1, from)
+  const quote = /["']$/.exec(before)?.[0]
+  const rest = text.slice(from + typed.length).split("\n", 1)[0]!
+  const end =
+    quote === '"'
+      ? /^(?:\\.|[^"\\])*/
+      : quote
+        ? /^(?:''|[^'])*/
+        : // In a line like { value: a, enabled: false }, the next field stays.
+          before.includes("{")
+          ? /^[^,}]*?(?=\s*(?:[,}]|\s#|$))/
+          : /^.*?(?=\s*$|\s+#)/
+  const written = typed + (end.exec(rest)?.[0] ?? "")
+  return {
+    quote,
+    written,
+    value:
+      quote === '"'
+        ? written.replace(/\\(["\\])/g, "$1")
+        : quote
+          ? written.replaceAll("''", "'")
+          : written,
+  }
+}
+
+/** Writes a path as a value, which without quotes can end at a " #" or not be valid. */
+export function writtenPath(path: string, quote?: string): string {
+  if (quote === "'") return path.replaceAll("'", "''")
+  const escaped = path.replace(/["\\]/g, "\\$&")
+  if (quote) return escaped
+  return /^[./][\w./ -]*$/.test(path) && !path.endsWith(" ")
+    ? path
+    : `"${escaped}"`
+}
+
 const inside = (
   { fields, byType }: YamlField,
   beside?: Map<string, string>,
