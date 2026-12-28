@@ -182,6 +182,7 @@ export function RequestPane({
         <AuthTab
           auth={request.auth ?? { type: "inherit" }}
           savedAuth={saved.auth ?? { type: "inherit" }}
+          inherits="Uses the auth of its folder or collection."
           variables={variables}
           onChange={(auth) => edit({ auth })}
         />

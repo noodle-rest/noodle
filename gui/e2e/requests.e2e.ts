@@ -460,7 +460,7 @@ test("completes a variable in a hidden auth field", async ({ app, page }) => {
   await app.open("Ping")
   const request = app.request()
   await request.getByRole("button", { name: /^Auth/ }).click()
-  await app.choose("Type", "Bearer Token", request)
+  await app.choose("Auth type", "Bearer Token", request)
   const token = request.getByRole("textbox", { name: "Token" })
   await token.click()
   await page.keyboard.type("abc$ba")
@@ -481,7 +481,7 @@ test("focuses a text with a click on its label", async ({ app, page }) => {
   await app.open("Ping")
   const request = app.request()
   await request.getByRole("button", { name: /^Auth/ }).click()
-  await app.choose("Type", "OAuth 2.0", request)
+  await app.choose("Auth type", "OAuth 2.0", request)
   await request.getByText("Client ID", { exact: false }).first().click()
   await expect(
     request.getByRole("textbox", { name: "Client ID" }),
@@ -594,7 +594,7 @@ test("edits the extra parameters of OAuth 2.0", async ({ app, page }) => {
   await app.open("Ping")
   const request = app.request()
   await request.getByRole("button", { name: /^Auth/ }).click()
-  await app.choose("Type", "OAuth 2.0", request)
+  await app.choose("Auth type", "OAuth 2.0", request)
   const row = request
     .getByRole("region", { name: "Token Body Parameters" })
     .locator(".kv")
