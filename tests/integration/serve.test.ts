@@ -895,4 +895,103 @@ describe("noodle serve", () => {
       await call("createFolder", { dir, parent: "users", name: "Admins" }),
     ).toEqual({ path: "users/admins" })
   })
+
+  it("edits folder.yml and keeps what the app does not show", async () => {
+    const file = requestFile("users/folder")
+    // Without the file, the folder has its own name and inherits.
+    const { folder, version } = await call("folder", { dir, path: "users" })
+    expect(folder).toEqual({
+      path: "users",
+      name: "users",
+      headers: {},
+      auth: { type: "inherit" },
+    })
+
+    await writeFile(file, "meta:\n  seq: 2\ntags:\n  - smoke\n")
+    const save = (change: object, version?: string) =>
+      call("saveFolder", { dir, folder: { ...folder, ...change }, version })
+    await expect(save({ name: "Mine" }, version)).rejects.toMatchObject({
+      code: "conflict",
+    })
+    expect(await readFile(file, "utf8")).not.toContain("Mine")
+
+    const read = await call("folder", { dir, path: "users" })
+    const saved = await call("saveFolder", {
+      dir,
+      folder: {
+        ...read.folder,
+        name: " People ",
+        headers: { "X-Team": { value: "a", enabled: false } },
+        auth: { type: "none" },
+        tests: "test('ok', () => {})",
+      },
+      version: read.version,
+    })
+    expect(saved.folder).toEqual({
+      path: "users",
+      name: "People",
+      seq: 2,
+      tags: ["smoke"],
+      headers: { "X-Team": { value: "a", enabled: false } },
+      auth: { type: "none" },
+      tests: "test('ok', () => {})",
+    })
+    expect(await call("folder", { dir, path: "users" })).toEqual(saved)
+
+    await expect(save({ name: " " })).rejects.toThrow("Enter a name")
+    await expect(save({ path: "../outside" })).rejects.toThrow(
+      "must not contain",
+    )
+    await expect(call("folder", { dir, path: "gone" })).rejects.toThrow()
+  })
+
+  it("deletes a folder, but not with a hook or outside the collection", async () => {
+    await expect(call("removeFolder", { dir, path: "users" })).rejects.toThrow(
+      "setup hook",
+    )
+    expect(existsSync(requestFile("users/get"))).toBe(true)
+    for (const path of ["", "..", "../collection"])
+      await expect(call("removeFolder", { dir, path })).rejects.toThrow(
+        "invalid",
+      )
+    // Its name only starts like the folder of the hook.
+    const { path } = await call("createFolder", {
+      dir,
+      parent: "",
+      name: "user",
+    })
+    await call("removeFolder", { dir, path })
+    expect(existsSync(join(dir, path))).toBe(false)
+    expect(existsSync(requestFile("ping"))).toBe(true)
+  })
+
+  it("remembers the tabs of folders like the terminal app", async () => {
+    await call("remember", { dir, folderTabs: { users: "auth" } })
+    expect((await call("open", { dir })).folderTabs).toEqual({ users: "auth" })
+    await call("remember", { dir, folderTabs: { users: "meta" } })
+    expect((await call("open", { dir })).folderTabs).toEqual({})
+  })
+
+  it("returns the activity of a folder in one environment", async () => {
+    const requests = [{ id: "users/get", name: "Get", method: "GET" as const }]
+    const activity = (change = {}) =>
+      call("folderActivity", { dir, path: "users", requests, ...change })
+    expect(await activity()).toMatchObject({
+      empty: true,
+      summary: { sent: "0 of 1 request" },
+      requests: [{ name: "Get", state: "never-sent" }],
+    })
+    const { request } = await call("get", { dir, id: "users/get" })
+    await call("send", { dir, request })
+    const sent = await activity()
+    expect(sent.empty).toBe(false)
+    expect(sent.requests[0]).toMatchObject({ state: "sent", completed: 1 })
+    expect(await activity({ environment: "other" })).toMatchObject({
+      onlyElsewhere: true,
+      note: "No saved sends in other. Other environments have some.",
+    })
+    await expect(
+      activity({ requests: [{ ...requests[0], id: "../get" }] }),
+    ).rejects.toThrow("invalid request id")
+  })
 })

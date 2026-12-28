@@ -1,6 +1,11 @@
-import type { Request } from "../schema"
+import type { Request, ScriptFields } from "../schema"
 import { scriptPhase, scriptText } from "../scriptAuthoring"
-import { FIELD_ORDER, type FieldKind } from "./editMode"
+import {
+  FIELD_ORDER,
+  FOLDER_FIELD_ORDER,
+  type FieldKind,
+  type FolderFieldKind,
+} from "./editMode"
 
 /** Which tabs of a request hold something, so that both apps mark the same ones. */
 export function requestTabContent(
@@ -37,5 +42,22 @@ export function getVisibleRequestTabs(
       return !!Object.keys(request?.captures ?? {}).length
     const phase = scriptPhase(field)
     return !phase || !!scriptText(request ?? {}, phase)
+  })
+}
+
+/** The tabs of a folder in view, by the same rule. */
+export function getVisibleFolderTabs(
+  folder: ScriptFields | null,
+  activeTab: FieldKind = "meta",
+  revealedOptionalTabs: readonly FieldKind[] = [],
+): FolderFieldKind[] {
+  return FOLDER_FIELD_ORDER.filter((field) => {
+    const phase = scriptPhase(field)
+    return (
+      field === activeTab ||
+      revealedOptionalTabs.includes(field) ||
+      !phase ||
+      !!scriptText(folder ?? {}, phase)
+    )
   })
 }
