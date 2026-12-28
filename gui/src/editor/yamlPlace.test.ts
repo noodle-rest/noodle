@@ -140,6 +140,12 @@ describe("the value at the cursor", () => {
     ).toEqual(["/ab", "/ab"])
   })
 
+  it("is read as it was written", () => {
+    const path = 'C:\\new\\a "b"\tc\n\u0001/'
+    const text = `file_path: "${writtenPath(path, '"')}`
+    expect(yamlValue(text, yamlPlace(text, text.length)!).value).toBe(path)
+  })
+
   it("is written so that the file has the same path", () => {
     expect(writtenPath("/tmp/a - b.pdf")).toBe("/tmp/a - b.pdf")
     expect(writtenPath("./login.js")).toBe("./login.js")

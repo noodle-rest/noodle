@@ -159,7 +159,9 @@ export function yamlValue(text: string, { from, typed }: YamlPlace) {
     written,
     value:
       quote === '"'
-        ? written.replace(/\\(["\\])/g, "$1")
+        ? written.replace(/\\(?:["\\bfnrt]|u[\da-f]{4})/g, (escape) =>
+            JSON.parse(`"${escape}"`),
+          )
         : quote
           ? written.replaceAll("''", "'")
           : written,
