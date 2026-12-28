@@ -58,6 +58,9 @@ export const ACTIONS = {
   jump_mode: ["Navigation", "Jump to a letter on the screen", "g"],
 } satisfies Partial<Record<KeybindName, [string, string, ...string[]]>>
 
+/** Only in a text of Markdown, where they go before the actions with the same key. */
+export const FORMAT_KEYS = { bold: "ctrl+b", italic: "ctrl+i" }
+
 export type ActionName = keyof typeof ACTIONS
 export type Keys = Record<ActionName, string[]>
 export const actionNames = Object.keys(ACTIONS) as ActionName[]

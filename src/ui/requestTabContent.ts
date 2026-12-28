@@ -24,12 +24,12 @@ export function requestTabContent(
     preScript: !!request.scripts?.pre?.trim(),
     postScript: !!request.scripts?.post?.trim(),
     tests: !!request.tests?.trim(),
-    settings:
-      request.timeout > 0 || !!request.tags?.length || !!request.description,
+    documentation: !!request.description?.trim(),
+    settings: request.timeout > 0 || !!request.tags?.length,
   }
 }
 
-/** The tabs in view: those for checks and scripts only when they hold something or were opened. */
+/** The tabs in view: the optional ones only when they hold something or were opened. */
 export function getVisibleRequestTabs(
   request: Request | null,
   activeTab: FieldKind = "headers",
@@ -40,6 +40,7 @@ export function getVisibleRequestTabs(
     if (field === "assertions") return !!request?.assertions?.length
     if (field === "captures")
       return !!Object.keys(request?.captures ?? {}).length
+    if (field === "documentation") return !!request?.description
     const phase = scriptPhase(field)
     return !phase || !!scriptText(request ?? {}, phase)
   })
@@ -47,17 +48,14 @@ export function getVisibleRequestTabs(
 
 /** The tabs of a folder in view, by the same rule. */
 export function getVisibleFolderTabs(
-  folder: ScriptFields | null,
+  folder: (ScriptFields & { description?: string }) | null,
   activeTab: FieldKind = "meta",
   revealedOptionalTabs: readonly FieldKind[] = [],
 ): FolderFieldKind[] {
   return FOLDER_FIELD_ORDER.filter((field) => {
+    if (field === activeTab || revealedOptionalTabs.includes(field)) return true
+    if (field === "documentation") return !!folder?.description
     const phase = scriptPhase(field)
-    return (
-      field === activeTab ||
-      revealedOptionalTabs.includes(field) ||
-      !phase ||
-      !!scriptText(folder ?? {}, phase)
-    )
+    return !phase || !!scriptText(folder ?? {}, phase)
   })
 }

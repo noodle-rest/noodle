@@ -78,6 +78,7 @@ describe("FOLDER_FIELD_ORDER", () => {
       "preScript",
       "postScript",
       "tests",
+      "documentation",
       "activity",
     ])
   })
@@ -85,7 +86,7 @@ describe("FOLDER_FIELD_ORDER", () => {
 
 describe("folderFieldIndex", () => {
   it("maps field to index based on FOLDER_FIELD_ORDER", () => {
-    expect(folderFieldIndex("activity")).toBe(6)
+    expect(folderFieldIndex("activity")).toBe(7)
     expect(folderFieldIndex("meta")).toBe(0)
     expect(folderFieldIndex("headers")).toBe(1)
     expect(folderFieldIndex("auth")).toBe(2)
@@ -172,8 +173,14 @@ describe("exitEditBrowse", () => {
 })
 
 describe("moveFolderFieldCursor", () => {
-  it("cycles every folder tab in both directions, including scripts", () => {
-    const counts = { ...emptyCounts, preScript: 1, postScript: 1, tests: 1 }
+  it("cycles every folder tab in both directions, including optional ones", () => {
+    const counts = {
+      ...emptyCounts,
+      preScript: 1,
+      postScript: 1,
+      tests: 1,
+      documentation: 1,
+    }
     for (const direction of [1, -1] as const) {
       let state = enterFolderEditBrowse(folderInactive(), emptyCounts, "meta")
       const order =

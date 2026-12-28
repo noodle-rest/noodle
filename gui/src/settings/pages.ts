@@ -15,6 +15,7 @@ export const COLLECTION_JUMPS = {
   "Pre Script": "d",
   "Post Script": "f",
   Tests: "j",
+  Documentation: "w",
   Proxy: "p",
   Certificates: "c",
 }

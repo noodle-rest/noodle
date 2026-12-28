@@ -22,8 +22,14 @@ import { Frame } from "./Frame"
 import { Badge } from "./Badge"
 import { FOLDER_TAB_HINTS, REQUEST_TAB_ADD_HINT } from "./useJumpMode"
 import { getVisibleFolderTabs } from "./requestTabContent"
+import { DocumentationField } from "./DocumentationField"
 import { Select } from "./Select"
 import { JumpBadge } from "./JumpBadge"
+
+const DOCUMENTATION_TAB = {
+  id: "documentation",
+  label: "Documentation",
+} as const
 
 interface FolderPaneProps {
   collectionDir: string
@@ -193,6 +199,16 @@ export function FolderPane({
             : tab.label,
         }),
       ),
+      ...(visibleTabs.includes("documentation")
+        ? [
+            {
+              ...DOCUMENTATION_TAB,
+              label: folder?.description
+                ? `${DOCUMENTATION_TAB.label} \u2022`
+                : DOCUMENTATION_TAB.label,
+            },
+          ]
+        : []),
       { id: "activity", label: "Activity" },
     ].map((tab) => ({
       ...tab,
@@ -202,7 +218,7 @@ export function FolderPane({
     }))
     return {
       tabs,
-      optionalTabMenuItems: SCRIPT_TABS.map((tab) => ({
+      optionalTabMenuItems: [...SCRIPT_TABS, DOCUMENTATION_TAB].map((tab) => ({
         ...tab,
         disabled: visibleTabs.includes(tab.id),
       })),
@@ -320,6 +336,24 @@ export function FolderPane({
                 onExit={() => onScriptExit?.()}
                 onSelectOpenChange={onSelectOpenChange}
               />
+            ) : activeTab === "documentation" ? (
+              <DocumentationField
+                key={folder.path}
+                id="folder-documentation"
+                value={folder.description}
+                active={focused && browseActive && !tabMenuActive}
+                editing={inEdit}
+                onChange={setEditValue}
+                onActivate={
+                  interactive && onFieldActivate
+                    ? () => {
+                        onPaneFocus?.()
+                        onInteraction?.()
+                        onFieldActivate("documentation", 0)
+                      }
+                    : undefined
+                }
+              />
             ) : (
               <scrollbox
                 id="folder-tab-scrollbox"
@@ -341,7 +375,6 @@ export function FolderPane({
                 {activeTab === "meta" && (
                   <FolderMetaTab
                     name={folder.name}
-                    description={folder.description}
                     editState={editState}
                     editValue={editValue}
                     setEditValue={setEditValue}

@@ -178,7 +178,7 @@ it("saves an open passphrase edit to its own collection when switching", () =>
     }) => {
       await press("f4")
       await press("right")
-      for (let index = 0; index < 4; index++) await press("down")
+      for (let index = 0; index < 5; index++) await press("down")
       await press("tab")
       for (let index = 0; index < 8; index++) await press("down")
       await press("return")

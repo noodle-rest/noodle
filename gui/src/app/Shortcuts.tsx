@@ -4,6 +4,7 @@ import {
   ACTION_GROUPS,
   ACTIONS,
   actionNames,
+  FORMAT_KEYS,
   keyLabel,
   type Keys,
 } from "../keyboard/keys"
@@ -17,6 +18,11 @@ const MOVES = [
   ["Turn the row on or off", "Space"],
   ["Cancel, or go to the sidebar", "Esc"],
   ["Fold or unfold the text", FOLD_KEY],
+  [
+    "Bold or italic documentation",
+    keyLabel(FORMAT_KEYS.bold),
+    keyLabel(FORMAT_KEYS.italic),
+  ],
 ]
 
 export function Shortcuts({

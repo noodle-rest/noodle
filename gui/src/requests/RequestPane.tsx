@@ -1,4 +1,5 @@
 import {
+  BookText,
   CircleCheck,
   FileInput,
   FileOutput,
@@ -16,6 +17,7 @@ import { Filled, Tabs } from "../components/Tabs"
 import { AuthTab } from "./AuthTab"
 import { BodyTab } from "./BodyTab"
 import { AssertTab, CaptureTab } from "./CheckTabs"
+import { DocumentationTab } from "./DocumentationTab"
 import { ScriptTab } from "./ScriptTab"
 import { SettingsTab } from "./SettingsTab"
 
@@ -30,6 +32,7 @@ export const REQUEST_TABS = [
   "Pre Script",
   "Post Script",
   "Tests",
+  "Documentation",
   "Settings",
 ] as const
 export type RequestTab = (typeof REQUEST_TABS)[number]
@@ -40,6 +43,7 @@ const OPTIONAL_TABS = [
   ["Pre Script", FileInput],
   ["Post Script", FileOutput],
   ["Tests", FlaskConical],
+  ["Documentation", BookText],
 ] as const
 /** The names of the tabs in the terminal app, which reopens them too. */
 export const REQUEST_TAB_KINDS: Record<RequestTab, TabPrefs["requestTab"]> = {
@@ -53,6 +57,7 @@ export const REQUEST_TAB_KINDS: Record<RequestTab, TabPrefs["requestTab"]> = {
   "Pre Script": "preScript",
   "Post Script": "postScript",
   Tests: "tests",
+  Documentation: "documentation",
   Settings: "settings",
 }
 export const REQUEST_JUMPS: Record<RequestTab, string> = {
@@ -66,6 +71,7 @@ export const REQUEST_JUMPS: Record<RequestTab, string> = {
   "Pre Script": "d",
   "Post Script": "f",
   Tests: "j",
+  Documentation: "w",
   Settings: "t",
 }
 
@@ -125,7 +131,7 @@ export function RequestPane({
         more={{
           tabs: OPTIONAL_TABS,
           jump: "o",
-          label: "Add a check or a script",
+          label: "Add a check, a script, or documentation",
         }}
         jumps={REQUEST_JUMPS}
         value={tab}
@@ -145,6 +151,7 @@ export function RequestPane({
           "Pre Script": content.preScript && <Filled />,
           "Post Script": content.postScript && <Filled />,
           Tests: content.tests && <Filled />,
+          Documentation: content.documentation && <Filled />,
           Settings: content.settings && <Filled />,
         }}
       />
@@ -177,6 +184,11 @@ export function RequestPane({
             Add a part like :id to the URL to use a path parameter.
           </p>
         )
+      ) : tab === "Documentation" ? (
+        <DocumentationTab
+          value={request.description}
+          onChange={(description) => edit({ description })}
+        />
       ) : tab === "Body" ? (
         <BodyTab {...{ request, edit, variables, dir, environment }} />
       ) : tab === "Auth" ? (

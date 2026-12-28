@@ -34,7 +34,7 @@ import {
   toggleSubfield,
   cursorForField,
   cycleField,
-  SETTINGS_DESCRIPTION_ROW,
+  isOptionalTab,
   SETTINGS_FIXED_ROW_COUNT,
   type EditState,
   type SectionRowCount,
@@ -77,6 +77,7 @@ function rowCount(req: Request | null): SectionRowCount {
     preScript: req.scripts?.pre ? 1 : 0,
     postScript: req.scripts?.post ? 1 : 0,
     tests: req.tests ? 1 : 0,
+    documentation: req.description ? 1 : 0,
     auth: authRows,
     assertions: req.assertions?.length ?? 0,
     captures: Object.keys(req.captures ?? {}).length,
@@ -93,6 +94,7 @@ function isEmptyOptionalTab(
   if (phase) return !scriptText(request, phase)
   if (field === "assertions") return !request.assertions?.length
   if (field === "captures") return !Object.keys(request.captures ?? {}).length
+  if (field === "documentation") return !request.description
   return false
 }
 
@@ -139,6 +141,7 @@ function currentValueFor(
   if (!draft) return ""
   const phase = scriptPhase(field)
   if (phase) return scriptText(draft, phase)
+  if (field === "documentation") return draft.description ?? ""
   if (field === "body") {
     if (row === 0) return ""
     if (addingRow) {
@@ -171,7 +174,6 @@ function currentValueFor(
         ? "inherit"
         : String(draft.tls.verify)
     }
-    if (row === SETTINGS_DESCRIPTION_ROW) return draft.description ?? ""
     if (row >= SETTINGS_FIXED_ROW_COUNT)
       return draft.tags?.[row - SETTINGS_FIXED_ROW_COUNT] ?? ""
     return ""
@@ -430,10 +432,7 @@ export function useEditBrowse(
 
   useEffect(() => {
     const field = editState.cursor.field
-    if (
-      editState.mode !== "inactive" &&
-      (field === "assertions" || field === "captures" || !!scriptPhase(field))
-    ) {
+    if (editState.mode !== "inactive" && isOptionalTab(field)) {
       revealOptionalTab(field)
     }
   }, [editState.cursor.field, editState.mode, revealOptionalTab])
@@ -658,7 +657,7 @@ export function useEditBrowse(
       setEditState(browsed)
       return
     }
-    if (field === "body" || field === "settings") {
+    if (field === "body" || field === "settings" || field === "documentation") {
       const bodyType = currentDraft?.bodyType
       if (field === "body" && bodyType === "none") {
         setEditState(browsed)
@@ -891,7 +890,7 @@ export function useEditBrowse(
     if (field === "body" && row === 0) {
       return
     }
-    if (field === "body" || field === "settings") {
+    if (field === "body" || field === "settings" || field === "documentation") {
       const bodyType = currentDraft?.bodyType
       if (field === "body" && bodyType === "none") {
         return
@@ -1077,9 +1076,9 @@ export function useEditBrowse(
         draftMutators.setMaxRedirects(
           Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 5,
         )
-      } else if (row === SETTINGS_DESCRIPTION_ROW) {
-        draftMutators.setDescription(val)
       }
+    } else if (field === "documentation") {
+      draftMutators.setDescription(val)
     } else if (field === "pathParams") {
       const current = draftRef.current
       const key = syncPathParamsWithUrl(
@@ -1143,7 +1142,7 @@ export function useEditBrowse(
     const state = editStateRef.current
     if (state.mode !== "browsing") return
     const { field, addingRow, row } = state.cursor
-    if (field === "auth" || scriptPhase(field)) {
+    if (field === "auth" || field === "documentation" || scriptPhase(field)) {
       draftMutators.revertField(field, row)
       return
     }

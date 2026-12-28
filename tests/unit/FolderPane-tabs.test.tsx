@@ -229,7 +229,7 @@ it("reveals folder script tabs with the request-style menu and skips already vis
   expect(h.editor().activeTab).toBe("tests")
   await h.click("folder-tab-add")
   await h.press("return")
-  expect(h.editor().activeTab).toBe("tests")
+  expect(h.editor().activeTab).toBe("documentation")
   await h.press("escape")
 
   await h.switchFolder({ ...empty, id: "other", path: "other" })

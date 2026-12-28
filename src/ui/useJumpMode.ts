@@ -258,6 +258,7 @@ export const REQUEST_TAB_HINTS: Partial<Record<FieldKind, string>> = {
   preScript: "d",
   postScript: "f",
   tests: "j",
+  documentation: "w",
   settings: "t",
 }
 
@@ -279,6 +280,7 @@ export const FOLDER_TAB_HINTS: Record<FolderFieldKind, string> = {
   preScript: "d",
   postScript: "f",
   tests: "j",
+  documentation: "w",
   activity: "y",
 }
 
@@ -293,6 +295,7 @@ const REQUEST_TAB_LABELS = {
   preScript: "Pre Script",
   postScript: "Post Script",
   tests: "Tests",
+  documentation: "Documentation",
   settings: "Settings",
 }
 

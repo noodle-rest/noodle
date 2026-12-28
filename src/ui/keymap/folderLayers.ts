@@ -6,7 +6,7 @@ import {
   exportFolderActivity,
   saveFolder,
 } from "../commandActions"
-import { isEditingDescription } from "../editMode"
+import { isEditingDocumentation } from "../editMode"
 import type { AppKeymapContext } from "./types"
 
 export function createFolderLayers(
@@ -196,13 +196,13 @@ export function createFolderLayers(
         name: "folder-edit.commit",
         enabled: () =>
           canEdit() &&
-          !isEditingDescription(folder.folderEbRef.current.editState),
+          !isEditingDocumentation(folder.folderEbRef.current.editState),
         run: () => folder.folderEbRef.current.commitEdit(),
       },
       {
-        name: "folder-edit.description-commit",
+        name: "folder-edit.documentation-commit",
         enabled: () =>
-          isEditingDescription(folder.folderEbRef.current.editState),
+          isEditingDocumentation(folder.folderEbRef.current.editState),
         run: () => folder.folderEbRef.current.commitEdit(),
       },
       {
@@ -218,8 +218,8 @@ export function createFolderLayers(
     bindings: [
       { key: "return", cmd: "folder-edit.commit" },
       { key: "escape", cmd: "folder-edit.cancel" },
-      { key: "tab", cmd: "folder-edit.description-commit" },
-      { key: "shift+tab", cmd: "folder-edit.description-commit" },
+      { key: "tab", cmd: "folder-edit.documentation-commit" },
+      { key: "shift+tab", cmd: "folder-edit.documentation-commit" },
       { key: "tab", cmd: "folder-edit.tab" },
     ],
   }

@@ -4,7 +4,7 @@ import type { UseEditBrowseResult } from "../hooks/useEditBrowse"
 import type { UseFolderEditBrowseResult } from "../hooks/useFolderEditBrowse"
 import type { UseEnvironmentEditorResult } from "../hooks/useEnvironmentEditor"
 import type { AppView } from "./appState"
-import { isEditingDescription } from "./editMode"
+import { isEditingDocumentation } from "./editMode"
 import type { Focus } from "./focus"
 
 export type PaneMode = "base" | "browse" | "edit"
@@ -54,18 +54,18 @@ export function useEditModeSync({
   }, [paneMode, keymap])
 
   useEffect(() => {
-    // Keep a description when a shortcut opens another view during the edit.
+    // Keep documentation when a shortcut opens another view during the edit.
     // In the main view the selection may have changed too, so cancel there.
     const openedView = view !== "main"
     if (focus !== "request") {
       const state = eb.editState
-      if (openedView && isEditingDescription(state)) eb.commitEdit()
+      if (openedView && isEditingDocumentation(state)) eb.commitEdit()
       else if (state.mode === "editing") eb.cancelEdit()
       else if (state.mode === "browsing") eb.exitBrowse()
     }
     if (focus !== "folder" || repairEditor) {
       const state = folderEb.editState
-      if (openedView && isEditingDescription(state)) folderEb.commitEdit()
+      if (openedView && isEditingDocumentation(state)) folderEb.commitEdit()
       else if (state.mode === "editing") folderEb.cancelEdit()
       else if (state.mode === "browsing") folderEb.exitBrowse()
     }

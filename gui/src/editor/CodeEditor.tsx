@@ -10,10 +10,12 @@ import { openSearchPanel, search } from "@codemirror/search"
 import { Compartment, EditorState, type Extension } from "@codemirror/state"
 import { keymap } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
-import { basicSetup, EditorView } from "codemirror"
+import { basicSetup, EditorView, minimalSetup } from "codemirror"
 import { useContext, useEffect, useRef } from "react"
 import type { CodeEdit } from "../../../src/ui/editor/codeFormatting"
 import { generatedCode } from "./generatedCode"
+import { format, liveMarkdown } from "./liveMarkdown"
+import type { Format } from "./markdownFormats"
 import { readToEnd } from "./readToEnd"
 import {
   completeVariables,
@@ -66,6 +68,12 @@ export function editCode(container: HTMLElement, edits: CodeEdit[]) {
   })
 }
 
+/** Formats the selected text of the Markdown editor inside the element. */
+export function formatMarkdown(container: HTMLElement, name: Format) {
+  const editor = container.querySelector<HTMLElement>(".editor .cm-editor")
+  format(EditorView.findFromDOM(editor!)!, name)
+}
+
 // Response text is untrusted: it only ever becomes editor text, never markup.
 /** --body-controls in panes.css. */
 const BODY_CONTROLS = 62
@@ -99,7 +107,11 @@ function append(editor: EditorView, insert: string, follow?: boolean) {
   if (atEnd && (scrollTop > 0 || follow)) toEnd(editor)
 }
 
-const LANGUAGES = { ...generatedCode, javascript: javascriptLanguage }
+const LANGUAGES = {
+  ...generatedCode,
+  javascript: javascriptLanguage,
+  markdown: liveMarkdown,
+}
 
 export function CodeEditor({
   value,
@@ -113,7 +125,7 @@ export function CodeEditor({
 }: {
   value: string
   /** Code is generated code; in a script, "#" starts a comment. */
-  language?: "json" | "xml" | "code" | "script" | "javascript"
+  language?: "json" | "xml" | "code" | "script" | "javascript" | "markdown"
   label: string
   /** The text of a request body, with variables, `$random`, and `$time`. */
   template?: boolean
@@ -147,7 +159,7 @@ export function CodeEditor({
       extensions: [
         // First, because Ctrl+G also finds the next match outside a Mac.
         keymap.of([{ key: "Ctrl-g", run: toggleFold }]),
-        basicSetup,
+        language === "markdown" ? minimalSetup : basicSetup,
         search({ top: true }),
         colors,
         language === "json"
@@ -223,5 +235,10 @@ export function CodeEditor({
     if (reported.current.at(-1) === value) reported.current = []
   })
 
-  return <div className="editor" ref={host} />
+  return (
+    <div
+      className={language === "markdown" ? "editor markdown" : "editor"}
+      ref={host}
+    />
+  )
 }

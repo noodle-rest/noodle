@@ -265,32 +265,6 @@ test("shows the activity of a folder, and opens what failed", async ({
   await expect(pane(app)).toContainText("No saved sends in staging.")
 })
 
-test("formats a description until it is edited", async ({ app, page }) => {
-  await app.write(
-    "users/folder.yml",
-    "description: |-\n  # People\n  Use **one** [token](https://example.com).\n\n  | a | b |\n  | - | - |\n  | 1 | 2 |\n\n  <img src=x onerror=alert(1)>\n",
-  )
-  await app.open("users")
-  const formatted = pane(app).locator(".markdown")
-  const text = pane(app).getByLabel("Description")
-  await expect(formatted.locator("h1")).toHaveText("People")
-  await expect(formatted.locator("strong")).toHaveText("one")
-  await expect(formatted.locator("td")).toHaveText(["1", "2"])
-  await expect(formatted.locator("a, img")).toHaveCount(0)
-
-  // With the mouse, then with the keyboard.
-  await formatted.click()
-  await expect(text).toBeFocused()
-  await expect(formatted).toBeHidden()
-  await page.keyboard.press("Tab")
-  await expect(formatted).toBeVisible()
-  await page.keyboard.press("Enter")
-  await page.keyboard.type("\n\n*new*")
-  await page.keyboard.press("Tab")
-  await expect(formatted.locator("em")).toHaveText("new")
-  await expect(app.unsaved("users")).toBeVisible()
-})
-
 test("reopens on the last folder and its tab", async ({ app, page }) => {
   await app.write(
     "users/admins/list.yml",
@@ -318,36 +292,3 @@ test("reopens on the last folder and its tab", async ({ app, page }) => {
   await page.reload()
   await expect(page.getByRole("main", { name: "List admins" })).toBeVisible()
 })
-
-for (const [name, text] of [
-  ["lines", "One\nTwo  \nThree\n\nFour"],
-  [
-    "Markdown",
-    "# Title\n\nOne\nTwo\n\n- a\n- b\n\n```\ncode\n```\n\n| a |\n| - |\n| 1 |",
-  ],
-])
-  test(`keeps the size of a description with ${name} on a click`, async ({
-    app,
-    page,
-  }) => {
-    await app.write(
-      "users/folder.yml",
-      `description: ${JSON.stringify(text)}\n`,
-    )
-    await app.open("users")
-    const formatted = pane(app).locator(".markdown")
-    await expect(formatted.locator("p").first()).toBeVisible()
-    const row = pane(app).locator('[data-field="description"]')
-    const before = await row.boundingBox()
-    // Each line that was typed has its own.
-    if (name === "lines")
-      expect((await formatted.locator("p").first().boundingBox())!.height).toBe(
-        3 * 20,
-      )
-    await formatted.click()
-    await expect(pane(app).getByLabel("Description")).toBeFocused()
-    expect(await row.boundingBox()).toEqual(before)
-    await page.keyboard.press("Tab")
-    await expect(formatted).toBeVisible()
-    expect(await row.boundingBox()).toEqual(before)
-  })

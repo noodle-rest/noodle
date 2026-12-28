@@ -1,4 +1,3 @@
-import type { TextareaRenderable } from "@opentui/core"
 import { useKeymap } from "@opentui/keymap/react"
 import {
   useContext,
@@ -8,6 +7,7 @@ import {
   type ComponentProps,
 } from "react"
 import { ScriptAuthoringContext } from "../editor/ScriptEditor"
+import { DocumentationField } from "../DocumentationField"
 import { useTheme } from "../theme"
 import { VarInput } from "../VarInput"
 import { SettingsField } from "./SettingsField"
@@ -54,6 +54,7 @@ export function SettingsTextField({
   active: boolean
   secret?: boolean
   hasValue?: boolean
+  /** Markdown that fills the page; the error and the rest work as in a row. */
   multiline?: boolean
   pathCompletion?: ComponentProps<typeof VarInput>["pathCompletion"]
   onFocus: () => void
@@ -67,7 +68,6 @@ export function SettingsTextField({
   const keymap = useKeymap()
   // An overlay takes terminal focus; give it back when the overlay closes.
   const overlayActive = useContext(ScriptAuthoringContext)?.overlayActive
-  const textareaRef = useRef<TextareaRenderable | null>(null)
   // null while browsing. The ref keeps handlers of one event in step.
   const [draft, setDraft] = useState<string | null>(null)
   const draftRef = useRef(draft)
@@ -139,8 +139,6 @@ export function SettingsTextField({
 
   useEffect(() => {
     if (!editing) return
-    // Start at the end, as single-line inputs do.
-    textareaRef.current?.gotoBufferEnd()
     const commitCurrent = () => commitRef.current()
     activeSettingsEdit.commit = commitCurrent
     activeSettingsEdit.discard = discard
@@ -167,9 +165,9 @@ export function SettingsTextField({
         } else if (event.name === "escape") {
           discard()
         } else if (enter) {
+          if (multiline) return
           const next = draftRef.current ?? ""
-          if (multiline) textareaRef.current?.insertText("\n")
-          else if (commit()) onSubmit?.(next)
+          if (commit()) onSubmit?.(next)
         } else if (event.name !== "tab" || commit()) {
           // The parent moves to the next row after Tab saves this one.
           return
@@ -194,6 +192,24 @@ export function SettingsTextField({
     : (draft ?? value)
   const inputId = id && `${id}-input`
 
+  if (multiline && id)
+    return (
+      <>
+        <DocumentationField
+          id={id}
+          value={draft ?? value}
+          active={active}
+          editing={editing}
+          onChange={change}
+          onActivate={begin}
+        />
+        {(commitError ?? error) && (
+          <text fg={theme.error} wrapMode="word" style={{ flexShrink: 0 }}>
+            {commitError ?? error}
+          </text>
+        )}
+      </>
+    )
   return (
     <SettingsField
       id={id}
@@ -202,44 +218,9 @@ export function SettingsTextField({
       error={commitError ?? error}
       border={border}
       active={active}
-      stacked={multiline}
       onMouseDown={begin}
     >
-      {multiline ? (
-        <box
-          style={{
-            flexGrow: 1,
-            minWidth: 0,
-            height: 4,
-            paddingLeft: 1,
-            paddingRight: 1,
-            backgroundColor: active
-              ? theme.borderSubtle
-              : theme.backgroundElement,
-          }}
-        >
-          {editing ? (
-            <textarea
-              id={inputId}
-              ref={textareaRef}
-              initialValue={value}
-              placeholder={placeholder}
-              onContentChange={() =>
-                textareaRef.current && change(textareaRef.current.plainText)
-              }
-              focused={!overlayActive}
-              height={4}
-              backgroundColor="transparent"
-              focusedBackgroundColor="transparent"
-              {...inputColors}
-            />
-          ) : (
-            <text fg={display ? theme.text : theme.textMuted} wrapMode="word">
-              {display || placeholder}
-            </text>
-          )}
-        </box>
-      ) : editing && pathCompletion ? (
+      {editing && pathCompletion ? (
         <VarInput
           id={inputId}
           value={draft}

@@ -8,11 +8,13 @@ export type FieldKind =
   | "auth"
   | "assertions"
   | "captures"
+  | "documentation"
   | "settings"
   | "meta"
   | "activity"
 export type FolderFieldKind =
   | ScriptField
+  | "documentation"
   | "activity"
   | "meta"
   | "headers"
@@ -43,6 +45,7 @@ export interface SectionRowCount {
   preScript?: number
   postScript?: number
   tests?: number
+  documentation?: number
   assertions?: number
   captures?: number
   settings: number
@@ -55,18 +58,23 @@ export interface FolderRowCount {
   preScript?: number
   postScript?: number
   tests?: number
+  documentation?: number
 }
 
 // Request Settings rows before the tags, which are shown first.
-export const SETTINGS_FIXED_ROW_COUNT = 6
-export const SETTINGS_DESCRIPTION_ROW = 5
-export const FOLDER_DESCRIPTION_ROW = 1
+export const SETTINGS_FIXED_ROW_COUNT = 5
 
-export function isEditingDescription({ mode, cursor }: EditState): boolean {
+export function isEditingDocumentation({ mode, cursor }: EditState): boolean {
+  return mode === "editing" && cursor.field === "documentation"
+}
+
+/** Tabs that stay behind the + menu until they hold something or were opened. */
+export function isOptionalTab(field: string): boolean {
   return (
-    mode === "editing" &&
-    ((cursor.field === "settings" && cursor.row === SETTINGS_DESCRIPTION_ROW) ||
-      (cursor.field === "meta" && cursor.row === FOLDER_DESCRIPTION_ROW))
+    field === "assertions" ||
+    field === "captures" ||
+    field === "documentation" ||
+    !!scriptPhase(field)
   )
 }
 
@@ -93,6 +101,7 @@ export const FIELD_ORDER: FieldKind[] = [
   "assertions",
   "captures",
   ...SCRIPT_TABS.map((tab) => tab.id),
+  "documentation",
   "settings",
 ]
 
@@ -101,6 +110,7 @@ export const FOLDER_FIELD_ORDER: FolderFieldKind[] = [
   "headers",
   "auth",
   ...SCRIPT_TABS.map((tab) => tab.id),
+  "documentation",
   "activity",
 ]
 
@@ -173,11 +183,9 @@ export function cycleField(
   const fields = FIELD_ORDER.filter(
     (field) =>
       field === current ||
-      (field !== "assertions" && field !== "captures" && !scriptPhase(field)) ||
+      !isOptionalTab(field) ||
       revealedOptionalTabs.includes(field) ||
-      (field === "assertions" && !!counts.assertions) ||
-      (field === "captures" && !!counts.captures) ||
-      (!!scriptPhase(field) && !!counts[field as ScriptField]),
+      !!counts[field as keyof SectionRowCount],
   )
   const idx = fields.indexOf(current)
   return fields[(idx + delta + fields.length) % fields.length]!
@@ -196,9 +204,9 @@ export function cycleFolderField(
   const fields = FOLDER_FIELD_ORDER.filter(
     (field) =>
       field === current ||
-      !scriptPhase(field) ||
+      !isOptionalTab(field) ||
       revealedOptionalTabs.includes(field) ||
-      !!counts[field as ScriptField],
+      !!counts[field as keyof FolderRowCount],
   )
   const idx = fields.indexOf(current as FolderFieldKind)
   return fields[(idx + delta + fields.length) % fields.length]!
@@ -211,6 +219,7 @@ export function cursorForField(
   if (scriptPhase(field)) return { field, row: 0, addingRow: false }
   switch (field) {
     case "body":
+    case "documentation":
       return { field, row: 0, addingRow: false }
     case "auth":
       return { field, row: 0, addingRow: false }
@@ -253,6 +262,7 @@ export function folderCursorForField(
   switch (field) {
     case "meta":
     case "auth":
+    case "documentation":
       return { field, row: 0, addingRow: false }
     case "activity":
       return { field: "activity", row: 0, addingRow: false }

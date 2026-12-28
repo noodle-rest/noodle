@@ -6,7 +6,7 @@ import { Select, Setting, Switch } from "../components/controls"
 import { Filled, Tabs } from "../components/Tabs"
 import { AuthTab } from "../requests/AuthTab"
 import { ScriptTab } from "../requests/ScriptTab"
-import { DescriptionSetting } from "../requests/SettingsTab"
+import { DocumentationTab } from "../requests/DocumentationTab"
 import { allRequests } from "../requests/tree"
 import { CertificatesTab } from "./CertificatesTab"
 import { TextSetting } from "./fields"
@@ -30,8 +30,21 @@ export function CollectionPane({ app }: { app: AppState }) {
     ({ scripts, tests }) =>
       changeCollection({ scripts: scripts ?? null, tests: tests ?? null }),
   )
+  const description = field(
+    `${dir}\ndescription`,
+    saved?.description,
+    (description) => changeCollection({ description: description ?? null }),
+  )
   const phase = SCRIPT_TABS.find(({ label }) => label === tab)?.phase
-  const draft = tab === "Auth" ? auth : phase ? scripts : undefined
+  const inDocumentation = tab === "Documentation"
+  const draft =
+    tab === "Auth"
+      ? auth
+      : inDocumentation
+        ? description
+        : phase
+          ? scripts
+          : undefined
   return (
     <section
       className="pane"
@@ -53,6 +66,7 @@ export function CollectionPane({ app }: { app: AppState }) {
               !!scriptText(scripts.value, phase).trim() && <Filled />,
             ]),
           ),
+          Documentation: !!description.value?.trim() && <Filled />,
           Proxy: (saved?.proxy?.mode ?? "inherit") !== "inherit" && <Filled />,
           Certificates: saved?.tls?.clientCertificates?.length,
         }}
@@ -72,6 +86,12 @@ export function CollectionPane({ app }: { app: AppState }) {
           savedAuth={savedAuth}
           variables={variables}
           onChange={auth.change}
+        />
+      ) : inDocumentation ? (
+        <DocumentationTab
+          key={dir}
+          value={description.value}
+          onChange={description.change}
         />
       ) : tab === "Proxy" ? (
         <ProxyPage key={dir} settings={preferences} dir={dir} />
@@ -96,11 +116,6 @@ function General({ app }: { app: AppState }) {
   const { preferences, collection, dir, environment, switchEnvironment } = app
   const { field, changeCollection, write, fail } = preferences
   const saved = preferences.collection!
-  const description = field(
-    `${dir}\ndescription`,
-    saved.description,
-    (description) => changeCollection({ description: description ?? null }),
-  )
   const requests = allRequests(collection?.tree ?? [])
   const hook = (stage: "setup" | "teardown", label: string, help: string) => {
     const other = saved.hooks?.[stage === "setup" ? "teardown" : "setup"]
@@ -140,12 +155,6 @@ function General({ app }: { app: AppState }) {
           changeCollection({ name: name.trim() || null }),
         )}
       />
-      <div className="contents" onBlur={description.onBlur}>
-        <DescriptionSetting
-          value={description.value}
-          onChange={description.change}
-        />
-      </div>
       <Setting label="Active environment">
         {(props) => (
           <Select

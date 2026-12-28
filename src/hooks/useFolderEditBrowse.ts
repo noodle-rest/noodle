@@ -12,7 +12,7 @@ import {
   cancelEditing,
   toggleSubfield,
   cycleFolderField,
-  FOLDER_DESCRIPTION_ROW,
+  isOptionalTab,
   type EditState,
   type FolderRowCount,
   type FolderFieldKind,
@@ -68,15 +68,16 @@ export interface UseFolderEditBrowseOptions {
 }
 
 function folderRowCount(folder: Folder | null): FolderRowCount {
-  if (!folder) return { meta: 2, headers: 0, auth: 1 }
+  if (!folder) return { meta: 1, headers: 0, auth: 1 }
   const authRows = authRowCount(folder.overrides?.auth)
   return {
-    meta: 2,
+    meta: 1,
     headers: Object.keys(folder.overrides?.headers ?? {}).length,
     auth: authRows,
     preScript: folder.scripts?.pre ? 1 : 0,
     postScript: folder.scripts?.post ? 1 : 0,
     tests: folder.tests ? 1 : 0,
+    documentation: folder.description ? 1 : 0,
   }
 }
 
@@ -89,10 +90,10 @@ function folderCurrentValueFor(
   if (!folder) return ""
   const phase = scriptPhase(field)
   if (phase) return scriptText(folder, phase)
+  if (field === "documentation") return folder.description ?? ""
   if (field === "activity") return ""
   if (field === "meta") {
     if (row === 0) return folder.name ?? ""
-    if (row === FOLDER_DESCRIPTION_ROW) return folder.description ?? ""
     return ""
   }
   if (field === "auth") {
@@ -125,7 +126,7 @@ function folderCurrentKeyValueFor(
       ? { key: entry[0], value: entry[1].value }
       : { key: "", value: "" }
   }
-  if (field === "meta") {
+  if (field === "meta" || field === "documentation") {
     return { key: "", value: folderCurrentValueFor(folder, field, row, false) }
   }
   if (field === "auth") {
@@ -168,7 +169,7 @@ export function useFolderEditBrowse(
 
   const revealOptionalTab = useCallback((tab: FieldKind) => {
     const path = draftRef.current?.path
-    if (path === undefined || !scriptPhase(tab)) return
+    if (path === undefined || !isOptionalTab(tab)) return
     setRevealedOptionalTabsByFolder((revealed) => {
       const tabs = revealed.get(path) ?? []
       if (tabs.includes(tab)) return revealed
@@ -206,12 +207,14 @@ export function useFolderEditBrowse(
     options?.initialTab ??
     (inactiveTab.path === folder?.path ? inactiveTab.tab : "meta")
   const phase = scriptPhase(requestedTab)
+  const isEmpty =
+    requestedTab === "documentation"
+      ? !folder?.description
+      : !!phase && !scriptText(folder ?? {}, phase)
   const activeTab: FieldKind =
     editState.mode !== "inactive"
       ? editState.cursor.field
-      : phase &&
-          !scriptText(folder ?? {}, phase) &&
-          !revealedOptionalTabs.includes(requestedTab)
+      : isEmpty && !revealedOptionalTabs.includes(requestedTab)
         ? "meta"
         : requestedTab
   const tabNavigationRef = useRef({
@@ -224,7 +227,7 @@ export function useFolderEditBrowse(
   }
 
   useEffect(() => {
-    if (editState.mode === "inactive" || !scriptPhase(editState.cursor.field))
+    if (editState.mode === "inactive" || !isOptionalTab(editState.cursor.field))
       return
     revealOptionalTab(editState.cursor.field)
   }, [editState.cursor.field, editState.mode, revealOptionalTab])
@@ -471,8 +474,9 @@ export function useFolderEditBrowse(
     const addingRow = state.cursor.addingRow
     const val = editValueRef.current
     if (field === "meta") {
-      if (row === FOLDER_DESCRIPTION_ROW) draftMutators.setDescription(val)
-      else draftMutators.setName(val)
+      draftMutators.setName(val)
+    } else if (field === "documentation") {
+      draftMutators.setDescription(val)
     } else if (field === "auth") {
       const currentAuth = draftRef.current?.overrides?.auth
       const definition = authFieldAtRow(currentAuth, row)
@@ -517,7 +521,7 @@ export function useFolderEditBrowse(
       )
       return
     }
-    if (field === "meta" && row === FOLDER_DESCRIPTION_ROW) {
+    if (field === "documentation") {
       draftMutators.setDescription(
         draftMutators.originalFolder?.description ?? "",
       )

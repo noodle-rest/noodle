@@ -62,6 +62,9 @@ it("shows what the focused place can do", () => {
   expect(left({ requestTab: "Settings", focus: "description" })).toBe(
     "new line, done, cancel",
   )
+  expect(left({ requestTab: "Documentation", focus: "markdown" })).toBe(
+    "bold, italic",
+  )
   const response = { pane: "response", responseText: true } as const
   expect(left(response)).toBe("fold, filter, copy")
   expect(left({ ...response, focus: "search" })).toBe("close filter, copy")
