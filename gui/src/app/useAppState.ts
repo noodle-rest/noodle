@@ -387,7 +387,8 @@ export function useAppState(initial: Settings) {
         setFull(null)
       }
       flushSync(show)
-      enterPane("request")
+      // After its menu, which gives the focus back to its button.
+      queueMicrotask(() => enterPane("request"))
     } catch (error) {
       setNotice({ text: message(error), error: true })
     }
@@ -411,10 +412,8 @@ export function useAppState(initial: Settings) {
         ? folders.updateOpen(folderYaml.type(folder, text))
         : workspace.updateOpen(requestYaml.type(current!, text)),
     toggle: toggleYaml,
-    title: withKey(
-      openItem?.inYaml ? "Back to the form" : "Edit YAML",
-      "request_edit_yaml",
-    ),
+    label: openItem?.inYaml ? "Close YAML" : "Edit YAML",
+    shortcut: keyFor("request_edit_yaml"),
   }
 
   const openEditor = () => {

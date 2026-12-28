@@ -12,6 +12,8 @@ export interface MenuItem {
   icon?: LucideIcon
   shortcut?: string
   off?: boolean
+  /** Parts it from the items below. */
+  line?: boolean
   /** Set on every item of a list to choose from. */
   chosen?: boolean
   run: () => void
@@ -134,6 +136,7 @@ export function Menu({
             key={item.label}
             type="button"
             role={isList ? "option" : "menuitem"}
+            className={item.line ? "line" : undefined}
             aria-selected={item.chosen}
             disabled={item.off}
             onPointerMove={(event) =>

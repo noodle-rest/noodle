@@ -246,28 +246,15 @@ small:has(> .s5) {
     visibility: hidden;
   }
 }
-/* In place of the tabs, so that the button beside it stays where it is. */
+/* In the place of the tabs. */
 .yaml-file {
-  flex: 1;
   min-width: 0;
-  height: 44px;
-  padding: 0 14px;
+  padding: 0 4px;
   overflow: hidden;
   color: var(--muted);
   font-size: 13px;
-  line-height: 44px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.yaml-switch {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  margin-right: 10px;
-}
-.yaml-switch[aria-pressed="true"] {
-  background: var(--selected);
-  color: var(--text);
 }
 /* The status last, as a tint of its text, like Send. What does not fit wraps out of sight, the status never. */
 .status:not(:empty) {

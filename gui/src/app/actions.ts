@@ -257,7 +257,7 @@ export function openActions(app: AppState): OpenAction[] {
     action: "browse_revert_all",
   }
   const editYaml: OpenAction = {
-    label: yaml.isOpen ? "Close YAML" : "Edit YAML",
+    label: yaml.label,
     icon: FileCode,
     run: yaml.toggle,
     off: !current && !app.folder,

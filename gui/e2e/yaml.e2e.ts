@@ -4,7 +4,13 @@ const PING =
   "# mine\nname: Ping\nmethod: GET\nurl: $base_url/ping\ntests: |-\n  const $x = 1\n"
 
 const editor = (app: App) => app.page.getByRole("textbox", { name: "YAML" })
-const toggle = (app: App) => app.button("Edit YAML")
+const more = (app: App) =>
+  app.page.getByRole("main").getByRole("button", { name: "More" })
+/** With the menu of the tabs. */
+async function toggle(app: App, name: "Edit YAML" | "Close YAML") {
+  await more(app).click()
+  await app.page.getByRole("menuitem", { name }).click()
+}
 /** Replaces all of the YAML. */
 async function write(app: App, text: string) {
   await editor(app).click()
@@ -17,8 +23,11 @@ const completions = (app: App) =>
 test("edits the YAML of a request and keeps its comments", async ({ app }) => {
   await app.write("ping.yml", PING)
   await app.open("Ping")
-  await toggle(app).click()
-  await expect(toggle(app)).toHaveAttribute("aria-pressed", "true")
+  await toggle(app, "Edit YAML")
+  await expect(editor(app)).toBeFocused()
+  await more(app).click()
+  await expect(app.page.getByRole("menuitem")).toHaveText([/^Close YAML/])
+  await app.page.keyboard.press("Escape")
   await expect(app.request().getByText("ping.yml")).toBeVisible()
   await expect(editor(app)).toContainText("# mine")
   await expect(app.unsaved("Ping")).toBeHidden()
@@ -37,7 +46,7 @@ test("edits the YAML of a request and keeps its comments", async ({ app }) => {
   await expect(app.response()).toContainText('"POST"')
 
   // Also with the form open again.
-  await toggle(app).click()
+  await toggle(app, "Close YAML")
   await expect(app.button("Headers").first()).toBeVisible()
   await app.page.keyboard.press("Meta+s")
   await expect(app.unsaved("Ping")).toBeHidden()
@@ -59,7 +68,7 @@ test("shows the unsaved changes of the form, and those of the URL bar", async ({
 test("does not save, send, or lose YAML with a problem", async ({ app }) => {
   await app.write("ping.yml", PING)
   await app.open("Ping")
-  await toggle(app).click()
+  await toggle(app, "Edit YAML")
   await write(app, PING.replace("GET", "GOT"))
   const problem = app.request().getByRole("status")
   await expect(problem).toContainText('Line 3: invalid method "GOT"')
@@ -75,17 +84,17 @@ test("does not save, send, or lose YAML with a problem", async ({ app }) => {
   // Another request does not take it away.
   await app.row("users").locator(".arrow").click()
   await app.open("List users")
-  await expect(toggle(app)).toHaveAttribute("aria-pressed", "false")
+  await expect(editor(app)).toBeHidden()
   await app.open("Ping")
   await expect(editor(app)).toContainText("GOT")
 
-  await toggle(app).click()
+  await toggle(app, "Close YAML")
   const dialog = app.dialog("Leave the YAML with a problem?")
   await dialog.getByRole("button", { name: "Cancel" }).click()
   // Its copy fades out.
   await expect(dialog).toHaveCount(0)
   await expect(editor(app)).toContainText("GOT")
-  await toggle(app).click()
+  await toggle(app, "Close YAML")
   await dialog.getByRole("button", { name: "Discard" }).click()
   await expect(editor(app)).toBeHidden()
   await expect(app.unsaved("Ping")).toBeHidden()
@@ -95,7 +104,7 @@ test("completes fields, values, variables, and expressions", async ({
   app,
 }) => {
   await app.open("Ping")
-  await toggle(app).click()
+  await toggle(app, "Edit YAML")
   await write(app, "name: Ping\nurl: ")
   const { keyboard } = app.page
   await keyboard.type("$bas")
@@ -157,7 +166,7 @@ test("completes fields, values, variables, and expressions", async ({
 test("formats the YAML, but not with a problem in it", async ({ app }) => {
   await app.write("ping.yml", PING)
   await app.open("Ping")
-  await toggle(app).click()
+  await toggle(app, "Edit YAML")
   const format = app.request().getByRole("button", { name: "Format" })
   await write(app, PING.replace("name: Ping", "name:    'Ping'   # it"))
   await format.click()
@@ -175,7 +184,7 @@ test("formats the YAML, but not with a problem in it", async ({ app }) => {
 test("completes the path of a script", async ({ app }) => {
   await app.write("scripts/login.js", "")
   await app.open("Ping")
-  await toggle(app).click()
+  await toggle(app, "Edit YAML")
   await write(app, "name: Ping\nmethod: GET\nurl: a\ntests: ")
   await app.page.keyboard.type("./scr")
   await expect(completions(app)).toHaveText(["scripts/"])

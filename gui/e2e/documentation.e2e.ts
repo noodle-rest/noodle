@@ -38,7 +38,7 @@ async function add(app: App, region: string) {
   await expect(tab(app, region)).toBeHidden()
   await app.page
     .getByRole("region", { name: region })
-    .getByRole("button", { name: /^Add / })
+    .getByRole("button", { name: "More" })
     .click()
   await app.page.getByRole("menuitem", { name: "Documentation" }).click()
   await expect(tab(app, region)).toHaveAttribute("aria-pressed", "true")

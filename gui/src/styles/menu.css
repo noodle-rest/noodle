@@ -24,6 +24,17 @@
   display: flex;
   width: 100%;
 }
+.menu .line:not(:last-child) {
+  position: relative;
+  margin-bottom: 11px;
+}
+.menu .line:not(:last-child)::after {
+  position: absolute;
+  inset: auto 0 -6px;
+  height: 1px;
+  background: var(--line);
+  content: "";
+}
 .menu button:hover:not(:focus) {
   background: none;
 }

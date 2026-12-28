@@ -1,12 +1,5 @@
 import { FileCode, WandSparkles } from "lucide-react"
-import {
-  useContext,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createResponseExpressionCompleter } from "../../../src/response"
 import type { YamlFileKind } from "../../../src/ui/editor/yamlValidation"
 import { call, type SendResult } from "../backend/noodle"
@@ -23,40 +16,26 @@ export interface YamlView {
   problem?: string
   type: (text: string) => void
   toggle: () => void
-  /** The tooltip of its button. */
-  title: string
+  /** What `toggle` does, and its key. */
+  label: string
+  shortcut?: string
 }
 
-/** The tabs of a pane, or the name of the file, and the button that switches between both. */
-export function YamlHead({
-  yaml,
-  children,
-}: {
-  yaml: YamlView
-  children: ReactNode
-}) {
-  return (
-    <div className="head">
-      {yaml.isOpen ? (
-        <span className="yaml-file mono" title={yaml.file}>
-          {yaml.file}
-        </span>
-      ) : (
-        children
-      )}
-      <button
-        type="button"
-        className="icon-button yaml-switch"
-        aria-label="Edit YAML"
-        aria-pressed={yaml.isOpen}
-        title={yaml.title}
-        onClick={yaml.toggle}
-      >
-        <FileCode size={14} />
-      </button>
-    </div>
-  )
-}
+/** What the menu of the tabs has for the YAML, whose file shows in their place. */
+export const yamlMenu = ({
+  isOpen,
+  file,
+  label,
+  shortcut,
+  toggle,
+}: YamlView) => ({
+  first: { label, shortcut, icon: FileCode, run: toggle },
+  instead: isOpen ? (
+    <span className="yaml-file mono" title={file}>
+      {file}
+    </span>
+  ) : undefined,
+})
 
 export function YamlEditor({
   kind,

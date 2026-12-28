@@ -27,7 +27,7 @@ export const TIPS = [
   "Type $ in the URL, a header, or a body to use a variable",
   "Type $random. or $time. in a body to generate a value",
   "Write :name in the URL to add a path parameter",
-  "Add checks, captures, and scripts with the + of the request tabs",
+  "Add checks, captures, and scripts with the ⋯ of the request tabs",
   "The Headers tab also lists the headers that were sent",
   "The Network tab shows where the time of a request goes",
   "The Timeline tab keeps the responses of earlier sends",
