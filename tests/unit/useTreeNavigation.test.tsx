@@ -43,6 +43,9 @@ function fld(path: string, children: CollectionItem[]): CollectionItem {
 
 interface Props {
   initialSelectedId?: string
+  initialExpanded?: string[]
+  /** The saved open folders come after the requests. */
+  expandedLate?: boolean
   initialItems: CollectionItem[]
   onStateChange?: (state: string) => void
   onSelectionRefChange?: (selectedId: string, refId: string) => void
@@ -58,12 +61,20 @@ interface Props {
 
 function Harness({
   initialSelectedId,
+  initialExpanded,
+  expandedLate,
   initialItems,
   onStateChange,
   onSelectionRefChange,
   afterMount,
 }: Props): ReactNode {
   const [items, setItems] = useState(initialItems)
+  const [saved, setSaved] = useState(() =>
+    initialExpanded && !expandedLate ? new Set(initialExpanded) : undefined,
+  )
+  useEffect(() => {
+    if (expandedLate) setSaved(new Set(initialExpanded))
+  }, [])
   const {
     selectedId,
     selectedIdRef,
@@ -73,7 +84,7 @@ function Harness({
     revealFolder,
     cursorIndex,
     focusedFolderPath,
-  } = useTreeNavigation(items, () => true, initialSelectedId)
+  } = useTreeNavigation(items, () => true, initialSelectedId, saved)
 
   useEffect(() => {
     afterMount?.(
@@ -182,6 +193,63 @@ describe("useTreeNavigation", () => {
 
     expect(frame).toContain("s:users/list")
     expect(frame).toContain("c:1")
+  })
+
+  it.each([
+    ["with its parent closed", "a/b/", [], false],
+    ["below an open folder", "z/", ["a"], false],
+    ["below a folder that opens later", "z/", ["a"], true],
+    ["in a folder that opens later", "a/b/", ["a"], true],
+  ] as const)(
+    "reopens on the last folder %s",
+    async (_, initialSelectedId, initialExpanded, expandedLate) => {
+      const states: string[] = []
+      const { renderOnce } = await render(
+        <Harness
+          initialSelectedId={initialSelectedId}
+          initialExpanded={[...initialExpanded]}
+          expandedLate={expandedLate}
+          initialItems={[
+            fld("a", [fld("a/b", [req("a/b/one")]), req("a/two")]),
+            fld("z", [req("z/three")]),
+          ]}
+          onStateChange={(state) => states.push(state)}
+        />,
+      )
+      await renderOnce()
+      await renderOnce()
+      expect(states.at(-1)?.split("|")[2]).toBe(initialSelectedId.slice(0, -1))
+    },
+  )
+
+  it("keeps the last request when the open folders load later", async () => {
+    const states: string[] = []
+    const { renderOnce } = await render(
+      <Harness
+        initialSelectedId="z/three"
+        initialExpanded={["a"]}
+        expandedLate
+        initialItems={[fld("a", [req("a/two")]), fld("z", [req("z/three")])]}
+        onStateChange={(state) => states.push(state)}
+      />,
+    )
+    await renderOnce()
+    await renderOnce()
+    expect(states.at(-1)).toBe("z/three|3|request")
+  })
+
+  it("opens the first request when the last folder is gone", async () => {
+    const states: string[] = []
+    const { renderOnce } = await render(
+      <Harness
+        initialSelectedId="gone/"
+        initialItems={[req("first")]}
+        onStateChange={(state) => states.push(state)}
+      />,
+    )
+    await renderOnce()
+    await renderOnce()
+    expect(states.at(-1)).toBe("first|0|request")
   })
 
   it("updates the YAML command target before navigation re-renders", async () => {
