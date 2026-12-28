@@ -40,21 +40,40 @@ function around(
 const START =
   /^(\s*(?:> ?)*)(#{1,6}\s+|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)?/
 
+/** The selected lines, without one that is only reached at its start. */
 const linesOf = (state: EditorState, { from, to }: SelectionRange) => {
   const first = state.doc.lineAt(from).number
-  const last = state.doc.lineAt(to).number
+  const last = state.doc.lineAt(Math.max(from, to - 1)).number
   return Array.from({ length: last - first + 1 }, (_, at) =>
     state.doc.line(first + at),
   )
 }
 
-const signsOf = (node: SyntaxNode): ChangeSpec[] => {
-  const text = inner(node)
+const signsOf = (state: EditorState, node: SyntaxNode): ChangeSpec[] => {
+  const { from, to } = inner(node)
+  // The spaces that keep a backtick apart from the signs.
+  const space = Number(
+    node.name === "InlineCode" &&
+      /^ .*[^ ].* $/s.test(state.sliceDoc(from, to)),
+  )
   return [
-    { from: node.from, to: text.from },
-    { from: text.to, to: node.to },
+    { from: node.from, to: from + space },
+    { from: to - space, to: node.to },
   ]
 }
+
+/** Backticks for code: more than those in a row in its text. */
+const ticksFor = (text: string, least: number) =>
+  "`".repeat(
+    Math.max(
+      least,
+      ...(text.match(/`+/g) ?? []).map(({ length }) => length + 1),
+    ),
+  )
+/** What goes before the text of a part; after it, the same goes backwards. */
+const openingFor = (sign: string, text: string) =>
+  sign === "`" ? ticksFor(text, 1) + (/^`|`$/.test(text) ? " " : "") : sign
+const closingFor = (opening: string) => [...opening].reverse().join("")
 
 /** Keeps the same text selected, without the signs that are added around it. */
 function changed(state: EditorState, range: SelectionRange, all: ChangeSpec[]) {
@@ -76,7 +95,7 @@ const inline =
   (state: EditorState): TransactionSpec =>
     state.changeByRange((range) => {
       const own = around(state, range, name)
-      if (own) return changed(state, range, signsOf(own))
+      if (own) return changed(state, range, signsOf(state, own))
       const { from, to } = (range.empty && state.wordAt(range.head)) || range
       if (from === to) {
         const start = from - sign.length
@@ -115,16 +134,15 @@ const inline =
       return changed(
         state,
         range,
-        parts.flatMap(({ part, node }) =>
-          remove
-            ? signsOf(node!)
-            : node
-              ? []
-              : [
-                  { from: part.from, insert: sign },
-                  { from: part.to, insert: sign },
-                ],
-        ),
+        parts.flatMap(({ part, node }) => {
+          if (remove) return signsOf(state, node!)
+          if (node) return []
+          const opening = openingFor(sign, state.sliceDoc(part.from, part.to))
+          return [
+            { from: part.from, insert: opening },
+            { from: part.to, insert: closingFor(opening) },
+          ]
+        }),
       )
     })
 
@@ -196,13 +214,15 @@ function code(state: EditorState): TransactionSpec {
       ],
     }
   }
-  const first = doc.lineAt(range.from)
-  const last = doc.lineAt(range.to)
-  if (first.number === last.number) return inline("InlineCode", "`")(state)
+  const lines = linesOf(state, range)
+  if (lines.length === 1) return inline("InlineCode", "`")(state)
+  const { from } = lines[0]!
+  const { to } = lines.at(-1)!
+  const fence = ticksFor(state.sliceDoc(from, to), 3)
   return {
     changes: [
-      { from: first.from, insert: "```\n" },
-      { from: last.to, insert: "\n```" },
+      { from, insert: `${fence}\n` },
+      { from: to, insert: `\n${fence}` },
     ],
   }
 }
@@ -211,7 +231,7 @@ function code(state: EditorState): TransactionSpec {
 function link(state: EditorState): TransactionSpec {
   return state.changeByRange((range) => {
     const node = around(state, range, "Link")
-    if (node) return changed(state, range, signsOf(node))
+    if (node) return changed(state, range, signsOf(state, node))
     const { from, to } = (range.empty && state.wordAt(range.head)) || range
     const text = state.sliceDoc(from, to) || "text"
     const at = from + text.length + 3

@@ -46,6 +46,18 @@ test.each<[Format, string, string]>([
   ["code", "‹one\ntwo›", "```\n‹one\ntwo›\n```"],
   ["code", "a\n```js\no¦ne\n```\nb", "a\no¦ne\nb"],
   ["code", "```\n¦\n```", "¦"],
+  // More backticks than the text has.
+  ["code", "‹a`b›", "``‹a`b›``"],
+  ["code", "``‹a`b›``", "‹a`b›"],
+  ["code", "‹`a`b›", "`` ‹`a`b› ``"],
+  ["code", "`` ‹`a`b› ``", "‹`a`b›"],
+  ["code", "‹a\n```\nb›", "````\n‹a\n```\nb›\n````"],
+  // The next line is not selected.
+  ["bullets", "‹one\n›two", "- ‹one\n›two"],
+  ["quote", "‹one\n›two", "> ‹one\n›two"],
+  ["bold", "‹one\n›two", "**‹one**\n›two"],
+  ["code", "‹one\n›two", "`‹one`\n›two"],
+  ["code", "‹one\ntwo\n›three", "```\n‹one\ntwo\n```\n›three"],
   ["link", "‹one› two", "[one](‹url›) two"],
   ["link", "[o¦ne](https://a.b)", "o¦ne"],
   ["heading", "o¦ne", "# o¦ne"],
