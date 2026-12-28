@@ -252,6 +252,36 @@ describe("useTreeNavigation", () => {
     expect(states.at(-1)).toBe("first|0|request")
   })
 
+  it.each([
+    ["m/", "z"],
+    ["z/", "m"],
+  ])(
+    "stays on a folder after the last folder %s is deleted",
+    async (initialSelectedId, next) => {
+      const states: string[] = []
+      const items = ["a", "m", "z"].map((id) => fld(id, [req(`${id}/one`)]))
+      let setItems!: (items: CollectionItem[]) => void
+      const { renderOnce } = await render(
+        <Harness
+          initialSelectedId={initialSelectedId}
+          initialItems={items}
+          onStateChange={(state) => states.push(state)}
+          afterMount={(_, set) => (setItems = set)}
+        />,
+      )
+      await renderOnce()
+      await act(async () =>
+        setItems(
+          items.filter(
+            ({ data }) => data.name !== initialSelectedId.slice(0, -1),
+          ),
+        ),
+      )
+      await renderOnce()
+      expect(states.at(-1)).toBe(`|1|${next}`)
+    },
+  )
+
   it("updates the YAML command target before navigation re-renders", async () => {
     const items = [req("first"), req("second")]
     let yamlTarget = ""

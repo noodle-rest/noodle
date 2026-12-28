@@ -71,6 +71,7 @@ export function useTreeNavigation(
   cursorIndexRef.current = cursorIndex
 
   const initialCursorSet = useRef(false)
+  const initialSetupDone = useRef(false)
   const prevSelectedIdRef = useRef(selectedId)
 
   const flatReqs = flattenRequests(items)
@@ -83,7 +84,12 @@ export function useTreeNavigation(
   if (!targetId && initialSelectedId && !initialFolder) {
     targetId = findRequestById(items, initialSelectedId)?.id ?? null
   }
-  if (!targetId && !initialFolder) {
+  // That folder can also be deleted later, while the cursor is on another one.
+  const isOnFolder =
+    initialSetupDone.current &&
+    !selectedId &&
+    vis[Math.min(cursorIndex, vis.length - 1)]?.type === "folder"
+  if (!targetId && !initialFolder && !isOnFolder) {
     targetId = flatReqs[0]?.id ?? null
   }
 
@@ -156,8 +162,6 @@ export function useTreeNavigation(
       return next
     })
   }, [])
-
-  const initialSetupDone = useRef(false)
 
   useEffect(() => {
     if (flatReqs.length > 0) {
