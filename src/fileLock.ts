@@ -29,6 +29,9 @@ export class FileLockError extends Error {
   }
 }
 
+/** The owners of the locks that this process holds. */
+const held = new Set<string>()
+
 export async function acquireFileLock(
   file: string,
   timing: {
@@ -49,10 +52,13 @@ export async function acquireFileLock(
     let creationError: unknown
     try {
       await mkdir(lockDir)
+      // Before others in this process can read it, and until the lock is gone.
+      held.add(owner)
       try {
         await writeFile(ownerFile, owner, { encoding: "utf8", mode: 0o600 })
       } catch (error) {
         await rm(lockDir, { recursive: true, force: true }).catch(() => {})
+        held.delete(owner)
         throw error
       }
       return {
@@ -62,6 +68,8 @@ export async function acquireFileLock(
             await rm(lockDir, { recursive: true, force: true })
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+          } finally {
+            held.delete(owner)
           }
         },
       }
@@ -117,11 +125,15 @@ async function recoverDeadOwner(lockDir: string): Promise<boolean> {
     if (!match || match[0] !== owner) return false
     const pid = Number(match[1])
     if (!Number.isSafeInteger(pid) || pid > 0x7fffffff) return false
-    try {
-      process.kill(pid, 0)
-      return false
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ESRCH") return false
+    if (held.has(owner)) return false
+    // A restart by `bun --watch` keeps the process ID but loses its locks.
+    if (pid !== process.pid) {
+      try {
+        process.kill(pid, 0)
+        return false
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") return false
+      }
     }
     const current = await lstat(lockDir)
     if (
