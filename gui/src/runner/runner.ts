@@ -170,7 +170,8 @@ function filterParts(filter: string, known: string[]) {
 }
 
 /** Where the tag at the end of a text starts, or -1. A tag can have a `#` inside. */
-export const lastTagStart = (text: string) => ` ${text}`.lastIndexOf(" #")
+export const lastTagStart = (text: string) =>
+  ` ${text}`.replace(/\s/g, " ").lastIndexOf(" #")
 
 /** Where the whole tags of the filter are, with their `#`. */
 export function tagPlaces(filter: string, known: string[]) {

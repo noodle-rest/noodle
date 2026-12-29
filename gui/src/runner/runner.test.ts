@@ -117,6 +117,7 @@ describe("the requests", () => {
     ])
     expect(filterTags("#slow down\tlist", known)).toEqual(["slow down"])
     expect(lastTagStart("list #build#")).toBe(5)
+    expect(lastTagStart("ping\t#smo")).toBe(5)
     expect(lastTagStart("build#1")).toBe(-1)
     expect(toggleTag("list", "slow down", known)).toBe("list #slow down")
     expect(toggleTag("#slow down list #smoke", "slow down", known)).toBe(
