@@ -596,7 +596,8 @@ export class CollectionCookieJar {
           this.file,
           jar,
           repaired?.key ?? null,
-          !repaired,
+          // The terminal app and `cookie clear` empty the jar before a reset.
+          !repaired || pending.some((mutation) => mutation.type === "clear"),
         )
         this.journal.splice(0, committedCount)
         for (const mutation of this.journal) {
