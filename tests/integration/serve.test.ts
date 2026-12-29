@@ -380,6 +380,8 @@ describe("noodle serve", () => {
 
   it("opens no other folder than a collection in the editor", async () => {
     await expect(call("openInEditor", { dir: home })).rejects.toThrow()
+    for (const path of ["..", "missing", "/tmp", "a/../../b"])
+      await expect(call("openInEditor", { dir, path })).rejects.toThrow()
   })
 
   it("sends the changed keys of keybinds.yml", async () => {

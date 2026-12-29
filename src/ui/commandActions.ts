@@ -776,10 +776,10 @@ export function installAgentSkill(
 
 type EditorLauncher = typeof launchExternalEditor
 
-function openFolderInEditor(
+export function openFolderInEditor(
   editor: ExternalEditor | undefined,
   target: string,
-  launch: EditorLauncher,
+  launch: EditorLauncher = launchExternalEditor,
 ): boolean {
   if (!editor) {
     showToast("No supported external editor found", "warning")

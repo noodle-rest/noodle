@@ -1,10 +1,10 @@
-import { FileInput, FileOutput, FlaskConical } from "lucide-react"
+import { ExternalLink, FileInput, FileOutput, FlaskConical } from "lucide-react"
 import type { ScriptFields } from "../../../src/schema"
 import { scriptPhase, scriptText } from "../../../src/scriptAuthoring"
 import type { FolderFieldKind } from "../../../src/ui/editMode"
 import { headersToRows, rowsToHeaders } from "../components/rows"
 import { RowsEditor } from "../components/RowsEditor"
-import { Setting } from "../components/controls"
+import { Setting, TagsField } from "../components/controls"
 import { Filled, Tabs } from "../components/Tabs"
 import { paneMenu, type DocumentationView } from "../editor/paneMenu"
 import { YamlEditor, type YamlView } from "../editor/YamlEditor"
@@ -57,6 +57,7 @@ export function FolderPane({
   activity,
   yaml,
   docs,
+  onOpenInEditor,
 }: {
   folders: Folders
   dir: string
@@ -66,6 +67,7 @@ export function FolderPane({
   activity: ActivityProps
   yaml: YamlView
   docs: DocumentationView
+  onOpenInEditor: (path: string) => void
 }) {
   const { edit, openTab, tabs } = folders
   const { draft, folder } = folders.current!
@@ -114,6 +116,38 @@ export function FolderPane({
                 value={draft.name}
                 onChange={(event) => edit({ name: event.target.value })}
               />
+            )}
+          </Setting>
+          <Setting
+            field="tags"
+            label="Tags"
+            help="Also apply to every request inside"
+          >
+            {({ id }) => (
+              <TagsField
+                id={id}
+                tags={draft.tags ?? []}
+                onChange={(tags) =>
+                  edit({ tags: tags.length ? tags : undefined })
+                }
+              />
+            )}
+          </Setting>
+          <Setting
+            label="Location"
+            help="The folder on disk, which a new name does not change"
+          >
+            {() => (
+              <div className="place">
+                <span>{draft.path}</span>
+                <button
+                  className="btn"
+                  onClick={() => onOpenInEditor(draft.path)}
+                >
+                  <ExternalLink size={14} />
+                  Open in editor
+                </button>
+              </div>
             )}
           </Setting>
         </div>

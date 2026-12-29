@@ -2482,8 +2482,15 @@ export function createServer(
     },
 
     /** Opens a collection, or without one the folder of the settings, in the external editor. */
-    async openInEditor({ dir }: { dir?: string }) {
-      const folder = dir ? await requireCollectionRoot(dir) : configDir
+    async openInEditor({ dir, path }: { dir?: string; path?: string }) {
+      let folder = dir ? await requireCollectionRoot(dir) : configDir
+      if (dir && path !== undefined) {
+        validateId(path)
+        folder = join(folder, path)
+        // An editor would create what it does not find.
+        if (!(await stat(folder)).isDirectory())
+          throw new Error(`${path} is not a folder`)
+      }
       const { external_editor } = loadConfig(configDir)
       const editor = resolveExternalEditor(
         external_editor,

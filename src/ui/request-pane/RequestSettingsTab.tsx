@@ -7,7 +7,7 @@ import { VarInput } from "../VarInput"
 import { Checkbox } from "../Checkbox"
 import { LeftBar } from "../borders"
 import { Select } from "../Select"
-import { Badge } from "../Badge"
+import { TagsRow } from "../TagsRow"
 
 export function SettingsSection({
   request,
@@ -94,70 +94,22 @@ export function SettingsSection({
 
   return (
     <box style={{ flexDirection: "column", gap: 1 }}>
-      <box
+      <TagsRow
         id="settings-tags"
-        border={[...LeftBar.border]}
-        customBorderChars={LeftBar.customBorderChars}
-        borderColor={tagsActive ? theme.primary : theme.borderSubtle}
-        style={{
-          flexDirection: "row",
-          alignItems: "flex-start",
-          gap: 1,
-          width: "100%",
-          minWidth: 0,
-        }}
-      >
-        <text fg={theme.text} style={{ flexShrink: 0 }}>
-          Tags:{" "}
-        </text>
-        <box
-          style={{
-            flexDirection: "row",
-            flexWrap: "wrap",
-            gap: 0,
-            flexGrow: 1,
-            minWidth: 0,
-          }}
-        >
-          {[...(request.tags ?? []), null].map((tag, index) => {
-            const row = SETTINGS_FIXED_ROW_COUNT + index
-            const active =
-              browseActive &&
-              editState.cursor.field === "settings" &&
-              editState.cursor.row === row
-
-            return (
-              <box
-                key={`tag-${index}`}
-                id={`settings-${row}`}
-                style={{
-                  flexDirection: "column",
-                  minHeight: 1,
-                  marginRight: 1,
-                }}
-                onMouseDown={(event) => {
-                  if (event.button !== MouseButton.LEFT || !interactive) return
-                  onActivateRow?.(row)
-                  event.stopPropagation()
-                }}
-              >
-                <Badge
-                  bg={active ? theme.primary : theme.backgroundElement}
-                  fg={
-                    active
-                      ? theme.backgroundPanel
-                      : tag === null
-                        ? theme.textMuted
-                        : theme.accent
-                  }
-                >
-                  {tag === null ? "+ Add tag" : `#${tag}`}
-                </Badge>
-              </box>
-            )
-          })}
-        </box>
-      </box>
+        rowId={(index) => `settings-${SETTINGS_FIXED_ROW_COUNT + index}`}
+        tags={request.tags}
+        active={tagsActive}
+        selected={
+          browseActive && tagsActive
+            ? editState.cursor.row - SETTINGS_FIXED_ROW_COUNT
+            : undefined
+        }
+        onActivate={
+          interactive && onActivateRow
+            ? (index) => onActivateRow(SETTINGS_FIXED_ROW_COUNT + index)
+            : undefined
+        }
+      />
       {rows.map((row, idx) => {
         const editingRow =
           inEdit &&

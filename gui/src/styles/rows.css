@@ -153,6 +153,15 @@
   width: 100%;
   height: 28px;
 }
+/* A text that is no input, and what it can do. */
+.table .place {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-left: 10px;
+  overflow-wrap: anywhere;
+}
 /* As wide as its text, with the arrow after it. */
 .table .field.pick {
   width: max-content;

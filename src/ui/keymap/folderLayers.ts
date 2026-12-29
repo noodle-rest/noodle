@@ -166,6 +166,7 @@ export function createFolderLayers(
       },
       {
         name: "folder-browse.revert-field",
+        enabled: canEdit,
         run: () => folder.folderEbRef.current.revertField(),
       },
       {

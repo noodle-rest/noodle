@@ -1,5 +1,6 @@
 import { withScript } from "../scriptAuthoring"
 import type { ScriptPhase } from "../preRequestScript"
+import { isDeepStrictEqual } from "node:util"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { Auth, Folder } from "../schema"
 import {
@@ -22,6 +23,7 @@ export type FolderDraftOp =
   | { kind: "setName"; name: string }
   | { kind: "setSeq"; seq: number }
   | { kind: "setDescription"; description: string }
+  | { kind: "setTags"; tags: string[] }
   | { kind: "setHeaderRow"; index: number; key: string; value: string }
   | { kind: "addHeaderRow"; key: string; value: string }
   | { kind: "removeHeaderRow"; index: number }
@@ -62,6 +64,9 @@ export function applyDraftOp(
       break
     case "setDescription":
       draft.description = normalizeDescription(op.description)
+      break
+    case "setTags":
+      draft.tags = op.tags.length > 0 ? op.tags : undefined
       break
     case "addHeaderRow":
       draft.overrides = {
@@ -158,6 +163,7 @@ export function folderEqual(a: Folder, b: Folder): boolean {
   if (a.name !== b.name) return false
   if (a.seq !== b.seq) return false
   if (a.description !== b.description) return false
+  if (!isDeepStrictEqual(a.tags, b.tags)) return false
   if (!recordsEqual(a.overrides?.headers ?? {}, b.overrides?.headers ?? {}))
     return false
   if (
@@ -176,6 +182,7 @@ export interface UseFolderDraftResult {
   setScript: (phase: ScriptPhase, source: string) => void
   setSeq: (seq: number) => void
   setDescription: (description: string) => void
+  setTags: (tags: string[]) => void
   setHeaderRow: (index: number, key: string, value: string) => void
   addHeaderRow: (key: string, value: string) => void
   removeHeaderRow: (index: number) => void
@@ -200,12 +207,17 @@ export function useFolderDraft(folder: Folder | null): UseFolderDraftResult {
   useEffect(() => {
     if (!folder) return
     setOriginalMap((prev) => {
-      if (prev.has(folder.path)) return prev
+      // Without a draft, it follows what a reload brings in.
+      if (
+        prev.get(folder.path) === folder ||
+        (prev.has(folder.path) && draftMap.has(folder.path))
+      )
+        return prev
       const next = new Map(prev)
       next.set(folder.path, folder)
       return next
     })
-  }, [folder])
+  }, [folder, draftMap])
 
   const key = folder?.path ?? ""
 
@@ -239,7 +251,8 @@ export function useFolderDraft(folder: Folder | null): UseFolderDraftResult {
         const current = prev.get(key) ?? folder
         const original = originalMap.get(key) ?? folder
         const result = applyDraftOp(current, op, original)
-        if (result === null) {
+        // A draft without changes would hide what a reload brings in.
+        if (result === null || folderEqual(result, original)) {
           const next = new Map(prev)
           next.delete(key)
           return next
@@ -268,6 +281,10 @@ export function useFolderDraft(folder: Folder | null): UseFolderDraftResult {
   )
   const setDescription = useCallback(
     (description: string) => dispatch({ kind: "setDescription", description }),
+    [dispatch],
+  )
+  const setTags = useCallback(
+    (tags: string[]) => dispatch({ kind: "setTags", tags }),
     [dispatch],
   )
   const setHeaderRow = useCallback(
@@ -341,6 +358,7 @@ export function useFolderDraft(folder: Folder | null): UseFolderDraftResult {
       setScript,
       setSeq,
       setDescription,
+      setTags,
       setHeaderRow,
       addHeaderRow,
       removeHeaderRow,
@@ -363,6 +381,7 @@ export function useFolderDraft(folder: Folder | null): UseFolderDraftResult {
       setScript,
       setSeq,
       setDescription,
+      setTags,
       setHeaderRow,
       addHeaderRow,
       removeHeaderRow,

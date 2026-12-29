@@ -38,7 +38,7 @@ export interface ImportedCollectionPending {
 }
 
 export type TagEditPending =
-  | { kind: "request"; index: number; value: string }
+  | { kind: "request" | "folder"; index: number; value: string }
   | {
       kind: "runner-filter"
       filter: "include" | "exclude"
