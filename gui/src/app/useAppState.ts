@@ -52,6 +52,8 @@ export type DialogKind =
   | "discard-all"
   | "code"
   | "leave-yaml"
+  | "import"
+  | "export"
 
 export type Picker =
   | "commands"

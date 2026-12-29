@@ -4,10 +4,12 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   symlink,
   writeFile,
 } from "node:fs/promises"
+import { existsSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { planImport, writeImport } from "../../src/app/import"
@@ -305,4 +307,81 @@ it("lists the files that upgrading an older collection changes", async () => {
   expect(changed).toContain("a/inherits.yml")
   expect(plan.updates.sort()).toEqual(changed.sort())
   expect(plan.paths).toEqual(expect.arrayContaining(changed))
+})
+
+it("refuses to change the auth or headers of requests in a folder", async () => {
+  const root = join(out, "shop")
+  const old = "name: Old\nmethod: GET\nurl: http://a.test\n"
+  const auth = "schema_version: 2\nauth:\n  type: bearer\n  token: $T\n"
+  await mkdir(join(root, "items", "deep"), { recursive: true })
+  await writeFile(join(root, "items", "deep", "old.yml"), old)
+  const plan = () =>
+    planImport({
+      source,
+      destination: { kind: "current", collectionDir: root },
+    })
+  const bearer = { type: "bearer", bearer: [{ key: "token", value: "x" }] }
+  const importFolder = (folder: object) =>
+    writeFile(
+      source,
+      JSON.stringify(postman([{ name: "Items", item: [list], ...folder }])),
+    )
+
+  // Neither side has auth, so nothing changes.
+  await importFolder({})
+  const allowed = await plan()
+  expect(allowed.error).toBeUndefined()
+
+  // The imported folder would turn off the auth of the collection.
+  await writeFile(join(root, "settings.yml"), auth)
+  const refused = await plan()
+  expect(refused.conflicts).toEqual(["items/folder.yml"])
+  expect(refused.error).toContain("requests already in:\nitems\n")
+  // The write checks again.
+  await expect(writeImport(allowed)).rejects.toThrow("requests already in")
+  expect(await readdir(join(root, "items"))).toEqual(["deep"])
+
+  await writeFile(join(root, "settings.yml"), "schema_version: 2\n")
+  await importFolder({ auth: bearer })
+  expect((await plan()).conflicts).toEqual(["items/folder.yml"])
+  // Another case is the same folder where the disk says so.
+  await rename(join(root, "items"), join(root, "Items"))
+  expect((await plan()).conflicts).toEqual(
+    existsSync(join(root, "items")) ? ["items/folder.yml"] : [],
+  )
+  await rename(join(root, "Items"), join(root, "items"))
+  // A request with auth of its own does not inherit it.
+  const own = `${old}auth:\n  type: none\n`
+  await writeFile(join(root, "items", "deep", "old.yml"), own)
+  expect((await plan()).error).toBeUndefined()
+  // Neither does one in a folder with auth.
+  await writeFile(join(root, "items", "deep", "old.yml"), old)
+  await writeFile(
+    join(root, "items", "deep", "folder.yml"),
+    "meta:\n  name: Deep\nauth:\n  type: none\n",
+  )
+  expect((await plan()).error).toBeUndefined()
+  // The upgrade of an older collection takes that "none" out.
+  await writeFile(join(root, "settings.yml"), "{}\n")
+  expect((await plan()).error).toContain("requests already in")
+  await writeFile(join(root, "settings.yml"), "schema_version: 2\n")
+  await rm(join(root, "items", "deep", "folder.yml"))
+  expect((await plan()).error).toContain("requests already in")
+  // A link is the folder that it leads to.
+  await rename(join(root, "items"), join(root, "real"))
+  symlinkSync(join(root, "real"), join(root, "items"), "junction")
+  expect((await plan()).error).toContain("requests already in")
+  await rm(join(root, "items"))
+  await rename(join(root, "real"), join(root, "items"))
+  // An imported folder in between keeps the auth away.
+  const deep = { name: "Deep", item: [{ ...list, name: "New" }] }
+  await importFolder({
+    auth: bearer,
+    item: [{ ...deep, auth: { type: "noauth" } }],
+  })
+  expect((await plan()).error).toBeUndefined()
+  await importFolder({ auth: bearer })
+  // Without requests of its own, the folder can take the settings.
+  await rm(join(root, "items", "deep", "old.yml"))
+  expect((await plan()).error).toBeUndefined()
 })

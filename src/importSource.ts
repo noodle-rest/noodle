@@ -11,9 +11,7 @@ const TIMEOUT_SECONDS = 30
 const MAX_BYTES = 20 * 1024 * 1024
 const MAX_REDIRECTS = 5
 
-export function isImportUrl(source: string): boolean {
-  return /^https?:\/\//i.test(source)
-}
+export { isImportUrl } from "./importUrl"
 
 // For a URL that was downloaded, so its credentials are known to decode.
 export function importUrlSecrets(source: string): string[] {

@@ -17,6 +17,7 @@ export type TreeItem = Collection["tree"][number]
 export type Settings = Result<"settings">
 export type AppSettings = Result<"appSettings">
 export type CollectionSettings = Result<"collectionSettings">
+export type ImportPreview = Result<"previewImport">
 export type TabPrefs = Collection["tabs"][string]
 export type {
   CertificateChange,
@@ -48,6 +49,12 @@ const pending = new Map<number, Pending>()
 let nextId = 0
 let connection: Promise<void> | undefined
 let quitRequested = () => {}
+/** A file over the window; `path` comes when it is dropped. */
+interface FileDrag {
+  over: boolean
+  path?: string
+}
+let fileDragged = (_: FileDrag) => {}
 
 function receive(line: string) {
   let message
@@ -57,6 +64,7 @@ function receive(line: string) {
     return // Not a protocol message.
   }
   if (message.event === "quit") return quitRequested()
+  if (message.event === "drag") return fileDragged(message)
   if (message.event === "exit") {
     connection = undefined
     for (const { reject } of pending.values())
@@ -113,6 +121,18 @@ export const sendRequest = (
   params: Params<"send">,
   onProgress: (progress: ServeEvent) => void,
 ) => start("send", params, onProgress)
+
+/** Its ID, for `cancel`, comes before the answer. */
+export const previewImport = (params: Params<"previewImport">) =>
+  start("previewImport", params)
+
+/** Only the window of the system tells it, not a browser. Returns what ends it. */
+export function onFileDrag(handle: (drag: FileDrag) => void) {
+  fileDragged = handle
+  return () => {
+    fileDragged = () => {}
+  }
+}
 
 export const setUnsaved = (unsaved: boolean) =>
   void invoke("set_unsaved", { unsaved })

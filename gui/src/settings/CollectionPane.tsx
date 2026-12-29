@@ -209,6 +209,17 @@ function General({ app }: { app: AppState }) {
       </Setting>
       {hook("setup", "Setup request", "Runs before a collection run")}
       {hook("teardown", "Teardown request", "Runs after a collection run")}
+      <Setting label="Export" help="As OpenAPI, or for Postman">
+        {(props) => (
+          <button
+            {...props}
+            className="btn"
+            onClick={() => app.setDialog("export")}
+          >
+            Export collection
+          </button>
+        )}
+      </Setting>
     </div>
   )
 }

@@ -1,6 +1,7 @@
+import { useState } from "react"
 import type { Request } from "../../../src/schema"
 import type { OpenRequest } from "../backend/noodle"
-import { Select } from "../components/controls"
+import { Choice, Select } from "../components/controls"
 import { Dialog, NameField } from "../components/Dialog"
 import { AddressField } from "./UrlField"
 
@@ -14,6 +15,47 @@ export type RequestDialog =
   | "conflict"
 
 type Values = Record<string, string>
+
+/** The request comes from a URL, or from a cURL command under `curl`. */
+function NewRequestFields({ variables }: { variables?: string[] }) {
+  const [from, setFrom] = useState<"url" | "curl">("url")
+  // Stays while the other one shows.
+  const [curl, setCurl] = useState("")
+  return (
+    <>
+      <div className="form-row">
+        <span id="request-from-label">From</span>
+        <Choice
+          id="request-from"
+          options={[
+            { id: "url", label: "URL" },
+            { id: "curl", label: "cURL" },
+          ]}
+          value={from}
+          onChange={setFrom}
+        />
+      </div>
+      <NameField />
+      <div hidden={from === "curl"}>
+        <AddressField variables={variables} />
+      </div>
+      {from === "curl" && (
+        <label className="form-row">
+          <span>cURL</span>
+          <textarea
+            className="field mono"
+            name="curl"
+            placeholder="curl https://api.example.com"
+            spellCheck={false}
+            required
+            value={curl}
+            onChange={({ target }) => setCurl(target.value)}
+          />
+        </label>
+      )}
+    </>
+  )
+}
 
 export function RequestDialogs<Open extends OpenRequest & { draft: Request }>({
   dialog,
@@ -74,7 +116,8 @@ export function RequestDialogs<Open extends OpenRequest & { draft: Request }>({
         onClose={onClose}
         onConfirm={(values) => onCreate(values)}
       >
-        {requestFields()}
+        <NewRequestFields variables={variables} />
+        {folderField("folder")}
       </Dialog>
     )
   if (dialog === "new-folder")

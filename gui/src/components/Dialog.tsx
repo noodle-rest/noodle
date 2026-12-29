@@ -1,7 +1,7 @@
 import { X } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { keyLabel } from "../keyboard/keys"
-import { isTyping } from "../keyboard/navigation"
+import { isTyping, tabThrough } from "../keyboard/navigation"
 import { useExit } from "./useExit"
 
 /** Every modal of the app. */
@@ -29,8 +29,10 @@ export function Dialog({
   extra?: { label: string; run: () => void }
   /** What single keys do, outside texts. */
   keys?: Record<string, () => void>
-  /** The dialog stays open and shows the message when this fails. */
-  onConfirm?: (values: Record<string, string>) => Promise<void> | void
+  /** The dialog stays open when this returns false, or fails, which shows the message. */
+  onConfirm?: (
+    values: Record<string, string>,
+  ) => Promise<void | false> | void | false
   onClose: () => void
   children?: ReactNode
 }) {
@@ -67,6 +69,12 @@ export function Dialog({
         if (own !== dialog.current || event.altKey) return
         const key = event.key.toLowerCase()
         const withCtrl = event.ctrlKey || event.metaKey
+        // Not when it takes a completion. With single keys for its buttons, Tab
+        // goes straight to what can be read.
+        if (key === "tab" && !keys && !withCtrl && !event.defaultPrevented) {
+          event.preventDefault()
+          return tabThrough(dialog.current!, event.shiftKey)
+        }
         const target = event.target as Element
         // In a text to read, the arrows move its own cursor, and in a list its rows.
         const taken =
@@ -99,8 +107,8 @@ export function Dialog({
           setBusy(true)
           setError("")
           try {
-            await onConfirm?.(values)
-            onClose()
+            if ((await onConfirm?.(values)) === false) setBusy(false)
+            else onClose()
           } catch (e) {
             setError(e instanceof Error ? e.message : String(e))
             setBusy(false)
@@ -177,7 +185,8 @@ export const NameField = ({ value = "" }: { value?: string }) => (
       name="name"
       defaultValue={value}
       required
-      autoFocus
+      // React leaves the attribute out, and the dialog then focuses its first control.
+      ref={(input) => input?.setAttribute("autofocus", "")}
     />
   </label>
 )

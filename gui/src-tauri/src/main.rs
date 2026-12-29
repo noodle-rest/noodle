@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use tauri::ipc::Channel;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, DragDropEvent, Manager, RunEvent, State, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
 // shortcut: runs noodle from this checkout with the bun on PATH; bundle a noodle
@@ -115,6 +115,20 @@ fn must_ask(app: &AppHandle) -> bool {
             .is_some_and(|noodle| noodle.messages.send(r#"{"event":"quit"}"#.into()).is_ok())
 }
 
+/// Tells the interface about a file over the window. A page never learns its path.
+fn tell_drag(app: &AppHandle, drag: &DragDropEvent) {
+    let (over, path) = match drag {
+        DragDropEvent::Enter { .. } => (true, None),
+        DragDropEvent::Drop { paths, .. } => (false, paths.first()),
+        DragDropEvent::Leave => (false, None),
+        _ => return,
+    };
+    let message = serde_json::json!({ "event": "drag", "over": over, "path": path });
+    if let Some(noodle) = &app.state::<Shared>().lock().unwrap().noodle {
+        let _ = noodle.messages.send(message.to_string());
+    }
+}
+
 /// Quit in the Dock and logging out ask only the delegate, and Tauri has no event for it.
 #[cfg(target_os = "macos")]
 fn ask_before_terminating(app: &AppHandle) {
@@ -199,12 +213,12 @@ fn main() {
                 app.exit(0);
             }
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && must_ask(window.app_handle())
-            {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } if must_ask(window.app_handle()) => {
                 api.prevent_close();
             }
+            WindowEvent::DragDrop(drag) => tell_drag(window.app_handle(), drag),
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("could not start the Noodle window")

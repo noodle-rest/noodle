@@ -6,6 +6,8 @@ import { FolderDialogs } from "../folders/FolderDialogs"
 import { CodeGenerator } from "../requests/CodeGenerator"
 import { RequestDialogs } from "../requests/RequestDialogs"
 import { allRequests, folderPaths, parentPath } from "../requests/tree"
+import { ExportDialog } from "../transfer/ExportDialog"
+import { ImportDialog } from "../transfer/ImportDialog"
 import { SettingsWindow } from "../settings/SettingsWindow"
 import { openActions } from "./actions"
 import { appPickers } from "./pickers"
@@ -148,6 +150,27 @@ export function Overlays({ app }: { app: AppState }) {
           dir={dir}
           request={current.draft}
           environment={environment}
+          onClose={close}
+        />
+      )}
+      {dialog === "import" && (
+        <ImportDialog
+          dir={dir}
+          onImport={async (plan) => {
+            const path = await app.writeImport(plan)
+            app.switchCollection({ path, name: path.split(/[/\\]/).at(-1)! })
+          }}
+          onClose={close}
+        />
+      )}
+      {dialog === "export" && (
+        <ExportDialog
+          dir={dir}
+          name={app.collectionName}
+          unsaved={app.losesChanges}
+          onExported={(path) =>
+            setNotice({ text: `Exported to ${app.fromHome(path)}` })
+          }
           onClose={close}
         />
       )}

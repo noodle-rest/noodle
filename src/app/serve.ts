@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, lstatSync } from "node:fs"
 import { access, readFile, realpath, rm } from "node:fs/promises"
 import { homedir } from "node:os"
 import {
@@ -21,6 +21,8 @@ import {
 } from "../config"
 import { generateCode, getCodeTarget } from "../codegen"
 import { CODE_LANGUAGES } from "../codegen/targets"
+import { formatImportCounts, isSkippedItem } from "../converters"
+import { parseCurl } from "../converters/curl/parse"
 import { slugify } from "../converters/shared"
 import { env } from "../env"
 import {
@@ -63,8 +65,9 @@ import { folderOf, parseFolderFields, type FolderFields } from "../folderFields"
 import { lang } from "../lang"
 import { isExternalScriptSource } from "../lang/scriptSource"
 import { detectExternalEditors, resolveExternalEditor } from "../externalEditor"
+import { isImportUrl } from "../importSource"
 import { createLiveBody, livePublishMs } from "../liveBody"
-import { takeSystemProxyFromEnv } from "../proxy"
+import { resolveProxyPolicy, takeSystemProxyFromEnv } from "../proxy"
 import { validateId, validateRequestBasename } from "../requestId"
 import { replaceFile } from "../replaceFile"
 import type { BodyProgress } from "../requests/send"
@@ -107,6 +110,8 @@ import { validateScriptSyntax, type ScriptPhase } from "../preRequestScript"
 import { createScriptSourceResolver } from "../scriptSourceResolver"
 import { buildTimelineEntry } from "../timelineEntry"
 import { isValidTlsHost } from "../tls"
+import { getExportTargetPath, type ExportFormat } from "../ui/collectionExport"
+import { planCollectionImport } from "../ui/collectionImport"
 import { formatCodeFields } from "../ui/editor/codeFormatting"
 import { validateJsonContent } from "../ui/editor/jsonValidation"
 import type { ScriptCompletionContext } from "../ui/editor/scriptCompletion"
@@ -154,6 +159,13 @@ import {
   requireCollectionRoot,
   tlsPolicyFor,
 } from "./services"
+import { runExport } from "./export"
+import {
+  loadImportSource,
+  writeImport,
+  type ImportPlan,
+  type LoadedSource,
+} from "./import"
 
 /** The path of a file or folder in the settings, which have no variables. */
 export type PathSetting = "file" | "folder"
@@ -548,12 +560,45 @@ const exists = (path: string) =>
     () => false,
   )
 
+/** noodle has no working folder that the user knows, so a path must be complete. */
+function fullPath(path: string) {
+  const full = expandUserPath(path.trim())
+  if (!isAbsolute(full))
+    throw new Error("Enter a full path, or one that starts with @/")
+  return full
+}
+
+/** Where an export goes. It never replaces an earlier one. */
+function exportPath(root: string, format: ExportFormat, folder: string) {
+  const name = basename(root)
+  const target = (name: string) =>
+    getExportTargetPath(fullPath(folder), name, format)
+  let path = target(name)
+  for (
+    let count = 2;
+    // Also an empty folder, or a link whose target is gone.
+    lstatSync(path, { throwIfNoEntry: false });
+    count++
+  )
+    path = target(`${name}-${count}`)
+  return path
+}
+
 export function createServer(
   emit: (event: ServeEvent) => void,
   configDir = getNoodleConfigDir(),
 ) {
   const systemProxy = takeSystemProxyFromEnv()
   const sends = new Map<number, AbortController>()
+  /** That of the app: an import never uses the proxy of the open collection. */
+  const appProxyPolicy = async () => {
+    const { proxy } = loadConfig(configDir)
+    return resolveProxyPolicy({
+      appProxy: proxy,
+      appCredentials: await loadAppProxyCredentials(proxy),
+      systemProxy,
+    })
+  }
   /** The last body of each request, and where it was saved. */
   const bodies = new Map<string, { bytes: Uint8Array; saved?: string }>()
   const bodyKey = (root: string, id: string) => `${root}\n${id}`
@@ -588,6 +633,10 @@ export function createServer(
       copyError: isText ? undefined : binaryCopyError(response, cancelled),
     }
   }
+  /** The last import that was previewed, for writing it, and what was read for it. */
+  let previewed:
+    | { id: number; source: string; loaded: LoadedSource; plan: ImportPlan }
+    | undefined
   /** Starts its worker at the first script, which takes a slow computer more than 5 seconds. */
   const scripts = createScriptDiagnostics(undefined, 15_000)
 
@@ -1101,6 +1150,140 @@ export function createServer(
       return { path: found.path }
     },
 
+    /**
+     * Reads a file or link and says what importing it would create. Writes
+     * nothing. `cancel` stops a download.
+     */
+    async previewImport(
+      params: {
+        source: string
+        /** The open collection. */
+        dir?: string
+        into: "new" | "current"
+        /** Where the new collection goes; without it, beside the open one. */
+        folder?: string
+        /** Only the target changed, so nothing is read again. */
+        again?: boolean
+      },
+      id: number,
+    ) {
+      const controller = new AbortController()
+      sends.set(id, controller)
+      try {
+        const root = params.dir && (await requireCollectionRoot(params.dir))
+        if (params.into === "current" && !root)
+          throw new Error("Open a collection first")
+        const text = params.source.trim()
+        const source = isImportUrl(text) ? text : fullPath(text)
+        const { signal } = controller
+        const loaded =
+          params.again && previewed?.source === source
+            ? previewed.loaded
+            : await loadImportSource({
+                source,
+                signal,
+                ...(isImportUrl(source) && {
+                  proxyPolicy: await appProxyPolicy(),
+                }),
+              })
+        const folder =
+          params.folder ?? collapseUserPath(root ? dirname(root) : homedir())
+        const plan = await planCollectionImport({
+          values: {
+            source,
+            destination: params.into,
+            parentDir: fullPath(folder),
+          },
+          collectionDir: root || undefined,
+          // Drafts stay in the app, and an import replaces no file of theirs.
+          hasUnsavedChanges: false,
+          pending: { current: false },
+          loaded,
+        })
+        signal.throwIfAborted()
+        const { summary, result, error } = plan!
+        previewed = { id, source, loaded, plan: plan! }
+        return {
+          /** For `writeImport`. */
+          plan: id,
+          name: summary.name,
+          format: summary.format,
+          tree: collectionTree(result.collection.items),
+          environments: result.environments.map(({ name }) => name),
+          warnings: (summary.warnings ?? []).map((warning) => ({
+            path: warning.itemPath,
+            message: warning.message,
+            skipped: isSkippedItem(warning),
+          })),
+          counts: formatImportCounts({
+            ...summary.counts,
+            warnings: 0,
+            skipped: 0,
+          }),
+          folder,
+          /** The folder of a new collection. */
+          creates: basename(summary.path),
+          /** Why it cannot be written there. */
+          error,
+        }
+      } finally {
+        sends.delete(id)
+      }
+    },
+
+    /** Writes what `previewImport` showed. A new collection gets into the list of both apps. */
+    async writeImport({ plan: id }: { plan: number }) {
+      if (previewed?.id !== id)
+        throw new Error("This preview is out of date. Choose the file again.")
+      const { plan } = previewed
+      const { destination } = plan
+      const { path, counts } =
+        destination.kind === "current"
+          ? await withRequestLock(destination.collectionDir, () =>
+              writeImport(plan),
+            )
+          : await writeImport(plan)
+      previewed = undefined
+      if (destination.kind !== "current")
+        await changeConfig(configDir, (config) => ({
+          ...config,
+          collections: [...new Set([...config.collections, path])],
+        })).catch((error) => {
+          throw new Error(
+            `Imported to ${path}, but it could not be added to the list: ${errorMessage(error)}`,
+            { cause: error },
+          )
+        })
+      return { path, counts: formatImportCounts(counts) }
+    },
+
+    /** The name of the file or folder that an export would create. */
+    async exportTarget(params: {
+      dir: string
+      format: ExportFormat
+      folder: string
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      return basename(exportPath(root, params.format, params.folder))
+    },
+
+    async exportCollection(params: {
+      dir: string
+      format: ExportFormat
+      folder: string
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { format, folder } = params
+      const output = exportPath(root, format, folder)
+      const { path } = await runExport({
+        collection: root,
+        format,
+        output,
+        keepExisting: true,
+      })
+      return { path }
+    },
+
     /** Moves a collection in the list by some places, or takes it out; its files stay. */
     async moveCollection({ path, by }: { path: string; by: number | "out" }) {
       await changeConfig(configDir, (config) => {
@@ -1535,7 +1718,9 @@ export function createServer(
       dir: string
       folder: string
       name: string
-      request: Partial<Omit<Request, "id" | "name">>
+      request?: Partial<Omit<Request, "id" | "name">>
+      /** A cURL command, in the place of the fields. */
+      curl?: string
     }) {
       const root = await requireCollectionRoot(params.dir)
       const request: Request = {
@@ -1551,6 +1736,7 @@ export function createServer(
         bodyType: "none",
         body: "",
         ...params.request,
+        ...(params.curl !== undefined && parseCurl(params.curl)),
         id: childPath(params.folder, params.name),
         name: params.name.trim(),
       }

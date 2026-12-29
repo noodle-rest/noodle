@@ -86,13 +86,15 @@ export async function planCollectionImport({
   ...download
 }: {
   values: CollectionImportValues
-  collectionDir: string
+  /** The open one, if there is one. */
+  collectionDir?: string
   hasUnsavedChanges: boolean
   pending: { current: boolean }
   planImport?: ImportPlanner
   proxyPolicy?: ProxyPolicy
   signal?: AbortSignal
   onDownloaded?: () => void
+  loaded?: ImportOptions["loaded"]
 }): Promise<ImportPlan | null> {
   if (values.destination === "current" && hasUnsavedChanges) {
     throw new Error("Save all changes before importing into this collection")
@@ -100,6 +102,7 @@ export async function planCollectionImport({
   const parentDir = expandUserPath(values.parentDir)
   if (
     values.destination === "new" &&
+    collectionDir !== undefined &&
     isInsideCollection(collectionDir, parentDir)
   ) {
     throw new Error("Choose a parent folder outside the current collection")
@@ -113,7 +116,7 @@ export async function planCollectionImport({
       source: expandUserPath(values.source),
       destination:
         values.destination === "current"
-          ? { kind: "current", collectionDir }
+          ? { kind: "current", collectionDir: collectionDir! }
           : { kind: "new", parentDir },
       ...download,
     })

@@ -122,7 +122,7 @@ test("creates in a folder from its menu", async ({ app, page }) => {
   await menu.getByRole("menuitem", { name: "New request here" }).click()
   const form = app.dialog("New request")
   await form.getByLabel("Name").fill("Get admin")
-  await form.getByLabel("URL", { exact: true }).fill("$base_url/admin")
+  await form.getByRole("textbox", { name: "URL" }).fill("$base_url/admin")
   await form.getByRole("button", { name: "Create" }).click()
   await expect(page.getByRole("main", { name: "Get admin" })).toBeVisible()
   expect(await app.read("users/admins/get-admin.yml")).toContain("/admin")

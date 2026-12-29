@@ -75,6 +75,25 @@ export const FILES: Record<string, { type: string; body: string | Buffer }> = {
       file: `data:image/png;base64,${"A".repeat(70_000)}`,
     }),
   },
+  "/openapi.json": {
+    type: "application/json",
+    body: JSON.stringify({
+      openapi: "3.0.3",
+      info: { title: "Pets", version: "1" },
+      paths: {
+        "/pets": {
+          get: { summary: "List pets", tags: ["pets"], responses: {} },
+          post: {
+            summary: "Add a pet",
+            tags: ["pets"],
+            callbacks: { added: {} },
+            responses: {},
+          },
+          trace: { responses: {} },
+        },
+      },
+    }),
+  },
   "/compact.json": { type: "application/json", body: '{"a":1.0,"b":[2]}' },
   "/lines": { type: "application/x-ndjson", body: '1\n{"id":2}\n' },
   "/broken.json": { type: "application/json", body: '{"a":' },

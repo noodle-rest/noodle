@@ -10,5 +10,10 @@
     "strict": true,
     "skipLibCheck": true
   },
-  "include": ["src", "e2e", "playwright.config.ts"]
+  "include": [
+    "src",
+    "e2e",
+    "playwright.config.ts",
+    "../src/converters/postman/types.d.ts"
+  ]
 }

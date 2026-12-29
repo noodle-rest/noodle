@@ -19,6 +19,8 @@ export interface ExportOptions {
   collection: string
   format: string
   output: string
+  /** Fails instead of using a file or directory that exists. */
+  keepExisting?: boolean
 }
 
 export interface ExportResult {
@@ -62,7 +64,16 @@ async function environmentServers(collectionPath: string) {
   )
 }
 
-async function ensureEmptyDirectory(path: string): Promise<void> {
+async function ensureEmptyDirectory(
+  path: string,
+  keepExisting?: boolean,
+): Promise<void> {
+  if (keepExisting) {
+    await mkdir(dirname(path), { recursive: true })
+    // Fails when another export just made it.
+    await mkdir(path)
+    return
+  }
   try {
     const output = await stat(path)
     if (!output.isDirectory()) {
@@ -154,7 +165,7 @@ export async function runExport(options: ExportOptions): Promise<ExportResult> {
     ]
 
     try {
-      await ensureEmptyDirectory(outputPath)
+      await ensureEmptyDirectory(outputPath, options.keepExisting)
       await writeFile(
         files[0]!,
         JSON.stringify(exported.document, null, 2) + "\n",
@@ -192,7 +203,10 @@ export async function runExport(options: ExportOptions): Promise<ExportResult> {
 
   try {
     await mkdir(dirname(outputPath), { recursive: true })
-    await writeFile(outputPath, serializeOpenApiYaml(exported.document), "utf8")
+    await writeFile(outputPath, serializeOpenApiYaml(exported.document), {
+      encoding: "utf8",
+      flag: options.keepExisting ? "wx" : "w",
+    })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     throw new Error(`failed to write export: ${message}`, { cause: error })

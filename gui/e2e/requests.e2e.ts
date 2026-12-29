@@ -127,7 +127,7 @@ test("creates a folder and a request in it", async ({ app, page }) => {
   await page.getByRole("button", { name: "⌘N new", exact: true }).click()
   const form = app.dialog("New request")
   await form.getByLabel("Name").fill("Get order")
-  await form.getByLabel("URL", { exact: true }).fill("$base_url/orders/:id")
+  await form.getByRole("textbox", { name: "URL" }).fill("$base_url/orders/:id")
   await app.choose("Folder", "orders", form)
   await form.getByRole("button", { name: "Create" }).click()
   await expect(form).toBeHidden()

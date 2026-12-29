@@ -35,6 +35,7 @@ import {
   saveFolder,
   saveSettings,
 } from "../filestore"
+import { loadCollection } from "../filestore/load"
 import {
   AUTH_INHERITANCE_VERSION,
   authInheritanceChanges,
@@ -47,6 +48,7 @@ import type {
   Collection,
   CollectionItem,
   Environment,
+  Folder,
   Request,
 } from "../schema"
 import { validateEnvironment } from "../env/save"
@@ -285,6 +287,74 @@ function findConflicts(
   return [...conflicts].sort()
 }
 
+/**
+ * Existing folders without a folder.yml, with requests that would inherit the
+ * auth or headers of the imported one. An existing folder.yml is a file in the way.
+ */
+async function findChangedFolders(
+  root: string,
+  items: CollectionItem[],
+  planned: Set<string>,
+): Promise<string[]> {
+  // Links, and names in another case, can be the same folder.
+  const identity = (path: string) => {
+    const info = statSync(join(root, path), {
+      throwIfNoEntry: false,
+      bigint: true,
+    })
+    return info?.isDirectory() ? `${info.dev}:${info.ino}` : undefined
+  }
+  const foldersOf = (items: CollectionItem[]): Folder[] =>
+    items.flatMap((item) =>
+      item.type === "folder"
+        ? [item.data, ...foldersOf(item.data.children)]
+        : [],
+    )
+  const imported = new Map<string, Folder>()
+  for (const folder of foldersOf(items)) {
+    const id = identity(folder.path)
+    if (id && !existsSync(join(root, folder.path, "folder.yml")))
+      imported.set(id, folder)
+  }
+  if (!imported.size) return []
+  const existing = await loadCollection(root, {
+    tolerant: true,
+    loadScripts: false,
+  })
+  const settings = await loadSettings(root)
+  // The import first upgrades an older collection, which takes "none" out of its folders.
+  const older = (settings.schemaVersion ?? 1) < AUTH_INHERITANCE_VERSION
+  const inherits = (auth?: Auth) => !auth || auth.type === "inherit"
+  const passesAuth = ({ path, overrides }: Folder) =>
+    inherits(imported.get(identity(path) ?? "")?.overrides?.auth) &&
+    (inherits(overrides?.auth) || (older && overrides?.auth?.type === "none"))
+  const changes = (
+    children: CollectionItem[],
+    auth: boolean,
+    headers: boolean,
+  ): boolean =>
+    children.some((item) =>
+      item.type === "folder"
+        ? changes(item.data.children, auth && passesAuth(item.data), headers)
+        : !planned.has(`${item.data.id}.yml`) &&
+          (headers || (auth && inherits(item.data.auth))),
+    )
+  return foldersOf(existing.items)
+    .flatMap((folder) => {
+      const from = imported.get(identity(folder.path) ?? "")
+      if (!from) return []
+      const { auth, headers = {} } = from.overrides ?? {}
+      // Without auth in the collection, "none" changes nothing for them.
+      const newAuth =
+        !inherits(auth) &&
+        (auth!.type !== "none" || (settings.auth?.type ?? "none") !== "none")
+      return changes(folder.children, newAuth, !!Object.keys(headers).length)
+        ? [from.path]
+        : []
+    })
+    .sort()
+}
+
 function validateCollectionId(id: string): void {
   if (
     !id ||
@@ -313,6 +383,13 @@ export interface ImportOptions {
   signal?: AbortSignal
   // The last moment at which aborting the signal still has an effect.
   onDownloaded?: () => void
+  // From loadImportSource, so that another plan for it reads nothing again.
+  loaded?: LoadedSource
+}
+
+export interface LoadedSource {
+  content: string
+  documentUrl?: string
 }
 
 let _importersRegistered = false
@@ -326,9 +403,9 @@ async function globalProxyPolicy(): Promise<ProxyPolicy> {
   })
 }
 
-async function loadSource(
+export async function loadImportSource(
   options: ImportOptions,
-): Promise<{ content: string; documentUrl?: string }> {
+): Promise<LoadedSource> {
   const { source } = options
   if (isImportUrl(source)) {
     const downloaded = await downloadImportSource(
@@ -409,11 +486,11 @@ function summarize(
 }
 
 // Read-only, so a preview and the write that follows it run the same checks.
-function checkTarget(
+async function checkTarget(
   destination: ImportPlan["destination"],
   collDir: string,
   result: ImportResult,
-): Pick<ImportPlan, "conflicts" | "error"> {
+): Promise<Pick<ImportPlan, "conflicts" | "error">> {
   const entry = () => lstatSync(collDir, { throwIfNoEntry: false })
   if (destination.kind === "current") {
     if (!existsSync(collDir) || !statSync(collDir).isDirectory())
@@ -445,14 +522,28 @@ function checkTarget(
     }
   if (destination.kind === "new" && exists)
     return { conflicts: [], error: `import target already exists: ${collDir}` }
+  const { items } = result.collection
+  const paths = importPaths(items, result.environments)
   const conflicts = findConflicts(
     collDir,
-    importPaths(result.collection.items, result.environments),
+    paths,
     destination.kind === "current",
   )
-  return conflicts.length
-    ? { conflicts, error: `import conflicts:\n${conflicts.join("\n")}` }
-    : { conflicts }
+  if (conflicts.length)
+    return { conflicts, error: `import conflicts:\n${conflicts.join("\n")}` }
+  if (!exists) return { conflicts }
+  let folders: string[]
+  try {
+    folders = await findChangedFolders(collDir, items, new Set(paths))
+  } catch (cause) {
+    const error = cause instanceof Error ? cause.message : String(cause)
+    return { conflicts, error }
+  }
+  if (!folders.length) return { conflicts }
+  return {
+    conflicts: folders.map((path) => posix.join(path, "folder.yml")),
+    error: `This would change the auth or headers of requests already in:\n${folders.join("\n")}\nImport into a new collection instead.`,
+  }
 }
 
 // Loads and converts the source and checks the target. Writes nothing.
@@ -469,7 +560,8 @@ export async function planImport(options: ImportOptions): Promise<ImportPlan> {
     _importersRegistered = true
   }
   const { format, outputDir = "./collections" } = options
-  const { content, documentUrl } = await loadSource(options)
+  const { content, documentUrl } =
+    options.loaded ?? (await loadImportSource(options))
 
   let importerType = format
   if (!importerType) {
@@ -543,7 +635,7 @@ export async function planImport(options: ImportOptions): Promise<ImportPlan> {
     }
   }
 
-  const target = checkTarget(destination, collDir, result)
+  const target = await checkTarget(destination, collDir, result)
   const { conflicts } = target
   let { error } = target
   const importedPaths = importPaths(
@@ -598,7 +690,7 @@ export async function writeImport(plan: ImportPlan): Promise<ImportSummary> {
   const collDir = plan.summary.path
   let { result } = plan
   // The target may have changed while the user read the preview.
-  const { error } = checkTarget(destination, collDir, result)
+  const { error } = await checkTarget(destination, collDir, result)
   if (error) throw new Error(error)
   if (intoExisting !== existsSync(collDir))
     throw new Error("the import target changed after the preview; try again")
