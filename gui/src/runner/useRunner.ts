@@ -98,6 +98,12 @@ export function useRunner({
   const count = ids.length && ids.length + items.filter((it) => it.hook).length
   const isReady = ids.length > 0 && (!dataPath || !!checked?.rows)
 
+  /** After a move, what was checked stays checked. */
+  const moved = (follow: (id: string) => string) =>
+    update(({ options }) => ({
+      options: { ...options, chosen: options.chosen?.map(follow) ?? null },
+    }))
+
   /** Two presses come before the next render. */
   const running = useRef(new Set<string>())
   async function start() {
@@ -161,6 +167,7 @@ export function useRunner({
   }
 
   return {
+    moved,
     isOpen,
     /** Opens it as it was, or with the requests of a folder. */
     show: (folder?: string) => {

@@ -17,7 +17,7 @@ export interface OpenFolder extends FolderFile, WithYaml {
   draft: FolderFields
 }
 
-export const folderYaml = yamlDraft<FolderFields, OpenFolder>({
+export const folderYaml = yamlDraft<FolderFields, FolderFile, OpenFolder>({
   kind: "folder",
   saved: ({ folder }) => folder,
   parse: (text, { path }) => parseFolderFields(path, text),
@@ -205,6 +205,58 @@ export function useFolders({
           ]),
         ),
       ),
+    /** The tabs to store after a move; the old paths start on the first tab again. */
+    tabsAfter: (follow: (path: string) => string): Tabs => {
+      const moved = Object.entries(tabs).filter(
+        ([path]) => follow(path) !== path,
+      )
+      return Object.fromEntries([
+        ...moved.map(([path]) => [path, "meta"]),
+        ...moved.map(([path, tab]) => [follow(path), tab]),
+      ])
+    },
+    /** After a move: `follow` gives the new path of a folder. Another collection can be open by now. */
+    moved: (
+      follow: (path: string) => string,
+      changed: { was: string; file: FolderFile }[],
+      isOpen: boolean,
+    ) => {
+      const followKeys = <T>(all: Record<string, T>, prefix = "") =>
+        Object.fromEntries(
+          Object.entries(all).map(([key, value]) => [
+            key.startsWith(prefix)
+              ? prefix + follow(key.slice(prefix.length))
+              : key,
+            value,
+          ]),
+        )
+      // A read of the old path would find nothing.
+      reads.current = {}
+      saves.current++
+      if (isOpen) {
+        setPath((path) => path && follow(path))
+        setTabs((all) => followKeys(all))
+        setRevealed((all) => followKeys(all))
+      }
+      setAll((all) =>
+        Object.fromEntries(
+          Object.entries(followKeys(all, keyOf(""))).map(([key, open]) => {
+            if (!key.startsWith(keyOf(""))) return [key, open]
+            const path = key.slice(keyOf("").length)
+            const change = changed.find(({ file }) => file.folder.path === path)
+            const next = {
+              ...open,
+              folder: { ...open.folder, path },
+              draft: { ...open.draft, path },
+            }
+            return [
+              key,
+              change ? folderYaml.placed(next, change.was, change.file) : next,
+            ]
+          }),
+        ),
+      )
+    },
     /** After the folder was deleted; new ones with these names start on the first tab. */
     forget: (path: string) => {
       // Also those inside that another app deleted before.

@@ -21,7 +21,9 @@ import {
   allRequests,
   ancestors,
   folderPaths,
+  movedPlace,
   parentPath,
+  type Target,
 } from "../requests/tree"
 import { urlPatch } from "../requests/UrlField"
 import { receive, type Sending } from "../response/sending"
@@ -43,7 +45,7 @@ const DEFAULT_TABS: TabPrefs = { requestTab: "headers", responseTab: "body" }
 export const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
 
-export const requestYaml = yamlDraft<Request, Open>({
+export const requestYaml = yamlDraft<Request, OpenRequest, Open>({
   kind: "request",
   saved: ({ request }) => request,
   parse: (text, { id }) => lang.parseRequest(id, text),
@@ -379,8 +381,10 @@ export function useWorkspace(
   }
 
   const waitForRun = "Wait until the run ends, or stop it"
+  const moving = useRef(false)
   async function send() {
-    if (!current || current.sending) return
+    // Until then, it still has its old ID, and so the auth of its old folder.
+    if (!current || current.sending || moving.current) return
     if (runner.running) return setNotice({ text: waitForRun })
     if (current.yaml?.problem)
       return setNotice({
@@ -496,6 +500,97 @@ export function useWorkspace(
     const { path } = await call("createFolder", { dir, parent, name })
     await reload()
     setExpanded((all) => new Set([...all, ...ancestors(path), path]))
+  }
+
+  /**
+   * Moves a request, or a folder with a "/" at the end of its path. Returns how
+   * to find its new place, and that of what is inside.
+   */
+  async function move(from: string, target: Target) {
+    // A held key repeats, and the tree is still the old one.
+    if (moving.current) return
+    const isMoved = (place: string) => movedPlace(place, from, "") !== place
+    const inDir = keyOf("")
+    const isSending = Object.entries(opened).some(
+      ([target, { sending }]) =>
+        sending &&
+        target.startsWith(inDir) &&
+        isMoved(target.slice(inDir.length)),
+    )
+    if (isSending)
+      return setNotice({
+        text: "Wait until the response is here, or cancel it",
+      })
+    moving.current = true
+    try {
+      const {
+        to,
+        warning,
+        requests,
+        folders: changed,
+      } = await call("move", {
+        dir,
+        from,
+        ...target,
+      })
+      saves.current++
+      // Also after a failure, what is open needs its new place.
+      const problem = await reload().then(() => warning, message)
+      const isOpen = latest.current.dir === dir
+      const follow = (place: string) => movedPlace(place, from, to)
+      const followPath = (path: string) => follow(`${path}/`).slice(0, -1)
+      setOpened((all) =>
+        Object.fromEntries(
+          Object.entries(all).map(([target, open]) => {
+            if (!target.startsWith(inDir)) return [target, open]
+            const id = follow(target.slice(inDir.length))
+            const change = requests.find(({ file }) => file.request.id === id)
+            const next = {
+              ...open,
+              request: { ...open.request, id },
+              draft: { ...open.draft, id },
+            }
+            return [
+              keyOf(id),
+              change ? requestYaml.placed(next, change.was, change.file) : next,
+            ]
+          }),
+        ),
+      )
+      folders.moved(followPath, changed, isOpen)
+      runner.moved(follow)
+      if (problem) setNotice({ text: problem, error: true })
+      if (!isOpen) return
+      setSelectedId((id) => id && follow(id))
+      const open = new Set([
+        ...[...expanded].map(followPath),
+        ...ancestors(to.replace(/\/$/, "")),
+      ])
+      setExpanded(open)
+      const movedTabs = Object.entries(tabs).filter(([id]) => isMoved(id))
+      setTabs((all) =>
+        Object.fromEntries(
+          Object.entries(all).map(([id, tabs]) => [follow(id), tabs]),
+        ),
+      )
+      remember({
+        expandedFolders: [...open],
+        ...(lastOpen.current && { lastRequest: follow(lastOpen.current) }),
+        // New ones with the old names start on the first tabs.
+        ...(from !== to && {
+          tabs: Object.fromEntries([
+            ...movedTabs.map(([id]) => [id, DEFAULT_TABS]),
+            ...movedTabs.map(([id, tabs]) => [follow(id), tabs]),
+          ]),
+          folderTabs: folders.tabsAfter(followPath),
+        }),
+      })
+      return follow
+    } catch (error) {
+      setNotice({ text: message(error), error: true })
+    } finally {
+      moving.current = false
+    }
   }
 
   /** The open request goes back to its file. */
@@ -638,6 +733,9 @@ export function useWorkspace(
     create,
     writeImport,
     editRequest,
+    move,
+    /** A save now would look for the old file. */
+    isMoving: () => moving.current,
     discard,
     remove,
     unsaved,

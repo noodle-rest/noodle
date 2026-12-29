@@ -2,7 +2,8 @@ import { ChevronDown, Folder, FolderOpen } from "lucide-react"
 import type { Method } from "../../../src/schema"
 import type { TreeItem } from "../backend/noodle"
 import { shortMethod } from "../components/Palette"
-import { allRequests, folderPaths } from "./tree"
+import { allRequests, folderPaths, placeOf } from "./tree"
+import type { TreeDrag } from "./useTreeDrag"
 
 const UNSAVED = (
   <span
@@ -27,13 +28,18 @@ export function RequestTree({
   /** What a request opened in this session has that its file may not. */
   unsavedOf: (id: string) => { method: Method; dirty: boolean } | undefined
   isFolderDirty: (path: string) => boolean
+  drag: TreeDrag | null
   onSelect: (id: string) => void
   onFolder: (path: string) => void
   onToggle: (path: string) => void
   onMenu: (at: { x: number; y: number }) => void
 }) {
   const { selectedId, folderPath, expanded, unsavedOf, isFolderDirty } = tree
-  const { onSelect, onFolder, onToggle, onMenu } = tree
+  const { onSelect, onFolder, onToggle, onMenu, drag } = tree
+  const dragClass = (item: TreeItem) => {
+    if (drag?.from === placeOf(item)) return "dragged"
+    if (drag?.mark?.place === placeOf(item)) return `drop-${drag.mark.side}`
+  }
   return (
     <ul style={{ "--depth": depth } as React.CSSProperties}>
       {items.map((item) => {
@@ -41,9 +47,10 @@ export function RequestTree({
           const unsaved = unsavedOf(item.id)
           const method = unsaved?.method ?? item.method
           return (
-            <li key={item.id}>
+            <li key={item.id} className={dragClass(item)}>
               <button
                 className="row"
+                data-place={item.id}
                 aria-current={item.id === selectedId}
                 title={`${item.name}\n${item.id}`}
                 onClick={() => onSelect(item.id)}
@@ -66,9 +73,10 @@ export function RequestTree({
         const open = expanded.has(item.path)
         const isCurrent = item.path === folderPath
         return (
-          <li key={item.path}>
+          <li key={item.path} className={dragClass(item)}>
             <button
               className="row folder"
+              data-place={placeOf(item)}
               aria-current={isCurrent}
               aria-expanded={open}
               title={item.name}

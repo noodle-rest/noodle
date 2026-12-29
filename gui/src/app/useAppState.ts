@@ -21,7 +21,7 @@ import { appKeys, keyLabel, type ActionName } from "../keyboard/keys"
 import { enterPane, type Pane } from "../keyboard/navigation"
 import { getVisibleRequestTabs } from "../../../src/ui/requestTabContent"
 import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
-import { allRequests } from "../requests/tree"
+import { allRequests, type Target } from "../requests/tree"
 import {
   REQUEST_TAB_KINDS,
   REQUEST_TABS,
@@ -164,6 +164,31 @@ export function useAppState(initial: Settings) {
   ) => {
     const renamed = await workspace.editRequest(...form)
     setRevealed((all) => ({ ...all, [renamed]: all[key] ?? [] }))
+  }
+  /** Moves a request or folder, whose opened tabs stay, and keeps the focus on its row. */
+  const moveItem = async (from: string, target: Target) => {
+    const follow = await workspace.move(from, target)
+    if (!follow) return
+    const inDir = `${dir}\n`
+    flushSync(() =>
+      setRevealed((all) =>
+        Object.fromEntries(
+          Object.entries(all).map(([key, tabs]) => [
+            key.startsWith(inDir)
+              ? inDir + follow(key.slice(inDir.length))
+              : key,
+            tabs,
+          ]),
+        ),
+      ),
+    )
+    const row = document.querySelector<HTMLElement>(
+      `[data-place="${CSS.escape(follow(from))}"]`,
+    )
+    row?.scrollIntoView({ block: "nearest" })
+    // Its row can be a new one, which lost the focus.
+    if (document.activeElement === document.body || pane === "sidebar")
+      row?.focus()
   }
   const openRequestTab = (tab: RequestTab) => {
     reveal(tab)
@@ -572,13 +597,15 @@ export function useAppState(initial: Settings) {
       ? leave(() => setDialog(dialog))
       : setDialog(dialog)
   const saveOpen = () =>
-    inSettings || inCollection
-      ? preferences.commitAll()
-      : inEditor
-        ? saveOrAsk(environments, setDialog)
-        : folder
-          ? folders.save()
-          : save()
+    workspace.isMoving()
+      ? undefined
+      : inSettings || inCollection
+        ? preferences.commitAll()
+        : inEditor
+          ? saveOrAsk(environments, setDialog)
+          : folder
+            ? folders.save()
+            : save()
   /** Not another one that opened since, to quit for example. */
   const close = () => setDialog((open) => (open === dialog ? null : open))
 
@@ -604,6 +631,7 @@ export function useAppState(initial: Settings) {
   return {
     ...workspace,
     editRequest,
+    moveItem,
     dialog,
     setDialog,
     close,

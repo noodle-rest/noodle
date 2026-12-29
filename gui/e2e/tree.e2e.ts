@@ -1,0 +1,175 @@
+import { join } from "node:path"
+import { stat } from "node:fs/promises"
+import { expect, test, type App } from "./app"
+
+/** Presses a row and moves to another one; `at` is the height in it, from 0 to 1. */
+async function drag(app: App, name: string, over: string, at: number) {
+  const { mouse } = app.page
+  await app.row(name).hover()
+  await mouse.down()
+  const box = (await app.row(over).boundingBox())!
+  await mouse.move(box.x + 60, box.y + box.height * at, { steps: 5 })
+}
+const names = (app: App) => app.page.locator("nav .row .name")
+const request = (name: string) =>
+  `name: ${name}\nmethod: GET\nurl: $base_url/${name}\n`
+
+test("drags requests to another place and into folders", async ({
+  app,
+  page,
+}) => {
+  await app.write("alpha.yml", `# Mine\n${request("Alpha")}`)
+  await app.write("beta.yml", request("Beta"))
+  await page.reload()
+  await expect(names(app)).toHaveText(["users", "Alpha", "Beta", "Ping"])
+  await app.open("Ping")
+  await app.fillUrl("$base_url/draft")
+
+  await drag(app, "Ping", "Beta", 0.2)
+  await expect(page.locator("li.drop-above")).toHaveText(/Beta/)
+  await expect(page.locator(".drag-label")).toHaveText("Ping")
+  await page.mouse.up()
+  await expect(names(app)).toHaveText(["users", "Alpha", "Ping", "Beta"])
+  expect(await app.read("alpha.yml")).toBe(
+    `# Mine\nname: Alpha\nseq: 1\nmethod: GET\nurl: $base_url/Alpha\n`,
+  )
+  // The end of the drag is no click, and the unsaved changes stay.
+  await expect(page.getByRole("main", { name: "Ping" })).toBeVisible()
+  await expect(app.unsaved("Ping")).toBeVisible()
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Ping")).toBeHidden()
+  const saved = await app.read("ping.yml")
+  expect(saved).toContain("seq: 2")
+  expect(saved).toContain("/draft")
+
+  // Escape leaves it where it was, and so does its own place.
+  await drag(app, "Beta", "Alpha", 0.2)
+  await expect(page.locator("li.drop-above")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.locator(".drag-label")).toBeHidden()
+  await page.mouse.up()
+  await drag(app, "Beta", "Ping", 0.8)
+  await expect(page.locator(".drag-label")).toBeVisible()
+  await expect(page.locator("[class*=drop-]")).toHaveCount(0)
+  await page.mouse.up()
+  await expect(names(app)).toHaveText(["users", "Alpha", "Ping", "Beta"])
+
+  // The open request stays open in its new folder, with its draft.
+  await app.fillUrl("$base_url/again")
+  await drag(app, "Ping", "users", 0.5)
+  await expect(page.locator("li.drop-in")).toHaveText(/users/)
+  await page.mouse.up()
+  await expect(names(app)).toHaveText([
+    "users",
+    "List users",
+    "Ping",
+    "Alpha",
+    "Beta",
+  ])
+  await expect(app.url()).toHaveText("$base_url/again")
+  await expect(app.unsaved("Ping")).toBeVisible()
+  await expect(app.row("Ping")).toHaveAttribute("aria-current", "true")
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Ping")).toBeHidden()
+  expect(await app.read("users/ping.yml")).toContain("/again")
+  await expect(stat(join(app.dir, "ping.yml"))).rejects.toThrow()
+  await page.reload()
+  await expect(page.getByRole("main", { name: "Ping" })).toBeVisible()
+})
+
+test("drags folders into others, which open under the pointer", async ({
+  app,
+  page,
+}) => {
+  await app.write("admins/deep/get.yml", request("Get admin"))
+  await app.write("zoo/folder.yml", "meta:\n  name: Zoo\n")
+  await page.reload()
+  await expect(names(app)).toHaveText(["admins", "users", "Zoo", "Ping"])
+  await app.open("users")
+  await page
+    .getByRole("region", { name: "Folder" })
+    .getByRole("button", { name: /^Auth/ })
+    .click()
+
+  // It waits there until the folder opens, and lands in the one inside.
+  await drag(app, "users", "admins", 0.5)
+  await expect(app.row("deep")).toBeVisible()
+  const deep = (await app.row("deep").boundingBox())!
+  await page.mouse.move(deep.x + 60, deep.y + deep.height / 2)
+  await expect(page.locator("li.drop-in > .row")).toHaveText("deep")
+  await page.mouse.up()
+  await expect(names(app)).toHaveText([
+    "admins",
+    "deep",
+    "users",
+    "List users",
+    "Get admin",
+    "Zoo",
+    "Ping",
+  ])
+  // It stays open, on its tab.
+  await expect(page.getByRole("main", { name: "users" })).toBeVisible()
+  await expect(page.getByRole("combobox", { name: "Auth type" })).toBeVisible()
+  await expect
+    .poll(() => app.read(".noodle/ui-state.yml"))
+    .toMatch(/lastRequest: admins\/deep\/users\//)
+
+  // Not into itself, and to the root below the last row.
+  await drag(app, "admins", "deep", 0.5)
+  await expect(page.locator(".drag-label")).toBeVisible()
+  await expect(page.locator("[class*=drop-]")).toHaveCount(0)
+  await page.mouse.up()
+  await app.row("users").hover()
+  await page.mouse.down()
+  const last = (await app.row("Ping").boundingBox())!
+  await page.mouse.move(last.x + 60, last.y + 200, { steps: 5 })
+  await expect(page.locator("li.drop-below > .row")).toHaveText("Zoo")
+  await page.mouse.up()
+  await expect(names(app)).toHaveText([
+    "admins",
+    "deep",
+    "Get admin",
+    "Zoo",
+    "users",
+    "List users",
+    "Ping",
+  ])
+})
+
+test("moves with the keyboard, and says why it cannot", async ({
+  app,
+  page,
+}) => {
+  await app.write("alpha.yml", request("Alpha"))
+  await app.write("users/ping.yml", request("Other"))
+  await page.reload()
+  await app.open("Ping")
+  await page.keyboard.press("Alt+ArrowUp")
+  await expect(names(app)).toHaveText(["users", "Ping", "Alpha"])
+  await expect(app.row("Ping")).toBeFocused()
+  await page.keyboard.press("Alt+ArrowDown")
+  await expect(names(app)).toHaveText(["users", "Alpha", "Ping"])
+
+  await page.keyboard.press("Alt+ArrowRight")
+  await expect(page.getByText('"users/ping" already exists')).toBeVisible()
+  await expect(names(app)).toHaveText(["users", "Alpha", "Ping"])
+
+  await app.open("Alpha")
+  await page.keyboard.press("Alt+ArrowRight")
+  await expect(names(app)).toHaveText([
+    "users",
+    "Alpha",
+    "List users",
+    "Other",
+    "Ping",
+  ])
+  await expect(app.row("Alpha")).toBeFocused()
+  await page.keyboard.press("Alt+ArrowLeft")
+  await expect(names(app)).toHaveText([
+    "users",
+    "List users",
+    "Other",
+    "Alpha",
+    "Ping",
+  ])
+})

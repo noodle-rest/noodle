@@ -224,6 +224,13 @@ export const shiftedDigit = (event: KeyPress): string | null =>
     ? `shift+${event.code.slice(-1)}`
     : null
 
+const KEY_LABELS: Record<string, string> = {
+  return: "↵",
+  up: "↑",
+  down: "↓",
+  left: "←",
+  right: "→",
+}
 const MAC_LABELS: Record<string, string> = { ctrl: "⌘", alt: "⌥", shift: "⇧" }
 
 /** "ctrl+alt+n" as the platform writes it: "⌥⌘N" or "Ctrl+Alt+N". */
@@ -231,7 +238,7 @@ export function keyLabel(binding: string, mac = isMac): string {
   if (mac && binding in CONTROL_ONLY) return CONTROL_ONLY[binding]!
   const parts = binding.split("+")
   const last = parts.pop()!
-  const key = last === "return" ? "↵" : last[0]!.toUpperCase() + last.slice(1)
+  const key = KEY_LABELS[last] ?? last[0]!.toUpperCase() + last.slice(1)
   if (!mac)
     return [
       ...parts.map((part) => part[0]!.toUpperCase() + part.slice(1)),
