@@ -2,6 +2,7 @@ import { Check, type LucideIcon } from "lucide-react"
 import { useLayoutEffect, useRef, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { menuTarget } from "../keyboard/menuKeys"
+import { tabThrough } from "../keyboard/navigation"
 import { useExit } from "./useExit"
 
 export interface MenuItem {
@@ -21,9 +22,6 @@ export interface MenuItem {
   run: () => void
 }
 
-/** What Tab reaches in a dialog. */
-const DIALOG_STOPS =
-  'button:enabled, input:enabled:not([type="hidden"]), .cm-content'
 const EDGE = 8
 
 /** A right-click menu, or the list of a Select. A modal dialog, because releasing the right button closes a popover on macOS. */
@@ -104,16 +102,9 @@ export function Menu({
           // The key goes on from where the menu opened, which has the focus then.
           return queueMicrotask(() => {
             const from = document.activeElement as HTMLElement
-            const stops = [
-              ...(from
-                .closest("dialog")
-                ?.querySelectorAll<HTMLElement>(DIALOG_STOPS) ?? []),
-            ]
             // The app moves the focus only outside dialogs.
-            if (stops.length)
-              return stops
-                .at((stops.indexOf(from) + (shiftKey ? -1 : 1)) % stops.length)!
-                .focus()
+            const dialog = from.closest("dialog")
+            if (dialog) return tabThrough(dialog, shiftKey)
             from.dispatchEvent(
               new KeyboardEvent("keydown", { key, shiftKey, bubbles: true }),
             )

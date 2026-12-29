@@ -30,6 +30,27 @@ const all = (root: ParentNode, selector: string) => [
 /** A hidden pane is inert at once, also while it still moves out of view. */
 const isShown = (element: HTMLElement) =>
   !!element.offsetParent && !element.closest("[inert]")
+/**
+ * Moves the focus to the next control in a dialog, and around at its ends.
+ * Safari's engine itself only stops at texts.
+ */
+export function tabThrough(dialog: HTMLElement, back: boolean) {
+  const stops = all(
+    dialog,
+    'button, input, select, textarea, iframe, .cm-content, [tabindex="0"]',
+  ).filter(
+    (stop) =>
+      isShown(stop) &&
+      // The arrows move between the choices of a group.
+      !stop.matches(':disabled, [tabindex="-1"], [type="radio"]:not(:checked)'),
+  )
+  const at = stops.indexOf(document.activeElement as HTMLElement)
+  const next = stops.at(
+    back ? Math.max(at, 0) - 1 : (at + 1) % (stops.length || 1),
+  )
+  next?.focus()
+  if (next instanceof HTMLInputElement) next.select()
+}
 /** The window of the settings while it is open, which has panes of its own, or the page. */
 const scope = () => document.querySelector(".settings-window[open]") ?? document
 /** The panes in view, in the order of Tab. */

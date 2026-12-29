@@ -1,7 +1,7 @@
 import { X } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { keyLabel } from "../keyboard/keys"
-import { isTyping } from "../keyboard/navigation"
+import { isTyping, tabThrough } from "../keyboard/navigation"
 import { useExit } from "./useExit"
 
 /** Every modal of the app. */
@@ -69,6 +69,12 @@ export function Dialog({
         if (own !== dialog.current || event.altKey) return
         const key = event.key.toLowerCase()
         const withCtrl = event.ctrlKey || event.metaKey
+        // Not when it takes a completion. With single keys for its buttons, Tab
+        // goes straight to what can be read.
+        if (key === "tab" && !keys && !withCtrl && !event.defaultPrevented) {
+          event.preventDefault()
+          return tabThrough(dialog.current!, event.shiftKey)
+        }
         const target = event.target as Element
         // In a text to read, the arrows move its own cursor, and in a list its rows.
         const taken =

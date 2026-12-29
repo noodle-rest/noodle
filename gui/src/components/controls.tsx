@@ -222,7 +222,10 @@ export function Choice<T extends string>({
             type="radio"
             name={id}
             checked={option.id === value}
-            onChange={() => onChange(option.id)}
+            onChange={({ target }) => {
+              target.focus() // Safari's engine does not focus a clicked one.
+              onChange(option.id)
+            }}
           />
           <span className="name">{option.label}</span>
         </label>

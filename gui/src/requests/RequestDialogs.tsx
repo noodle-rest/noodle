@@ -48,7 +48,6 @@ function NewRequestFields({ variables }: { variables?: string[] }) {
             placeholder="curl https://api.example.com"
             spellCheck={false}
             required
-            autoFocus
             value={curl}
             onChange={({ target }) => setCurl(target.value)}
           />

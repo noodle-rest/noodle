@@ -116,8 +116,33 @@ test("creates a request from a cURL command", async ({ app, page }) => {
   await page.keyboard.press("Meta+n")
   const dialog = app.dialog("New request")
   await page.keyboard.type("Add a pet")
-  await dialog.getByText("cURL", { exact: true }).click()
+  // The arrows switch back and forth, and the focus stays on the switch.
+  await page.keyboard.press("Shift+Tab")
+  const from = (name: string) =>
+    dialog.getByRole("radio", { name, exact: true })
+  await expect(from("URL")).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await expect(from("cURL")).toBeFocused()
+  await page.keyboard.press("ArrowLeft")
+  await expect(from("URL")).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("Tab")
+  await expect(dialog.getByLabel("Name")).toBeFocused()
+  await page.keyboard.press("Tab")
   await expect(dialog.getByRole("textbox", { name: "cURL" })).toBeFocused()
+  // Every control is a stop, and the last one leads to the first.
+  await page.keyboard.press("Tab")
+  await expect(dialog.getByLabel("Folder")).toBeFocused()
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Tab")
+  await expect(dialog.getByRole("button", { name: "Create" })).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(from("cURL")).toBeFocused()
+  // Also after a click.
+  await dialog.getByText("URL", { exact: true }).first().click()
+  await page.keyboard.press("ArrowRight")
+  await expect(from("cURL")).toBeFocused()
+  await dialog.getByRole("textbox", { name: "cURL" }).click()
   await page.keyboard.insertText("wget x")
   await page.keyboard.press("Meta+s")
   await expect(dialog.getByRole("alert")).toBeVisible()
@@ -129,6 +154,35 @@ test("creates a request from a cURL command", async ({ app, page }) => {
   await expect(page.getByRole("main", { name: "Add a pet" })).toBeVisible()
   await expect(app.url()).toHaveText(`${app.api}/pets`)
   expect(await app.read("add-a-pet.yml")).toContain("method: POST")
+})
+
+test("goes through a new request with Tab", async ({ app, page }) => {
+  await page.keyboard.press("Meta+n")
+  const dialog = app.dialog("New request")
+  const stops = [
+    dialog.getByLabel("Name"),
+    dialog.getByLabel("Method"),
+    dialog.getByRole("textbox", { name: "URL" }),
+    dialog.getByLabel("Folder"),
+    dialog.getByRole("button", { name: "Cancel" }),
+    dialog.getByRole("button", { name: "Create" }),
+    dialog.getByRole("radio", { name: "URL", exact: true }),
+  ]
+  for (const stop of stops) {
+    await expect(stop).toBeFocused()
+    await page.keyboard.press("Tab")
+  }
+  await expect(stops[0]!).toBeFocused()
+  // Back, and on from the open list of methods.
+  for (const stop of stops.toReversed()) {
+    await page.keyboard.press("Shift+Tab")
+    await expect(stop).toBeFocused()
+  }
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("option", { name: "POST" })).toBeVisible()
+  await page.keyboard.press("Tab")
+  await expect(stops[2]!).toBeFocused()
 })
 
 test("exports the collection from its settings", async ({ app, page }) => {
