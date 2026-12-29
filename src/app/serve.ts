@@ -1,6 +1,14 @@
 import { createHash, randomUUID } from "node:crypto"
 import { existsSync, readFileSync, lstatSync } from "node:fs"
-import { access, readFile, realpath, rm } from "node:fs/promises"
+import {
+  access,
+  chmod,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+} from "node:fs/promises"
 import { homedir } from "node:os"
 import {
   basename,
@@ -25,6 +33,7 @@ import { formatImportCounts, isSkippedItem } from "../converters"
 import { parseCurl } from "../converters/curl/parse"
 import { slugify } from "../converters/shared"
 import type { CollectionHooks, RunStage } from "../collectionHooks"
+import { placesFor, withSeq } from "../collectionOrder"
 import type { CollectionCookieJar } from "../cookies"
 import { env } from "../env"
 import {
@@ -100,6 +109,7 @@ import {
   type SecretMutation,
 } from "../secrets"
 import type {
+  Collection,
   CollectionItem,
   ClientCertificateProfile,
   CollectionSettings,
@@ -108,6 +118,7 @@ import type {
   NetworkEvent,
   Request,
   Response,
+  ScriptFields,
   SecretStatus,
   SseEvent,
   TimelineBodyRef,
@@ -117,7 +128,7 @@ import { validateScriptSyntax, type ScriptPhase } from "../preRequestScript"
 import { createScriptSourceResolver } from "../scriptSourceResolver"
 import { effectiveRequestTags } from "../tags"
 import { buildTimelineEntry } from "../timelineEntry"
-import { isValidTlsHost } from "../tls"
+import { isValidTlsHost, resolveTlsPath } from "../tls"
 import { getExportTargetPath, type ExportFormat } from "../ui/collectionExport"
 import { planCollectionImport } from "../ui/collectionImport"
 import { formatCodeFields } from "../ui/editor/codeFormatting"
@@ -575,6 +586,9 @@ async function assertNotHook(root: string, id: string) {
       )
 }
 
+const parentOf = (path: string) =>
+  path.slice(0, Math.max(0, path.lastIndexOf("/")))
+
 function childPath(parent: string, name: string): string {
   const base = slugify(name)
   if (!base) throw new Error("Enter a name with letters or numbers")
@@ -583,11 +597,100 @@ function childPath(parent: string, name: string): string {
   return path
 }
 
-async function saveNew(root: string, request: Request) {
-  await saveRequest(root, request, { overwrite: false }).catch((error) => {
-    if (error.cause?.code !== "EEXIST") throw error
-    throw new Error(`"${request.id}" already exists`, { cause: error })
-  })
+async function saveNew(root: string, request: Request, text?: string) {
+  await saveRequest(root, request, { overwrite: false, text }).catch(
+    (error) => {
+      if (error.cause?.code !== "EEXIST") throw error
+      throw new Error(`"${request.id}" already exists`, { cause: error })
+    },
+  )
+}
+
+/** Its ID, or the path of a folder with a "/" at the end. */
+const placeOf = (item: CollectionItem) =>
+  item.type === "request" ? item.data.id : `${item.data.path}/`
+
+function itemsIn(items: CollectionItem[], path: string): CollectionItem[] {
+  if (!path) return items
+  for (const item of items)
+    if (item.type === "folder" && `${path}/`.startsWith(placeOf(item)))
+      return item.data.path === path
+        ? item.data.children
+        : itemsIn(item.data.children, path)
+  throw new Error(`The folder "${path}" is no longer there`)
+}
+
+/** Refuses to move a file that something uses by its path: a script, or a certificate of the settings. */
+async function assertUnusedFiles(
+  root: string,
+  { items, name, scripts, tests }: Collection,
+  folder: string,
+) {
+  const { tls } = await loadSettings(root)
+  for (const file of [
+    tls?.caBundle,
+    ...(tls?.clientCertificates ?? []).flatMap((it) => [
+      it.certFile,
+      it.keyFile,
+    ]),
+  ])
+    if (file && resolveTlsPath(file, root).startsWith(join(root, folder)))
+      throw new Error(
+        `The settings of the collection use ${file}, which would move too. Change its path first.`,
+      )
+  const visit = (owner: string, { scripts, tests }: ScriptFields) => {
+    for (const source of [scripts?.pre, scripts?.post, tests])
+      if (
+        source &&
+        isExternalScriptSource(source) &&
+        source.startsWith(`./${folder}`)
+      )
+        throw new Error(
+          `${owner} runs the script ${source}, which would move too. Change its path first.`,
+        )
+  }
+  const visitAll = (items: CollectionItem[]) => {
+    for (const { type, data } of items) {
+      visit(`"${data.name}"`, data)
+      if (type === "folder") visitAll(data.children)
+    }
+  }
+  visit(`The collection ${name}`, { scripts, tests } as ScriptFields)
+  visitAll(items)
+}
+
+/** Writes only the `seq` of a request or folder, and keeps its comments when it can. */
+async function savePlace(root: string, place: string, seq?: number) {
+  const same = (one: unknown, other: unknown) =>
+    JSON.stringify(one) === JSON.stringify(other)
+  const keeps = (check: () => boolean) => {
+    try {
+      return check()
+    } catch {
+      return false
+    }
+  }
+  if (!place.endsWith("/")) {
+    const { version: was, ...open } = await readRequest(root, place)
+    const request = { ...open.request, seq }
+    const text = withSeq("request", open.text, seq)
+    await saveRequest(root, request, {
+      text: keeps(() => same(lang.parseRequest(place, text), request))
+        ? text
+        : undefined,
+    })
+    return was
+  }
+  const path = place.slice(0, -1)
+  const { version: was, ...open } = await readFolder(root, path)
+  const folder = { ...open.folder, seq }
+  const text = withSeq("folder", open.text, seq)
+  await saveFolder(
+    root,
+    folderOf(folder),
+    keeps(() => same(parseFolderFields(path, text), folder)) ? text : undefined,
+  )
+  return was
 }
 
 async function assertNewEnvironment(dir: string, name: string) {
@@ -664,6 +767,14 @@ export function createServer(
     if (!body)
       throw new Error("The response is no longer here. Send the request again.")
     return body
+  }
+
+  /** After a request moved: its last body and its history follow it. */
+  async function followMove(root: string, id: string, newId: string) {
+    const body = bodies.get(bodyKey(root, id))
+    bodies.delete(bodyKey(root, id))
+    if (body) bodies.set(bodyKey(root, newId), body)
+    await moveTimeline(root, id, newId)
   }
 
   /** Keeps the bytes of a body, and says what can be done with them. */
@@ -1984,14 +2095,15 @@ export function createServer(
       return withRequestLock(root, async () => {
         await assertUnchanged(root, id, params.version)
         const { request } = await readRequest(root, id)
-        const slash = id.lastIndexOf("/")
-        const { folder = slash < 0 ? "" : id.slice(0, slash) } = params
+        const { folder = parentOf(id) } = params
         const newId = childPath(folder, params.name)
         const renamed = {
           ...request,
           ...params.request,
           id: newId,
           name: params.name.trim(),
+          // Its place was among the requests of the other folder.
+          seq: folder === parentOf(id) ? request.seq : undefined,
         }
         lang.parseRequest(newId, lang.serializeRequest(renamed))
         if (newId === id) {
@@ -2001,13 +2113,110 @@ export function createServer(
         await assertNotHook(root, id)
         await saveNew(root, renamed)
         await deleteRequest(root, id)
-        const body = bodies.get(bodyKey(root, id))
-        bodies.delete(bodyKey(root, id))
-        if (body) bodies.set(bodyKey(root, newId), body)
-        return moveTimeline(root, id, newId).then(
+        return followMove(root, id, newId).then(
           () => ({ id: newId }),
           () => ({ id: newId, warning: "Its history could not be moved" }),
         )
+      })
+    },
+
+    /**
+     * Moves a request, or a folder with everything inside, to another place in
+     * its folder or to another folder. A "/" ends the path of a folder.
+     */
+    async move(params: {
+      dir: string
+      from: string
+      /** The folder where it goes; empty for the root. */
+      parent: string
+      /** The neighbor that comes next, null for the last place, or else its place by name. */
+      before?: string | null
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { from, parent, before } = params
+      const isFolder = from.endsWith("/")
+      const path = isFolder ? from.slice(0, -1) : from
+      validateId(path)
+      if (isFolder && `${parent}/`.startsWith(from))
+        throw new Error("A folder cannot move into itself")
+      const newPath = `${parent && `${parent}/`}${path.slice(path.lastIndexOf("/") + 1)}`
+      validateId(newPath)
+      const to = isFolder ? `${newPath}/` : newPath
+      return withRequestLock(root, async () => {
+        const collection = await filestore.loadCollection(root)
+        const { items } = collection
+        const moved = itemsIn(items, parentOf(path)).find(
+          (item) => placeOf(item) === from,
+        )
+        if (!moved) throw new Error(`"${path}" is no longer there`)
+        const order = itemsIn(items, parent).filter(
+          (item) => item.type === moved.type && item !== moved,
+        )
+        const next = before
+          ? order.findIndex((item) => placeOf(item) === before)
+          : order.length
+        if (next < 0) throw new Error(`"${before}" is no longer there`)
+        if (to !== from) {
+          await assertNotHook(root, from)
+          if (isFolder) await assertUnusedFiles(root, collection, from)
+          if (await exists(join(root, isFolder ? newPath : `${newPath}.yml`)))
+            throw new Error(`"${newPath}" already exists`)
+        }
+
+        let warning: string | undefined
+        if (to !== from) {
+          const ids = isFolder
+            ? [...effectiveRequestTags([moved]).keys()]
+            : [from]
+          if (isFolder) await rename(join(root, path), join(root, newPath))
+          else {
+            const { request, text } = await readRequest(root, from)
+            await saveNew(root, { ...request, id: to }, text)
+            // Only its owner may read a file with a password.
+            const { mode } = await stat(requestPath(root, from))
+            await chmod(requestPath(root, to), mode)
+            await deleteRequest(root, from)
+          }
+          for (const id of ids)
+            await followMove(root, id, to + id.slice(from.length)).catch(() => {
+              warning = "Moved, but not all of its history"
+            })
+        }
+
+        order.splice(next, 0, moved)
+        const seqs =
+          before === undefined
+            ? order.map((item) => (item === moved ? undefined : item.data.seq))
+            : placesFor(
+                order.map((item) => ({
+                  // Its old place says nothing about the new one.
+                  seq: item === moved ? undefined : item.data.seq,
+                  name:
+                    item.type === "folder"
+                      ? item.data.name
+                      : `${basename(item.data.id)}.yml`,
+                })),
+              )
+        /** The files with another `seq`, and the version that each had before. */
+        const requests: { was: string; file: OpenRequest }[] = []
+        const folders: { was: string; file: FolderFile }[] = []
+        try {
+          for (const [index, item] of order.entries()) {
+            if (item.data.seq === seqs[index]) continue
+            const place = item === moved ? to : placeOf(item)
+            const was = await savePlace(root, place, seqs[index])
+            if (isFolder)
+              folders.push({
+                was,
+                file: await readFolder(root, place.slice(0, -1)),
+              })
+            else requests.push({ was, file: await readRequest(root, place) })
+          }
+        } catch (error) {
+          // The app still has to know what changed until here.
+          warning = `The order could not be saved: ${plainMessage(error)}`
+        }
+        return { to, warning, requests, folders }
       })
     },
 

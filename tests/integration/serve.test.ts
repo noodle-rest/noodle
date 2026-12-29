@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { existsSync } from "node:fs"
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readdir,
   readFile,
   rm,
+  stat,
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -16,6 +18,7 @@ import type {
   ServeEvent,
   ServeMethods,
 } from "../../src/app/serve"
+import type { CollectionTreeItem } from "../../src/app/services"
 import type { Request } from "../../src/schema"
 
 let home: string
@@ -1004,6 +1007,148 @@ describe("noodle serve", () => {
     await call("removeFolder", { dir, path })
     expect(existsSync(join(dir, path))).toBe(false)
     expect(existsSync(requestFile("ping"))).toBe(true)
+  })
+
+  const ids = async () => {
+    const list = (items: CollectionTreeItem[]): string[] =>
+      items.flatMap((item) =>
+        item.type === "request"
+          ? [item.id]
+          : [`${item.path}/`, ...list(item.children)],
+      )
+    return list((await call("open", { dir })).tree)
+  }
+  const add = async (id: string, text = "") => {
+    await mkdir(join(requestFile(id), ".."), { recursive: true })
+    await writeFile(
+      requestFile(id),
+      `# About ${id}\nname: ${id}\nmethod: GET\nurl: /${id}\n${text}`,
+    )
+  }
+
+  it("puts requests and folders in another order", async () => {
+    for (const id of ["a/one", "a/three", "a/two", "b/x", "c/x"]) await add(id)
+    const inside = async () =>
+      (await ids()).filter((id) => /^a\/./.test(id)).join(" ")
+    const { version } = await call("get", { dir, id: "a/one" })
+    const { requests } = await call("move", {
+      dir,
+      from: "a/three",
+      parent: "a",
+      before: null,
+    })
+    expect(await inside()).toBe("a/one a/two a/three")
+    // Only what comes before it needs a place, and keeps its comments.
+    expect(requests.map(({ file }) => file.request.id)).toEqual([
+      "a/one",
+      "a/two",
+    ])
+    expect(requests[0]!.was).toBe(version)
+    expect(await readFile(requestFile("a/one"), "utf8")).toBe(
+      "# About a/one\nname: a/one\nseq: 1\nmethod: GET\nurl: /a/one\n",
+    )
+    expect(await readFile(requestFile("a/three"), "utf8")).not.toContain("seq")
+
+    await call("move", { dir, from: "a/three", parent: "a", before: "a/one" })
+    expect(await inside()).toBe("a/three a/one a/two")
+    // Without a neighbor, it goes back to its place by name.
+    await call("move", { dir, from: "a/three", parent: "a" })
+    expect(await inside()).toBe("a/one a/two a/three")
+
+    // One with a layout of its own is written again.
+    await writeFile(join(dir, "b/folder.yml"), "meta: { name: B }\n")
+    await writeFile(join(dir, "c/folder.yml"), "# Mine\nmeta:\n  name: C\n")
+    await call("move", { dir, from: "c/", parent: "", before: "a/" })
+    await call("move", { dir, from: "b/", parent: "", before: "a/" })
+    expect((await ids()).filter((id) => /^.\/$/.test(id))).toEqual([
+      "c/",
+      "b/",
+      "a/",
+    ])
+    expect(await readFile(join(dir, "c/folder.yml"), "utf8")).toBe(
+      "# Mine\nmeta:\n  name: C\n  seq: 1\n",
+    )
+    await expect(
+      call("move", { dir, from: "c/", parent: "", before: "gone/" }),
+    ).rejects.toThrow('"gone/" is no longer there')
+  })
+
+  it("moves requests and folders with their history", async () => {
+    await add("a/one", "seq: 7\n")
+    await add("a/deep/two")
+    await writeFile(join(dir, "a/deep/notes.txt"), "Mine")
+    const { request } = await call("get", { dir, id: "a/deep/two" })
+    await call("send", { dir, request: { ...request, url: `${http.url}ok` } })
+    expect(await call("timeline", { dir, id: "a/deep/two" })).toHaveLength(1)
+
+    expect(
+      await call("move", { dir, from: "a/deep/", parent: "users" }),
+    ).toMatchObject({ to: "users/deep/", requests: [], folders: [] })
+    expect(await readFile(join(dir, "users/deep/notes.txt"), "utf8")).toBe(
+      "Mine",
+    )
+    expect(existsSync(join(dir, "a/deep"))).toBe(false)
+    expect(await call("timeline", { dir, id: "users/deep/two" })).toHaveLength(
+      1,
+    )
+
+    await chmod(requestFile("users/deep/two"), 0o600)
+    await call("move", { dir, from: "users/deep/two", parent: "" })
+    if (process.platform !== "win32")
+      expect((await stat(requestFile("two"))).mode & 0o777).toBe(0o600)
+    expect(await call("timeline", { dir, id: "two" })).toHaveLength(1)
+    expect(await readFile(requestFile("two"), "utf8")).toStartWith("# About")
+    // Its place was in the other folder.
+    await call("move", { dir, from: "a/one", parent: "users" })
+    expect(await readFile(requestFile("users/one"), "utf8")).not.toContain(
+      "seq",
+    )
+  })
+
+  it.skipIf(process.platform === "win32")(
+    "says which places it saved before a failure",
+    async () => {
+      for (const id of ["a/one", "a/three", "a/two"]) await add(id)
+      await chmod(requestFile("a/two"), 0o444)
+      const { requests, warning } = await call("move", {
+        dir,
+        from: "a/one",
+        parent: "a",
+        before: null,
+      })
+      expect(warning).toStartWith("The order could not be saved")
+      expect(requests.map(({ file }) => file.request.id)).toEqual(["a/three"])
+    },
+  )
+
+  it("refuses moves that would break or replace something", async () => {
+    await add("a/ping", "scripts:\n  pre: ./a/lib/pre.js\n")
+    await add("ping")
+    await add("b/a/x")
+    const move = (from: string, parent: string) =>
+      call("move", { dir, from, parent })
+    await expect(move("a/ping", "")).rejects.toThrow('"ping" already exists')
+    await expect(move("b/a/", "")).rejects.toThrow('"a" already exists')
+    await expect(move("b/", "b/a")).rejects.toThrow("into itself")
+    await expect(move("b/", "gone")).rejects.toThrow("no longer there")
+    await expect(move("a/", "b")).rejects.toThrow("./a/lib/pre.js")
+    await expect(move("../b/", "")).rejects.toThrow()
+    await expect(move("ping", "../..")).rejects.toThrow()
+    await writeFile(
+      join(dir, "settings.yml"),
+      "schema_version: 2\ntls:\n  ca_bundle: ./b/ca.pem\n",
+    )
+    await expect(move("b/", "users")).rejects.toThrow("./b/ca.pem")
+    await writeFile(join(dir, "settings.yml"), "schema_version: 2\n")
+    await call("changeCollection", {
+      dir,
+      change: { hooks: { setup: "b/a/x" } },
+    })
+    await expect(move("b/", "a")).rejects.toThrow("setup hook")
+    await expect(move("b/a/x", "")).rejects.toThrow("setup hook")
+    expect(await ids()).toEqual(
+      expect.arrayContaining(["a/ping", "ping", "b/a/x"]),
+    )
   })
 
   it("remembers the tabs of folders like the terminal app", async () => {
