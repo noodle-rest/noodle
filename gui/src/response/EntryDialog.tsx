@@ -13,6 +13,7 @@ import {
 } from "../../../src/ui/timeline/formatTimeline"
 import { call } from "../backend/noodle"
 import { Dialog } from "../components/Dialog"
+import { ErrorMessage, Message } from "../components/Message"
 import { shortMethod } from "../components/Palette"
 import { Tabs } from "../components/Tabs"
 import { useCopied } from "../components/useCopied"
@@ -176,7 +177,7 @@ export function EntryDialog({
     setTab(TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length]!)
 
   const body = saved.error ? (
-    <p className="error">{saved.error}</p>
+    <ErrorMessage text={saved.error} />
   ) : tab === "Request" && requestBodyNotSaved(request) ? (
     <p className="empty">The request body was not saved.</p>
   ) : tab === "Response" && response?.bodyKind === "binary" ? (
@@ -184,7 +185,7 @@ export function EntryDialog({
   ) : text ? (
     <>
       {source?.bodyTruncated && (
-        <p className="warning">This body was cut off when it was saved.</p>
+        <Message warning title="This body was cut off when it was saved" />
       )}
       {view.list ? (
         <StreamList

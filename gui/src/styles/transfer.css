@@ -58,8 +58,8 @@ dialog .form-row .choice label {
 .import footer > small {
   flex: 1;
 }
-.import form > .error {
-  padding: 6px 20px;
+.import form > .callout {
+  margin: 0 20px 14px;
 }
 /* Only the button that closes it, at the top. */
 .import.start footer {
@@ -159,10 +159,6 @@ dialog .form-row .choice label {
 }
 .halves .form-row {
   grid-template-columns: 62px minmax(0, 1fr);
-}
-.halves .error {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
 }
 .halves > .scroll {
   padding: 4px 12px 14px;

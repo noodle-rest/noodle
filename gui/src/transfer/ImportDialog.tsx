@@ -24,6 +24,7 @@ import {
 } from "../backend/noodle"
 import { Choice } from "../components/controls"
 import { Dialog } from "../components/Dialog"
+import { ErrorMessage } from "../components/Message"
 import { shortMethod } from "../components/Palette"
 import { PathInput } from "../editor/PathInput"
 import { importRows, type ImportRow } from "./importRows"
@@ -292,11 +293,7 @@ export function ImportDialog({
                 (folder) => setTarget((all) => ({ ...all, folder })),
                 `Creates ${preview.creates}`,
               )}
-            {problem && (
-              <p className="error" role="alert">
-                {problem}
-              </p>
-            )}
+            {problem && <ErrorMessage text={problem} />}
           </div>
           <div className="scroll" tabIndex={0} aria-label="What is imported">
             <Rows rows={rows} />

@@ -4,6 +4,7 @@ import { HASH_COMMENT_TARGETS } from "../../../src/ui/overlays/codeKeywords"
 import { CodeEditor } from "../editor/CodeEditor"
 import { Select } from "../components/controls"
 import { Dialog } from "../components/Dialog"
+import { ErrorMessage } from "../components/Message"
 import { useCopied } from "../components/useCopied"
 import { call } from "../backend/noodle"
 
@@ -137,9 +138,9 @@ export function CodeGenerator({
         )}
       </div>
       {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
+        <div className="failed">
+          <ErrorMessage text={error} />
+        </div>
       ) : (
         <CodeEditor
           label="Generated code"
