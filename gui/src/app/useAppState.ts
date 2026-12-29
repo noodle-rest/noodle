@@ -333,6 +333,9 @@ export function useAppState(initial: Settings) {
     void action.catch((error) =>
       setNotice({ text: message(error), error: true }),
     )
+  /** The open collection, or the folder of the settings. */
+  const openInEditor = (folder: { dir?: string }) =>
+    report(call("openInEditor", folder))
   const copyBody = async () => {
     if (!response) return
     // Like in the terminal app, a filtered text copies what it shows.
@@ -695,6 +698,7 @@ export function useAppState(initial: Settings) {
     closeEditor,
     openCollection,
     openJar,
+    openInEditor,
     openRunner,
     inResult,
     closeResult,

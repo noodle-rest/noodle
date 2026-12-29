@@ -378,6 +378,10 @@ describe("noodle serve", () => {
       )
   })
 
+  it("opens no other folder than a collection in the editor", async () => {
+    await expect(call("openInEditor", { dir: home })).rejects.toThrow()
+  })
+
   it("sends the changed keys of keybinds.yml", async () => {
     const config = join(home, ".config", "noodle")
     expect(await call("settings")).toMatchObject({ keybinds: {} })

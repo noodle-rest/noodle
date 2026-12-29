@@ -40,6 +40,7 @@ export function appPickers(app: AppState) {
     preferences,
     openCollection,
     openJar,
+    openInEditor,
     openEditor,
     closeEditor,
     leave,
@@ -336,6 +337,10 @@ export function appPickers(app: AppState) {
                 shortcut: keyFor("cookie_jar_open"),
                 run: openJar,
               },
+              {
+                label: "Open collection in editor",
+                run: () => openInEditor({ dir }),
+              },
             ]
           : []),
         {
@@ -348,6 +353,10 @@ export function appPickers(app: AppState) {
           label: "Settings",
           shortcut: keyFor("settings_open"),
           run: () => preferences.open(),
+        },
+        {
+          label: "Open settings in editor",
+          run: () => openInEditor({}),
         },
         {
           label: "Change theme",

@@ -3,6 +3,7 @@ import { existsSync, readFileSync, lstatSync } from "node:fs"
 import {
   access,
   chmod,
+  mkdir,
   readFile,
   realpath,
   rename,
@@ -76,7 +77,11 @@ import { folderOf, parseFolderFields, type FolderFields } from "../folderFields"
 import { loadIterationData, runResultKey } from "../iterationData"
 import { lang } from "../lang"
 import { isExternalScriptSource } from "../lang/scriptSource"
-import { detectExternalEditors, resolveExternalEditor } from "../externalEditor"
+import {
+  detectExternalEditors,
+  launchExternalEditor,
+  resolveExternalEditor,
+} from "../externalEditor"
 import { isImportUrl } from "../importSource"
 import { createLiveBody, livePublishMs } from "../liveBody"
 import { resolveProxyPolicy, takeSystemProxyFromEnv } from "../proxy"
@@ -2474,6 +2479,19 @@ export function createServer(
     async openLink({ name }: { name: LinkName }) {
       if (!Object.hasOwn(LINKS, name)) throw new Error(`Unknown link: ${name}`)
       await openSystemBrowser(LINKS[name])
+    },
+
+    /** Opens a collection, or without one the folder of the settings, in the external editor. */
+    async openInEditor({ dir }: { dir?: string }) {
+      const folder = dir ? await requireCollectionRoot(dir) : configDir
+      const { external_editor } = loadConfig(configDir)
+      const editor = resolveExternalEditor(
+        external_editor,
+        detectExternalEditors(),
+      )
+      if (!editor) throw new Error("No supported external editor found")
+      if (!dir) await mkdir(folder, { recursive: true })
+      await launchExternalEditor(editor, folder)
     },
 
     async cancel({ id }: { id: number }) {

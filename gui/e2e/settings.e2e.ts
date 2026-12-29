@@ -552,7 +552,7 @@ test("shows the version and opens the links of About", async ({
   const link = (name: string) =>
     pane(app, "About").getByRole("button", { name, exact: true })
   await link("Docs").click()
-  await expect.poll(address).toBe("https://noodlerest.dev/docs/")
+  await expect.poll(address).toMatch(/ https:\/\/noodlerest\.dev\/docs\/$/)
 
   await rows.last().focus()
   await page.keyboard.press("Tab")
@@ -565,5 +565,34 @@ test("shows the version and opens the links of About", async ({
   await page.keyboard.press("Enter")
   await expect
     .poll(address)
-    .toBe("https://github.com/noodle-rest/noodle/releases")
+    .toMatch(/ https:\/\/github\.com\/noodle-rest\/noodle\/releases$/)
+})
+
+test("opens the folders in the chosen external editor", async ({
+  app,
+  page,
+}) => {
+  const home = process.env.NOODLE_E2E_HOME!
+  const opened = () =>
+    readFile(join(home, "opened.txt"), "utf8").catch(() => "")
+  const run = async (command: string) => {
+    await page.keyboard.press("Meta+p")
+    await page.getByRole("combobox", { name: "Search commands" }).fill(command)
+    await page.keyboard.press("Enter")
+  }
+  const choose = async (editor: string) => {
+    await openPage(app, "Behavior")
+    const list = page.getByRole("combobox", { name: "External editor" })
+    await list.click()
+    await page.getByRole("option", { name: editor }).click()
+    await expect(list).toContainText(editor)
+    await page.keyboard.press("F4")
+    await expect(appWindow(app)).toHaveCount(0)
+  }
+  await choose("Visual Studio Code")
+  await run("Open collection in editor")
+  await expect.poll(opened).toBe(`code ${app.dir}`)
+  await choose("Zed")
+  await run("Open settings in editor")
+  await expect.poll(opened).toBe(`zed ${join(home, ".config/noodle")}`)
 })

@@ -230,7 +230,7 @@ function Behavior({ app }: { app: AppState }) {
       </Setting>
       <Setting
         label="External editor"
-        help="Opens the folders of collections and settings from the terminal app"
+        help="Opens the folders of collections and settings from the command palette"
       >
         {(props) => (
           <Select
