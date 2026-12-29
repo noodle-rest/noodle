@@ -166,6 +166,18 @@ function filterParts(filter: string, known: string[]) {
   return parts
 }
 
+/** Where the whole tags of the filter are, with their `#`. */
+export function tagPlaces(filter: string, known: string[]) {
+  let end = 0
+  return filterParts(filter, known).flatMap((part) => {
+    const start = filter.indexOf(part, end)
+    end = start + part.length
+    return part.startsWith("#") && known.includes(part.slice(1))
+      ? [{ start, end }]
+      : []
+  })
+}
+
 /** The tags in the filter, as they are written. */
 export const filterTags = (filter: string, known: string[]) =>
   known.filter((tag) => filterParts(filter, known).includes(`#${tag}`))

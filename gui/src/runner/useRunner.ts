@@ -10,7 +10,7 @@ import {
   type RunRow,
 } from "./runner"
 
-export const RUNNER_TABS = ["Requests", "Options", "Results"] as const
+export const RUNNER_TABS = ["Requests", "Results", "Options"] as const
 export type RunnerTab = (typeof RUNNER_TABS)[number]
 
 /** The runner of one collection, which stays until the window closes. */

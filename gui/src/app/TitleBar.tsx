@@ -83,10 +83,7 @@ export function TitleBar({ app }: { app: AppState }) {
             className="outline keyed"
             aria-label="Runner"
             aria-pressed={inRunner}
-            title={withKey(
-              progress ? "Show the run" : "Run the collection",
-              "runner_open",
-            )}
+            title={withKey("Runner", "runner_open")}
             onClick={() => openRunner()}
           >
             {progress ? <BusyIcon size={14} /> : <PersonRunning size={14} />}

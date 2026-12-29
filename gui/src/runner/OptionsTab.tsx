@@ -13,8 +13,8 @@ export function OptionsTab({ runner }: { runner: Runner }) {
         help={
           data?.error ??
           (data?.rows
-            ? `${data.rows} ${data.rows === 1 ? "row" : "rows"}. Everything runs once for each row.`
-            : "Everything runs once for each row of a CSV or JSON file")
+            ? `${data.rows} ${data.rows === 1 ? "row" : "rows"}. One run for each.`
+            : "One run for each row of a CSV or JSON file")
         }
       >
         {(field) => (
@@ -23,7 +23,7 @@ export function OptionsTab({ runner }: { runner: Runner }) {
               {...field}
               label="Data file"
               setting="file"
-              placeholder="./users.csv"
+              placeholder="None"
               value={options.dataPath}
               aria-invalid={!!data?.error}
               onChange={(dataPath) => change({ dataPath })}

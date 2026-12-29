@@ -9,6 +9,7 @@ import {
   progressText,
   runItems,
   tagCounts,
+  tagPlaces,
   takeStep,
   toggled,
   toggleTag,
@@ -109,6 +110,10 @@ describe("the requests", () => {
     ])
     const known = counts.map(([tag]) => tag)
     expect(filterTags("list #slow down", known)).toEqual(["slow down"])
+    expect(tagPlaces(" slow #slow down  #slow #smo", known)).toEqual([
+      { start: 6, end: 16 },
+      { start: 18, end: 23 },
+    ])
     expect(toggleTag("list", "slow down", known)).toBe("list #slow down")
     expect(toggleTag("#slow down list #smoke", "slow down", known)).toBe(
       "list #smoke",

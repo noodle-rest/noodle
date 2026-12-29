@@ -1,20 +1,45 @@
 import type { CompletionSource } from "@codemirror/autocomplete"
+import { Decoration, EditorView } from "@codemirror/view"
 import { ChevronDown, Play, Search, X } from "lucide-react"
 import { useMemo, useState } from "react"
 import type { AppState } from "../app/useAppState"
 import { CancelIcon } from "../components/CancelIcon"
 import { Menu } from "../components/Menu"
 import { VarInput } from "../editor/VarInput"
-import { filterTags, tagCounts, toggleTag } from "./runner"
+import { filterTags, tagCounts, tagPlaces, toggleTag } from "./runner"
+
+const chip = Decoration.mark({ class: "tag plain" })
+const sign = Decoration.replace({})
+
+/** Shows each whole tag like those of the lists, which the cursor and Backspace take as one. */
+const markTags = (known: string[]) => [
+  EditorView.decorations.compute(["doc"], ({ doc }) =>
+    Decoration.set(
+      tagPlaces(doc.toString(), known).flatMap(({ start, end }) => [
+        sign.range(start, start + 1),
+        chip.range(start + 1, end),
+      ]),
+    ),
+  ),
+  // One range with its sign, which would stay behind alone.
+  EditorView.atomicRanges.of(({ state }) =>
+    Decoration.set(
+      tagPlaces(state.doc.toString(), known).map(({ start, end }) =>
+        chip.range(start, end),
+      ),
+    ),
+  ),
+]
 
 /** The filter of both lists, and the button that starts and stops a run. */
 export function RunnerBar({ app }: { app: AppState }) {
   const { runner, runBlockers, keyFor, withKey } = app
-  const { items, options, change, run, running, count } = runner
+  const { items, options, change, run, running } = runner
   const { filter } = options
   const [menuAt, setMenuAt] = useState<DOMRect>()
   const tags = useMemo(() => tagCounts(items), [items])
-  const known = tags.map(([tag]) => tag)
+  const known = useMemo(() => tags.map(([tag]) => tag), [tags])
+  const marks = useMemo(() => markTags(known), [known])
   const inFilter = filterTags(filter, known)
   const setFilter = (filter: string) => change({ filter })
   const complete = useMemo<CompletionSource>(
@@ -31,7 +56,7 @@ export function RunnerBar({ app }: { app: AppState }) {
       },
     [tags],
   )
-  const label = running ? "Stop" : `Run ${count}`
+  const label = running ? "Stop" : "Run"
   return (
     <div className="url find" data-pane="url" tabIndex={-1}>
       <div className="parts">
@@ -42,6 +67,7 @@ export function RunnerBar({ app }: { app: AppState }) {
           jump="u"
           value={filter}
           complete={complete}
+          marks={marks}
           onChange={setFilter}
         />
         {filter && (
@@ -73,14 +99,13 @@ export function RunnerBar({ app }: { app: AppState }) {
       <button
         className="outline keyed send"
         aria-label={label}
-        title={withKey(running ? "Stop" : "Run", "request_send")}
+        title={withKey(label, "request_send")}
         disabled={
           running ? run!.stopping : !runner.isReady || runBlockers.length > 0
         }
         onClick={app.startOrStopRun}
       >
         {running ? <CancelIcon /> : <Play size={14} />}
-        {label}
         <kbd>{keyFor("request_send")}</kbd>
       </button>
       {menuAt && (

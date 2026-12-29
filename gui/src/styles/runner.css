@@ -15,9 +15,9 @@
   margin-right: 6px;
   font-size: 13px;
 }
-.find .send {
-  gap: 7px;
-  font-variant-numeric: tabular-nums;
+/* The options are apart from the requests and their results. */
+[aria-label="Runner"] > .tabs > :last-child {
+  margin-left: auto;
 }
 .menu .name + small {
   margin-left: 32px;
@@ -121,6 +121,11 @@
   color: var(--muted);
   font-size: 12px;
   font-weight: 400;
+}
+/* In the text of the filter. */
+.find .tag {
+  display: inline;
+  padding: 3px 7px;
 }
 .check:indeterminate::before {
   content: "";
