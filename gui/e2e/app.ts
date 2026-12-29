@@ -107,14 +107,17 @@ const STREAMS: Record<string, string> = {
   "/stream/json": "application/json",
 }
 
-/** A server that answers with what it got, or with one of the files; /slow never answers, /moved redirects, /cookies sets two, and /stream/ stays open for `push`. */
+/** A server that answers with what it got, or with one of the files; /slow never answers, /moved redirects, /cookies sets two, and /stream/ sets one and stays open for `push`. */
 async function startApi() {
   let stream: ServerResponse | undefined
   const server = createServer(async (request, response) => {
     if (request.url === "/slow") return
     const type = STREAMS[request.url!]
     if (type) {
-      stream = response.writeHead(200, { "content-type": type })
+      stream = response.writeHead(200, {
+        "content-type": type,
+        "set-cookie": "live=1; Path=/",
+      })
       return stream.flushHeaders()
     }
     if (request.url === "/moved")
@@ -211,7 +214,7 @@ export const test = base.extend<{ app: App }>({
     // Each in its own folder: the noodle of the last test may still save history.
     const root = await mkdtemp(join(home, "test-"))
     const app = new App(page, join(root, "shop"), api.url, api.push, api.end)
-    // Without the cookie jar, which would use the keychain of the user.
+    // Without the cookie jar, which only cookies.e2e.ts tests.
     const settings = "schema_version: 2\ncookies:\n  enabled: false\n"
     await app.write("settings.yml", `${settings}environment: local\n`)
     await app.write(".environments/local.env", `base_url=${api.url}\n`)

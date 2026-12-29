@@ -225,7 +225,16 @@ test("shows all shortcuts from the start", async ({ app, page }) => {
   await expect(help.getByText("Commands")).toBeInViewport()
   await expect(help.getByRole("button", { name: "Close" })).toBeInViewport()
   await page.keyboard.press("End")
-  await expect(help.getByText("Fold or unfold the text")).toBeInViewport()
+  // Not a text: which one is last depends on how the groups fill the columns.
+  const isAtEnd = () =>
+    help
+      .locator(".scroll")
+      .evaluate(
+        (list) =>
+          list.scrollTop > 0 &&
+          list.scrollHeight - list.clientHeight - list.scrollTop < 2,
+      )
+  await expect.poll(isAtEnd).toBe(true)
 })
 
 test("switches the environment and discards changes from every pane", async ({

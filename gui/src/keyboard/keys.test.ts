@@ -2,6 +2,7 @@ import { expect, it } from "bun:test"
 import { bindingDefaults } from "../../../src/ui/keybind"
 import {
   actionNames,
+  actionWithKey,
   appKeys,
   keyLabel,
   pressedKey,
@@ -42,11 +43,17 @@ it("uses the changed keys of keybinds.yml before its own", () => {
   })
 })
 
+it("shares the filter key between the responses and the jar", () => {
+  expect(actionWithKey("/", "cookie_edit", appKeys({}))).toBe("response_query")
+  expect(appKeys({ cookie_edit: "/" }).response_query).toEqual([])
+  expect(actionWithKey("/", "env_new", appKeys({}))).toBeUndefined()
+})
+
 it("has the same default keys as the terminal app", () => {
   const keys = appKeys({})
   const defaults = bindingDefaults()
   for (const name of actionNames)
-    expect([name, ...keys[name]]).toEqual([name, defaults[name]])
+    expect([name, keys[name].join(" ")]).toEqual([name, defaults[name]])
 })
 
 it("reads key presses and leaves typing alone", () => {

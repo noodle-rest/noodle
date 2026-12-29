@@ -10,7 +10,7 @@
   width: 170px;
 }
 /* One height, so that the dialog stays in place when the language changes. */
-.code :is(.editor, form > .error) {
+.code :is(.editor, .failed) {
   height: min(380px, calc(100vh - 240px));
 }
 .code .editor {

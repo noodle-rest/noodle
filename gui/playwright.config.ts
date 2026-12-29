@@ -36,6 +36,11 @@ export default defineConfig({
     // Vite allows one server per project, unless it is told otherwise.
     command: `bun run dev:web --port ${PORT} --bypass-lock`,
     url: `http://localhost:${PORT}`,
-    env: { HOME: home, USERPROFILE: home },
+    env: {
+      HOME: home,
+      USERPROFILE: home,
+      // Relative to this folder, because Bun splits a path with a space.
+      BUN_OPTIONS: "--preload=./e2e/vault.ts",
+    },
   },
 })

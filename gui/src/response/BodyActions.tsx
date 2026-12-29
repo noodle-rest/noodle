@@ -3,6 +3,7 @@ import {
   Check,
   ClipboardList,
   CodeXml,
+  Cookie,
   Copy,
   Download,
   ExternalLink,
@@ -79,18 +80,22 @@ const actionButton =
     </button>
   )
 
-/** The button of the other tabs, unless they are empty. */
-export function TabActions({ actions }: { actions: ResponseActions }) {
+/** The button of the other tabs, unless they are empty; that of the cookies also opens the jar. */
+export function TabActions({
+  actions,
+  onOpenJar,
+}: {
+  actions: ResponseActions
+  onOpenJar?: () => void
+}) {
   const { tab, run } = actions
   if (!tab) return null
+  const button = actionButton(actions)
   return (
     <div className="toolbar">
-      {actionButton(actions)(
-        "response_copy_body",
-        `Copy ${tab.what}`,
-        Copy,
-        run.copyTab,
-      )}
+      {onOpenJar &&
+        button("cookie_jar_open", "Open the cookie jar", Cookie, onOpenJar)}
+      {button("response_copy_body", `Copy ${tab.what}`, Copy, run.copyTab)}
     </div>
   )
 }

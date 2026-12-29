@@ -102,6 +102,9 @@ it("shows what the focused place can do", () => {
     }),
   ).toBe("copy details")
   expect(left({ pane: "response", otherTab: true })).toBe("copy")
+  expect(left({ pane: "response", otherTab: true, focus: "row" })).toBe(
+    "open, copy",
+  )
   const environments = true
   expect(left({ environments, pane: "sidebar" })).toBe(
     "save, new, clone, delete",
@@ -122,5 +125,10 @@ it("shows what the settings of the collection can do", () => {
   )
   expect(left({ settings, focus: "row" })).toBe("change")
   expect(left({ settings: "Proxy", focus: "row" })).toBe("change")
+  const cookies = { settings: "Cookies" } as const
+  expect(left({ ...cookies, focus: "cookie" })).toBe(
+    "new, filter, edit, delete",
+  )
+  expect(left({ ...cookies, focus: "search" })).toBe("close filter")
   expect(left({ settings, focus: "text" })).toBe("save, cancel")
 })

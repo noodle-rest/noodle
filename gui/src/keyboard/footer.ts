@@ -8,6 +8,7 @@ export type FocusKind =
   | "none"
   | "row"
   | "certificate"
+  | "cookie"
   | "text"
   | "code"
   | "markdown"
@@ -142,7 +143,15 @@ function settingsHints({ focus }: State): Hint[] {
       { key: ENTER, word: "save" },
       { key: "Esc", word: "cancel" },
     ]
+  if (focus === "search") return [{ key: "Esc", word: "close filter" }]
   if (focus === "row") return [{ key: ENTER, word: "change" }]
+  if (focus === "cookie")
+    return [
+      hint("cookie_new", "new"),
+      hint("response_query", "filter"),
+      { key: ENTER, word: "edit" },
+      hint("cookie_delete_domain", "delete"),
+    ]
   if (focus !== "certificate") return []
   return [
     { key: ENTER, word: "edit" },
@@ -182,7 +191,11 @@ function requestHints(state: State): Hint[] {
   if (pane === "response") {
     const open = { key: ENTER, word: "open" }
     const { file, otherView } = state
-    if (state.otherTab) return [hint("response_copy_body", "copy")]
+    if (state.otherTab)
+      return [
+        ...(focus === "row" ? [open] : []),
+        hint("response_copy_body", "copy"),
+      ]
     if (focus === "row" && !state.responseText) return [open]
     const view = otherView ? [hint("response_body_view", otherView)] : []
     const save = [

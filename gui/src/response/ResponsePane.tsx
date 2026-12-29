@@ -5,7 +5,7 @@ import { formatSize, formatTransferSize } from "../../../src/ui/format"
 import type { SendResult } from "../backend/noodle"
 import { Tabs } from "../components/Tabs"
 import type { ActionName } from "../keyboard/keys"
-import { Cookies } from "./Cookies"
+import { Cookies, JarProblem } from "./Cookies"
 import { BodyActions, TabActions, type ResponseActions } from "./BodyActions"
 import { Failure } from "./Failure"
 import { failureOf } from "./failureReason"
@@ -58,6 +58,7 @@ export function ResponsePane({
   onSend,
   onEnvironment,
   onVariable,
+  onOpenJar,
   entry,
   onEntry,
 }: {
@@ -79,6 +80,7 @@ export function ResponsePane({
   onSend: () => void
   onEnvironment: () => void
   onVariable: (name: string) => void
+  onOpenJar: () => void
   /** The entry of the Timeline in the window. */
   entry: string | null
   onEntry: (entry: string | null) => void
@@ -96,12 +98,21 @@ export function ResponsePane({
   )?.response
   // They stay during a send and change together after it, so the tabs do not move.
   const badges = useRef<Partial<Record<ResponseTab, ReactNode>>>({})
+  const cookieCount =
+    (response?.cookies?.length ?? 0) + (response?.sentCookies?.length ?? 0)
   if (!sending && history.sent === result)
     badges.current = {
       Headers: response && Object.keys(response.headers).length,
       Timeline: history.entries?.length,
+      // The tab says what went wrong, so the others show that there is something.
       Cookies:
-        (response?.cookies?.length ?? 0) + (response?.sentCookies?.length ?? 0),
+        result?.cookieProblem && result.cookieProblem !== "unencrypted" ? (
+          <span className="s5" role="img" aria-label="Cookie jar problem">
+            {cookieCount || "!"}
+          </span>
+        ) : (
+          cookieCount
+        ),
       Results: resultsBadge(results, result?.executionStatus),
     }
   const showsText =
@@ -192,6 +203,11 @@ export function ResponsePane({
           are shown. To save all of it: <code>noodle request run --output</code>
         </p>
       )}
+      {explains && tab === "Cookies" && result?.cookieProblem && (
+        <div className="problem">
+          <JarProblem problem={result.cookieProblem} onOpenJar={onOpenJar} />
+        </div>
+      )}
       {explains ? (
         <Failure
           error={error}
@@ -233,7 +249,11 @@ export function ResponsePane({
           )}
         </div>
       ) : tab === "Cookies" ? (
-        <Cookies response={response} />
+        <Cookies
+          response={response}
+          problem={partial ? undefined : result?.cookieProblem}
+          onOpenJar={onOpenJar}
+        />
       ) : response.file || response.body ? (
         <>
           {response.file?.details ? (
@@ -268,7 +288,10 @@ export function ResponsePane({
       ) : (
         <p className="empty">The response has no body.</p>
       )}
-      <TabActions actions={responseActions} />
+      <TabActions
+        actions={responseActions}
+        onOpenJar={tab === "Cookies" ? onOpenJar : undefined}
+      />
     </section>
   )
 }

@@ -48,12 +48,13 @@ export function Tabs<T extends string>({
 }) {
   const [menuAt, setMenuAt] = useState<DOMRect>()
   const list = useRef<HTMLDivElement>(null)
-  // The tabs scroll when the pane is narrow.
+  // The tabs scroll when the pane is narrow. A number can come later than its tab.
+  const hasBadge = !!badges[value]
   useEffect(() => {
     void list
       .current!.querySelector('[aria-pressed="true"]')
       ?.scrollIntoView({ block: "nearest", inline: "nearest" })
-  }, [value])
+  }, [value, hasBadge])
   return (
     <div className="tabs" ref={list}>
       {more?.instead?.title ??

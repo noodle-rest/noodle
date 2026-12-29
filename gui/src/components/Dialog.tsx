@@ -2,6 +2,7 @@ import { X } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { keyLabel } from "../keyboard/keys"
 import { isTyping, tabThrough } from "../keyboard/navigation"
+import { ErrorMessage } from "./Message"
 import { useExit } from "./useExit"
 
 /** Every modal of the app. */
@@ -119,11 +120,7 @@ export function Dialog({
       >
         <h2>{title}</h2>
         {children}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <ErrorMessage text={error} />}
         <footer>
           {note}
           {confirm ? (

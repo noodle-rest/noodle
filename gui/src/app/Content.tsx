@@ -27,6 +27,7 @@ export function Content({ app }: { app: AppState }) {
     folders,
     variables,
     openTab,
+    openJar,
     folderBusy,
     openActivity,
     entry,
@@ -139,6 +140,7 @@ export function Content({ app }: { app: AppState }) {
               onSend={() => void send()}
               onEnvironment={() => setPicker("environments")}
               onVariable={(name) => void openVariable(name)}
+              onOpenJar={openJar}
               entry={entry}
               onEntry={setEntry}
             />

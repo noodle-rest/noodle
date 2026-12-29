@@ -542,6 +542,50 @@ describe("CollectionCookieJar", () => {
     expect(await readFile(file, "utf8")).toBe("future:v2:anything")
   })
 
+  it("keeps the cookies of a jar that was repaired before the reset", async () => {
+    setCookieJarStorageForTests({
+      platform: "linux",
+      keyLockFile: join(configDir, "cookie-jar-key"),
+    })
+    const file = join(configDir, "cookies", "repaired.json")
+    await mkdir(join(configDir, "cookies"), { recursive: true })
+    await writeFile(file, "plain:{not-json", "utf8")
+    const stale = await CollectionCookieJar.open(configDir, "repaired")
+    const other = await CollectionCookieJar.open(configDir, "repaired")
+    expect((await other.reset()).backupPath).toBeDefined()
+    other.put({ name: "saved", value: "1", domain: "example.com" })
+    await other.close()
+
+    expect(await stale.reset()).toEqual({})
+    expect(stale.list().map((cookie) => cookie.name)).toEqual(["saved"])
+    await stale.close()
+    const reopened = await CollectionCookieJar.open(configDir, "repaired")
+    expect(reopened.list().map((cookie) => cookie.name)).toEqual(["saved"])
+    await reopened.close()
+  })
+
+  it("backs up a repaired jar that the reset empties", async () => {
+    setCookieJarStorageForTests({
+      platform: "linux",
+      keyLockFile: join(configDir, "cookie-jar-key"),
+    })
+    const file = join(configDir, "cookies", "emptied.json")
+    await mkdir(join(configDir, "cookies"), { recursive: true })
+    await writeFile(file, "plain:{not-json", "utf8")
+    const stale = await CollectionCookieJar.open(configDir, "emptied")
+    const other = await CollectionCookieJar.open(configDir, "emptied")
+    await other.reset()
+    other.put({ name: "saved", value: "1", domain: "example.com" })
+    await other.close()
+    const repaired = await readFile(file, "utf8")
+
+    await stale.clear()
+    const { backupPath } = await stale.reset()
+    expect(stale.list()).toEqual([])
+    expect(await readFile(backupPath!, "utf8")).toBe(repaired)
+    await stale.close()
+  })
+
   it("reports bad ciphertext without modifying it", async () => {
     backend.values.set(
       "dev.noodlerest.noodle:app:settings:cookie-jar-key",

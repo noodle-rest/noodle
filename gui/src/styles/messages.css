@@ -100,6 +100,56 @@ nav .error {
 .warning {
   color: var(--warning);
 }
+/* A problem, or something to know, with what can be done about it. */
+.callout {
+  --tone: var(--error);
+  display: flex;
+  flex: none;
+  /* In a narrow pane, the buttons go below the text. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin: 2px 0 14px;
+  padding: 10px 12px 10px 14px;
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
+  border-radius: 9px;
+}
+.callout.caution {
+  --tone: var(--warning);
+}
+.callout > svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 2px;
+  color: var(--tone);
+}
+.callout > svg + div {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.callout :is(strong, span) {
+  display: block;
+}
+.callout strong {
+  color: var(--text);
+  font-weight: 500;
+  line-height: 20px;
+}
+.callout span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+  white-space: pre-line;
+}
+.callout > .answers {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
 .notice {
   position: absolute;
   right: 14px;
