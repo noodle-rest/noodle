@@ -15,7 +15,7 @@ const TEXT =
 const LINES = ".lines .cm-content"
 /** Not the button over YAML, whose text is all of the pane. */
 const ROW =
-  ".toolbar:not(.over-yaml), .kv, .setting, .cookie[tabindex], .activity button, .pickrow, .ran button:enabled"
+  ".toolbar:not(.over-yaml), .kv, .setting, .cookie[tabindex], .activity button, .pickrow, .run-line, .ran button:enabled"
 /** The text of the bar at the top: an address, or the name of an environment. */
 const BAR_TEXT = ".cm-content, input"
 const ITEMS: Record<Pane, string> = {
@@ -107,6 +107,7 @@ function setText(field: HTMLElement, text: string) {
 export const TYPE =
   ".secrets .flip:enabled, .choices .pick:enabled, .browse:enabled, .forget"
 
+const FILTER_KEYS = /^(Enter|ArrowDown|Escape)$/
 const isEditable = (field: Element) => !field.matches(":disabled, :read-only")
 const fieldsOf = (row: Element) => all(row, TEXT).filter(isEditable)
 
@@ -201,7 +202,11 @@ export function enterPane(name: Pane, backward = false): boolean {
     name === "sidebar"
       ? sidebarRow(root)
       : name === "url"
-        ? find(backward ? BAR_TEXT : ".pick:enabled, .title input")
+        ? find(
+            backward
+              ? BAR_TEXT
+              : ".find .cm-content, .pick:enabled, .title input",
+          )
         : (find(ITEMS[name]) ?? find(".cm-content") ?? find(".scroll, iframe"))
   ;(target ?? root).focus()
   return true
@@ -270,6 +275,15 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   const root = paneElement(active)
   const typing = isTyping(target)
   const row = target.closest<HTMLElement>(ROW)
+
+  // The filter of the runner is over its list.
+  if (target.matches(".find .cm-content") && FILTER_KEYS.test(key)) {
+    if (key !== "Escape") return enterPane("request")
+    if (textOf(target)) {
+      setText(target, "")
+      return true
+    }
+  }
 
   const onType = target.matches(TYPE) && /^(Tab|Escape)$/.test(key)
   if (row && (typing || onType)) {
@@ -396,7 +410,7 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   if (target.closest(".editor")) return false
   // Nothing to move to: only Enter opens the methods, or selects a row again.
   // The list of a run gets the focus before its rows are there.
-  const inRequest = active === "request" && !target.matches(".scroll.top")
+  const inRequest = active === "request" && !target.matches(".scroll.runs")
   if (active === "url" || (inRequest && !row)) return key.startsWith("Arrow")
   if (active === "request" && row?.matches(".toolbar") && body) {
     if (key !== "ArrowDown" && key !== "ArrowUp") return false

@@ -1,83 +1,98 @@
-import { FolderOpen } from "lucide-react"
-import type { TreeItem } from "../backend/noodle"
-import { shortMethod } from "../components/Palette"
 import type { AppState } from "../app/useAppState"
-import { allRequests } from "../requests/tree"
-import { toggled } from "./runner"
+import { shortMethod } from "../components/Palette"
+import { FolderName, ownTags, Tags } from "./GroupHead"
+import { groupsOf, toggled, type RunItem } from "./runner"
 
-/** The requests of the collection, to choose which ones run. */
+/** The requests that the filter leaves, to choose which ones run. */
 export function ChooseList({ app }: { app: AppState }) {
-  const { runner, collection } = app
-  const { eligible, options, change, running } = runner
-  const { hooks, tags, tree } = collection!
-  const hookIds = [hooks.setup, hooks.teardown]
-  const chosen = new Set(runner.ids)
-  const isOn = (id: string) => chosen.has(id) || hookIds.includes(id)
+  const { items, matches, free, ids, options, change, count, data } = app.runner
+  const chosen = new Set(ids)
+  if (!items.length) return <p className="empty">No requests here yet.</p>
+  if (!free.length) return <p className="empty">No request matches.</p>
+  const isOn = ({ id, hook }: RunItem) => !!hook || chosen.has(id)
 
-  const rows = (items: TreeItem[], depth: number) =>
-    items.map((item) => {
-      const isFolder = item.type === "folder"
-      const inside = isFolder
-        ? allRequests(item.children).map(({ id }) => id)
-        : [item.id]
-      if (!inside.length) return null
-      const free = inside.filter((id) => eligible.has(id))
-      const on = inside.filter(isOn).length
-      const isOff = !on && !free.length
-      return (
-        <div key={isFolder ? item.path : item.id} role="presentation">
-          <div
-            className={`pickrow ${isOff ? "off" : ""}`}
-            style={{ "--depth": depth } as React.CSSProperties}
-            tabIndex={-1}
-            onClick={({ currentTarget, target }) => {
-              currentTarget.focus() // The arrows go on from here.
-              if (!(target as Element).matches(".check"))
-                currentTarget
-                  .querySelector<HTMLElement>(".check:enabled")
-                  ?.click()
-            }}
-          >
-            <input
-              type="checkbox"
-              className="check"
-              aria-label={item.name}
-              checked={on === inside.length}
-              ref={(box) => {
-                if (box) box.indeterminate = on > 0 && on < inside.length
-              }}
-              disabled={running || !free.length}
-              onChange={() =>
-                change({ chosen: toggled(collection!, options, free) })
-              }
-            />
-            {isFolder ? (
-              <FolderOpen size={16} />
-            ) : (
+  /** Checks or unchecks those of a row that can be. */
+  const box = (label: string, rows: RunItem[]) => {
+    const own = rows.filter(({ hook }) => !hook)
+    const on = rows.filter(isOn).length
+    return (
+      <input
+        type="checkbox"
+        className="check"
+        aria-label={label}
+        checked={on === rows.length}
+        ref={(box) => {
+          if (box) box.indeterminate = on > 0 && on < rows.length
+        }}
+        disabled={!own.length}
+        onChange={() =>
+          change({
+            chosen: toggled(
+              items,
+              options,
+              own.map(({ id }) => id),
+            ),
+          })
+        }
+      />
+    )
+  }
+  const all = options.filter.trim()
+    ? `Select all ${free.length} ${free.length === 1 ? "match" : "matches"}`
+    : "Select all"
+  const times = data?.rows && data.rows > 1 ? `, ${data.rows} times` : ""
+  return (
+    // A click anywhere on a row works its box, and the arrows go on from there.
+    <div
+      className="choose"
+      onClick={({ target }) => {
+        const row = (target as Element).closest<HTMLElement>(".pickrow")
+        row?.focus()
+        if (row && !(target as Element).matches(".check"))
+          row.querySelector<HTMLElement>(".check:enabled")?.click()
+      }}
+    >
+      <div className="pickrow all" tabIndex={-1}>
+        {box(all, free)}
+        <span className="name">{all}</span>
+        <span className="end" role="status">
+          {count} selected{times}
+        </span>
+      </div>
+      {/* Setup and teardown stay in view, because they run too. */}
+      {groupsOf(
+        items.filter((item) => item.hook || matches(item)),
+        (item) => item,
+      ).map(({ item, rows }) => (
+        <div
+          key={rows[0]!.id}
+          role="group"
+          aria-label={item.folders.join(" / ")}
+        >
+          <div className="pickrow folder-name" tabIndex={-1}>
+            <FolderName item={item}>
+              {box(item.folders.join(" / ") || "Not in a folder", rows)}
+            </FolderName>
+          </div>
+          {rows.map((item) => (
+            <div key={item.id} className="pickrow" tabIndex={-1}>
+              {box(item.name, [item])}
               <span className={`method ${item.method}`}>
                 {shortMethod(item.method)}
               </span>
-            )}
-            <span className="name">{item.name}</span>
-            {!isFolder && (
+              <span className="name">{item.name}</span>
               <span className="end">
-                {item.id === hooks.setup && (
-                  <span className="note">always first</span>
-                )}
-                {item.id === hooks.teardown && (
-                  <span className="note">always last</span>
-                )}
-                {tags[item.id]?.map((tag) => (
-                  <span key={tag} className="tag plain">
-                    {tag}
+                {item.hook && (
+                  <span className="note">
+                    always {item.hook === "setup" ? "first" : "last"}
                   </span>
-                ))}
+                )}
+                <Tags tags={ownTags(item)} />
               </span>
-            )}
-          </div>
-          {isFolder && rows(item.children, depth + 1)}
+            </div>
+          ))}
         </div>
-      )
-    })
-  return <>{rows(tree, 0)}</>
+      ))}
+    </div>
+  )
 }

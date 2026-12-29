@@ -38,11 +38,7 @@ export function StatusBar({
     environments: inEditor,
     settings: inCollection ? preferences.tab : undefined,
     runner: app.inRunner
-      ? {
-          showsRun: app.runner.showsRun,
-          running: app.runner.running,
-          open: !!app.runner.open,
-        }
+      ? { tab: app.runner.tab, hasRun: !!app.runner.run, open: app.inResult }
       : undefined,
     dirty,
     pane: activePane,

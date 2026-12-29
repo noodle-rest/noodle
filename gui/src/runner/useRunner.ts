@@ -1,31 +1,36 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { call, startRun, type Collection } from "../backend/noodle"
-import { allRequests } from "../requests/tree"
 import {
-  chosenIds,
-  eligibleIds,
+  filterOf,
   NO_OPTIONS,
+  runItems,
   takeStep,
   type Run,
   type RunOptions,
   type RunRow,
 } from "./runner"
 
+export const RUNNER_TABS = ["Requests", "Options", "Results"] as const
+export type RunnerTab = (typeof RUNNER_TABS)[number]
+
 /** The runner of one collection, which stays until the window closes. */
 interface Session {
   options: RunOptions
-  /** The folder whose requests are checked, until another one is. */
-  folder?: string
+  tab: RunnerTab
   run?: Run
-  /** Whether the list shows the last run, or what to choose for the next. */
-  showsRun: boolean
+  /** Whether the results are only those that failed. */
+  onlyFailed: boolean
   /** The row whose details show. */
   open?: string
   /** Why the last run did not start. */
   error?: string
 }
 
-const NEW: Session = { options: NO_OPTIONS, showsRun: false }
+const NEW: Session = {
+  options: NO_OPTIONS,
+  tab: "Requests",
+  onlyFailed: false,
+}
 
 /** How often the list changes during a run. */
 const REPORT_MS = 100
@@ -74,10 +79,23 @@ export function useRunner({
   }, [file, isOpen])
   const checked = dataPath && data?.of === file ? data : undefined
 
-  const eligible = collection
-    ? eligibleIds(collection, options)
-    : new Set<string>()
-  const ids = chosenIds(eligible, options)
+  /** Every request, in the order of a run. */
+  const items = useMemo(
+    () => (collection ? runItems(collection) : []),
+    [collection],
+  )
+  const matches = useMemo(
+    () => filterOf(options.filter, items),
+    [options.filter, items],
+  )
+  /** Those that the filter leaves to choose from; setup and teardown always run. */
+  const free = items.filter((item) => !item.hook && matches(item))
+  const { chosen } = options
+  const ids = free
+    .map(({ id }) => id)
+    .filter((id) => !chosen || chosen.includes(id))
+  /** With setup and teardown, unless nothing else runs. */
+  const count = ids.length && ids.length + items.filter((it) => it.hook).length
   const isReady = ids.length > 0 && (!dataPath || !!checked?.rows)
 
   /** Two presses come before the next render. */
@@ -88,19 +106,24 @@ export function useRunner({
     const before = run
     let rows: RunRow[] = []
     let timer: ReturnType<typeof setTimeout> | undefined
+    /** Opens the results only once, because another tab can be open since. */
+    let isShown = false
+    const showResults = () => {
+      if (isShown) return {}
+      isShown = true
+      return { tab: "Results" as const }
+    }
     const show = () => {
       timer = undefined
       const now = rows
-      update(({ run }) => ({
-        run: run && { ...run, rows: now },
-        // Before the first request, the scripts can still stop it.
-        ...(now.some(({ state }) => state !== "waiting") && { showsRun: true }),
-      }))
+      // Before the first request, the scripts can still stop it.
+      const tab = now.some(({ state }) => state !== "waiting") && showResults()
+      update(({ run }) => ({ run: run && { ...run, rows: now }, ...tab }))
     }
-    const { includeTags, excludeTags, failFast, delayMs } = options
+    const { failFast, delayMs } = options
     const { id, result } = startRun(
       {
-        ...{ dir, environment, ids, includeTags, excludeTags },
+        ...{ dir, environment, ids },
         ...{ failFast, delayMs, dataPath: dataPath || undefined },
       },
       (step) => {
@@ -111,18 +134,18 @@ export function useRunner({
     update(() => ({
       run: { id, environment, rows, running: true },
       open: undefined,
+      onlyFailed: false,
       error: undefined,
     }))
-    const failed = (error: string) =>
-      update(() => ({ run: before, showsRun: false, error }))
+    const failed = (error: string) => update(() => ({ run: before, error }))
     try {
       const outcome = await result
       if ("failure" in outcome) failed(outcome.failure!)
-      else
-        update(() => ({
-          run: { id, environment, rows, running: false, result: outcome },
-          showsRun: true,
-        }))
+      else {
+        const run = { id, environment, rows, running: false, result: outcome }
+        const tab = showResults()
+        update(() => ({ run, ...tab }))
+      }
     } catch (error) {
       failed((error as Error).message)
     } finally {
@@ -139,45 +162,44 @@ export function useRunner({
 
   return {
     isOpen,
-    /** Shows the last run, or the requests to choose from, which can be those of a folder. */
+    /** Opens it as it was, or with the requests of a folder. */
     show: (folder?: string) => {
       setOpen(true)
-      update((session) => {
-        if (session.run?.running) return { showsRun: true }
-        if (folder === undefined && session.run) return { showsRun: true }
-        if (folder === undefined && session.folder === undefined) return {}
-        const chosen =
-          folder === undefined
-            ? null
-            : allRequests(collection?.tree ?? [])
-                .map(({ id }) => id)
-                .filter((id) => id.startsWith(`${folder}/`))
-        return {
-          options: { ...session.options, chosen },
-          folder,
-          showsRun: false,
-          error: undefined,
-        }
-      })
+      if (folder === undefined) return
+      const inside = `${folder}/`
+      update(({ options, run }) => ({
+        options: {
+          ...options,
+          filter: inside,
+          chosen: options.chosen && [
+            ...options.chosen.filter((id) => !id.startsWith(inside)),
+            ...items.map(({ id }) => id).filter((id) => id.startsWith(inside)),
+          ],
+        },
+        tab: run?.running ? "Results" : "Requests",
+        error: undefined,
+      }))
     },
     close: () => setOpen(false),
     ...session,
     running: !!run?.running,
     change: (change: Partial<RunOptions>) =>
-      update(({ options, folder }) => ({
+      update(({ options }) => ({
         options: { ...options, ...change },
-        folder: change.chosen ? undefined : folder,
         error: undefined,
       })),
-    eligible,
+    items,
+    matches,
+    free,
     ids,
+    count,
     data: checked,
     isReady,
     start: () => void start(),
     stop,
     openRow: (open?: string) => update(() => ({ open })),
-    /** Back to the requests to choose from. */
-    choose: () => update(() => ({ showsRun: false, open: undefined })),
+    openTab: (tab: RunnerTab) => update(() => ({ tab })),
+    showOnly: (onlyFailed: boolean) => update(() => ({ onlyFailed })),
   }
 }
 

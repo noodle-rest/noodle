@@ -238,7 +238,7 @@ export function useAppState(initial: Settings) {
       ? pane
       : inRunner
         ? // Without an open result, there is no pane beside the list.
-          pane === "response" && !runner.open
+          pane === "response" && !(runner.tab === "Results" && runner.open)
           ? "request"
           : pane
         : "sidebar"
@@ -511,15 +511,20 @@ export function useAppState(initial: Settings) {
       flushSync(selectCollection)
       enterPane("request")
     })
-  /** The last run, or the requests to choose from. */
+  /** As it was, or with only the requests of a folder. */
   const openRunner = (folder?: string) =>
     leave(() => {
       flushSync(() => workspace.selectRunner(folder))
       enterPane("request")
     })
-  const chooseRun = () => {
-    flushSync(runner.choose)
-    enterPane("request")
+  /** Whether a result of the run shows beside the list. */
+  const inResult = inRunner && runner.tab === "Results" && !!runner.open
+  const closeResult = () => {
+    const row = document.querySelector<HTMLElement>(
+      '.ran [aria-current="true"]',
+    )
+    flushSync(() => runner.openRow())
+    row?.focus()
   }
   /** What has unsaved changes that a run would miss, because it reads the files. */
   const runBlockers = [
@@ -642,7 +647,8 @@ export function useAppState(initial: Settings) {
     openCollection,
     openJar,
     openRunner,
-    chooseRun,
+    inResult,
+    closeResult,
     runBlockers,
     startOrStopRun,
     collectionName,

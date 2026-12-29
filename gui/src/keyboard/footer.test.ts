@@ -134,15 +134,17 @@ it("shows what the settings of the collection can do", () => {
 })
 
 it("shows what the runner can do", () => {
-  const left = (state: object, pane: "request" | "url" = "request") =>
+  const left = (state: object, change: object = {}) =>
     words({
-      pane,
-      request: false,
-      runner: { showsRun: true, running: false, open: false, ...state },
+      ...{ pane: "request" as const, request: false },
+      runner: { tab: "Results", hasRun: true, open: false, ...state },
+      ...change,
     })[0]
-  expect(left({ showsRun: false })).toBe("select")
-  expect(left({})).toBe("open, back to the selection")
-  expect(left({ running: true })).toBe("open")
-  expect(left({ open: true })).toBe("back to the selection, open request")
-  expect(left({}, "url")).toBe("")
+  expect(left({ tab: "Requests" })).toBe("select, select all, filter")
+  expect(left({})).toBe("open, filter")
+  expect(left({ hasRun: false })).toBe("")
+  expect(left({ open: true })).toBe("close, open request, filter")
+  expect(left({ tab: "Options" })).toBe("")
+  expect(left({ tab: "Options" }, { focus: "row" })).toBe("change")
+  expect(left({}, { pane: "url" })).toBe("")
 })

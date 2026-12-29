@@ -1,5 +1,5 @@
 import { Dialog } from "../components/Dialog"
-import { FOLD_KEY } from "../keyboard/footer"
+import { FOLD_KEY, SELECT_ALL_KEY } from "../keyboard/footer"
 import {
   ACTION_GROUPS,
   ACTIONS,
@@ -16,6 +16,7 @@ const MOVES = [
   ["Change tab, or open a folder", "←", "→"],
   ["Edit the row, or keep the edit", "↵"],
   ["Turn the row on or off", "Space"],
+  ["Select all requests of a run", SELECT_ALL_KEY],
   ["Cancel, or go to the sidebar", "Esc"],
   ["Fold or unfold the text", FOLD_KEY],
   [

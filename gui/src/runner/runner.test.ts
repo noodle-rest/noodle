@@ -1,86 +1,129 @@
 import { describe, expect, it } from "bun:test"
 import type { Collection } from "../backend/noodle"
 import {
-  chosenIds,
-  eligibleIds,
-  NO_OPTIONS,
-  noMatchText,
-  outcome,
+  endText,
+  filterOf,
+  filterTags,
+  goneItem,
+  groupsOf,
   progressText,
-  selectionText,
-  tagsText,
+  runItems,
+  tagCounts,
   takeStep,
   toggled,
+  toggleTag,
   type Run,
   type RunRow,
 } from "./runner"
 
-const request = (id: string) => ({
+const request = (id: string, name = id) => ({
   type: "request" as const,
-  id,
-  name: id,
-  method: "GET" as const,
+  ...{ id, name, method: "GET" as const },
 })
-const collection = {
+const items = runItems({
   tree: [
     {
       type: "folder",
       path: "users",
-      name: "Users",
-      children: [request("users/log-in"), request("users/list")],
+      name: "People",
+      children: [
+        request("users/list", "List"),
+        {
+          type: "folder",
+          path: "users/admin",
+          name: "Admin",
+          children: [request("users/admin/ban", "Ban")],
+        },
+        request("users/log-in", "Log in"),
+      ],
     },
+    request("users-export"),
     request("ping"),
-    request("health"),
   ],
-  tags: { "users/list": ["smoke", "slow"], ping: ["smoke"] },
-  hooks: { setup: "users/log-in" },
-} as unknown as Collection
+  tags: {
+    "users/": ["smoke"],
+    "users/admin/": ["smoke"],
+    "users/list": ["smoke", "slow"],
+    "users/admin/ban": ["smoke", "slow down"],
+    "users/log-in": ["smoke"],
+  },
+  hooks: { setup: "users/log-in", teardown: "users-export" },
+} as unknown as Collection)
+const ids = (list: { id: string }[]) => list.map(({ id }) => id)
+const found = (filter: string) => ids(items.filter(filterOf(filter, items)))
 
-const chosen = (options: Partial<typeof NO_OPTIONS>) => {
-  const all = { ...NO_OPTIONS, ...options }
-  return chosenIds(eligibleIds(collection, all), all)
-}
-
-describe("the selection", () => {
-  it("follows the tags, and never has setup or teardown", () => {
-    expect(chosen({})).toEqual(["users/list", "ping", "health"])
-    expect(chosen({ includeTags: ["smoke"] })).toEqual(["users/list", "ping"])
-    expect(chosen({ includeTags: ["smoke", "slow"] })).toEqual(["users/list"])
-    expect(chosen({ includeTags: ["smoke"], excludeTags: ["slow"] })).toEqual([
-      "ping",
-    ])
-    // In the order of the collection.
-    expect(chosen({ chosen: ["health", "ping"] })).toEqual(["ping", "health"])
-  })
-
-  it("checks a folder as a whole, and keeps what the tags hide", () => {
-    const without = toggled(collection, NO_OPTIONS, ["ping"])
-    expect(chosen({ chosen: without })).toEqual(["users/list", "health"])
-    // Partly checked, it becomes checked.
-    const both = toggled(collection, { ...NO_OPTIONS, chosen: without }, [
-      "ping",
-      "health",
-    ])
-    expect(chosen({ chosen: both })).toEqual(["users/list", "ping", "health"])
-    const smoke = { chosen: both, includeTags: ["smoke"] }
-    const none = toggled(collection, { ...NO_OPTIONS, ...smoke }, [
+describe("the requests", () => {
+  it("are in the order of a run, under their folders", () => {
+    expect(ids(items)).toEqual([
+      "users/log-in",
       "users/list",
+      "users/admin/ban",
       "ping",
+      "users-export",
     ])
-    expect(chosen({ ...smoke, chosen: none })).toEqual([])
-    expect(chosen({ chosen: none })).toEqual(["health"])
+    expect(
+      groupsOf(items, (item) => item).map(({ item, rows }) => [
+        item.folders.join("/"),
+        rows.length,
+      ]),
+    ).toEqual([
+      ["People", 2],
+      ["People/Admin", 1],
+      ["", 2],
+    ])
+    expect(items[1]).toMatchObject({
+      tags: ["smoke", "slow"],
+      folderTags: ["smoke"],
+    })
+    expect(goneItem("users/old")).toMatchObject({
+      name: "old",
+      folders: ["users"],
+    })
+    expect(goneItem("old")).toMatchObject({ name: "old", folders: [] })
   })
 
-  it("says what will run", () => {
-    expect(selectionText(3, collection)).toBe("4 requests")
-    expect(selectionText(3, collection, 2)).toBe("4 requests, 2 times")
-    expect(selectionText(0, collection)).toBe("0 requests")
-    expect(selectionText(1, { hooks: {} }, 1)).toBe("1 request")
-    const tags = { includeTags: ["smoke"], excludeTags: ["slow"] }
-    expect(tagsText({ ...NO_OPTIONS, ...tags })).toBe("smoke, not slow")
-    expect(noMatchText({ ...NO_OPTIONS, includeTags: ["nightly"] })).toBe(
-      "No request has the tag nightly.",
+  it("are found by name, folder, and tag", () => {
+    expect(found("")).toHaveLength(5)
+    expect(found("people ban")).toEqual(["users/admin/ban"])
+    expect(found("SMOKE")).toHaveLength(3)
+    // The whole tag, unless it is still being typed.
+    expect(found("#slow")).toEqual(["users/list"])
+    expect(found("#slow down")).toEqual(["users/admin/ban"])
+    expect(found("#slo")).toEqual(["users/list", "users/admin/ban"])
+    expect(found("#smoke #slow list")).toEqual(["users/list"])
+    expect(found("#nothing")).toEqual([])
+    // Only that folder, with those inside.
+    expect(found("users/")).toEqual([
+      "users/log-in",
+      "users/list",
+      "users/admin/ban",
+    ])
+  })
+
+  it("have tags to choose from, which join the filter and leave it", () => {
+    const counts = tagCounts(items)
+    expect(counts).toEqual([
+      ["slow", 1],
+      ["slow down", 1],
+      ["smoke", 3],
+    ])
+    const known = counts.map(([tag]) => tag)
+    expect(filterTags("list #slow down", known)).toEqual(["slow down"])
+    expect(toggleTag("list", "slow down", known)).toBe("list #slow down")
+    expect(toggleTag("#slow down list #smoke", "slow down", known)).toBe(
+      "list #smoke",
     )
+  })
+
+  it("are checked together, and keep what the filter hides", () => {
+    const some = toggled(items, { chosen: null }, ["ping"])
+    expect(some).not.toContain("ping")
+    expect(some).toHaveLength(4)
+    // Partly checked, they become checked.
+    expect(toggled(items, { chosen: some }, ["ping", "users/list"])).toEqual([
+      ...some,
+      "ping",
+    ])
   })
 })
 
@@ -113,31 +156,14 @@ describe("the rows of a run", () => {
     expect(progressText({ id: 1, rows: done, running: true })).toBe("1 of 4")
   })
 
-  const run = (
-    states: RunRow["state"][],
-    { cancelled = false, stage }: Partial<RunRow & { cancelled: boolean }> = {},
-  ) => {
-    const rows = states.map((state, at) => ({
-      ...{ key: `${at}`, id: `${at}`, state },
-      stage: at ? undefined : stage,
-    }))
-    const result = { summary: { durationMs: 1060 }, cancelled }
-    return outcome({ id: 1, rows, running: false, result } as unknown as Run)
-      .map(({ text }) => text)
-      .join(", ")
-  }
   it("says how the run ended", () => {
-    expect(run(["passed", "failed", "passed"])).toBe(
-      "1 failed, 2 passed in 1.06 s",
-    )
-    expect(run(["failed", "passed", "skipped"])).toBe(
-      "1 failed, 1 passed, 1 skipped",
-    )
-    expect(run(["failed", "skipped"], { stage: "setup" })).toBe(
-      "Setup failed, 1 skipped",
-    )
-    expect(run(["passed", "cancelled", "skipped"], { cancelled: true })).toBe(
-      "Stopped, 1 passed",
-    )
+    const end = (states: RunRow["state"][], cancelled = false) => {
+      const rows = states.map((state, at) => ({ key: `${at}`, id: "a", state }))
+      const result = { summary: { durationMs: 1060 }, cancelled }
+      return endText({ id: 1, rows, running: false, result } as unknown as Run)
+    }
+    expect(end(["passed", "failed"])).toBe("1.06 s")
+    expect(end(["failed", "skipped"])).toBe("1 skipped, 1.06 s")
+    expect(end(["passed", "skipped"], true)).toBe("Stopped after 1.06 s")
   })
 })

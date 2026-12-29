@@ -50,7 +50,11 @@ export const ACTIONS = {
   response_save_file: ["Request", "Save the response file", "ctrl+alt+s"],
   response_open_file: ["Request", "Open the saved response", "ctrl+alt+o"],
   response_copy_metadata: ["Request", "Copy response details", "ctrl+alt+d"],
-  response_query: ["Request", "Filter the response or the cookies", "/"],
+  response_query: [
+    "Request",
+    "Filter the response, the cookies, or a run",
+    "/",
+  ],
   browse_delete: ["Request", "Remove or restore the row", "ctrl+d"],
   browse_toggle_form_type: ["Request", "Form row: text or file", "ctrl+t"],
   browse_revert_all: ["Request", "Discard changes", "ctrl+r"],

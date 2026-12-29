@@ -180,11 +180,11 @@
 .table .field.tags > input:first-child {
   padding: 0;
 }
-:is(.table, .popup) .field.number > input {
+.table .field.number > input {
   text-align: left;
 }
 /* The unit follows the number. */
-:is(.table, .popup) .field.number > input:not(:only-child) {
+.table .field.number > input:not(:only-child) {
   flex: none;
   field-sizing: content;
 }

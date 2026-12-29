@@ -5,24 +5,35 @@ import type { AppState } from "../app/useAppState"
 import { Split } from "../app/Split"
 import { call } from "../backend/noodle"
 import { ErrorMessage, Message } from "../components/Message"
+import { Filled, Tabs } from "../components/Tabs"
 import { allRequests, folderPaths } from "../requests/tree"
 import { EntryView, type EntryTab } from "../response/EntryView"
 import { EntryStatus } from "../response/Status"
 import { ChooseList } from "./ChooseList"
-import { noMatchText, type RunRow } from "./runner"
+import { OptionsTab } from "./OptionsTab"
+import type { RunRow } from "./runner"
 import { RunList } from "./RunList"
 import { RunnerBar } from "./RunnerBar"
+import { RUNNER_TABS, type RunnerTab } from "./useRunner"
 
-/** One list: the requests to choose from, which becomes the result of the run. */
+const JUMPS: Record<RunnerTab, string> = {
+  Requests: "m",
+  Options: "t",
+  Results: "i",
+}
+
+/** What to run, how, and what came of it, as the tabs of a request. */
 export function RunnerPane({ app }: { app: AppState }) {
   const { runner, collection } = app
-  const { run, showsRun, open, openRow } = runner
-  const row = run?.rows.find(({ key }) => key === open)
+  const { run, tab, open, openRow, options } = runner
+  const inResults = tab === "Results"
+  const row = inResults && run?.rows.find(({ key }) => key === open)
+  const failed = run?.rows.filter(({ state }) => state === "failed").length
   const list = useRef<HTMLDivElement>(null)
   // The rows to choose from are gone, and so is the focus that one of them had.
   useEffect(() => {
     if (document.activeElement === document.body) list.current?.focus()
-  }, [showsRun])
+  }, [tab])
   return (
     <>
       <RunnerBar app={app} />
@@ -30,34 +41,46 @@ export function RunnerPane({ app }: { app: AppState }) {
       <Split
         layout="side-by-side"
         label="Resize the list and the result"
-        start={41}
-        full={showsRun && row ? null : "request"}
+        start={42}
+        full={row ? null : "request"}
         onFull={(only) => only === "request" && openRow()}
       >
         <section
           className="pane"
           data-pane="request"
-          aria-label="Requests of the run"
+          aria-label="Runner"
           tabIndex={-1}
         >
-          <div className="scroll top" ref={list} tabIndex={-1}>
-            {!collection ? (
-              <p className="empty">Loading…</p>
-            ) : showsRun ? (
-              <RunList app={app} />
-            ) : (
-              <>
-                <Problems app={app} />
-                {runner.eligible.size ? (
-                  <ChooseList app={app} />
-                ) : (
-                  <p className="empty">{noMatchText(runner.options)}</p>
-                )}
-              </>
-            )}
-          </div>
+          <Tabs
+            tabs={RUNNER_TABS}
+            jumps={JUMPS}
+            value={tab}
+            onChange={runner.openTab}
+            badges={{
+              Options: !!(
+                options.dataPath ||
+                options.delayMs ||
+                options.failFast
+              ) && <Filled />,
+              Results: !!failed && <span className="s5">{failed}</span>,
+            }}
+          />
+          <Problems app={app} />
+          {tab === "Options" ? (
+            <OptionsTab runner={runner} />
+          ) : (
+            <div className="scroll runs" ref={list} tabIndex={-1}>
+              {!collection ? (
+                <p className="empty">Loading…</p>
+              ) : inResults ? (
+                <RunList app={app} />
+              ) : (
+                <ChooseList app={app} />
+              )}
+            </div>
+          )}
         </section>
-        {showsRun && row ? (
+        {row ? (
           <Details app={app} row={row} />
         ) : (
           <section className="pane" data-pane="response" inert />
@@ -70,20 +93,22 @@ export function RunnerPane({ app }: { app: AppState }) {
 /** What has to be solved before a run, or why the last one did not start. */
 function Problems({ app }: { app: AppState }) {
   const { runBlockers, runner, collection, select, selectFolder } = app
-  const { error } = runner
+  const { error, data, tab, running, openTab } = runner
   const [first, ...others] = runBlockers
   // noodle names the owner of a script as "request: users/list".
   const [, kind, id = ""] =
     error?.match(/\b(request|folder): ([^\n]+?)(?= \(|: |\n|$)/) ?? []
-  const request = allRequests(collection!.tree).find((it) => it.id === id)
+  const request = allRequests(collection?.tree ?? []).find((it) => it.id === id)
   const owner =
     kind === "request" && request
       ? { name: request.name, open: () => select(id) }
-      : kind === "folder" && folderPaths(collection!.tree).includes(id)
+      : kind === "folder" && folderPaths(collection?.tree ?? []).includes(id)
         ? { name: id, open: () => selectFolder(id) }
         : undefined
+  const dataError = tab !== "Options" && data?.error
+  if (!collection || running || !(first || error || dataError)) return null
   return (
-    <>
+    <div className="problem">
       {first && (
         <Message
           warning
@@ -113,7 +138,19 @@ function Problems({ app }: { app: AppState }) {
           {error}
         </Message>
       )}
-    </>
+      {dataError && (
+        <Message
+          title="The data file cannot be used"
+          actions={
+            <button className="btn" onClick={() => openTab("Options")}>
+              Open options
+            </button>
+          }
+        >
+          {dataError}
+        </Message>
+      )}
+    </div>
   )
 }
 

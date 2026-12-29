@@ -1,5 +1,6 @@
 import { FORMAT_KEYS, keyLabel, type ActionName } from "./keys"
 import type { Pane } from "./navigation"
+import type { RunnerTab } from "../runner/useRunner"
 import type { CollectionTab } from "../settings/pages"
 import { isMac } from "../platform"
 
@@ -26,6 +27,7 @@ export interface Hint {
 }
 
 export const FOLD_KEY = isMac ? "⌃G" : "Ctrl+G"
+export const SELECT_ALL_KEY = keyLabel("ctrl+a")
 const ENTER = isMac ? "↵" : "Enter"
 
 const hint = (action: ActionName, word: string): Hint => ({ action, word })
@@ -40,8 +42,8 @@ export function footerHints(state: {
   environments?: boolean
   /** The open tab of the settings of the collection. */
   settings?: CollectionTab
-  /** The runner: whether it shows a run, which can still go on, and a result of it. */
-  runner?: { showsRun: boolean; running: boolean; open: boolean }
+  /** The runner: its tab, whether it has results, and whether one of them shows beside them. */
+  runner?: { tab: RunnerTab; hasRun: boolean; open: boolean }
   /** Whether what is open has unsaved changes. */
   dirty?: boolean
   pane: Pane
@@ -110,7 +112,7 @@ export function footerHints(state: {
       ...(state.settings && pane === "request"
         ? settingsHints(state)
         : state.runner && pane !== "sidebar"
-          ? runnerHints(state.runner, pane)
+          ? runnerHints(state.runner, state)
           : requestHints(state)),
       ...(state.view && pane === "request"
         ? [{ key: "Esc", word: "close" }]
@@ -165,16 +167,27 @@ function settingsHints({ focus }: State): Hint[] {
 }
 
 function runnerHints(
-  { showsRun, running, open }: NonNullable<State["runner"]>,
-  pane: Pane,
+  { tab, hasRun, open }: NonNullable<State["runner"]>,
+  { pane, focus }: State,
 ): Hint[] {
+  const filter = hint("response_query", "filter")
   if (pane === "url") return []
-  if (!showsRun) return [{ key: "Space", word: "select" }]
-  return [
-    ...(open ? [] : [{ key: ENTER, word: "open" }]),
-    ...(running ? [] : [{ key: "Esc", word: "back to the selection" }]),
-    ...(open ? [{ key: "O", word: "open request" }] : []),
-  ]
+  if (tab === "Options")
+    return focus === "row" ? [{ key: ENTER, word: "change" }] : []
+  if (tab === "Results" && !hasRun) return []
+  if (tab === "Requests")
+    return [
+      { key: "Space", word: "select" },
+      { key: SELECT_ALL_KEY, word: "select all" },
+      filter,
+    ]
+  if (open)
+    return [
+      { key: "Esc", word: "close" },
+      { key: "O", word: "open request" },
+      filter,
+    ]
+  return [{ key: ENTER, word: "open" }, filter]
 }
 
 function environmentHints({ pane, focus }: State): Hint[] {

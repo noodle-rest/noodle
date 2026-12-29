@@ -1,12 +1,21 @@
-import { memo } from "react"
+import { Fragment, memo } from "react"
 import type { AppState } from "../app/useAppState"
 import { BusyIcon } from "../components/CancelIcon"
+import { Choice } from "../components/controls"
 import { Message } from "../components/Message"
 import { shortMethod } from "../components/Palette"
-import { allRequests } from "../requests/tree"
 import { statusClass } from "../response/Status"
 import { elapsed } from "../response/units"
-import { checkCounts, type Run, type RunRow } from "./runner"
+import { FolderName, ownTags, Tags } from "./GroupHead"
+import {
+  endText,
+  goneItem,
+  groupsOf,
+  progressText,
+  type Run,
+  type RunItem,
+  type RunRow,
+} from "./runner"
 
 /** What a row says instead of a status. */
 const words = ({ result }: Run) => ({
@@ -19,96 +28,119 @@ const isDone = ({ state }: RunRow) => state === "passed" || state === "failed"
 
 /** The requests of a run in their order, each with its result as soon as it has one. */
 export function RunList({ app }: { app: AppState }) {
-  const { collection, environmentColor } = app
-  const { run, running, open, openRow } = app.runner
-  const { rows, result, environment } = run!
+  const { environmentColor, runner } = app
+  const { run, running, open, openRow, onlyFailed, showOnly } = runner
+  if (!run)
+    return <p className="empty">Run the requests to see their results.</p>
+  const { rows, result, environment } = run
+  const items = new Map(runner.items.map((item) => [item.id, item]))
+  const itemOf = ({ id }: RunRow) => items.get(id) ?? goneItem(id)
+  const matching = rows.filter((row) => runner.matches(itemOf(row)))
+  const failed = matching.filter(({ state }) => state === "failed")
+  const shown = onlyFailed ? failed : matching
   const last = rows.at(-1)?.iteration
-  /** How many rows the data file has. */
-  const iterations = last === undefined ? undefined : last + 1
-  // Renamed or deleted since, a request still has its ID.
-  const items = new Map(
-    allRequests(collection!.tree).map((item) => [item.id, item]),
-  )
-  const slowest = Math.max(...rows.map(({ timeMs = 0 }) => timeMs), 1)
-  const wordOf = words(run!)
-  const groups =
-    iterations === undefined
-      ? [rows]
-      : Array.from({ length: iterations }, (_, at) =>
-          rows.filter(({ iteration }) => iteration === at),
+  /** One for each row of the data file. */
+  const parts =
+    last === undefined
+      ? [shown]
+      : Array.from({ length: last + 1 }, (_, at) =>
+          shown.filter(({ iteration }) => iteration === at),
         )
+  const wordOf = words(run)
   return (
     <>
+      <div className="run-line" tabIndex={-1}>
+        <span id="run-results-label" hidden>
+          Results
+        </span>
+        <Choice
+          id="run-results"
+          options={[
+            { id: "all", label: `All ${matching.length}` },
+            {
+              id: "failed",
+              label: (
+                <>
+                  Failed{" "}
+                  <span className={failed.length ? "s5" : undefined}>
+                    {failed.length}
+                  </span>
+                </>
+              ),
+            },
+          ]}
+          value={onlyFailed ? "failed" : "all"}
+          onChange={(which) => showOnly(which === "failed")}
+        />
+        <span className="end">
+          <span className="env">
+            <span
+              className="dot"
+              style={{ background: environmentColor(environment) }}
+            />
+            <span className="name">{environment ?? "No environment"}</span>
+          </span>
+          <span role="status">
+            {run.stopping && running
+              ? "Stopping…"
+              : running
+                ? progressText(run)
+                : endText(run)}
+          </span>
+        </span>
+      </div>
       {result?.warnings?.map((text) => (
         <Message key={text} warning title={text} />
       ))}
-      {result && !open && (
-        <table className="sums" aria-label="Summary">
-          <tbody>
-            {checkCounts(run!).map(({ title, failed, passed }) => (
-              <tr key={title}>
-                <th scope="row">{title}</th>
-                <td>
-                  {failed > 0 && <span className="s5">{failed} failed</span>}
-                  {failed > 0 && passed > 0 && ", "}
-                  {passed > 0 && `${passed} passed`}
-                </td>
-              </tr>
-            ))}
-            <tr>
-              <th scope="row">Environment</th>
-              <td>
-                <span className="env">
-                  <span
-                    className="dot"
-                    style={{ background: environmentColor(environment) }}
-                  />
-                  {environment ?? "None"}
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      )}
       {/* shortcut: every row is on the page, up to the limit of 10,000; use useRowsInView when that is slow. */}
-      <div
-        className={open ? "ran narrow" : "ran"}
-        style={{ "--slowest": slowest } as React.CSSProperties}
-      >
-        {groups.map((rows, at) => {
-          const failed = rows.filter(({ state }) => state === "failed").length
-          return [
-            iterations !== undefined && (
-              <h3 key={`row ${at}`}>
-                Row {at + 1} of {iterations}
-                {failed > 0 && (
-                  <small>
-                    <span className="s5" title={`${failed} failed`}>
-                      {failed}
-                    </span>
-                  </small>
+      <div className="ran">
+        {parts.map(
+          (rows, at) =>
+            rows.length > 0 && (
+              <Fragment key={at}>
+                {last !== undefined && (
+                  <h3>
+                    Row {at + 1} of {last + 1}
+                  </h3>
                 )}
-              </h3>
+                {groupsOf(rows, itemOf).map(({ item, rows }) => (
+                  <div
+                    key={rows[0]!.key}
+                    role="group"
+                    aria-label={item.folders.join(" / ")}
+                  >
+                    <div className="folder-name">
+                      <FolderName item={item} />
+                    </div>
+                    {rows.map((row) => (
+                      <Row
+                        key={row.key}
+                        row={row}
+                        item={itemOf(row)}
+                        isOpen={open ? row.key === open : undefined}
+                        word={
+                          isDone(row) && row.status !== undefined
+                            ? undefined
+                            : wordOf[row.state as keyof typeof wordOf]
+                        }
+                        onOpen={openRow}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </Fragment>
             ),
-            ...rows.map((row) => (
-              <Row
-                key={row.key}
-                row={row}
-                name={items.get(row.id)?.name ?? row.id}
-                method={items.get(row.id)?.method ?? ""}
-                isOpen={open ? row.key === open : undefined}
-                word={
-                  isDone(row) && row.status !== undefined
-                    ? undefined
-                    : wordOf[row.state as keyof typeof wordOf]
-                }
-                onOpen={openRow}
-              />
-            )),
-          ]
-        })}
+        )}
       </div>
-      {running && !rows.length && <p className="empty">Starting…</p>}
+      {!shown.length && (
+        <p className="empty">
+          {!rows.length
+            ? "Starting…"
+            : onlyFailed && matching.length
+              ? "Nothing failed."
+              : "No request matches."}
+        </p>
+      )}
     </>
   )
 }
@@ -125,24 +157,23 @@ const MARKS = {
 const Row = memo(
   function Row({
     row: { key, stage, state, status, timeMs },
-    name,
-    method,
+    item,
     isOpen,
     word,
     onOpen,
   }: {
     row: RunRow
-    name: string
-    method: string
+    item: RunItem
     /** Undefined while no row is, because the arrows then only move the focus. */
     isOpen?: boolean
     word?: string
     onOpen: (key?: string) => void
   }) {
+    const { name, method } = item
     const done = state === "passed" || state === "failed"
     return (
       <button
-        className={`${done || state === "sending" ? "" : "next"} ${state === "failed" ? "failed" : ""}`}
+        className={done || state === "sending" ? undefined : "next"}
         aria-current={isOpen}
         // Only these have details.
         disabled={!done && state !== "cancelled"}
@@ -161,12 +192,10 @@ const Row = memo(
           />
         )}
         <span className={`method ${method}`}>{shortMethod(method)}</span>
-        <span className="name">
-          {name}
+        <span className="name">{name}</span>
+        <span className="end">
           {stage && stage !== "main" && <span className="note">{stage}</span>}
-        </span>
-        <span className="bar">
-          {done && <i style={{ "--time": timeMs } as React.CSSProperties} />}
+          <Tags tags={ownTags(item)} />
         </span>
         {word ? (
           <span className={`word ${state === "failed" ? "s5" : ""}`}>
@@ -183,8 +212,7 @@ const Row = memo(
   },
   (before, after) =>
     before.row === after.row &&
-    before.name === after.name &&
-    before.method === after.method &&
+    before.item === after.item &&
     before.isOpen === after.isOpen &&
     before.word === after.word,
 )

@@ -44,18 +44,9 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     yaml,
     docs,
     inRunner,
-    runner,
+    inResult,
+    closeResult,
   } = app
-  const leaveRun = () => {
-    const { showsRun, running, open } = runner
-    if (!inRunner || !showsRun || activePane === "sidebar") return false
-    // The bar has buttons, and Escape first goes back from them.
-    if (activePane === "url") return false
-    if (!running) app.chooseRun()
-    else if (open) runner.openRow()
-    else return false
-    return true
-  }
   const keyDown = (event: KeyboardEvent) => {
     // AltGr types letters, such as the Polish ń, and also reports Ctrl and Alt.
     if (!isMac && event.getModifierState("AltGraph")) return
@@ -132,9 +123,17 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
         (inEditor || inWindow)
       )
         (inWindow ? preferences.close : closeEditor)()
-      else if (event.key === "Escape" && !typing && leaveRun()) {
-        // Also from the details, back to the requests to choose from.
-      } else if (!navigate(event, inWindow ? windowPane(target) : activePane))
+      else if (
+        event.key === "Escape" &&
+        !typing &&
+        inResult &&
+        /^re/.test(activePane) // The list or the result.
+      )
+        closeResult()
+      else if (inRunner && !typing && !open && pressed === "ctrl+a")
+        // It would select the text of the page.
+        document.querySelector<HTMLElement>(".choose .all .check")?.click()
+      else if (!navigate(event, inWindow ? windowPane(target) : activePane))
         return
       // Editors must not handle the key too.
       event.preventDefault()

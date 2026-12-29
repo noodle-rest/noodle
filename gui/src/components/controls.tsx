@@ -204,7 +204,7 @@ export function Choice<T extends string>({
 }: {
   id: string
   "aria-describedby"?: string
-  options: { id: T; label: string }[]
+  options: { id: T; label: ReactNode }[]
   value: T
   onChange: (value: T) => void
 }) {

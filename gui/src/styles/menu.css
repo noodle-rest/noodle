@@ -153,6 +153,13 @@
   text-overflow: ellipsis;
   white-space: pre;
 }
+/* How many requests have a tag. */
+.completions .cm-completionDetail {
+  margin-left: auto;
+  padding-left: 24px;
+  color: var(--muted);
+  font-style: normal;
+}
 :root .cm-tooltip.completions .cm-completionInfo {
   position: static;
   flex: 1;

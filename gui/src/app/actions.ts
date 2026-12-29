@@ -98,6 +98,13 @@ export function appActions(app: AppState) {
         )
       : null
 
+  /** The filter of the runner, unless the open result has the focus and one of its own. */
+  const filterRun = () => {
+    if (!inRunner || app.runner.tab === "Options") return null
+    if (activePane === "response" && runButton("response_query")) return null
+    return document.querySelector<HTMLElement>(".find .cm-content")
+  }
+
   /** The place of a row among those that are part of the draft. */
   const namedIndex = (row: Element) =>
     [...row.parentElement!.querySelectorAll('[data-kept="true"]')].indexOf(row)
@@ -163,6 +170,7 @@ export function appActions(app: AppState) {
     request_edit_yaml: () => !!current || (!!folder && !inEditor),
     request_delete: (typing) => !typing && !inEditor,
     response_query: () =>
+      !!filterRun() ||
       !!bodyText ||
       !!jarButton("response_query") ||
       !!runButton("response_query"),
@@ -267,6 +275,8 @@ export function appActions(app: AppState) {
     response_open_file: responseActions.run.open,
     response_copy_metadata: responseActions.run.copyDetails,
     response_query: () => {
+      const ofRun = filterRun()
+      if (ofRun) return ofRun.focus()
       const filter = jarButton("response_query") ?? runButton("response_query")
       if (!filter) return searchPane()
       // The open filter only gets the focus.
