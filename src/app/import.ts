@@ -48,6 +48,7 @@ import type {
   Collection,
   CollectionItem,
   Environment,
+  Folder,
   Request,
 } from "../schema"
 import { validateEnvironment } from "../env/save"
@@ -295,16 +296,38 @@ async function findChangedFolders(
   items: CollectionItem[],
   planned: Set<string>,
 ): Promise<string[]> {
-  const isDirectory = (path: string) =>
-    statSync(join(root, path), { throwIfNoEntry: false })?.isDirectory()
-  if (!items.some((it) => it.type === "folder" && isDirectory(it.data.path)))
-    return []
+  // Links, and names in another case, can be the same folder.
+  const identity = (path: string) => {
+    const info = statSync(join(root, path), {
+      throwIfNoEntry: false,
+      bigint: true,
+    })
+    return info?.isDirectory() ? `${info.dev}:${info.ino}` : undefined
+  }
+  const foldersOf = (items: CollectionItem[]): Folder[] =>
+    items.flatMap((item) =>
+      item.type === "folder"
+        ? [item.data, ...foldersOf(item.data.children)]
+        : [],
+    )
+  const imported = new Map<string, Folder>()
+  for (const folder of foldersOf(items)) {
+    const id = identity(folder.path)
+    if (id && !existsSync(join(root, folder.path, "folder.yml")))
+      imported.set(id, folder)
+  }
+  if (!imported.size) return []
   const existing = await loadCollection(root, {
     tolerant: true,
     loadScripts: false,
   })
-  const { auth: collectionAuth } = await loadSettings(root)
+  const settings = await loadSettings(root)
+  // The import first upgrades an older collection, which takes "none" out of its folders.
+  const older = (settings.schemaVersion ?? 1) < AUTH_INHERITANCE_VERSION
   const inherits = (auth?: Auth) => !auth || auth.type === "inherit"
+  const passesAuth = ({ path, overrides }: Folder) =>
+    inherits(imported.get(identity(path) ?? "")?.overrides?.auth) &&
+    (inherits(overrides?.auth) || (older && overrides?.auth?.type === "none"))
   const changes = (
     children: CollectionItem[],
     auth: boolean,
@@ -312,39 +335,24 @@ async function findChangedFolders(
   ): boolean =>
     children.some((item) =>
       item.type === "folder"
-        ? changes(
-            item.data.children,
-            auth && inherits(item.data.overrides?.auth),
-            headers,
-          )
+        ? changes(item.data.children, auth && passesAuth(item.data), headers)
         : !planned.has(`${item.data.id}.yml`) &&
           (headers || (auth && inherits(item.data.auth))),
     )
-  const changed: string[] = []
-  const visit = (imported: CollectionItem[], current: CollectionItem[]) => {
-    for (const item of imported) {
-      if (item.type !== "folder") continue
-      const { path, overrides, children } = item.data
-      if (!isDirectory(path)) continue
-      const folders = current.filter((it) => it.type === "folder")
-      // On some disks, Items and items are the same folder.
-      const folder =
-        folders.find((it) => it.data.path === path) ??
-        folders.find((it) => it.data.path.toLowerCase() === path.toLowerCase())
-      if (!folder) continue
-      visit(children, folder.data.children)
-      if (existsSync(join(root, path, "folder.yml"))) continue
-      const { auth, headers = {} } = overrides ?? {}
+  return foldersOf(existing.items)
+    .flatMap((folder) => {
+      const from = imported.get(identity(folder.path) ?? "")
+      if (!from) return []
+      const { auth, headers = {} } = from.overrides ?? {}
       // Without auth in the collection, "none" changes nothing for them.
       const newAuth =
         !inherits(auth) &&
-        (auth!.type !== "none" || (collectionAuth?.type ?? "none") !== "none")
-      if (changes(folder.data.children, newAuth, !!Object.keys(headers).length))
-        changed.push(path)
-    }
-  }
-  visit(items, existing.items)
-  return changed.sort()
+        (auth!.type !== "none" || (settings.auth?.type ?? "none") !== "none")
+      return changes(folder.children, newAuth, !!Object.keys(headers).length)
+        ? [from.path]
+        : []
+    })
+    .sort()
 }
 
 function validateCollectionId(id: string): void {

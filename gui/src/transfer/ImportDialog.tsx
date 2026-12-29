@@ -131,8 +131,8 @@ export function ImportDialog({
     read(path)
   }
 
-  const latest = useRef({ read, readFile })
-  latest.current = { read, readFile }
+  const latest = useRef({ read, readFile, source, folder: target.folder })
+  latest.current = { read, readFile, source, folder: target.folder }
   useEffect(
     () =>
       onFileDrag(({ over, path }) => {
@@ -245,6 +245,13 @@ export function ImportDialog({
         commit()
         const ready = reading.current ? await reading.current.done : preview
         if (!ready || ready.error) return false
+        // Another text typed meanwhile is not what this would import.
+        const now = latest.current
+        if (
+          now.source !== source ||
+          ![target.folder, ready.folder].includes(now.folder)
+        )
+          return false
         await onImport(ready.plan)
       }}
     >

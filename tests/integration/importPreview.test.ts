@@ -9,7 +9,7 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises"
-import { existsSync } from "node:fs"
+import { existsSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { planImport, writeImport } from "../../src/app/import"
@@ -361,8 +361,26 @@ it("refuses to change the auth or headers of requests in a folder", async () => 
     "meta:\n  name: Deep\nauth:\n  type: none\n",
   )
   expect((await plan()).error).toBeUndefined()
+  // The upgrade of an older collection takes that "none" out.
+  await writeFile(join(root, "settings.yml"), "{}\n")
+  expect((await plan()).error).toContain("requests already in")
+  await writeFile(join(root, "settings.yml"), "schema_version: 2\n")
   await rm(join(root, "items", "deep", "folder.yml"))
   expect((await plan()).error).toContain("requests already in")
+  // A link is the folder that it leads to.
+  await rename(join(root, "items"), join(root, "real"))
+  symlinkSync(join(root, "real"), join(root, "items"), "junction")
+  expect((await plan()).error).toContain("requests already in")
+  await rm(join(root, "items"))
+  await rename(join(root, "real"), join(root, "items"))
+  // An imported folder in between keeps the auth away.
+  const deep = { name: "Deep", item: [{ ...list, name: "New" }] }
+  await importFolder({
+    auth: bearer,
+    item: [{ ...deep, auth: { type: "noauth" } }],
+  })
+  expect((await plan()).error).toBeUndefined()
+  await importFolder({ auth: bearer })
   // Without requests of its own, the folder can take the settings.
   await rm(join(root, "items", "deep", "old.yml"))
   expect((await plan()).error).toBeUndefined()

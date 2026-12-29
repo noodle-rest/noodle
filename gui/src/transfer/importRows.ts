@@ -11,6 +11,9 @@ export interface ImportRow {
   skipped?: boolean
 }
 
+/** The parameters of a path as a URL has them: `/pets/{id}` is `/pets/:id`. */
+const withColons = (text: string) => text.replace(/\{([^}]+)\}/g, ":$1")
+
 /** The tree of an import with each warning at its item; `rest` is about no single one. */
 export function importRows(tree: TreeItem[], warnings: Warning[]) {
   const requests: { method: string; url: string; row: ImportRow }[] = []
@@ -19,7 +22,7 @@ export function importRows(tree: TreeItem[], warnings: Warning[]) {
       return { name: item.name, children: item.children.map(rowOf), notes: [] }
     const { name, method } = item
     const row = { name, method, notes: [] }
-    requests.push({ method, url: item.url, row })
+    requests.push({ method, url: withColons(item.url), row })
     return row
   }
   const rows = tree.map(rowOf)
@@ -35,7 +38,7 @@ export function importRows(tree: TreeItem[], warnings: Warning[]) {
   }
   /** The request of `GET /pets/{id}`, whose URL has a server before the path. */
   const findOperation = (name = "") => {
-    const [method, path] = name.replace(/\{([^}]+)\}/g, ":$1").split(" ", 2)
+    const [method, path] = withColons(name).split(" ", 2)
     if (!path?.startsWith("/")) return
     // The shortest, because /admin/pets ends with /pets too.
     return requests

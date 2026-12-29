@@ -574,15 +574,13 @@ function exportPath(root: string, format: ExportFormat, folder: string) {
   const target = (name: string) =>
     getExportTargetPath(fullPath(folder), name, format)
   let path = target(name)
-  // Postman exports have a number of their own.
-  if (format === "openapi")
-    for (
-      let count = 2;
-      // Also a link whose target is gone.
-      lstatSync(path, { throwIfNoEntry: false });
-      count++
-    )
-      path = target(`${name}-${count}`)
+  for (
+    let count = 2;
+    // Also an empty folder, or a link whose target is gone.
+    lstatSync(path, { throwIfNoEntry: false });
+    count++
+  )
+    path = target(`${name}-${count}`)
   return path
 }
 

@@ -181,10 +181,15 @@ describe("noodle serve export", () => {
       methods.exportCollection(postman),
       methods.exportCollection(postman),
     ])
-    expect(two.map(({ status }) => status).sort()).toEqual([
-      "fulfilled",
-      "rejected",
-    ])
+    const paths = two.flatMap((result) =>
+      result.status === "fulfilled" ? [result.value.path] : [],
+    )
+    expect(paths.length).toBeGreaterThan(0)
+    expect(new Set(paths).size).toBe(paths.length)
+    // Nor is an empty folder used.
+    const empty = join(folder, await methods.exportTarget(postman))
+    await mkdir(empty)
+    expect((await methods.exportCollection(postman)).path).not.toBe(empty)
     await expect(
       methods.exportCollection({ ...target, folder: join(dir, "out") }),
     ).rejects.toThrow("outside")

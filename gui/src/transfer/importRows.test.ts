@@ -64,9 +64,17 @@ describe("importRows", () => {
       [
         request("Admin", "GET", "https://$tenant.shop.test/v1/admin/pets"),
         request("List", "GET", "https://$tenant.shop.test/v1/pets"),
+        request("Pet", "GET", "https://$tenant.shop.test/v1/pets/{pet.id}"),
       ],
-      [warning(["GET /pets"], "No callbacks")],
+      [
+        warning(["GET /pets"], "No callbacks"),
+        warning(["GET /pets/{pet.id}"], "No links"),
+      ],
     )
-    expect(rows.map(({ notes }) => notes)).toEqual([[], ["No callbacks"]])
+    expect(rows.map(({ notes }) => notes)).toEqual([
+      [],
+      ["No callbacks"],
+      ["No links"],
+    ])
   })
 })

@@ -41,6 +41,7 @@ export function tabThrough(dialog: HTMLElement, back: boolean) {
   ).filter(
     (stop) =>
       isShown(stop) &&
+      stop.checkVisibility({ visibilityProperty: true }) &&
       // The arrows move between the choices of a group.
       !stop.matches(
         ':disabled, [tabindex="-1"]:not(.browse), [type="radio"]:not(:checked)',
