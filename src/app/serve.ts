@@ -218,6 +218,9 @@ export interface RunPlace {
   iteration?: number
 }
 
+/** One result, without what its checks said when the run was too long. */
+type RunEntry = TimelineEntry & { resultsOmitted?: boolean }
+
 /** What happened in a run. The rest of a result stays in noodle until `runEntry` asks for it. */
 export type RunStep =
   | {
@@ -691,7 +694,7 @@ export function createServer(
     }
   }
   /** What the last run of each collection sent and got. */
-  const runEntries = new Map<string, Map<string, TimelineEntry>>()
+  const runEntries = new Map<string, Map<string, RunEntry>>()
   /** The last import that was previewed, for writing it, and what was read for it. */
   let previewed:
     | { id: number; source: string; loaded: LoadedSource; plan: ImportPlan }
@@ -2096,7 +2099,7 @@ export function createServer(
         stage,
         iteration,
       })
-      const entries = new Map<string, TimelineEntry>()
+      const entries = new Map<string, RunEntry>()
       try {
         const root = await requireCollectionRoot(params.dir)
         const result = await collectionRun(
@@ -2181,7 +2184,14 @@ export function createServer(
             ]),
           ),
         })
-        for (const [key, { entry }] of details) entries.set(key, entry)
+        for (const [key, { entry, retention, execution }] of details)
+          entries.set(
+            key,
+            // Without its checks, only why it failed is left, as its error.
+            retention && !execution
+              ? { ...entry, resultsOmitted: true }
+              : entry,
+          )
         // Its warnings also say when it left something out.
         return {
           summary,

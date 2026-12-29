@@ -120,8 +120,8 @@ function Problems({ app }: { app: AppState }) {
           }
         >
           {others.length
-            ? `${first.name} and ${others.length} more have unsaved changes.`
-            : `${first.name} has unsaved changes.`}
+            ? `There are unsaved changes in ${first.name} and ${others.length} more.`
+            : `There are unsaved changes in ${first.name}.`}
         </Message>
       )}
       {error && (
@@ -180,7 +180,11 @@ function Details({ app, row }: { app: AppState; row: RunRow }) {
   }, [dir, run, key])
   // The one before stays for the moment until this one is here.
   const { entry, error, of } = loaded ?? {}
-  const checksFailed = !!entry && entryResultsStatus(entry) === "error"
+  const omitted = entry?.resultsOmitted
+  const checksFailed =
+    !!entry &&
+    (entryResultsStatus(entry) === "error" ||
+      !!(omitted && entry.response && entry.error))
   return (
     <section
       className="pane run-details"
@@ -200,19 +204,21 @@ function Details({ app, row }: { app: AppState; row: RunRow }) {
           withKey={withKey}
           cutOff="This body was not kept whole. Send the request to see all of it."
           failure={entry.error?.message}
+          resultsOmitted={omitted}
           status={
             <div className="status">
               <EntryStatus entry={entry} />
             </div>
           }
           buttons={
-            requestIds.includes(id) && (
+            // Of what shows, which can still be the one before.
+            requestIds.includes(entry.request.id) && (
               <button
                 type="button"
                 className="icon-button to-request"
                 aria-label="Open request"
                 title="Open request  O"
-                onClick={() => select(id)}
+                onClick={() => select(entry.request.id)}
               >
                 <SquareArrowOutUpRight size={14} />
               </button>
