@@ -24,6 +24,7 @@ import { CODE_LANGUAGES } from "../codegen/targets"
 import { formatImportCounts, isSkippedItem } from "../converters"
 import { parseCurl } from "../converters/curl/parse"
 import { slugify } from "../converters/shared"
+import type { CollectionHooks, RunStage } from "../collectionHooks"
 import type { CollectionCookieJar } from "../cookies"
 import { env } from "../env"
 import {
@@ -63,6 +64,7 @@ import {
   saveTimelineEntry,
 } from "../filestore"
 import { folderOf, parseFolderFields, type FolderFields } from "../folderFields"
+import { loadIterationData, runResultKey } from "../iterationData"
 import { lang } from "../lang"
 import { isExternalScriptSource } from "../lang/scriptSource"
 import { detectExternalEditors, resolveExternalEditor } from "../externalEditor"
@@ -82,6 +84,7 @@ import {
   suggestedResponseFilename,
 } from "../responseBody"
 import { openResponseFile, saveResponseFile } from "../responseFile"
+import { boundedRunnerEntry, retainRunnerSnapshot } from "../runnerSession"
 import { RunScope } from "../runScope"
 import {
   applySettingsSecretTransaction,
@@ -107,9 +110,11 @@ import type {
   SecretStatus,
   SseEvent,
   TimelineBodyRef,
+  TimelineEntry,
 } from "../schema"
 import { validateScriptSyntax, type ScriptPhase } from "../preRequestScript"
 import { createScriptSourceResolver } from "../scriptSourceResolver"
+import { effectiveRequestTags } from "../tags"
 import { buildTimelineEntry } from "../timelineEntry"
 import { isValidTlsHost } from "../tls"
 import { getExportTargetPath, type ExportFormat } from "../ui/collectionExport"
@@ -151,6 +156,7 @@ import {
 import * as yaml from "../yaml"
 import {
   closeCookieJar,
+  collectionRun,
   collectionTree,
   cookieJarFor,
   cookieList,
@@ -203,6 +209,31 @@ export type ServeEvent = {
   /** Whether the limit was reached, after which only the size still grows. */
   truncated: boolean
 }
+
+/** One request of a run, which a data file repeats. */
+export interface RunPlace {
+  id: string
+  stage?: RunStage
+  iteration?: number
+}
+
+/** What happened in a run. The rest of a result stays in noodle until `runEntry` asks for it. */
+export type RunStep =
+  | {
+      type: "start"
+      requests: Omit<RunPlace, "iteration">[]
+      iterations?: number
+    }
+  | ({ type: "sending" } & RunPlace)
+  | ({
+      type: "done"
+      outcome: "passed" | "failed" | "cancelled"
+      status?: number
+      timeMs: number
+    } & RunPlace)
+  | ({ type: "skipped" } & RunPlace)
+
+export type RunEvent = { event: "progress"; id: number; step: RunStep }
 
 /** A body that can be saved. Its bytes stay in noodle until the request is sent again. */
 export interface ResponseFile {
@@ -599,7 +630,7 @@ function exportPath(root: string, format: ExportFormat, folder: string) {
 }
 
 export function createServer(
-  emit: (event: ServeEvent) => void,
+  emit: (event: ServeEvent | RunEvent) => void,
   configDir = getNoodleConfigDir(),
 ) {
   const systemProxy = takeSystemProxyFromEnv()
@@ -647,6 +678,8 @@ export function createServer(
       copyError: isText ? undefined : binaryCopyError(response, cancelled),
     }
   }
+  /** What the last run of each collection sent and got. */
+  const runEntries = new Map<string, Map<string, TimelineEntry>>()
   /** The last import that was previewed, for writing it, and what was read for it. */
   let previewed:
     | { id: number; source: string; loaded: LoadedSource; plan: ImportPlan }
@@ -1424,6 +1457,13 @@ export function createServer(
             })),
         ),
         environment: settings.environment,
+        /** Of each request with any, with those of its folders. */
+        tags: Object.fromEntries(
+          [...effectiveRequestTags(collection.items)]
+            .filter(([, tags]) => tags.size)
+            .map(([id, tags]) => [id, [...tags]]),
+        ) as Record<string, string[]>,
+        hooks: (settings.hooks ?? {}) as CollectionHooks,
         tlsVerify: settings.tls?.verify ?? true,
         lastRequest: await loadLastRequest(root),
         expandedFolders: [...(await loadExpandedFolders(root))],
@@ -2016,6 +2056,153 @@ export function createServer(
     },
 
     send,
+
+    /** Runs the saved requests in order, and reports each step. `cancel` stops it. */
+    async run(
+      params: {
+        dir: string
+        environment?: string
+        ids: string[]
+        includeTags: string[]
+        excludeTags: string[]
+        failFast: boolean
+        delayMs: number
+        dataPath?: string
+      },
+      id: number,
+    ) {
+      const { ids, includeTags, excludeTags, failFast, delayMs } = params
+      // Without any, it would run all.
+      if (!ids.length) throw new Error("Select a request to run")
+      // Before anything waits, so that a stop is never lost.
+      const controller = new AbortController()
+      sends.set(id, controller)
+      const step = (step: RunStep) => emit({ event: "progress", id, step })
+      const place = ({ id, stage, iteration }: RunPlace): RunPlace => ({
+        id,
+        stage,
+        iteration,
+      })
+      const entries = new Map<string, TimelineEntry>()
+      try {
+        const root = await requireCollectionRoot(params.dir)
+        const result = await collectionRun(
+          root,
+          // Empty for none: without it, the one of the settings would run.
+          params.environment ?? "",
+          undefined,
+          false,
+          systemProxy,
+          false,
+          ids,
+          includeTags,
+          excludeTags,
+          failFast,
+          ({ requestId, iteration, entry }) => {
+            // The last run stays until this one has something to show.
+            runEntries.set(root, entries)
+            entries.set(
+              runResultKey(requestId, iteration),
+              boundedRunnerEntry(entry),
+            )
+          },
+          delayMs,
+          params.dataPath && resolve(root, expandUserPath(params.dataPath)),
+          true,
+          {
+            signal: controller.signal,
+            source: "runner",
+            maxStreamBytes: STREAM_RETAIN_LIMIT,
+            onEvent: (event) => {
+              if (event.type === "run-start")
+                step({
+                  type: "start",
+                  requests: event.requestIds.map((id, index) => ({
+                    id,
+                    stage: event.stages?.[index],
+                  })),
+                  iterations: event.iterations,
+                })
+              else if (event.type === "request-start")
+                step({ type: "sending", ...place(event) })
+              else if (event.type === "request-skip")
+                step({ type: "skipped", ...place(event) })
+              else {
+                const { ok, cancelled, response, durationMs = 0 } = event.result
+                step({
+                  type: "done",
+                  ...place(event),
+                  outcome: cancelled ? "cancelled" : ok ? "passed" : "failed",
+                  status: response?.status,
+                  timeMs: response?.timeMs ?? durationMs,
+                })
+              }
+            },
+          },
+        )
+        const { failure, summary, cancelled } = result
+        if (failure)
+          return {
+            failure: failure.message.replace(
+              "Run not started. No requests were sent.\n",
+              "",
+            ),
+          }
+        // A long run keeps only the start of what it got.
+        const { details, result: retained } = retainRunnerSnapshot({
+          configuration: {
+            ...{ includeTags, excludeTags, failFast, delayMs },
+            scope: null,
+            selectedIds: ids,
+            environmentName: params.environment ?? null,
+            dataPath: params.dataPath ?? "",
+            noProxy: false,
+            insecure: false,
+          },
+          items: [],
+          result,
+          details: new Map(
+            [...entries].map(([key, entry]) => [
+              key,
+              { requestId: entry.request.id, entry },
+            ]),
+          ),
+        })
+        for (const [key, { entry }] of details) entries.set(key, entry)
+        // Its warnings also say when it left something out.
+        return {
+          summary,
+          warnings: retained.warnings,
+          cancelled: !!cancelled,
+        }
+      } finally {
+        sends.delete(id)
+      }
+    },
+
+    /** What one request of the last run sent and got, redacted. */
+    async runEntry(params: { dir: string } & RunPlace) {
+      const root = await requireCollectionRoot(params.dir)
+      const entry = runEntries
+        .get(root)
+        ?.get(runResultKey(params.id, params.iteration))
+      if (!entry)
+        throw new Error("The result is no longer here. Run the requests again.")
+      return entry
+    },
+
+    /** Checks the whole data file of a run, and counts its rows. */
+    async runData({ dir, path }: { dir: string; path: string }) {
+      const root = await requireCollectionRoot(dir)
+      const rows = await loadIterationData(expandUserPath(path), root).catch(
+        (error) => {
+          throw (error as NodeJS.ErrnoException).code === "ENOENT"
+            ? new Error("This file does not exist")
+            : error
+        },
+      )
+      return { rows: rows.length }
+    },
 
     /** The last body of a request, as base64. */
     async responseBytes(params: { dir: string; id: string }) {
