@@ -5,7 +5,7 @@ import {
   FileCode,
   FilePlus,
   FolderPlus,
-  ListChecks,
+  PersonRunning,
   Pencil,
   Trash2,
   Undo2,
@@ -356,7 +356,7 @@ export function openActions(app: AppState): OpenAction[] {
     return [
       {
         label: "Run folder",
-        icon: ListChecks,
+        icon: PersonRunning,
         detail: app.folder?.folder.name,
         run: () => app.openRunner(folders.path!),
       },

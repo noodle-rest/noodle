@@ -1,7 +1,7 @@
 import {
   Columns2,
-  ListChecks,
   PanelLeft,
+  PersonRunning,
   Rows2,
   Search,
   Settings,
@@ -56,30 +56,28 @@ export function TitleBar({ app }: { app: AppState }) {
           <PanelLeft size={14} />
           <kbd>{keyFor("sidebar_toggle")}</kbd>
         </button>
-        <span className="joined">
+        <button
+          className="outline keyed"
+          aria-haspopup="dialog"
+          aria-label={`Collection: ${collectionName}`}
+          title={withKey("Switch collection", "collection_switcher")}
+          onClick={() => setPicker("collections")}
+        >
+          <span className="name">{collectionName}</span>
+          <kbd>{keyFor("collection_switcher")}</kbd>
+        </button>
+        {collection && (
           <button
             className="outline keyed"
-            aria-haspopup="dialog"
-            aria-label={`Collection: ${collectionName}`}
-            title={withKey("Switch collection", "collection_switcher")}
-            onClick={() => setPicker("collections")}
+            aria-label="Collection settings"
+            aria-pressed={inCollection}
+            title={withKey("Collection settings", "collection_settings_open")}
+            onClick={openCollection}
           >
-            <span className="name">{collectionName}</span>
-            <kbd>{keyFor("collection_switcher")}</kbd>
+            <SlidersHorizontal size={14} />
+            <kbd>{keyFor("collection_settings_open")}</kbd>
           </button>
-          {collection && (
-            <button
-              className="outline keyed"
-              aria-label="Collection settings"
-              aria-pressed={inCollection}
-              title={withKey("Collection settings", "collection_settings_open")}
-              onClick={openCollection}
-            >
-              <SlidersHorizontal size={14} />
-              <kbd>{keyFor("collection_settings_open")}</kbd>
-            </button>
-          )}
-        </span>
+        )}
         {collection && (
           <button
             className="outline keyed"
@@ -91,7 +89,7 @@ export function TitleBar({ app }: { app: AppState }) {
             )}
             onClick={() => openRunner()}
           >
-            {progress ? <BusyIcon size={14} /> : <ListChecks size={14} />}
+            {progress ? <BusyIcon size={14} /> : <PersonRunning size={14} />}
             {progress}
             <kbd>{keyFor("runner_open")}</kbd>
           </button>
