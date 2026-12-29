@@ -306,3 +306,43 @@ it("lists the files that upgrading an older collection changes", async () => {
   expect(plan.updates.sort()).toEqual(changed.sort())
   expect(plan.paths).toEqual(expect.arrayContaining(changed))
 })
+
+it("refuses to change the auth or headers of requests in a folder", async () => {
+  const root = join(out, "shop")
+  const old = "name: Old\nmethod: GET\nurl: http://a.test\n"
+  const auth = "schema_version: 2\nauth:\n  type: bearer\n  token: $T\n"
+  await mkdir(join(root, "items", "deep"), { recursive: true })
+  await writeFile(join(root, "items", "deep", "old.yml"), old)
+  const plan = () =>
+    planImport({
+      source,
+      destination: { kind: "current", collectionDir: root },
+    })
+  const bearer = { type: "bearer", bearer: [{ key: "token", value: "x" }] }
+  const importFolder = (folder: object) =>
+    writeFile(
+      source,
+      JSON.stringify(postman([{ name: "Items", item: [list], ...folder }])),
+    )
+
+  // Neither side has auth, so nothing changes.
+  await importFolder({})
+  const allowed = await plan()
+  expect(allowed.error).toBeUndefined()
+
+  // The imported folder would turn off the auth of the collection.
+  await writeFile(join(root, "settings.yml"), auth)
+  const refused = await plan()
+  expect(refused.conflicts).toEqual(["items/folder.yml"])
+  expect(refused.error).toContain("requests already in:\nitems\n")
+  // The write checks again.
+  await expect(writeImport(allowed)).rejects.toThrow("requests already in")
+  expect(await readdir(join(root, "items"))).toEqual(["deep"])
+
+  await writeFile(join(root, "settings.yml"), "schema_version: 2\n")
+  await importFolder({ auth: bearer })
+  expect((await plan()).conflicts).toEqual(["items/folder.yml"])
+  // Without requests of its own, the folder can take the settings.
+  await rm(join(root, "items", "deep", "old.yml"))
+  expect((await plan()).error).toBeUndefined()
+})

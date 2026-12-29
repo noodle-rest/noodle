@@ -36,6 +36,7 @@ All notable changes to Noodle are documented in this file.
 - Mark a request as changed when you only toggle **Send Cookies**, so the change can be saved.
 - Keep the field you are editing in a request or folder when `F5` opens the Runner, instead of discarding it.
 - Skip Postman requests with a method Noodle cannot send, such as `PURGE`, with a warning instead of importing them as `GET`.
+- Refuse an import into an existing collection when it would change the auth or headers of requests already in one of its folders. Import it as a new collection instead.
 - Import Postman collections with several files in one form field or with `null` header and query values, and OpenAPI 3.0 and Swagger documents with an object as a parameter example, instead of failing.
 - Export a Timeline entry with both its request and response bodies, also large ones, to a new file with the request name and time. Earlier exports are no longer overwritten, the message shows where the file is, and a failed export no longer hides the body.
 - Mark sends with failed scripts, scripted tests, or captures as failed in the Timeline list, and show the result on the **Results** tab of the details.

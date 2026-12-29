@@ -1,6 +1,7 @@
 import {
   existsSync,
   lstatSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   statSync,
@@ -285,6 +286,49 @@ function findConflicts(
   return [...conflicts].sort()
 }
 
+/**
+ * Existing folders without a folder.yml, whose requests would inherit the auth
+ * or headers of the imported one. An existing folder.yml is a file in the way.
+ */
+async function findChangedFolders(
+  root: string,
+  items: CollectionItem[],
+  planned: Set<string>,
+): Promise<string[]> {
+  const changed: string[] = []
+  const visit = async (children: CollectionItem[]) => {
+    for (const item of children) {
+      if (item.type !== "folder") continue
+      const { path, overrides, children } = item.data
+      const dir = join(root, path)
+      if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) continue
+      await visit(children)
+      if (existsSync(join(dir, "folder.yml"))) continue
+      const { auth, headers = {} } = overrides ?? {}
+      const keepsRequests = readdirSync(dir, {
+        recursive: true,
+        encoding: "utf8",
+      })
+        .map((name) => name.split(sep).join("/"))
+        .some(
+          (name) =>
+            /(^|\/)(?!folder\.yml$)[^/]+\.yml$/.test(name) &&
+            !planned.has(posix.join(path, name)),
+        )
+      if (!keepsRequests) continue
+      // Without auth in the collection, nothing changes for them.
+      const changesAuth =
+        auth &&
+        auth.type !== "inherit" &&
+        (auth.type !== "none" ||
+          ((await loadSettings(root)).auth?.type ?? "none") !== "none")
+      if (changesAuth || Object.keys(headers).length) changed.push(path)
+    }
+  }
+  await visit(items)
+  return changed.sort()
+}
+
 function validateCollectionId(id: string): void {
   if (
     !id ||
@@ -416,11 +460,11 @@ function summarize(
 }
 
 // Read-only, so a preview and the write that follows it run the same checks.
-function checkTarget(
+async function checkTarget(
   destination: ImportPlan["destination"],
   collDir: string,
   result: ImportResult,
-): Pick<ImportPlan, "conflicts" | "error"> {
+): Promise<Pick<ImportPlan, "conflicts" | "error">> {
   const entry = () => lstatSync(collDir, { throwIfNoEntry: false })
   if (destination.kind === "current") {
     if (!existsSync(collDir) || !statSync(collDir).isDirectory())
@@ -452,14 +496,28 @@ function checkTarget(
     }
   if (destination.kind === "new" && exists)
     return { conflicts: [], error: `import target already exists: ${collDir}` }
+  const { items } = result.collection
+  const paths = importPaths(items, result.environments)
   const conflicts = findConflicts(
     collDir,
-    importPaths(result.collection.items, result.environments),
+    paths,
     destination.kind === "current",
   )
-  return conflicts.length
-    ? { conflicts, error: `import conflicts:\n${conflicts.join("\n")}` }
-    : { conflicts }
+  if (conflicts.length)
+    return { conflicts, error: `import conflicts:\n${conflicts.join("\n")}` }
+  if (!exists) return { conflicts }
+  let folders: string[]
+  try {
+    folders = await findChangedFolders(collDir, items, new Set(paths))
+  } catch (cause) {
+    const error = cause instanceof Error ? cause.message : String(cause)
+    return { conflicts, error }
+  }
+  if (!folders.length) return { conflicts }
+  return {
+    conflicts: folders.map((path) => posix.join(path, "folder.yml")),
+    error: `This would change the auth or headers of requests already in:\n${folders.join("\n")}\nImport into a new collection instead.`,
+  }
 }
 
 // Loads and converts the source and checks the target. Writes nothing.
@@ -551,7 +609,7 @@ export async function planImport(options: ImportOptions): Promise<ImportPlan> {
     }
   }
 
-  const target = checkTarget(destination, collDir, result)
+  const target = await checkTarget(destination, collDir, result)
   const { conflicts } = target
   let { error } = target
   const importedPaths = importPaths(
@@ -606,7 +664,7 @@ export async function writeImport(plan: ImportPlan): Promise<ImportSummary> {
   const collDir = plan.summary.path
   let { result } = plan
   // The target may have changed while the user read the preview.
-  const { error } = checkTarget(destination, collDir, result)
+  const { error } = await checkTarget(destination, collDir, result)
   if (error) throw new Error(error)
   if (intoExisting !== existsSync(collDir))
     throw new Error("the import target changed after the preview; try again")
