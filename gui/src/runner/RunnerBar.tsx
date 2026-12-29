@@ -6,7 +6,13 @@ import type { AppState } from "../app/useAppState"
 import { CancelIcon } from "../components/CancelIcon"
 import { Menu } from "../components/Menu"
 import { VarInput } from "../editor/VarInput"
-import { filterTags, tagCounts, tagPlaces, toggleTag } from "./runner"
+import {
+  filterTags,
+  lastTagStart,
+  tagCounts,
+  tagPlaces,
+  toggleTag,
+} from "./runner"
 
 const chip = Decoration.mark({ class: "tag plain" })
 const sign = Decoration.replace({})
@@ -33,7 +39,7 @@ const markTags = (known: string[]) => [
 
 /** The filter of both lists, and the button that starts and stops a run. */
 export function RunnerBar({ app }: { app: AppState }) {
-  const { runner, runBlockers, keyFor, withKey } = app
+  const { runner, canRun, keyFor, withKey } = app
   const { items, options, change, run, running } = runner
   const { filter } = options
   const [menuAt, setMenuAt] = useState<DOMRect>()
@@ -45,7 +51,7 @@ export function RunnerBar({ app }: { app: AppState }) {
   const complete = useMemo<CompletionSource>(
     () =>
       ({ state, pos }) => {
-        const at = state.sliceDoc(0, pos).lastIndexOf("#")
+        const at = lastTagStart(state.sliceDoc(0, pos))
         if (at < 0) return null
         const options = tags.map(([tag, count]) => ({
           label: `#${tag}`,
@@ -100,9 +106,7 @@ export function RunnerBar({ app }: { app: AppState }) {
         className="outline keyed send"
         aria-label={label}
         title={withKey(label, "request_send")}
-        disabled={
-          running ? run!.stopping : !runner.isReady || runBlockers.length > 0
-        }
+        disabled={running ? run!.stopping : !canRun}
         onClick={app.startOrStopRun}
       >
         {running ? <CancelIcon /> : <Play size={14} />}

@@ -275,6 +275,8 @@ test("shows a stream of the timeline as a list", async ({ app, page }) => {
   // The history does not save when an event came, so its number shows.
   await expect(rows.first()).toContainText(/^1price\{"id":7\}/)
 
+  // What shows has the focus, not the tabs.
+  await expect(entry.locator(".pane :focus, .pane:focus")).toHaveCount(1)
   // The arrows show other entries, or move in the list once Tab enters it.
   await page.keyboard.press("Tab")
   await page.keyboard.press("ArrowDown")

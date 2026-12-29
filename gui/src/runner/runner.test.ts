@@ -12,6 +12,7 @@ import {
   tagPlaces,
   takeStep,
   toggled,
+  lastTagStart,
   toggleTag,
   type Run,
   type RunRow,
@@ -114,6 +115,9 @@ describe("the requests", () => {
       { start: 6, end: 16 },
       { start: 18, end: 23 },
     ])
+    expect(filterTags("#slow down\tlist", known)).toEqual(["slow down"])
+    expect(lastTagStart("list #build#")).toBe(5)
+    expect(lastTagStart("build#1")).toBe(-1)
     expect(toggleTag("list", "slow down", known)).toBe("list #slow down")
     expect(toggleTag("#slow down list #smoke", "slow down", known)).toBe(
       "list #smoke",

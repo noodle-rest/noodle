@@ -157,7 +157,10 @@ function filterParts(filter: string, known: string[]) {
   let rest = filter.trim()
   while (rest) {
     const tag = known
-      .filter((tag) => `${rest} `.startsWith(`#${tag} `))
+      .filter(
+        (tag) =>
+          rest.startsWith(`#${tag}`) && !/^\S/.test(rest.slice(tag.length + 1)),
+      )
       .sort((a, b) => b.length - a.length)[0]
     const part = tag === undefined ? /^\S+/.exec(rest)![0] : `#${tag}`
     parts.push(part)
@@ -165,6 +168,9 @@ function filterParts(filter: string, known: string[]) {
   }
   return parts
 }
+
+/** Where the tag at the end of a text starts, or -1. A tag can have a `#` inside. */
+export const lastTagStart = (text: string) => ` ${text}`.lastIndexOf(" #")
 
 /** Where the whole tags of the filter are, with their `#`. */
 export function tagPlaces(filter: string, known: string[]) {
