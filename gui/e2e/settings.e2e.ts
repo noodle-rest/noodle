@@ -107,6 +107,50 @@ test("opens the collection from its button and with its key", async ({
   await expect(collection(app)).toBeVisible()
 })
 
+test("goes back from the collection to what was open", async ({
+  app,
+  page,
+}) => {
+  await app.row("users").click()
+  const folder = page.getByRole("main", { name: "users" })
+  await expect(folder).toBeVisible()
+  await page.keyboard.press("F6")
+  await expect(collection(app)).toBeVisible()
+  // In a text, Escape only ends the edit.
+  const name = collection(app).getByLabel("Name", { exact: true })
+  await name.click()
+  await page.keyboard.type("Other")
+  await page.keyboard.press("Escape")
+  await expect(name).toHaveValue("")
+  await expect(collection(app)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(folder).toBeVisible()
+  await expect(app.row("users")).toBeFocused()
+
+  await app.open("Ping")
+  await app.request().getByRole("button", { name: "Auth" }).click()
+  await page.keyboard.press("F6")
+  await page.keyboard.press("F5")
+  // A first Escape clears the filter of the runner.
+  await page.keyboard.press("/")
+  await page.keyboard.type("list")
+  await page.keyboard.press("Escape")
+  await expect(page.getByLabel("Filter requests")).toHaveText(/^Filter by/)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("main", { name: "Ping" })).toBeVisible()
+  await expect(
+    app.request().getByRole("button", { name: "Auth", pressed: true }),
+  ).toBeVisible()
+  await expect(app.row("Ping")).toBeFocused()
+  // With the mouse, from the footer.
+  await page.keyboard.press("F5")
+  await page
+    .getByRole("contentinfo", { name: "Shortcuts" })
+    .getByRole("button", { name: "close" })
+    .click()
+  await expect(page.getByRole("main", { name: "Ping" })).toBeVisible()
+})
+
 test("hides the shortcuts and the footer, and shows them again", async ({
   app,
   page,

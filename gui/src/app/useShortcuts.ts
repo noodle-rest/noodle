@@ -46,6 +46,9 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     inRunner,
     inResult,
     closeResult,
+    goBack,
+    inCollection,
+    runner,
   } = app
   const keyDown = (event: KeyboardEvent) => {
     // AltGr types letters, such as the Polish ń, and also reports Ctrl and Alt.
@@ -125,11 +128,12 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
         (inWindow ? preferences.close : closeEditor)()
       else if (
         event.key === "Escape" &&
-        !typing &&
-        inResult &&
-        /^re/.test(activePane) // The list or the result.
+        (inRunner || inCollection) &&
+        // The filter of the runner first loses its text.
+        (target.closest(".find") ? !runner.options.filter : !typing) &&
+        !target.matches(TYPE)
       )
-        closeResult()
+        (inResult ? closeResult : goBack)()
       else if (inRunner && !typing && !open && pressed === "ctrl+a")
         // It would select the text of the page.
         document.querySelector<HTMLElement>(".choose .all .check")?.click()

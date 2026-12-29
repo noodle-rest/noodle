@@ -526,6 +526,11 @@ export function useAppState(initial: Settings) {
     flushSync(() => runner.openRow())
     row?.focus()
   }
+  /** Closes the runner or the settings of the collection. */
+  const goBack = () => {
+    flushSync(workspace.goBack)
+    void (enterPane("sidebar") || enterPane("url") || enterPane("request"))
+  }
   /** What has unsaved changes that a run would miss, because it reads the files. */
   const runBlockers = [
     ...unsaved
@@ -649,6 +654,7 @@ export function useAppState(initial: Settings) {
     openRunner,
     inResult,
     closeResult,
+    goBack,
     runBlockers,
     startOrStopRun,
     collectionName,

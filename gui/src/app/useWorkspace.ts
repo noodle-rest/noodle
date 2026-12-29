@@ -11,6 +11,7 @@ import {
   type SendResult,
   type Settings,
   type TabPrefs,
+  type TreeItem,
 } from "../backend/noodle"
 import { problemNotice, yamlDraft, type WithYaml } from "../editor/yamlDraft"
 import { useEnvironments } from "../environments/useEnvironments"
@@ -117,11 +118,14 @@ export function useWorkspace(
       yaml: undefined,
     }))
 
+  /** The request that was open last, or the folder, with a `/` at its end. */
+  const lastOpen = useRef<string>(undefined)
   // In order, so that the last change wins.
   const remembered = useRef(Promise.resolve())
   const remember = (
     change: Omit<Parameters<typeof call<"remember">>[1], "dir">,
   ) => {
+    if (change.lastRequest) lastOpen.current = change.lastRequest
     remembered.current = remembered.current
       .then(() => call("remember", { dir, ...change }))
       .catch(() => {})
@@ -206,6 +210,7 @@ export function useWorkspace(
     setCollection(null)
     setLoadError("")
     setSelectedId(null)
+    lastOpen.current = undefined
     environments.close()
     folders.close()
     preferences.closeCollection()
@@ -216,11 +221,7 @@ export function useWorkspace(
         setExpanded(new Set(loaded.expandedFolders))
         setTabs(loaded.tabs)
         folders.start(loaded.folderTabs)
-        const last = loaded.lastRequest
-        if (last && allRequests(loaded.tree).some(({ id }) => id === last))
-          select(last)
-        const path = last?.endsWith("/") && last.slice(0, -1)
-        if (path && folderPaths(loaded.tree).includes(path)) selectFolder(path)
+        openLast(loaded.tree, loaded.lastRequest)
       },
       (error) => latest.current.dir === dir && setLoadError(message(error)),
     )
@@ -279,6 +280,19 @@ export function useWorkspace(
     setSelectedId(null)
     setNotice(undefined)
     preferences.openCollection()
+  }
+
+  /** Unless it is gone. */
+  function openLast(tree: TreeItem[], last?: string) {
+    if (last && allRequests(tree).some(({ id }) => id === last)) select(last)
+    const path = last?.endsWith("/") && last.slice(0, -1)
+    if (path && folderPaths(tree).includes(path)) selectFolder(path)
+  }
+  /** Closes the runner or the settings of the collection, and shows what they took the place of. */
+  function goBack() {
+    preferences.closeCollection()
+    runner.close()
+    openLast(collection?.tree ?? [], lastOpen.current)
   }
 
   /** For the whole collection, or with only the requests of a folder checked. */
@@ -592,6 +606,7 @@ export function useWorkspace(
     inRunner,
     runner,
     selectRunner,
+    goBack,
     waitForRun,
     expanded,
     toggleFolder,

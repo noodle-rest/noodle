@@ -121,13 +121,14 @@ it("shows what the settings of the collection can do", () => {
     "new, new folder",
   )
   expect(left({ settings, focus: "certificate" })).toBe(
-    "edit, on or off, remove",
+    "edit, on or off, remove, close",
   )
-  expect(left({ settings, focus: "row" })).toBe("change")
-  expect(left({ settings: "Proxy", focus: "row" })).toBe("change")
+  expect(left({ settings, focus: "row" })).toBe("change, close")
+  expect(left({ settings })).toBe("close")
+  expect(left({ settings: "Proxy", focus: "row" })).toBe("change, close")
   const cookies = { settings: "Cookies" } as const
   expect(left({ ...cookies, focus: "cookie" })).toBe(
-    "new, filter, edit, delete",
+    "new, filter, edit, delete, close",
   )
   expect(left({ ...cookies, focus: "search" })).toBe("close filter")
   expect(left({ settings, focus: "text" })).toBe("save, cancel")
@@ -140,12 +141,12 @@ it("shows what the runner can do", () => {
       runner: { tab: "Results", hasRun: true, open: false, ...state },
       ...change,
     })[0]
-  expect(left({ tab: "Requests" })).toBe("select, select all, filter")
-  expect(left({})).toBe("open, filter")
-  expect(left({ hasRun: false })).toBe("")
+  expect(left({ tab: "Requests" })).toBe("select, select all, filter, close")
+  expect(left({})).toBe("open, filter, close")
+  expect(left({ hasRun: false })).toBe("close")
   expect(left({ open: true })).toBe("close, open request, filter")
-  expect(left({ tab: "Options" })).toBe("")
-  expect(left({ tab: "Options" }, { focus: "row" })).toBe("change")
+  expect(left({ tab: "Options" })).toBe("close")
+  expect(left({ tab: "Options" }, { focus: "row" })).toBe("change, close")
   expect(left({}, { pane: "url" })).toBe("")
 })
 
