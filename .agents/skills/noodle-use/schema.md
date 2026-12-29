@@ -10,6 +10,7 @@ One request per file. Fields:
 |-------|----------|------|---------|-------------|
 | `name` | yes | string | n/a | Display name for the request |
 | `description` | no | string | n/a | Markdown notes about the request. See [Descriptions](#descriptions). |
+| `seq` | no | number | n/a | Place among the requests of its folder: lower = first, without one = last, by file name. Noodle 1.1.3 and earlier reject the field. |
 | `method` | yes | string | n/a | HTTP method: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS` |
 | `url` | yes | string | n/a | Full URL. May contain `$var` references |
 | `timeout` | yes | number | `0` | Request timeout in ms. `0` = no timeout. Expiry is a transport failure. |

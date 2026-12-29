@@ -412,6 +412,11 @@ export function useCollectionFileActions({
         ...req,
         id: newId,
         name,
+        // Its place was among the requests of the other folder.
+        seq:
+          newFolder === req.id.slice(0, Math.max(0, req.id.lastIndexOf("/")))
+            ? req.seq
+            : undefined,
         method,
         url: synced.baseUrl,
         params: synced.params,

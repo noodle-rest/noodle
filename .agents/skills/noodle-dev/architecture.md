@@ -39,7 +39,7 @@ my-collection/
 4. **Skip known dirs** — `.noodle`, `.timeline`, `.git`, `node_modules` are skipped
 5. **Folders** — read optional `folder.yml` for meta (name, seq) and overrides (headers, auth); recurse into children
 6. **Requests** — read `.yml` files (skip `settings.yml` and `folder.yml`); parse with `lang.parseRequest(id, yaml)`
-7. **Sort** — folders by `seq` then name, requests alphabetically; folders always before requests
+7. **Sort** — folders by `seq` then name, requests by `seq` then file name (`byPlace()` in `src/collectionOrder.ts`); folders always before requests
 
 Loading preserves original request bytes, including comments and omitted timeout fields. Bootstrap and new imports add `/.noodle/` and `/.timeline/` to the collection `.gitignore` without replacing unrelated rules. Request saves reject `settings` and `folder` basenames case-insensitively; CLI request creation is exclusive.
 

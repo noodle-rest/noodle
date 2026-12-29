@@ -9,6 +9,7 @@ import type {
   Folder,
 } from "../schema"
 import { parseCollectionHooks } from "../collectionHooks"
+import { byPlace, type Placed } from "../collectionOrder"
 import { parseScripts, parseTests } from "../lang/scriptSource"
 import { parseAuth } from "../lang/auth"
 import { AUTH_INHERITANCE_VERSION, migrateAuthInheritance } from "./migrate"
@@ -147,8 +148,8 @@ async function walk(
     throw new Error(`filestore.loadCollection: ${msg}`, { cause: e })
   }
 
-  const folders: { item: CollectionItem; seq?: number }[] = []
-  const requests: { item: CollectionItem; name: string }[] = []
+  const folders: (Placed & { item: CollectionItem })[] = []
+  const requests: (Placed & { item: CollectionItem })[] = []
 
   for (const entry of entries) {
     if (entry.name.startsWith(".")) continue
@@ -206,7 +207,11 @@ async function walk(
         ...(folderMeta.tests !== undefined ? { tests: folderMeta.tests } : {}),
         children,
       }
-      folders.push({ item: { type: "folder", data: folder }, seq: folder.seq })
+      folders.push({
+        item: { type: "folder", data: folder },
+        seq: folder.seq,
+        name: folder.name,
+      })
     } else if (entry.isFile()) {
       if (!entry.name.endsWith(".yml")) continue
       if (entry.name === "settings.yml" || entry.name === "folder.yml") continue
@@ -225,6 +230,7 @@ async function walk(
         const req = lang.parseRequest(reqId, content)
         requests.push({
           item: { type: "request", data: req },
+          seq: req.seq,
           name: entry.name,
         })
       } catch (e) {
@@ -236,17 +242,8 @@ async function walk(
     }
   }
 
-  folders.sort((a, b) => {
-    const sa = a.seq
-    const sb = b.seq
-    if (sa !== undefined && sb !== undefined) return sa - sb
-    if (sa !== undefined) return -1
-    if (sb !== undefined) return 1
-    return (a.item.data as Folder).name.localeCompare(
-      (b.item.data as Folder).name,
-    )
-  })
-  requests.sort((a, b) => a.name.localeCompare(b.name))
+  folders.sort(byPlace)
+  requests.sort(byPlace)
 
   return [...folders.map((f) => f.item), ...requests.map((r) => r.item)]
 }

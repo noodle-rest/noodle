@@ -19,6 +19,7 @@ export function serializeRequest(req: Request): string {
 
   out += `name: ${yamlVal(req.name)}\n`
   out += serializeDescription(req.description)
+  if (req.seq !== undefined) out += `seq: ${req.seq}\n`
   out += `method: ${yamlVal(req.method)}\n`
   out += `url: ${yamlVal(req.url)}\n`
   out += `timeout: ${String(req.timeout)}\n`
