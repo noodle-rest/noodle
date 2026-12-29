@@ -1276,6 +1276,26 @@ describe("noodle serve", () => {
     )
   })
 
+  it("says when a long run did not keep the results of a request", async () => {
+    const check = `  - expression: status\n    operator: equals\n    value: "${"x".repeat(9000)}"\n`
+    await writeFile(
+      requestFile("ping"),
+      `name: Ping\nmethod: GET\nurl: $base_url/ping\nassert:\n${check.repeat(60)}`,
+    )
+    await writeFile(
+      join(dir, "rows.csv"),
+      `n\n${Array.from({ length: 12 }, (_, n) => n).join("\n")}\n`,
+    )
+    await call("run", { dir, ...RUN, ids: ["ping"], dataPath: "./rows.csv" })
+    const entry = (iteration: number) =>
+      call("runEntry", { dir, id: "ping", iteration })
+    const last = await entry(11)
+    expect(last.resultsOmitted).toBe(true)
+    expect(last.assertions).toBeUndefined()
+    expect(last.response?.status).toBe(200)
+    expect(last.error?.message).toBe("Expected values to be equal")
+  })
+
   it("stops a run and skips the rest", async () => {
     await writeFile(
       requestFile("a-slow"),

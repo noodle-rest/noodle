@@ -22,6 +22,7 @@ export function useExit(ref: RefObject<HTMLElement | null>) {
       copy.removeAttribute("open")
       copy.removeAttribute("role")
       copy.inert = true
+      copy.ariaHidden = "true"
       // In the top layer, because it can be above a dialog that stays.
       copy.popover = "manual"
       copy.classList.add("leaving")

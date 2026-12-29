@@ -54,6 +54,7 @@ export function EntryView({
   withKey,
   cutOff,
   failure,
+  resultsOmitted,
   takesFocus,
   status,
   buttons,
@@ -68,6 +69,8 @@ export function EntryView({
   cutOff: string
   /** Why there is no response, unless it shows elsewhere. */
   failure?: string
+  /** Whether the run was too long to keep what its checks said. */
+  resultsOmitted?: boolean
   /** Whether what shows gets the focus. */
   takesFocus?: boolean
   /** Beside the tabs. */
@@ -247,7 +250,12 @@ export function EntryView({
         {status}
       </div>
       <div className="pane" ref={content} tabIndex={-1}>
-        {tab === "Results" ? (
+        {tab === "Results" && resultsOmitted ? (
+          <p className="empty">
+            <strong>The results of this request were not kept</strong>
+            {failure && <span className="reason">{failure}</span>}
+          </p>
+        ) : tab === "Results" ? (
           <Results groups={results} />
         ) : tab === "Network" ? (
           <Network

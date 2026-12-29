@@ -1,5 +1,11 @@
 import { X } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import { keyLabel } from "../keyboard/keys"
 import { isTyping, tabThrough } from "../keyboard/navigation"
 import { ErrorMessage } from "./Message"
@@ -44,11 +50,14 @@ export function Dialog({
   /** At once, for a second Enter or Escape before the next render. */
   const working = useRef(false)
   const [no, yes] = danger ? ["N", "Y"] : ["Esc", keyLabel("ctrl+s")]
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null
+  const before = useRef<HTMLElement>(null)
+  // Before the effects of what is inside, which can then set the focus.
+  useLayoutEffect(() => {
+    before.current = document.activeElement as HTMLElement | null
     dialog.current!.showModal()
-    return () => before?.focus()
   }, [])
+  // Once it is gone: until then nothing outside it can have the focus.
+  useEffect(() => () => before.current?.focus(), [])
   // Not while it works: the action would finish behind whatever came next.
   const cancel = () => working.current || onClose()
   return (

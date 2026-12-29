@@ -61,6 +61,11 @@
   color: var(--muted);
   font-size: 13px;
 }
+/* Long tags leave the name in view. */
+.runs [role="group"] .end {
+  overflow: hidden;
+  max-width: 60cqw;
+}
 :is(.pickrow.all, .run-line) {
   height: 40px;
   border-bottom: 1px solid var(--line);

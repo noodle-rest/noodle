@@ -138,7 +138,9 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
         (inRunner || inCollection) &&
         // The filter of the runner first loses its text.
         (target.closest(".find") ? !runner.options.filter : !typing) &&
-        !target.matches(TYPE)
+        !target.matches(TYPE) &&
+        // The search of a body closes first.
+        !target.closest(".cm-editor")?.querySelector(".cm-panel")
       )
         (inResult ? closeResult : goBack)()
       else if (inRunner && !typing && !open && pressed === "ctrl+a")

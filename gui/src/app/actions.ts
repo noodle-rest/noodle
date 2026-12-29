@@ -257,7 +257,7 @@ export function appActions(app: AppState) {
       setDialog("delete"),
     // Only a JSON body, a script, and YAML have this button.
     editor_format: () =>
-      runButton("editor_format")
+      activePane === "response" && runButton("editor_format")
         ? runButton("editor_format")!.click()
         : inBody
           ? responseActions.view.format && responseActions.run.switchFormat?.()

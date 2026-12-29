@@ -586,10 +586,17 @@ export function useAppState(initial: Settings) {
           },
         ]
       : []),
+    ...(preferences.hasRefused(dir)
+      ? [{ name: "Collection settings", open: openCollection }]
+      : []),
+    ...(preferences.hasRefused("")
+      ? [{ name: "Proxy settings", open: () => preferences.open("proxy") }]
+      : []),
   ]
+  const canRun = runner.isReady && !preferences.saving && !runBlockers.length
   const startOrStopRun = () => {
     if (runner.running) return runner.stop()
-    if (!runner.isReady || runBlockers.length) return
+    if (!canRun) return
     flushSync(runner.start)
     setPane("request")
   }
@@ -704,6 +711,7 @@ export function useAppState(initial: Settings) {
     closeResult,
     goBack,
     runBlockers,
+    canRun,
     startOrStopRun,
     collectionName,
     leaving,

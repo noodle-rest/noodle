@@ -182,7 +182,7 @@ test("asks for saved changes, and says why a run did not start", async ({
   await app.open("Ping")
   await app.fillUrl("$base_url/other")
   await page.keyboard.press("F5")
-  await expect(list(app)).toContainText("Ping has unsaved changes.")
+  await expect(list(app)).toContainText("unsaved changes in Ping.")
   await expect(app.button("Run")).toBeDisabled()
   await app.button("Open Ping").click()
   await page.keyboard.press("Meta+s")
@@ -197,4 +197,59 @@ test("asks for saved changes, and says why a run did not start", async ({
   await expect(list(app)).toContainText("The run did not start")
   await app.button("Open List users").click()
   await expect(page.getByRole("main", { name: "List users" })).toBeVisible()
+})
+
+test("waits for a setting that was refused", async ({ app, page }) => {
+  await page.keyboard.press("F6")
+  const entries = page.getByLabel("Timeline entries")
+  await entries.fill("many")
+  await page.keyboard.press("F5")
+  await expect(list(app)).toContainText(
+    "unsaved changes in Collection settings.",
+  )
+  await expect(app.button("Run")).toBeDisabled()
+  await app.button("Open Collection settings").click()
+  await entries.fill("3")
+  await page.keyboard.press("F5")
+  await expect(app.button("Run")).toBeEnabled()
+  await expect(list(app)).not.toContainText("unsaved changes")
+})
+
+test("closes the search of a body before the result", async ({ app, page }) => {
+  await app.write(
+    "compact.yml",
+    "name: Compact\nmethod: GET\nurl: $base_url/compact.xml\n",
+  )
+  await page.reload()
+  await expect(app.row("Compact")).toBeVisible()
+  await page.keyboard.press("F5")
+  await app.button("Run").click()
+  await result(app, "Compact").click()
+  await app.button("Search body").click()
+  const search = details(app).locator(".cm-panel")
+  await expect(search.locator("input").first()).toBeFocused()
+  // With the text focused, not the search.
+  await details(app).locator(".cm-content").click()
+  await page.keyboard.press("Escape")
+  await expect(search).toHaveCount(0)
+  await expect(details(app)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(details(app)).toBeHidden()
+})
+
+test("shows the names beside long tags", async ({ app, page }) => {
+  const tags = `tags: [${"long".repeat(40)}, ${"other".repeat(40)}]\n`
+  await app.write(
+    "ping.yml",
+    `name: Ping\nmethod: GET\nurl: $base_url/ping\n${tags}`,
+  )
+  await app.write("users/folder.yml", tags)
+  await page.reload()
+  await expect(app.row("Ping")).toBeVisible()
+  await page.keyboard.press("F5")
+  await expect(list(app)).toContainText("longlong")
+  const names = list(app).locator('[role="group"] .name')
+  await expect(names).toHaveText([/users/, "List users", /folder/, "Ping"])
+  for (const name of await names.all())
+    expect(await name.evaluate((it) => it.scrollWidth - it.clientWidth)).toBe(0)
 })
