@@ -173,3 +173,49 @@ test("moves with the keyboard, and says why it cannot", async ({
     "Ping",
   ])
 })
+
+test("creates in the root and opens all folders from the empty space", async ({
+  app,
+  page,
+}) => {
+  await app.write("users/admins/get.yml", request("Get admin"))
+  await page.reload()
+  await app.open("users")
+  const openMenu = async () => {
+    const last = (await app.row("Ping").boundingBox())!
+    await page.mouse.click(last.x + 60, last.y + 200, { button: "right" })
+  }
+  const item = (name: string) =>
+    page
+      .getByRole("menu", { name: "Collection actions" })
+      .getByRole("menuitem", { name })
+  await openMenu()
+  await item("Expand all folders").click()
+  await expect(app.row("Get admin")).toBeVisible()
+  await openMenu()
+  await expect(item("Expand all folders")).toBeDisabled()
+  await item("Collapse all folders").click()
+  await expect(names(app)).toHaveText(["users", "Ping"])
+  await expect
+    .poll(() => app.read(".noodle/ui-state.yml"))
+    .not.toContain("- users")
+
+  // In the root, although a folder is open; the key starts in that folder.
+  await openMenu()
+  await item("New folder").click()
+  await app.dialog("New folder").getByLabel("Name").fill("Teams")
+  await page.keyboard.press("Enter")
+  await expect(names(app)).toHaveText(["Teams", "users", "Ping"])
+  // Its copy, which still fades out, would be a second one.
+  await expect(app.dialog("New folder")).toHaveCount(0)
+  await page.keyboard.press("Meta+Alt+n")
+  await expect(
+    app.dialog("New folder").getByRole("combobox", { name: "Folder" }),
+  ).toHaveText("users")
+  await page.keyboard.press("Escape")
+
+  await page.keyboard.press("Meta+p")
+  await page.keyboard.type("expand all")
+  await page.keyboard.press("Enter")
+  await expect(app.row("Get admin")).toBeVisible()
+})

@@ -9,7 +9,7 @@ import { allRequests, folderPaths, parentPath } from "../requests/tree"
 import { ExportDialog } from "../transfer/ExportDialog"
 import { ImportDialog } from "../transfer/ImportDialog"
 import { SettingsWindow } from "../settings/SettingsWindow"
-import { openActions } from "./actions"
+import { openActions, rootActions } from "./actions"
 import { appPickers } from "./pickers"
 import { Shortcuts } from "./Shortcuts"
 import { UnsavedDialogs } from "./UnsavedDialogs"
@@ -67,13 +67,15 @@ export function Overlays({ app }: { app: AppState }) {
 
       {menuAt && (
         <Menu
-          {...menuAt}
-          label={`${inEditor ? "Environment" : folders.path !== null ? "Folder" : "Request"} actions`}
-          items={openActions(app).map(
-            ({ label, icon, dialog, run, off, action }) => ({
+          x={menuAt.x}
+          y={menuAt.y}
+          label={`${menuAt.inRoot ? "Collection" : inEditor ? "Environment" : folders.path !== null ? "Folder" : "Request"} actions`}
+          items={(menuAt.inRoot ? rootActions : openActions)(app).map(
+            ({ label, icon, dialog, run, off, line, action }) => ({
               label,
               icon,
               off,
+              line,
               shortcut: action && keyFor(action),
               run: run ?? (() => ask(dialog!)),
             }),
@@ -111,7 +113,11 @@ export function Overlays({ app }: { app: AppState }) {
           dialog={dialog}
           open={dialog === "edit" ? current && editing.current : current}
           folders={folderPaths(collection?.tree ?? [])}
-          folder={folders.path ?? (selectedId ? parentPath(selectedId) : "")}
+          folder={
+            app.inRoot
+              ? ""
+              : (folders.path ?? (selectedId ? parentPath(selectedId) : ""))
+          }
           variables={variables}
           onCreate={create}
           onCreateFolder={createFolder}

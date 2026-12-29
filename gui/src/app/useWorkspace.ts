@@ -650,6 +650,13 @@ export function useWorkspace(
     remember({ expandedFolders: [...next] })
   }
 
+  /** Expands every folder, or collapses them all. */
+  const expandAll = (open: boolean) => {
+    const next = open ? folderPaths(collection?.tree ?? []) : []
+    setExpanded(new Set(next))
+    remember({ expandedFolders: next })
+  }
+
   // ── Unsaved changes ─────────────────────────────────────────────────
   const unsavedRequests = Object.entries(opened).filter(([, open]) =>
     isDirty(open),
@@ -705,6 +712,7 @@ export function useWorkspace(
     waitForRun,
     expanded,
     toggleFolder,
+    expandAll,
     createFolder,
     folders,
     folder,

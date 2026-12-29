@@ -37,6 +37,12 @@ export function Sidebar({ app }: { app: AppState }) {
       data-jump="s"
       tabIndex={-1}
       inert={sidebarHidden}
+      onContextMenu={(event) => {
+        // A row has a menu of its own.
+        if (event.defaultPrevented || inEditor || !collection) return
+        event.preventDefault()
+        setMenuAt({ x: event.clientX, y: event.clientY, inRoot: true })
+      }}
     >
       <nav
         aria-label={inEditor ? "Environments" : "Requests"}

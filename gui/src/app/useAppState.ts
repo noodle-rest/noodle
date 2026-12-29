@@ -116,7 +116,14 @@ export function useAppState(initial: Settings) {
       ? { text: keybindError, error: true }
       : undefined)
   const [picker, setPicker] = useState<Picker | null>(null)
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  /** `inRoot` is the menu of the whole list, not of what is open. */
+  const [menuAt, setMenuAt] = useState<{
+    x: number
+    y: number
+    inRoot?: boolean
+  } | null>(null)
+  /** Whether the dialog creates in the root, and not beside what is open. */
+  const [inRoot, setInRoot] = useState(false)
   const [sidebar, setSidebar] = useState(defaultSidebar)
   const [sidebarHidden, setSidebarHidden] = useState(false)
   const [pane, setPane] = useState<Pane>("sidebar")
@@ -607,7 +614,14 @@ export function useAppState(initial: Settings) {
             ? folders.save()
             : save()
   /** Not another one that opened since, to quit for example. */
-  const close = () => setDialog((open) => (open === dialog ? null : open))
+  const close = () => {
+    setInRoot(false)
+    setDialog((open) => (open === dialog ? null : open))
+  }
+  const createInRoot = (dialog: "new-request" | "new-folder") => {
+    setInRoot(true)
+    setDialog(dialog)
+  }
 
   const environmentColor = (name?: string) =>
     colorOf(collection?.environments.find((item) => item.name === name)?.color)
@@ -639,6 +653,8 @@ export function useAppState(initial: Settings) {
     setPicker,
     menuAt,
     setMenuAt,
+    inRoot,
+    createInRoot,
     sidebar,
     setSidebar,
     sidebarHidden,
