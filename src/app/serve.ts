@@ -24,6 +24,7 @@ import { CODE_LANGUAGES } from "../codegen/targets"
 import { formatImportCounts, isSkippedItem } from "../converters"
 import { parseCurl } from "../converters/curl/parse"
 import { slugify } from "../converters/shared"
+import type { CollectionCookieJar } from "../cookies"
 import { env } from "../env"
 import {
   cloneEnvironmentWithSecrets,
@@ -86,6 +87,7 @@ import {
   applySettingsSecretTransaction,
   deleteAppSettingSecret,
   deleteCollectionSettingSecret,
+  ensureCollectionId,
   getAppSettingSecret,
   getCollectionSettingSecret,
   loadAppProxyCredentials,
@@ -151,6 +153,7 @@ import {
   closeCookieJar,
   collectionTree,
   cookieJarFor,
+  cookieList,
   environmentFor,
   errorMessage,
   persistResponseCaptures,
@@ -158,6 +161,7 @@ import {
   proxyPolicyFor,
   requireCollectionRoot,
   tlsPolicyFor,
+  type CookieListItem,
 } from "./services"
 import { runExport } from "./export"
 import {
@@ -228,7 +232,15 @@ export interface SendResult {
   /** One mark for all checks and scripts, or null without any. */
   executionStatus: ExecutionStatus | null
   warnings: string[]
+  /** The jar could not be read before the send, or not be written after it, or only without encryption. */
+  cookieProblem?: "unread" | "unsaved" | "unencrypted"
 }
+
+/** One cookie, all cookies of a domain, or the whole jar. */
+export type CookieTarget =
+  | "all"
+  | { domain: string }
+  | Pick<CookieListItem, "domain" | "path" | "name">
 
 export interface OpenRequest {
   request: Request
@@ -668,6 +680,24 @@ export function createServer(
     }
   }
 
+  /** Changes the jar of a collection, and fails unless that is saved. */
+  async function changeJar(
+    dir: string,
+    change: (jar: CollectionCookieJar) => unknown,
+  ) {
+    const root = await requireCollectionRoot(dir)
+    // The jar has the name of the ID, which a change of the settings must not lose.
+    await withRequestLock(root, () => ensureCollectionId(root))
+    const settings = await loadSettings(root)
+    const { jar, warnings } = await cookieJarFor(root, settings, configDir)
+    if (!jar) throw new Error(warnings[0] ?? "The cookie jar is off")
+    try {
+      await change(jar)
+    } finally {
+      await jar.close() // This saves it.
+    }
+  }
+
   async function send(
     params: { dir: string; request: Request; environment?: string },
     id: number,
@@ -677,6 +707,7 @@ export function createServer(
     sends.set(id, controller)
     const sentAt = Date.now()
     const warnings: string[] = []
+    let result: SendResult | undefined
     let cookieAccess: Awaited<ReturnType<typeof cookieJarFor>> | undefined
     let network: NetworkEvent[] = []
     const readLive = createLiveBody()
@@ -820,7 +851,7 @@ export function createServer(
         )
       }
       await save().catch(() => warnings.push("Failed to save request history"))
-      return {
+      result = {
         status: lifecycle.status,
         ...(lifecycle.status !== "done" && {
           error: plainMessage(lifecycle.error),
@@ -847,13 +878,20 @@ export function createServer(
         executionStatus: executionStatus(execution),
         warnings,
       }
+      return result
     } finally {
       clearTimeout(reportTimer)
-      // Closing writes the jar, so its warnings are complete only afterwards.
+      // Closing writes the jar, so only then it is known whether that worked.
       await closeCookieJar(cookieAccess?.jar)
-      warnings.push(
-        ...(cookieAccess?.jar?.warnings ?? cookieAccess?.warnings ?? []),
+      if (result && cookieAccess?.status.state === "unavailable")
+        result.cookieProblem = "unread"
+      else if (result && cookieAccess?.jar?.status.state === "unavailable")
+        result.cookieProblem = "unsaved"
+      else if (
+        result &&
+        cookieAccess?.jar?.status.state === "plaintext-warning"
       )
+        result.cookieProblem = "unencrypted"
       sends.delete(id)
     }
   }
@@ -938,6 +976,68 @@ export function createServer(
           loadCollectionProxyCredentials(root, settings.proxy),
         )),
       }
+    },
+
+    /** What the jar of a collection has saved. */
+    async cookies({ dir }: { dir: string }) {
+      const root = await requireCollectionRoot(dir)
+      const { collectionId, cookies } = await loadSettings(root)
+      if (!collectionId && cookies?.enabled !== false) {
+        // Without an ID nothing was saved, and reading must not add one to the file.
+        if (!existsSync(join(root, ".noodle", "collection-id")))
+          return { state: "encrypted" as const, warnings: [], cookies: [] }
+        // The file lost its ID; the next send would use the old jar again.
+        await withRequestLock(root, () => ensureCollectionId(root))
+      }
+      return cookieList(root, configDir)
+    },
+
+    /** Adds a cookie, or changes the one that was `before`. */
+    async saveCookie(params: {
+      dir: string
+      before?: Pick<CookieListItem, "domain" | "path" | "name">
+      cookie: CookieListItem
+    }) {
+      const { before } = params
+      const { expires, ...rest } = params.cookie
+      const cookie = { ...rest, expires: expires ? new Date(expires) : null }
+      await changeJar(params.dir, async (jar) => {
+        jar.put(cookie) // Refuses a wrong one before anything is deleted.
+        if (!before) return
+        await jar.deleteCookie(before.domain, before.path, before.name)
+        // Again, because noodle can store it under the same name as before.
+        jar.put(cookie)
+      })
+    },
+
+    async removeCookies({
+      dir,
+      target,
+    }: {
+      dir: string
+      target: CookieTarget
+    }) {
+      await changeJar(dir, (jar) =>
+        target === "all"
+          ? jar.clear()
+          : "name" in target
+            ? jar.deleteCookie(target.domain, target.path, target.name)
+            : jar.deleteDomain(target.domain),
+      )
+    },
+
+    /** Keeps the file of a jar that cannot be read as a backup, and starts an empty one. */
+    async resetCookies({ dir }: { dir: string }) {
+      let backupPath: string | undefined
+      await changeJar(dir, async (jar) => {
+        const { status } = jar
+        // It can be readable again by now, and then its cookies stay.
+        if (status.state !== "unavailable") return
+        // Another noodle only uses it at the moment.
+        if (status.error.code === "lock-timeout") throw status.error
+        backupPath = (await jar.reset()).backupPath
+      })
+      return { backupPath }
     },
 
     /** Saves only what it names, so another change in the file stays. */
