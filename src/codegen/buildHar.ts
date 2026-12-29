@@ -1,3 +1,7 @@
+import {
+  createBodyValueResolver,
+  substituteBodyTemplate,
+} from "../bodyTemplate"
 import type { Environment, KvEntry, Request } from "../schema"
 import { expandUserPath } from "../userPath"
 import { hashVars } from "./variableHash"
@@ -46,6 +50,7 @@ export function buildHar(
   let working = interpolateRequest(
     request,
     shouldInterpolate && env ? env : { name: "", vars: {} },
+    shouldInterpolate,
   )
 
   const { hashed: hashedUrl, restore: unhash } = hashVars(working.url)
@@ -72,14 +77,21 @@ export function buildHar(
   return { har, unhash }
 }
 
-function interpolateRequest(req: Request, env: Environment): Request {
-  const resolveVar = (s: string): string => {
-    return replaceVariableReferences(s, (name) => {
-      if (Object.hasOwn(env.secretVars ?? {}, name)) return `$${name}`
-      if (Object.hasOwn(env.vars, name)) return env.vars[name]
-      return `$${name}`
-    })
-  }
+function interpolateRequest(
+  req: Request,
+  env: Environment,
+  generate: boolean,
+): Request {
+  const resolveName = (name: string): string =>
+    !Object.hasOwn(env.secretVars ?? {}, name) && Object.hasOwn(env.vars, name)
+      ? env.vars[name]!
+      : `$${name}`
+  const resolveVar = (s: string): string =>
+    replaceVariableReferences(s, resolveName)
+  // The code is shown and copied as it is, so there is nothing to redact.
+  const resolveValue = generate ? createBodyValueResolver(() => {}) : undefined
+  const resolveBody = (s: string, json = false): string =>
+    substituteBodyTemplate(s, json, resolveName, resolveValue, false)
 
   const headers: Record<string, KvEntry> = {}
   for (const [k, v] of Object.entries(req.headers)) {
@@ -108,7 +120,9 @@ function interpolateRequest(req: Request, env: Environment): Request {
           if (!entry.enabled) return { ...entry }
           return {
             name: resolveVar(entry.name),
-            value: resolveVar(entry.value),
+            value: (entry.type === "text" ? resolveBody : resolveVar)(
+              entry.value,
+            ),
             enabled: entry.enabled,
             type: entry.type,
           }
@@ -118,6 +132,9 @@ function interpolateRequest(req: Request, env: Environment): Request {
   const filePath =
     req.filePath !== undefined ? resolveVar(req.filePath) : req.filePath
 
+  const bodyType = req.bodyType ?? "json"
+  const hasText = bodyType === "json" || bodyType === "xml"
+
   return {
     ...req,
     headers,
@@ -126,7 +143,10 @@ function interpolateRequest(req: Request, env: Environment): Request {
     formData,
     filePath,
     url: resolveVar(req.url),
-    body: req.body !== undefined ? resolveVar(req.body) : req.body,
+    body:
+      req.body !== undefined && hasText
+        ? resolveBody(req.body, bodyType === "json")
+        : req.body,
   }
 }
 

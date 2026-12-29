@@ -1808,19 +1808,22 @@ export function createServer(
       request: Request
       language: string
       library: string
-      /** Fills in the plain variables of this environment. */
+      /** Generates the values of the body, and fills in the plain variables of `environment`. */
+      fill?: boolean
       environment?: string
     }) {
       const root = await requireCollectionRoot(params.dir)
-      const { request, language, library, environment } = params
+      const { request, language, library, fill, environment } = params
       const target = getCodeTarget(language, library)
       if (!target) throw new Error(`Unknown code: ${language}, ${library}`)
       return generateCode(
         request,
         target,
         await filestore.loadCollection(root),
-        environment ? await loadWithoutVault(root, environment) : undefined,
-        !!environment,
+        fill && environment
+          ? await loadWithoutVault(root, environment)
+          : undefined,
+        fill,
       ).code
     },
 

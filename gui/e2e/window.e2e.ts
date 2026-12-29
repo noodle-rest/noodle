@@ -79,6 +79,24 @@ test("generates and copies client code", async ({ app, page }) => {
   await expect(dialog.getByRole("button", { name: "Copy" })).toBeVisible()
 })
 
+test("generates the values of the body in the client code", async ({
+  app,
+  page,
+}) => {
+  await app.write(
+    "ping.yml",
+    "name: Ping\nmethod: POST\nurl: $base_url/ping\nbody_type: json\nbody: '{\"at\": $time.iso(0)}'\n",
+  )
+  await page.reload()
+  await app.open("Ping")
+  await app.button("Generate code").click()
+  const code = app.dialog("Generate code").getByLabel("Generated code")
+  await expect(code).toContainText("$time.iso(0)")
+  await page.keyboard.press("i")
+  await expect(code).toContainText("1970-01-01T00:00:00.000Z")
+  await expect(code).toContainText(`${app.api}/ping`)
+})
+
 test("copies no code of the choices before", async ({ app, page }) => {
   let answers = Promise.resolve()
   await page.routeWebSocket(/localhost/, (socket) => {

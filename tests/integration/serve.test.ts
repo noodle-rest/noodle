@@ -350,9 +350,17 @@ describe("noodle serve", () => {
     const plain = await generate()
     expect(plain).toContain("https://$host/draft")
     expect(plain).toContain("X-Team: core")
-    const filled = await generate({ environment: "staging" })
+    const filled = await generate({ fill: true, environment: "staging" })
     expect(filled).toContain("https://api.test/draft")
     expect(filled).toContain("Bearer $token")
+    // The body needs no environment.
+    const timed = {
+      request: { ...draft, bodyType: "xml", body: "<a>$time.iso(0)</a>" },
+    }
+    expect(await generate(timed)).toContain("<a>$time.iso(0)</a>")
+    const generated = await generate({ ...timed, fill: true })
+    expect(generated).toContain("<a>1970-01-01T00:00:00.000Z</a>")
+    expect(generated).toContain("https://$host/draft")
     expect(
       await generate({ language: "python", library: "requests" }),
     ).toContain("import requests")

@@ -21,6 +21,7 @@ All notable changes to Noodle are documented in this file.
 - See form fields and the file of a binary body in the Timeline details. They are saved with each new send, without file contents and with secrets hidden; older entries say that the body was not saved.
 - See the environment and the exact time of a send in its Timeline details, and the environment in the list when there is room.
 - Move through the Timeline list with PageUp/PageDown and Home/End. In the details, fold the body with `f`, expand large values with Enter, and use Tab to choose whether the scroll keys move the URL, the headers, or the body.
+- Fill in the `$random` and `$time` values of a body when you interpolate generated code, also without an active environment. Before, the code kept them as templates, which no client understands.
 
 ### 🐞 Fixes
 

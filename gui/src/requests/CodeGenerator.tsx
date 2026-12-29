@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { hasBodyTemplate } from "../../../src/bodyTemplate"
 import type { Request } from "../../../src/schema"
 import { HASH_COMMENT_TARGETS } from "../../../src/ui/overlays/codeKeywords"
 import { CodeEditor } from "../editor/CodeEditor"
@@ -33,7 +34,8 @@ export function CodeGenerator({
   const [copied, setCopied] = useCopied<string>()
   const { language, library } = chosen
   const { clients = [] } = languages.find(({ key }) => key === language) ?? {}
-  const values = fill ? environment : undefined
+  const generates = hasBodyTemplate(request)
+  const canFill = !!environment || generates
   const fail = (error: Error) => {
     setCode("")
     setReady(false)
@@ -60,7 +62,8 @@ export function CodeGenerator({
       request,
       language,
       library,
-      ...(values && { environment: values }),
+      fill,
+      environment,
     }).then(
       (text) => {
         if (!current) return
@@ -73,13 +76,13 @@ export function CodeGenerator({
     return () => {
       current = false
     }
-  }, [dir, request, language, library, values])
+  }, [dir, request, language, library, fill, environment])
 
   const copy = () => {
     if (ready)
       navigator.clipboard.writeText(code).then(() => setCopied(code), fail)
   }
-  const toggle = () => environment && setFill(!fill)
+  const toggle = () => canFill && setFill(!fill)
 
   return (
     <Dialog
@@ -91,14 +94,17 @@ export function CodeGenerator({
         <>
           <button
             type="button"
-            className={values ? "btn main" : "btn"}
-            aria-pressed={!!values}
-            disabled={!environment}
-            title={
+            className={fill ? "btn main" : "btn"}
+            aria-pressed={fill}
+            disabled={!canFill}
+            title={[
+              generates && "Generates the $random and $time values.",
               environment
                 ? `Uses the values of ${environment}. Secrets stay variables.`
-                : "No environment is active"
-            }
+                : "No environment is active.",
+            ]
+              .filter(Boolean)
+              .join(" ")}
             onClick={toggle}
           >
             <kbd>I</kbd>
