@@ -1,6 +1,7 @@
 import {
   Folders,
   Globe,
+  Info,
   Keyboard,
   Palette,
   SlidersHorizontal,
@@ -21,6 +22,7 @@ import {
 import { useExit } from "../components/useExit"
 import { enterPane } from "../keyboard/navigation"
 import { applyTheme, themeChoices } from "../theme"
+import { AboutPage } from "./AboutPage"
 import { CollectionsPage } from "./CollectionsPage"
 import { KeyboardPage } from "./KeyboardPage"
 import { APP_PAGES, type AppPage } from "./pages"
@@ -41,6 +43,7 @@ const ICONS = {
   proxy: Globe,
   collections: Folders,
   keyboard: Keyboard,
+  about: Info,
 }
 
 /** The settings of the app, over whatever is open. Its panes have the keys of those of the app. */
@@ -150,6 +153,8 @@ function Page({ app }: { app: AppState }) {
           changed={settings.keybinds}
         />
       )
+    case "about":
+      return <AboutPage version={settings.version} fail={preferences.fail} />
   }
 }
 

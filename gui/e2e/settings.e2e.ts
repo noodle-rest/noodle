@@ -529,3 +529,41 @@ test("opens the settings of the app without the folder of the collection", async
     .click()
   await expect.poll(app.config).not.toContain(`${app.dir}"`)
 })
+
+test("shows the version and opens the links of About", async ({
+  app,
+  page,
+}) => {
+  await page.keyboard.press("F4")
+  const rows = appWindow(app).getByRole("navigation").getByRole("button")
+  const bottom = async () => {
+    const nav = (await appWindow(app).getByRole("navigation").boundingBox())!
+    const last = (await rows.last().boundingBox())!
+    return nav.y + nav.height - (last.y + last.height)
+  }
+  await expect(rows.last()).toHaveText("About")
+  expect(await bottom()).toBeLessThan(20)
+  await rows.nth(-2).click()
+  await page.keyboard.press("ArrowDown")
+  await expect(pane(app, "About")).toContainText(/Version \d+\.\d+\.\d+/)
+
+  const opened = join(process.env.NOODLE_E2E_HOME!, "opened.txt")
+  const address = () => readFile(opened, "utf8").catch(() => "")
+  const link = (name: string) =>
+    pane(app, "About").getByRole("button", { name, exact: true })
+  await link("Docs").click()
+  await expect.poll(address).toBe("https://noodlerest.dev/docs/")
+
+  await rows.last().focus()
+  await page.keyboard.press("Tab")
+  await expect(link("GitHub")).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("ArrowRight")
+  await expect(link("Website")).toBeFocused()
+  await page.keyboard.press("ArrowLeft")
+  await expect(link("Releases")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect
+    .poll(address)
+    .toBe("https://github.com/noodle-rest/noodle/releases")
+})

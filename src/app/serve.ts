@@ -92,6 +92,8 @@ import {
   responsePreview,
   suggestedResponseFilename,
 } from "../responseBody"
+import { LINKS, type LinkName } from "../links"
+import { openSystemBrowser } from "../requests/oauth2Browser"
 import { openResponseFile, saveResponseFile } from "../responseFile"
 import { boundedRunnerEntry, retainRunnerSnapshot } from "../runnerSession"
 import { RunScope } from "../runScope"
@@ -2466,6 +2468,12 @@ export function createServer(
       const { saved } = await bodyOf(params)
       if (!saved) throw new Error("Save the response first")
       await openResponseFile(saved)
+    },
+
+    /** Takes only a name, so that nothing in the window can open another address. */
+    async openLink({ name }: { name: LinkName }) {
+      if (!Object.hasOwn(LINKS, name)) throw new Error(`Unknown link: ${name}`)
+      await openSystemBrowser(LINKS[name])
     },
 
     async cancel({ id }: { id: number }) {

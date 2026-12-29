@@ -20,6 +20,15 @@ const write = (change: (vault: Record<string, string>) => unknown) => {
 const keyOf = ({ service, name }: { service: string; name: string }) =>
   `${service} ${name}`
 
+// A link would open in the browser of the user; its address goes to a file instead.
+const { spawn } = Bun
+Bun.spawn = ((command: string[], ...rest: []) => {
+  if (!/^(open|xdg-open|explorer\.exe)$/.test(command[0]!))
+    return spawn(command, ...rest)
+  writeFileSync(join(process.env.HOME!, "opened.txt"), command[1]!)
+  return { exited: Promise.resolve(0) }
+}) as typeof Bun.spawn
+
 setSecretBackendForTests({
   get: async (secret) => read()[keyOf(secret)] ?? null,
   set: async (secret) =>

@@ -371,6 +371,13 @@ describe("noodle serve", () => {
     )
   })
 
+  it("opens no other address than its own links", async () => {
+    for (const name of ["https://example.com", "constructor"])
+      await expect(call("openLink", { name: name as "Docs" })).rejects.toThrow(
+        "Unknown link",
+      )
+  })
+
   it("sends the changed keys of keybinds.yml", async () => {
     const config = join(home, ".config", "noodle")
     expect(await call("settings")).toMatchObject({ keybinds: {} })
