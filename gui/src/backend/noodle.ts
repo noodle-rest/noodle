@@ -17,11 +17,13 @@ export type TreeItem = Collection["tree"][number]
 export type Settings = Result<"settings">
 export type AppSettings = Result<"appSettings">
 export type CollectionSettings = Result<"collectionSettings">
+export type CookieJar = Result<"cookies">
 export type ImportPreview = Result<"previewImport">
 export type TabPrefs = Collection["tabs"][string]
 export type {
   CertificateChange,
   CollectionChange,
+  CookieTarget,
   EnvironmentFile,
   FolderFile,
   OpenRequest,

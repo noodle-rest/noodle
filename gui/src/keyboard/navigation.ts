@@ -14,14 +14,15 @@ const TEXT =
 /** A text of many lines, where Enter adds a line. */
 const LINES = ".lines .cm-content"
 /** Not the button over YAML, whose text is all of the pane. */
-const ROW = ".toolbar:not(.over-yaml), .kv, .setting, .activity button"
+const ROW =
+  ".toolbar:not(.over-yaml), .kv, .setting, .cookie[tabindex], .activity button"
 /** The text of the bar at the top: an address, or the name of an environment. */
 const BAR_TEXT = ".cm-content, input"
 const ITEMS: Record<Pane, string> = {
   sidebar: ".row",
   url: ".none",
   request: ROW,
-  response: ".timeline > li > button, .stream-list",
+  response: ".timeline > li > button, .cookies li > button, .stream-list",
 }
 
 const all = (root: ParentNode, selector: string) => [
@@ -76,6 +77,7 @@ export function focusKind(target: Element): FocusKind {
     return target.closest(".editor") ? "code" : "text"
   }
   if (target.closest(".certificates .kv")) return "certificate"
+  if (target.closest(".cookie[tabindex]")) return "cookie"
   return target.closest(`${ROW}, ${ITEMS.response}`) ? "row" : "none"
 }
 

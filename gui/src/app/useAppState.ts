@@ -500,6 +500,14 @@ export function useAppState(initial: Settings) {
       flushSync(selectCollection)
       enterPane("request")
     })
+  const openJar = () =>
+    leave(() => {
+      flushSync(() => {
+        selectCollection()
+        preferences.openTab("Cookies")
+      })
+      enterPane("request")
+    })
   /** Opens a dialog; these two end in another environment. */
   const ask = (dialog: DialogKind) =>
     dialog === "new-environment" || dialog === "duplicate"
@@ -584,6 +592,7 @@ export function useAppState(initial: Settings) {
     openVariable,
     closeEditor,
     openCollection,
+    openJar,
     collectionName,
     leaving,
     leave,

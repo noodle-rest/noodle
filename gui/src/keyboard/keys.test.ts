@@ -46,7 +46,7 @@ it("has the same default keys as the terminal app", () => {
   const keys = appKeys({})
   const defaults = bindingDefaults()
   for (const name of actionNames)
-    expect([name, ...keys[name]]).toEqual([name, defaults[name]])
+    expect([name, keys[name].join(" ")]).toEqual([name, defaults[name]])
 })
 
 it("reads key presses and leaves typing alone", () => {

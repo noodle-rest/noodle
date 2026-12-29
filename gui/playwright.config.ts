@@ -1,6 +1,7 @@
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { defineConfig, devices } from "@playwright/test"
 
 // noodle gets a home folder of its own, never the settings of the user. The
@@ -36,6 +37,10 @@ export default defineConfig({
     // Vite allows one server per project, unless it is told otherwise.
     command: `bun run dev:web --port ${PORT} --bypass-lock`,
     url: `http://localhost:${PORT}`,
-    env: { HOME: home, USERPROFILE: home },
+    env: {
+      HOME: home,
+      USERPROFILE: home,
+      BUN_OPTIONS: `--preload=${fileURLToPath(new URL("./e2e/vault.ts", import.meta.url))}`,
+    },
   },
 })

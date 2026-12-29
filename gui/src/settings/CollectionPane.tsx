@@ -2,8 +2,10 @@ import type { Auth, ScriptFields } from "../../../src/schema"
 import { SCRIPT_TABS, scriptText } from "../../../src/scriptAuthoring"
 import type { AppState } from "../app/useAppState"
 import { call } from "../backend/noodle"
-import { Select, Setting, Switch } from "../components/controls"
+import { Select, Setting } from "../components/controls"
 import { Filled, Tabs } from "../components/Tabs"
+import { CookiesTab } from "../cookies/CookiesTab"
+import { useCookieJar } from "../cookies/useCookieJar"
 import { AuthTab } from "../requests/AuthTab"
 import { ScriptTab } from "../requests/ScriptTab"
 import { DocumentationTab } from "../requests/DocumentationTab"
@@ -34,6 +36,11 @@ export function CollectionPane({ app }: { app: AppState }) {
     `${dir}\ndescription`,
     saved?.description,
     (description) => changeCollection({ description: description ?? null }),
+  )
+  const jar = useCookieJar(
+    dir,
+    preferences,
+    Object.values(app.opened).filter(({ sending }) => sending).length,
   )
   const phase = SCRIPT_TABS.find(({ label }) => label === tab)?.phase
   const inDocumentation = tab === "Documentation"
@@ -69,6 +76,7 @@ export function CollectionPane({ app }: { app: AppState }) {
           Documentation: !!description.value?.trim() && <Filled />,
           Proxy: (saved?.proxy?.mode ?? "inherit") !== "inherit" && <Filled />,
           Certificates: saved?.tls?.clientCertificates?.length,
+          Cookies: jar.saved?.cookies.length,
         }}
       />
       {draft?.error && (
@@ -97,6 +105,8 @@ export function CollectionPane({ app }: { app: AppState }) {
         <ProxyPage key={dir} settings={preferences} dir={dir} />
       ) : tab === "Certificates" ? (
         <CertificatesTab key={dir} settings={preferences} dir={dir} />
+      ) : tab === "Cookies" ? (
+        <CookiesTab key={dir} app={app} jar={jar} />
       ) : (
         <ScriptTab
           key={`${dir} ${phase}`}
@@ -191,22 +201,6 @@ function General({ app }: { app: AppState }) {
           },
         )}
       />
-      <Setting
-        label="Cookie jar"
-        help="Keep the cookies of responses, and send them again"
-      >
-        {(props) => (
-          <Switch
-            {...props}
-            checked={saved.cookies?.enabled ?? true}
-            onChange={(enabled) =>
-              write(() => changeCollection({ cookies: { enabled } })).catch(
-                fail,
-              )
-            }
-          />
-        )}
-      </Setting>
       {hook("setup", "Setup request", "Runs before a collection run")}
       {hook("teardown", "Teardown request", "Runs after a collection run")}
       <Setting label="Export" help="As OpenAPI, or for Postman">

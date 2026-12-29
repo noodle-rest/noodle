@@ -39,6 +39,7 @@ export function appPickers(app: AppState) {
     fromHome,
     preferences,
     openCollection,
+    openJar,
     openEditor,
     closeEditor,
     leave,
@@ -323,6 +324,11 @@ export function appPickers(app: AppState) {
                 label: "Collection settings",
                 shortcut: keyFor("collection_settings_open"),
                 run: openCollection,
+              },
+              {
+                label: "Cookies",
+                shortcut: keyFor("cookie_jar_open"),
+                run: openJar,
               },
             ]
           : []),

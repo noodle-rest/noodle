@@ -6,6 +6,14 @@ import { isMac } from "../platform"
  * The keys are those of the terminal app.
  */
 export const ACTIONS = {
+  // First, because in the jar they go before the actions with the same key.
+  cookie_jar_open: ["Cookies", "Open the cookie jar"],
+  cookie_new: ["Cookies", "New cookie", "ctrl+n"],
+  cookie_edit: ["Cookies", "Edit cookie", "ctrl+e"],
+  cookie_copy: ["Cookies", "Copy as name=value", "ctrl+alt+b"],
+  cookie_delete_domain: ["Cookies", "Delete cookie", "ctrl+d"],
+  cookie_delete: ["Cookies", "Delete the cookies of the domain", "ctrl+w"],
+  cookie_clear: ["Cookies", "Clear the cookie jar", "ctrl+alt+w"],
   command_palette: ["General", "Commands", "ctrl+p"],
   request_find: ["General", "Find request", "ctrl+f"],
   collection_switcher: ["General", "Switch collection", "ctrl+o"],
@@ -37,11 +45,7 @@ export const ACTIONS = {
   response_save_file: ["Request", "Save the response file", "ctrl+alt+s"],
   response_open_file: ["Request", "Open the saved response", "ctrl+alt+o"],
   response_copy_metadata: ["Request", "Copy response details", "ctrl+alt+d"],
-  response_query: [
-    "Request",
-    "Filter the response: JSONPath, or text in visual",
-    "/",
-  ],
+  response_query: ["Request", "Filter the response or the cookies", "/"],
   browse_delete: ["Request", "Remove or restore the row", "ctrl+d"],
   browse_toggle_form_type: ["Request", "Form row: text or file", "ctrl+t"],
   browse_revert_all: ["Request", "Discard changes", "ctrl+r"],
@@ -70,6 +74,7 @@ export const ACTION_GROUPS = [
   "General",
   "Environments",
   "Request",
+  "Cookies",
   "View",
   "Navigation",
 ]
@@ -103,9 +108,9 @@ export function usableKey(binding: string): string | null {
   ].join("+")
 }
 
-/** The editor of environments and the requests are never open together. */
+/** The editor of environments, the cookie jar, and the requests are never open together. */
 function areApart(one: ActionName, other: ActionName) {
-  const areas = ["Request", "Environments"]
+  const areas = ["Request", "Environments", "Cookies"]
   const [a] = ACTIONS[one]
   const [b] = ACTIONS[other]
   return a !== b && areas.includes(a) && areas.includes(b)

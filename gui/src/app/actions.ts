@@ -31,6 +31,7 @@ export function appActions(app: AppState) {
     environments,
     inEditor,
     inSettings,
+    inCollection,
     preferences,
     settings,
     discardAll,
@@ -62,10 +63,28 @@ export function appActions(app: AppState) {
     dirty,
     folderBusy,
     openCollection,
+    openJar,
     yaml,
   } = app
   const variableRow = () =>
     inEditor && activePane === "request" ? selectedRow() : null
+
+  /** The button of the jar for an action: that of the selected cookie or its domain, or one below the list. */
+  const jarButton = (name: ActionName) => {
+    if (!inCollection || preferences.tab !== "Cookies") return null
+    if (activePane !== "request") return null
+    const button = `[data-action="${name}"]`
+    const row = selectedRow()
+    return (
+      row?.querySelector<HTMLElement>(button) ??
+      row?.closest("section")?.querySelector<HTMLElement>(`h3 ${button}`) ??
+      document.querySelector<HTMLElement>(
+        `[data-pane="request"] > .toolbar ${button}`,
+      )
+    )
+  }
+  const inJar = (name: ActionName) => () => !!jarButton(name)
+  const clickInJar = (name: ActionName) => () => jarButton(name)?.click()
 
   /** The place of a row among those that are part of the draft. */
   const namedIndex = (row: Element) =>
@@ -114,6 +133,12 @@ export function appActions(app: AppState) {
 
   /** Where a key works, for those that do not work everywhere. */
   const works: Partial<Record<ActionName, (typing: boolean) => boolean>> = {
+    cookie_new: inJar("cookie_new"),
+    cookie_edit: inJar("cookie_edit"),
+    cookie_copy: inJar("cookie_copy"),
+    cookie_delete_domain: inJar("cookie_delete_domain"),
+    cookie_delete: inJar("cookie_delete"),
+    cookie_clear: inJar("cookie_clear"),
     env_save: () => inEditor,
     env_new: () => inEditor,
     env_clone: () => inEditor,
@@ -125,7 +150,7 @@ export function appActions(app: AppState) {
     request_edit_overlay: () => !inEditor,
     request_edit_yaml: () => !!current || (!!folder && !inEditor),
     request_delete: (typing) => !typing && !inEditor,
-    response_query: () => !!bodyText,
+    response_query: () => !!bodyText || !!jarButton("response_query"),
     response_body_view: () => inBody && !!responseActions.view.other,
     // It takes what the open tab of the response shows.
     response_copy_body: () => responseTab === "Body" || !!responseActions.tab,
@@ -211,7 +236,20 @@ export function appActions(app: AppState) {
     response_save_file: responseActions.run.save,
     response_open_file: responseActions.run.open,
     response_copy_metadata: responseActions.run.copyDetails,
-    response_query: () => searchPane(),
+    response_query: () => {
+      const filter = jarButton("response_query")
+      if (!filter) return searchPane()
+      // The open filter only gets the focus.
+      filter.click()
+      filter.focus()
+    },
+    cookie_jar_open: () => collection && openJar(),
+    cookie_new: clickInJar("cookie_new"),
+    cookie_edit: clickInJar("cookie_edit"),
+    cookie_copy: clickInJar("cookie_copy"),
+    cookie_delete_domain: clickInJar("cookie_delete_domain"),
+    cookie_delete: clickInJar("cookie_delete"),
+    cookie_clear: clickInJar("cookie_clear"),
     browse_delete: () => revertRow(selectedRow()!),
     browse_toggle_form_type: () => {
       const index = formIndex(selectedRow()!)

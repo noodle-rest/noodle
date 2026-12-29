@@ -18,6 +18,7 @@ export const COLLECTION_JUMPS = {
   Documentation: "w",
   Proxy: "p",
   Certificates: "c",
+  Cookies: "k",
 }
 export type CollectionTab = keyof typeof COLLECTION_JUMPS
 export const COLLECTION_TABS = Object.keys(COLLECTION_JUMPS) as CollectionTab[]
