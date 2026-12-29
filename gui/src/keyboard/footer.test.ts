@@ -1,5 +1,5 @@
 import { expect, it } from "bun:test"
-import { footerHints } from "./footer"
+import { FOLD_KEY, footerHints, keyPress, SELECT_ALL_KEY } from "./footer"
 
 /** The words on both sides, for a clean request with no response. */
 const words = (state: Partial<Parameters<typeof footerHints>[0]>) => {
@@ -147,4 +147,18 @@ it("shows what the runner can do", () => {
   expect(left({ tab: "Options" })).toBe("")
   expect(left({ tab: "Options" }, { focus: "row" })).toBe("change")
   expect(left({}, { pane: "url" })).toBe("")
+})
+
+it("presses the key of its label", () => {
+  expect(keyPress("Space").key).toBe(" ")
+  expect(keyPress("Esc").key).toBe("Escape")
+  expect(keyPress("↵").key).toBe("Enter")
+  expect(keyPress("O")).toEqual({ key: "o", ctrlKey: false, metaKey: false })
+  expect(keyPress(FOLD_KEY)).toEqual({
+    key: "g",
+    ctrlKey: true,
+    metaKey: false,
+  })
+  const { ctrlKey, metaKey } = keyPress(SELECT_ALL_KEY)
+  expect(ctrlKey || metaKey).toBe(true)
 })

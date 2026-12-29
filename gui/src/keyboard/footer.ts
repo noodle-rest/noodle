@@ -22,6 +22,8 @@ export interface Hint {
   /** A key that is always the same. */
   key?: string
   word: string
+  /** It only says what to do, so a click does nothing. */
+  note?: boolean
   /** Whether it is the main action, drawn as a badge. */
   main?: boolean
 }
@@ -31,6 +33,20 @@ export const SELECT_ALL_KEY = keyLabel("ctrl+a")
 const ENTER = isMac ? "↵" : "Enter"
 
 const hint = (action: ActionName, word: string): Hint => ({ action, word })
+const NAMES: Record<string, string> = {
+  "↵": "Enter",
+  Enter: "Enter",
+  Space: " ",
+  Esc: "Escape",
+  Tab: "Tab",
+}
+/** The press of a key that is always the same, by its label. */
+export const keyPress = (label: string) => ({
+  key: NAMES[label] ?? label.at(-1)!.toLowerCase(),
+  ctrlKey: /⌃|Ctrl/.test(label),
+  metaKey: label.includes("⌘"),
+})
+
 const fold: Hint = { key: FOLD_KEY, word: "fold" }
 
 /**
@@ -84,7 +100,7 @@ export function footerHints(state: {
   if (state.jumping)
     return {
       left: [
-        { key: "Type key", word: "to jump" },
+        { key: "Type key", word: "to jump", note: true },
         { key: "Esc", word: "dismiss" },
       ],
       right: [],

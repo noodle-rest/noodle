@@ -1,7 +1,24 @@
 import { folderTab } from "../folders/FolderPane"
-import { footerHints, type Hint } from "../keyboard/footer"
+import { footerHints, keyPress, type Hint } from "../keyboard/footer"
 import type { AppActions } from "./actions"
 import type { AppState } from "./useAppState"
+
+/** Does what the key does where the focus is. */
+function press(label: string) {
+  const target = document.activeElement as HTMLElement
+  const event = new KeyboardEvent("keydown", {
+    ...keyPress(label),
+    bubbles: true,
+    cancelable: true,
+  })
+  // The browser itself presses a button only for a real key.
+  if (
+    target.dispatchEvent(event) &&
+    /^(Enter| )$/.test(event.key) &&
+    target.matches("button")
+  )
+    target.click()
+}
 
 export function StatusBar({
   app,
@@ -63,20 +80,22 @@ export function StatusBar({
     overlay: !!(picker || dialog || menuAt || inSettings),
     jumping,
   })
-  const footerHint = ({ action, key, word, main }: Hint) => {
+  const footerHint = ({ action, key, word, main, note }: Hint) => {
     const isCopied = !!action && action === copied
     const label = (
       <span className="label">
         <kbd>{action ? keyFor(action) : key}</kbd> {isCopied ? "copied" : word}
       </span>
     )
-    if (!action) return <span key={word}>{label}</span>
+    if (note) return <span key={word}>{label}</span>
     return (
       <button
         key={word}
         className={isCopied ? "s2" : main ? "main" : undefined}
         onClick={() => {
-          if (works[action]?.(false) ?? true) void run[action](document.body)
+          if (!action) press(key!)
+          else if (works[action]?.(false) ?? true)
+            void run[action](document.body)
         }}
       >
         {label}
