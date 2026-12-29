@@ -322,11 +322,10 @@ th {
   -webkit-user-select: text;
 }
 .entry .tabs {
-  flex: none;
   margin: 4px 0;
   padding: 0;
 }
-.entry .pane {
+.head + .pane {
   flex: 1;
   outline: none;
 }

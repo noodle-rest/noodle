@@ -32,6 +32,8 @@ export interface ResponseActions {
   saved?: string
   /** What the open tab shows, except for the body. */
   tab?: TabText
+  /** The buttons that every tab has, where the response is part of something else. */
+  before?: ReactNode
   /** What was copied last from the open tab of this response. */
   copied?: ActionName
   run: Record<
@@ -88,14 +90,16 @@ export function TabActions({
   actions: ResponseActions
   onOpenJar?: () => void
 }) {
-  const { tab, run } = actions
-  if (!tab) return null
+  const { tab, run, before } = actions
+  if (!tab && !before) return null
   const button = actionButton(actions)
   return (
     <div className="toolbar">
+      {before}
       {onOpenJar &&
         button("cookie_jar_open", "Open the cookie jar", Cookie, onOpenJar)}
-      {button("response_copy_body", `Copy ${tab.what}`, Copy, run.copyTab)}
+      {tab &&
+        button("response_copy_body", `Copy ${tab.what}`, Copy, run.copyTab)}
     </div>
   )
 }
@@ -142,6 +146,7 @@ export function BodyActions({
   return (
     <div className="toolbar" ref={toolbar}>
       {children}
+      {actions.before}
       {query?.path !== undefined ? (
         <BodyFilter
           label="Filter with JSONPath"

@@ -5,6 +5,7 @@ import {
   FileCode,
   FilePlus,
   FolderPlus,
+  ListChecks,
   Pencil,
   Trash2,
   Undo2,
@@ -65,6 +66,7 @@ export function appActions(app: AppState) {
     openCollection,
     openJar,
     yaml,
+    inRunner,
   } = app
   const variableRow = () =>
     inEditor && activePane === "request" ? selectedRow() : null
@@ -87,6 +89,14 @@ export function appActions(app: AppState) {
   }
   const inJar = (name: ActionName) => () => !!jarButton(name)
   const clickInJar = (name: ActionName) => () => jarButton(name)?.click()
+
+  /** The button of the open result in the runner, which has no response of its own. */
+  const runButton = (name: ActionName) =>
+    inRunner
+      ? document.querySelector<HTMLElement>(
+          `[data-pane="response"]:not([inert]) [data-action="${name}"]`,
+        )
+      : null
 
   /** The place of a row among those that are part of the draft. */
   const namedIndex = (row: Element) =>
@@ -152,10 +162,18 @@ export function appActions(app: AppState) {
     request_edit_overlay: () => !inEditor,
     request_edit_yaml: () => !!current || (!!folder && !inEditor),
     request_delete: (typing) => !typing && !inEditor,
-    response_query: () => !!bodyText || !!jarButton("response_query"),
-    response_body_view: () => inBody && !!responseActions.view.other,
+    response_query: () =>
+      !!bodyText ||
+      !!jarButton("response_query") ||
+      !!runButton("response_query"),
+    response_body_view: () =>
+      (inBody && !!responseActions.view.other) ||
+      !!runButton("response_body_view"),
     // It takes what the open tab of the response shows.
-    response_copy_body: () => responseTab === "Body" || !!responseActions.tab,
+    response_copy_body: () =>
+      inRunner
+        ? !!runButton("response_copy_body")
+        : responseTab === "Body" || !!responseActions.tab,
     response_save_file: () => !!response?.file?.complete,
     response_open_file: () => !!responseActions.saved,
     response_copy_metadata: () => !!response?.file?.details,
@@ -213,7 +231,9 @@ export function appActions(app: AppState) {
       inSettings ? preferences.close() : preferences.open(),
     collection_settings_open: () => collection && openCollection(),
     help_toggle: () => setDialog("shortcuts"),
-    request_send: () => (busy ? cancel() : send()),
+    runner_open: () => collection && app.openRunner(),
+    request_send: () =>
+      inRunner ? app.startOrStopRun() : busy ? cancel() : send(),
     request_save: () => !inEditor && saveOpen(),
     request_new: () => collection && setDialog("new-request"),
     folder_new: () => collection && setDialog("new-folder"),
@@ -226,20 +246,28 @@ export function appActions(app: AppState) {
       setDialog("delete"),
     // Only a JSON body, a script, and YAML have this button.
     editor_format: () =>
-      inBody
-        ? responseActions.view.format && responseActions.run.switchFormat?.()
-        : document
-            .querySelector<HTMLElement>('[data-action="format"]')
-            ?.click(),
-    response_copy_body: responseActions.tab
-      ? responseActions.run.copyTab
-      : responseActions.run.copy,
-    response_body_view: responseActions.run.switchView,
+      runButton("editor_format")
+        ? runButton("editor_format")!.click()
+        : inBody
+          ? responseActions.view.format && responseActions.run.switchFormat?.()
+          : document
+              .querySelector<HTMLElement>('[data-action="format"]')
+              ?.click(),
+    response_copy_body: () =>
+      inRunner
+        ? runButton("response_copy_body")?.click()
+        : responseActions.tab
+          ? responseActions.run.copyTab()
+          : responseActions.run.copy(),
+    response_body_view: () =>
+      inRunner
+        ? runButton("response_body_view")?.click()
+        : responseActions.run.switchView(),
     response_save_file: responseActions.run.save,
     response_open_file: responseActions.run.open,
     response_copy_metadata: responseActions.run.copyDetails,
     response_query: () => {
-      const filter = jarButton("response_query")
+      const filter = jarButton("response_query") ?? runButton("response_query")
       if (!filter) return searchPane()
       // The open filter only gets the focus.
       filter.click()
@@ -280,6 +308,8 @@ export type AppActions = ReturnType<typeof appActions>
 interface OpenAction {
   label: string
   icon: LucideIcon
+  /** What it works on, for the command palette. */
+  detail?: string
   /** What it opens, or else what it does. */
   dialog?: DialogKind
   run?: () => void
@@ -314,6 +344,12 @@ export function openActions(app: AppState): OpenAction[] {
   // Also while it still loads, when the menu opens with it.
   if (!inEditor && folders.path !== null)
     return [
+      {
+        label: "Run folder",
+        icon: ListChecks,
+        detail: app.folder?.folder.name,
+        run: () => app.openRunner(folders.path!),
+      },
       {
         label: "New request here",
         icon: FilePlus,

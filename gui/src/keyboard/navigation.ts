@@ -15,7 +15,7 @@ const TEXT =
 const LINES = ".lines .cm-content"
 /** Not the button over YAML, whose text is all of the pane. */
 const ROW =
-  ".toolbar:not(.over-yaml), .kv, .setting, .cookie[tabindex], .activity button"
+  ".toolbar:not(.over-yaml), .kv, .setting, .cookie[tabindex], .activity button, .pickrow, .ran button:enabled"
 /** The text of the bar at the top: an address, or the name of an environment. */
 const BAR_TEXT = ".cm-content, input"
 const ITEMS: Record<Pane, string> = {
@@ -201,7 +201,7 @@ export function enterPane(name: Pane, backward = false): boolean {
     name === "sidebar"
       ? sidebarRow(root)
       : name === "url"
-        ? find(backward ? BAR_TEXT : ".pick, .title input")
+        ? find(backward ? BAR_TEXT : ".pick:enabled, .title input")
         : (find(ITEMS[name]) ?? find(".cm-content") ?? find(".scroll, iframe"))
   ;(target ?? root).focus()
   return true
@@ -224,7 +224,7 @@ function finish(row: HTMLElement, undo: boolean) {
 }
 
 function editRow(row: HTMLElement, key: string) {
-  if (key === " " && row.matches(".kv"))
+  if (row.matches(".pickrow") || (key === " " && row.matches(".kv")))
     return row.querySelector<HTMLElement>(".check:enabled")?.click()
   const [field] = fieldsOf(row)
   if (field) return key === "Enter" ? editText(field) : undefined
@@ -318,10 +318,16 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
       return true
     }
     if (active === "url" && root?.contains(target)) {
-      const bar = all(root, `.pick, ${BAR_TEXT}`)
-      const last = bar.at(-1)
-      if ((target === last) === shiftKey) {
-        ;(shiftKey ? bar[0] : last)?.focus()
+      const bar = all(
+        root,
+        `.pick:enabled, :is(${BAR_TEXT}):enabled, .cm-content`,
+      )
+      const at = bar.indexOf(target)
+      // From a button at the end, or the bar itself, the text is next.
+      const next =
+        at < 0 ? (shiftKey ? null : bar.at(-1)) : bar[at + (shiftKey ? -1 : 1)]
+      if (next) {
+        next.focus()
         return true
       }
     }
@@ -344,6 +350,16 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
     return true
   }
   if (typing || shiftKey || !root) return false
+
+  // The request of the open result, as in the terminal app.
+  const toRequest =
+    key.toLowerCase() === "o" &&
+    active !== "sidebar" &&
+    document.querySelector<HTMLElement>(".run-details .to-request")
+  if (toRequest) {
+    toRequest.click()
+    return true
+  }
 
   if (key === "Enter" || key === " ") {
     if (active !== "request" || target.closest("button")) return false
@@ -379,8 +395,9 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   // In a text, the arrows move its own cursor.
   if (target.closest(".editor")) return false
   // Nothing to move to: only Enter opens the methods, or selects a row again.
-  if (active === "url" || (active === "request" && !row))
-    return key.startsWith("Arrow")
+  // The list of a run gets the focus before its rows are there.
+  const inRequest = active === "request" && !target.matches(".scroll.top")
+  if (active === "url" || (inRequest && !row)) return key.startsWith("Arrow")
   if (active === "request" && row?.matches(".toolbar") && body) {
     if (key !== "ArrowDown" && key !== "ArrowUp") return false
     body.focus()

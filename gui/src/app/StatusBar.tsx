@@ -37,6 +37,13 @@ export function StatusBar({
   const footer = footerHints({
     environments: inEditor,
     settings: inCollection ? preferences.tab : undefined,
+    runner: app.inRunner
+      ? {
+          showsRun: app.runner.showsRun,
+          running: app.runner.running,
+          open: !!app.runner.open,
+        }
+      : undefined,
     dirty,
     pane: activePane,
     focus: focused,

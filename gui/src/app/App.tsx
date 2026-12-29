@@ -95,6 +95,7 @@ export function App({ initial }: { initial: Settings }) {
             current?.request.name ??
             folder?.folder.name ??
             environments.current?.file.name ??
+            (app.inRunner ? "Runner" : undefined) ??
             (app.inCollection ? app.collectionName : undefined)
           }
         >

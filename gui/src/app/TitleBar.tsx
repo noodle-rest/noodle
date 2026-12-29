@@ -1,5 +1,6 @@
 import {
   Columns2,
+  ListChecks,
   PanelLeft,
   Rows2,
   Search,
@@ -7,6 +8,8 @@ import {
   SlidersHorizontal,
   SquareChevronRight,
 } from "lucide-react"
+import { BusyIcon } from "../components/CancelIcon"
+import { progressText } from "../runner/runner"
 import type { AppState } from "./useAppState"
 
 export function TitleBar({ app }: { app: AppState }) {
@@ -25,11 +28,17 @@ export function TitleBar({ app }: { app: AppState }) {
     inSettings,
     inCollection,
     openCollection,
+    inRunner,
+    runner,
+    openRunner,
     preferences,
     collectionName: name,
   } = app
   // The layout that it changes to, like the buttons of a body.
   const LayoutIcon = settings.layout === "stacked" ? Columns2 : Rows2
+  /** Only elsewhere: the runner shows it itself. */
+  const progress =
+    runner.running && !inRunner ? progressText(runner.run!) : undefined
   const collectionName = name || "No collection"
   return (
     <header className="titlebar" data-tauri-drag-region>
@@ -71,6 +80,22 @@ export function TitleBar({ app }: { app: AppState }) {
             </button>
           )}
         </span>
+        {collection && (
+          <button
+            className="outline keyed"
+            aria-label="Runner"
+            aria-pressed={inRunner}
+            title={withKey(
+              progress ? "Show the run" : "Run the collection",
+              "runner_open",
+            )}
+            onClick={() => openRunner()}
+          >
+            {progress ? <BusyIcon size={14} /> : <ListChecks size={14} />}
+            {progress}
+            <kbd>{keyFor("runner_open")}</kbd>
+          </button>
+        )}
       </div>
       <div data-tauri-drag-region>
         <button

@@ -1,0 +1,258 @@
+/* The runner. In a narrow window, how the run goes gets a line of its own. */
+.url.options {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  height: auto;
+  min-height: 36px;
+  row-gap: 4px;
+}
+.url.options > .parts {
+  flex: 1 0 auto;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 34px;
+}
+.url.options .field.pick {
+  margin: 0;
+  padding: 0 6px;
+  font-size: 13px;
+}
+.url.options .field.pick > .name {
+  max-width: 160px;
+}
+.url.options .field.pick.set {
+  color: var(--text);
+}
+.url .count {
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 34px;
+  white-space: nowrap;
+}
+.stop {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.stop:has(:disabled) {
+  opacity: 0.45;
+}
+.busy {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+/* The fields under a button of the bar. */
+.menu.popup {
+  max-width: calc(100vw - 16px);
+  /* The completions of a path go past its end. */
+  overflow: visible;
+}
+.popup > form {
+  padding: 12px 14px;
+}
+.popup .line-of {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+}
+.popup .line-of > :first-child {
+  margin: 0;
+  color: var(--muted);
+}
+.popup .field.number {
+  display: flex;
+  margin: 0;
+}
+.popup p {
+  margin: 4px 0 0 76px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.popup p + .line-of {
+  margin-top: 12px;
+}
+.popup .bad {
+  color: color-mix(in srgb, var(--error) 60%, var(--text));
+}
+.popup .tag button {
+  display: inline-flex;
+  width: 20px;
+}
+.popup .browse {
+  display: inline-flex;
+  width: 24px;
+}
+/* The list, to choose from and with the results. */
+.scroll.top {
+  padding-top: 8px;
+  container-type: inline-size;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+.pickrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding-left: calc(var(--depth) * 26px);
+}
+.pickrow > svg {
+  flex: none;
+  margin-right: -2px;
+  opacity: 0.7;
+}
+:is(.pickrow, .ran) .method {
+  flex: none;
+  width: 36px;
+  font-size: 12px;
+}
+.pickrow.off :is(.name, .method) {
+  opacity: 0.5;
+}
+.pickrow .end {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+:is(.pickrow, .ran) .note {
+  color: var(--muted);
+  font-size: 13px;
+}
+.tag.plain {
+  height: 20px;
+  padding: 0 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.check:indeterminate::before {
+  content: "";
+  width: 8px;
+  height: 1.5px;
+  background: var(--muted);
+}
+.ran {
+  display: grid;
+  grid-template-columns: 12px 36px fit-content(36%) minmax(40px, 1fr) auto auto;
+  column-gap: 12px;
+}
+.ran > h3 {
+  grid-column: 1 / -1;
+}
+.ran > button + h3 {
+  margin-top: 8px;
+}
+.ran > button {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  gap: inherit;
+  margin: 0 -8px;
+  text-align: left;
+}
+.ran > button:disabled {
+  opacity: 1;
+}
+.ran > button:focus-visible {
+  outline: none;
+  background: var(--hover);
+}
+.ran > button[aria-current="true"] {
+  background: var(--selected);
+}
+.ran :is(.dot, .busy) {
+  justify-self: center;
+}
+.ran .dot {
+  background: currentColor;
+}
+.ran .dot.next {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+.ran > button > .busy {
+  color: var(--info);
+}
+.ran > .next > :is(.name, .method) {
+  opacity: 0.55;
+}
+.ran .name .note {
+  margin-left: 8px;
+}
+.ran .bar {
+  display: flex;
+  align-items: center;
+}
+.ran .bar i {
+  width: calc(var(--time) / var(--slowest) * 100%);
+  min-width: 3px;
+  height: 10px;
+  background: var(--info);
+  border-radius: 2px;
+}
+.ran .failed .bar i {
+  background: var(--error);
+}
+.ran .ms {
+  color: var(--muted);
+  text-align: right;
+}
+.ran .word {
+  grid-column: 5 / -1;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: right;
+}
+.ran .word.s5 {
+  color: var(--error);
+}
+/* Beside a result, only the numbers. */
+.ran.narrow {
+  grid-template-columns: 12px 36px minmax(0, 1fr) auto auto;
+}
+.ran.narrow .bar {
+  display: none;
+}
+.ran.narrow .word {
+  grid-column: 4 / -1;
+}
+/* In a small window, the names matter most. */
+@container (max-width: 320px) {
+  .ran.narrow {
+    grid-template-columns: 12px minmax(0, 1fr) auto;
+  }
+  .ran.narrow :is(.method, .ms) {
+    display: none;
+  }
+  .ran.narrow .word {
+    grid-column: 3;
+  }
+}
+.sums .env {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.sums tr {
+  border: 0;
+}
+.sums :is(th, td) {
+  padding-block: 3px;
+}
+.sums th {
+  width: 110px;
+  font-family: "Geist Variable", system-ui, sans-serif;
+}

@@ -132,3 +132,17 @@ it("shows what the settings of the collection can do", () => {
   expect(left({ ...cookies, focus: "search" })).toBe("close filter")
   expect(left({ settings, focus: "text" })).toBe("save, cancel")
 })
+
+it("shows what the runner can do", () => {
+  const left = (state: object, pane: "request" | "url" = "request") =>
+    words({
+      pane,
+      request: false,
+      runner: { showsRun: true, running: false, open: false, ...state },
+    })[0]
+  expect(left({ showsRun: false })).toBe("select")
+  expect(left({})).toBe("open, back to the selection")
+  expect(left({ running: true })).toBe("open")
+  expect(left({ open: true })).toBe("back to the selection, open request")
+  expect(left({}, "url")).toBe("")
+})

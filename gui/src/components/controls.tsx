@@ -257,6 +257,7 @@ export function TagsField({
         <span className="tag" key={tag}>
           <span className="name">{tag}</span>
           <button
+            type="button"
             aria-label={`Remove ${tag}`}
             onClick={() =>
               change(

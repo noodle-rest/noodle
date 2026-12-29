@@ -69,7 +69,11 @@ export function Menu({
     const chosen = element.querySelector<HTMLElement>('[aria-selected="true"]')
     ;(chosen ?? element).focus() // Not the first item, which would look chosen.
     // The page takes the focus again only after the menu is gone.
-    return () => queueMicrotask(() => before?.focus())
+    return () =>
+      queueMicrotask(() => {
+        // Unless the chosen item moved it.
+        if (document.activeElement === document.body) before?.focus()
+      })
   }, [])
 
   return (

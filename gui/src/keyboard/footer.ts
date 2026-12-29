@@ -40,6 +40,8 @@ export function footerHints(state: {
   environments?: boolean
   /** The open tab of the settings of the collection. */
   settings?: CollectionTab
+  /** The runner: whether it shows a run, which can still go on, and a result of it. */
+  runner?: { showsRun: boolean; running: boolean; open: boolean }
   /** Whether what is open has unsaved changes. */
   dirty?: boolean
   pane: Pane
@@ -107,7 +109,9 @@ export function footerHints(state: {
       ...(dirty ? [{ ...hint("request_save", "save"), main: true }] : []),
       ...(state.settings && pane === "request"
         ? settingsHints(state)
-        : requestHints(state)),
+        : state.runner && pane !== "sidebar"
+          ? runnerHints(state.runner, pane)
+          : requestHints(state)),
       ...(state.view && pane === "request"
         ? [{ key: "Esc", word: "close" }]
         : []),
@@ -157,6 +161,19 @@ function settingsHints({ focus }: State): Hint[] {
     { key: ENTER, word: "edit" },
     { key: "Space", word: "on or off" },
     hint("browse_delete", "remove"),
+  ]
+}
+
+function runnerHints(
+  { showsRun, running, open }: NonNullable<State["runner"]>,
+  pane: Pane,
+): Hint[] {
+  if (pane === "url") return []
+  if (!showsRun) return [{ key: "Space", word: "select" }]
+  return [
+    ...(open ? [] : [{ key: ENTER, word: "open" }]),
+    ...(running ? [] : [{ key: "Esc", word: "back to the selection" }]),
+    ...(open ? [{ key: "O", word: "open request" }] : []),
   ]
 }
 

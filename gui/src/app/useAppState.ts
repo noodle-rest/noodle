@@ -76,12 +76,15 @@ export function useAppState(initial: Settings) {
     dir,
     setDir,
     collection,
+    environment,
     environments,
     inEditor,
     preferences,
     inSettings,
     inCollection,
     selectCollection,
+    inRunner,
+    runner,
     losesChanges,
     key,
     current,
@@ -92,6 +95,7 @@ export function useAppState(initial: Settings) {
     selectedId,
     save,
     hasUnsaved,
+    unsaved,
     notice,
     setNotice,
   } = workspace
@@ -230,7 +234,14 @@ export function useAppState(initial: Settings) {
   }, [dialog, losesChanges])
 
   const activePane =
-    current || folder || environments.current || inCollection ? pane : "sidebar"
+    current || folder || environments.current || inCollection
+      ? pane
+      : inRunner
+        ? // Without an open result, there is no pane beside the list.
+          pane === "response" && !runner.open
+          ? "request"
+          : pane
+        : "sidebar"
   /** Part of a response, which still arrives. */
   const partial = current?.sending?.response
   const response = partial ?? current?.result?.response
@@ -500,6 +511,43 @@ export function useAppState(initial: Settings) {
       flushSync(selectCollection)
       enterPane("request")
     })
+  /** The last run, or the requests to choose from. */
+  const openRunner = (folder?: string) =>
+    leave(() => {
+      flushSync(() => workspace.selectRunner(folder))
+      enterPane("request")
+    })
+  const chooseRun = () => {
+    flushSync(runner.choose)
+    enterPane("request")
+  }
+  /** What has unsaved changes that a run would miss, because it reads the files. */
+  const runBlockers = [
+    ...unsaved
+      .filter(({ key }) => key.replace(/^folder /, "").startsWith(`${dir}\n`))
+      .map(({ key, name }) => ({
+        name,
+        open: () => {
+          const path = key.slice(key.indexOf("\n") + 1)
+          if (key.startsWith("folder ")) workspace.selectFolder(path)
+          else workspace.select(path)
+        },
+      })),
+    ...(environment && environments.isDirty(environment)
+      ? [
+          {
+            name: environment,
+            open: () => environments.select(environment),
+          },
+        ]
+      : []),
+  ]
+  const startOrStopRun = () => {
+    if (runner.running) return runner.stop()
+    if (!runner.isReady || runBlockers.length) return
+    flushSync(runner.start)
+    setPane("request")
+  }
   const openJar = () =>
     leave(() => {
       flushSync(() => {
@@ -593,6 +641,10 @@ export function useAppState(initial: Settings) {
     closeEditor,
     openCollection,
     openJar,
+    openRunner,
+    chooseRun,
+    runBlockers,
+    startOrStopRun,
     collectionName,
     leaving,
     leave,
