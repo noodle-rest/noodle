@@ -1038,8 +1038,6 @@ describe("noodle serve", () => {
 
   const RUN = {
     environment: "local",
-    includeTags: [],
-    excludeTags: [],
     failFast: false,
     delayMs: 0,
   }
@@ -1058,8 +1056,13 @@ describe("noodle serve", () => {
       requestFile("users/check"),
       "name: Check\nmethod: GET\nurl: $base_url/check\ntags: [smoke]\nassert:\n  - expression: status\n    operator: equals\n    value: 201\n",
     )
+    await writeFile(join(dir, "users", "folder.yml"), "tags: [people]\n")
     expect(await call("open", { dir })).toMatchObject({
-      tags: { "users/check": ["smoke"] },
+      tags: {
+        "users/": ["people"],
+        "users/get": ["people"],
+        "users/check": ["people", "smoke"],
+      },
       hooks: { setup: "users/get" },
     })
     await expect(call("run", { dir, ...RUN, ids: [] })).rejects.toThrow(

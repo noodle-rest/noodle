@@ -100,6 +100,7 @@ import {
   type SecretMutation,
 } from "../secrets"
 import type {
+  CollectionItem,
   ClientCertificateProfile,
   CollectionSettings,
   CollectionTlsSettings,
@@ -628,6 +629,17 @@ function exportPath(root: string, format: ExportFormat, folder: string) {
     path = target(`${name}-${count}`)
   return path
 }
+
+const folderTags = (
+  items: CollectionItem[],
+  around: string[] = [],
+): [string, Set<string>][] =>
+  items.flatMap((item) => {
+    if (item.type === "request") return []
+    const { path, tags = [], children } = item.data
+    const all = [...around, ...tags]
+    return [[`${path}/`, new Set(all)], ...folderTags(children, all)]
+  })
 
 export function createServer(
   emit: (event: ServeEvent | RunEvent) => void,
@@ -1457,9 +1469,12 @@ export function createServer(
             })),
         ),
         environment: settings.environment,
-        /** Of each request with any, with those of its folders. */
+        /** Of each request, and of each folder as "users/", with those of the folders around it. */
         tags: Object.fromEntries(
-          [...effectiveRequestTags(collection.items)]
+          [
+            ...effectiveRequestTags(collection.items),
+            ...folderTags(collection.items),
+          ]
             .filter(([, tags]) => tags.size)
             .map(([id, tags]) => [id, [...tags]]),
         ) as Record<string, string[]>,
@@ -2063,15 +2078,13 @@ export function createServer(
         dir: string
         environment?: string
         ids: string[]
-        includeTags: string[]
-        excludeTags: string[]
         failFast: boolean
         delayMs: number
         dataPath?: string
       },
       id: number,
     ) {
-      const { ids, includeTags, excludeTags, failFast, delayMs } = params
+      const { ids, failFast, delayMs } = params
       // Without any, it would run all.
       if (!ids.length) throw new Error("Select a request to run")
       // Before anything waits, so that a stop is never lost.
@@ -2095,8 +2108,8 @@ export function createServer(
           systemProxy,
           false,
           ids,
-          includeTags,
-          excludeTags,
+          [],
+          [],
           failFast,
           ({ requestId, iteration, entry }) => {
             // The last run stays until this one has something to show.
@@ -2151,7 +2164,7 @@ export function createServer(
         // A long run keeps only the start of what it got.
         const { details, result: retained } = retainRunnerSnapshot({
           configuration: {
-            ...{ includeTags, excludeTags, failFast, delayMs },
+            ...{ includeTags: [], excludeTags: [], failFast, delayMs },
             scope: null,
             selectedIds: ids,
             environmentName: params.environment ?? null,
