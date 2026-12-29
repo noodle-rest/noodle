@@ -4,6 +4,7 @@ import {
   Compartment,
   EditorState,
   Transaction,
+  type Extension,
 } from "@codemirror/state"
 import {
   Decoration,
@@ -66,6 +67,8 @@ const markUrl = (variables?: string[]) =>
     )
   })
 
+const NO_MARKS: Extension = []
+
 /** An input that shows variables as badges and completes their names. */
 export function VarInput({
   id,
@@ -78,6 +81,7 @@ export function VarInput({
   body,
   paths,
   complete,
+  marks = NO_MARKS,
   hidden,
   multiline,
   label,
@@ -102,6 +106,8 @@ export function VarInput({
   paths?: boolean
   /** Completes something else than a variable. Must keep its identity. */
   complete?: CompletionSource
+  /** Shows parts of the text as something else than a variable. Must keep its identity. */
+  marks?: Extension
   /** A secret: shows dots, except for its variables. */
   hidden?: boolean
   /** Keeps line breaks, of a private key for example. Fixed for the life of the input. */
@@ -173,6 +179,7 @@ export function VarInput({
         placeholderText(placeholder),
         EditorView.contentAttributes.of({ "aria-invalid": String(invalid) }),
         url ? markUrl(variables) : markVariables(variables, body),
+        marks,
         completeVariables(
           variables,
           body,
@@ -206,6 +213,7 @@ export function VarInput({
     body,
     paths,
     complete,
+    marks,
     label,
     placeholder,
     readVariable,

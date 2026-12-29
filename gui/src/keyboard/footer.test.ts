@@ -1,5 +1,5 @@
 import { expect, it } from "bun:test"
-import { footerHints } from "./footer"
+import { FOLD_KEY, footerHints, keyPress, SELECT_ALL_KEY } from "./footer"
 
 /** The words on both sides, for a clean request with no response. */
 const words = (state: Partial<Parameters<typeof footerHints>[0]>) => {
@@ -121,14 +121,45 @@ it("shows what the settings of the collection can do", () => {
     "new, new folder",
   )
   expect(left({ settings, focus: "certificate" })).toBe(
-    "edit, on or off, remove",
+    "edit, on or off, remove, close",
   )
-  expect(left({ settings, focus: "row" })).toBe("change")
-  expect(left({ settings: "Proxy", focus: "row" })).toBe("change")
+  expect(left({ settings, focus: "row" })).toBe("change, close")
+  expect(left({ settings })).toBe("close")
+  expect(left({ settings: "Proxy", focus: "row" })).toBe("change, close")
   const cookies = { settings: "Cookies" } as const
   expect(left({ ...cookies, focus: "cookie" })).toBe(
-    "new, filter, edit, delete",
+    "new, filter, edit, delete, close",
   )
   expect(left({ ...cookies, focus: "search" })).toBe("close filter")
   expect(left({ settings, focus: "text" })).toBe("save, cancel")
+})
+
+it("shows what the runner can do", () => {
+  const left = (state: object, change: object = {}) =>
+    words({
+      ...{ pane: "request" as const, request: false },
+      runner: { tab: "Results", hasRun: true, open: false, ...state },
+      ...change,
+    })[0]
+  expect(left({ tab: "Requests" })).toBe("select, select all, filter, close")
+  expect(left({})).toBe("open, filter, close")
+  expect(left({ hasRun: false })).toBe("close")
+  expect(left({ open: true })).toBe("close, open request, filter")
+  expect(left({ tab: "Options" })).toBe("close")
+  expect(left({ tab: "Options" }, { focus: "row" })).toBe("change, close")
+  expect(left({}, { pane: "url" })).toBe("")
+})
+
+it("presses the key of its label", () => {
+  expect(keyPress("Space").key).toBe(" ")
+  expect(keyPress("Esc").key).toBe("Escape")
+  expect(keyPress("↵").key).toBe("Enter")
+  expect(keyPress("O")).toEqual({ key: "o", ctrlKey: false, metaKey: false })
+  expect(keyPress(FOLD_KEY)).toEqual({
+    key: "g",
+    ctrlKey: true,
+    metaKey: false,
+  })
+  const { ctrlKey, metaKey } = keyPress(SELECT_ALL_KEY)
+  expect(ctrlKey || metaKey).toBe(true)
 })

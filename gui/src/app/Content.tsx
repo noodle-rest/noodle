@@ -1,10 +1,12 @@
 import { CodeXml, Send } from "lucide-react"
+import { CancelIcon } from "../components/CancelIcon"
 import type { TabPrefs } from "../backend/noodle"
 import { EnvironmentEditor } from "../environments/EnvironmentEditor"
 import { FolderPane } from "../folders/FolderPane"
 import { RequestPane } from "../requests/RequestPane"
 import { UrlField } from "../requests/UrlField"
 import { ResponsePane } from "../response/ResponsePane"
+import { RunnerPane } from "../runner/RunnerPane"
 import { CollectionPane } from "../settings/CollectionPane"
 import { Split } from "./Split"
 import type { AppState } from "./useAppState"
@@ -57,6 +59,8 @@ export function Content({ app }: { app: AppState }) {
       {" "}
       {inEditor ? (
         <EnvironmentEditor environments={environments} />
+      ) : app.inRunner ? (
+        <RunnerPane app={app} />
       ) : app.inCollection ? (
         <CollectionPane app={app} />
       ) : folder ? (
@@ -92,7 +96,12 @@ export function Content({ app }: { app: AppState }) {
             <button
               className="outline keyed send"
               aria-label={busy ? "Cancel" : "Send"}
-              title={withKey(busy ? "Cancel" : "Send", "request_send")}
+              title={
+                app.runner.running && !busy
+                  ? app.waitForRun
+                  : withKey(busy ? "Cancel" : "Send", "request_send")
+              }
+              disabled={app.runner.running && !busy}
               onClick={() => (busy ? cancel() : void send())}
             >
               {busy ? <CancelIcon /> : <Send size={14} />}
@@ -164,21 +173,5 @@ export function Content({ app }: { app: AppState }) {
         </p>
       )}
     </>
-  )
-}
-
-/** A ring that turns while the request runs, around an X that says what a click does. */
-function CancelIcon() {
-  return (
-    <svg
-      className="lucide"
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      aria-hidden
-    >
-      <path className="ring" d="M21 12a9 9 0 1 1-6.219-8.56" />
-      <path d="m14.5 9.5-5 5m0-5 5 5" />
-    </svg>
   )
 }

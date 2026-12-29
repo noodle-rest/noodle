@@ -1,6 +1,7 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core"
 import type {
   PathSetting,
+  RunStep,
   ServeEvent,
   ServeMethods,
 } from "../../../src/app/serve"
@@ -15,6 +16,7 @@ type Result<K extends Method> = Awaited<ReturnType<ServeMethods[K]>>
 export type Collection = Result<"open">
 export type TreeItem = Collection["tree"][number]
 export type Settings = Result<"settings">
+export type RunResult = Result<"run">
 export type AppSettings = Result<"appSettings">
 export type CollectionSettings = Result<"collectionSettings">
 export type CookieJar = Result<"cookies">
@@ -28,6 +30,8 @@ export type {
   FolderFile,
   OpenRequest,
   PathSetting,
+  RunPlace,
+  RunStep,
   SendResult,
 } from "../../../src/app/serve"
 export type { FolderFields } from "../../../src/folderFields"
@@ -44,7 +48,8 @@ export class NoodleError extends Error {
 interface Pending {
   resolve: (result: unknown) => void
   reject: (error: Error) => void
-  onProgress?: (progress: ServeEvent) => void
+  /** Its shape is that of the method. */
+  onProgress?: (progress: never) => void
 }
 
 const pending = new Map<number, Pending>()
@@ -75,7 +80,7 @@ function receive(line: string) {
     return
   }
   const call = pending.get(message.id)
-  if (message.event === "progress") return call?.onProgress?.(message)
+  if (message.event === "progress") return call?.onProgress?.(message as never)
   pending.delete(message.id)
   if (message.error)
     call?.reject(new NoodleError(message.error.message, message.error.code))
@@ -123,6 +128,11 @@ export const sendRequest = (
   params: Params<"send">,
   onProgress: (progress: ServeEvent) => void,
 ) => start("send", params, onProgress)
+
+export const startRun = (
+  params: Params<"run">,
+  onStep: (step: RunStep) => void,
+) => start("run", params, ({ step }: { step: RunStep }) => onStep(step))
 
 /** Its ID, for `cancel`, comes before the answer. */
 export const previewImport = (params: Params<"previewImport">) =>

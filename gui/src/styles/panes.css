@@ -15,14 +15,14 @@
 /* Keyboard: the selected row, and the letters of the jump mode. */
 [data-pane]:focus,
 .scroll:focus,
-:is(.kv, .setting, .cookie, .toolbar):focus {
+:is(.kv, .setting, .cookie, .toolbar, .pickrow):focus {
   outline: none;
 }
-:is(.kv, .setting, .cookie) {
+:is(.kv, .setting, .cookie, .pickrow) {
   position: relative;
   isolation: isolate;
 }
-:is(.kv, .setting, .cookie):focus::before,
+:is(.kv, .setting, .cookie, .pickrow):focus::before,
 .jar .cookie:hover::before {
   content: "";
   position: absolute;

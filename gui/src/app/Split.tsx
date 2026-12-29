@@ -77,14 +77,19 @@ export function Split({
   layout,
   full,
   onFull,
+  label = "Resize request and response",
+  start = 50,
   children: [first, second],
 }: {
   layout: "stacked" | "side-by-side"
   full: Pane | null
   onFull: (pane: Pane | null) => void
+  label?: string
+  /** The share of the first pane before a drag. */
+  start?: number
   children: [React.ReactNode, React.ReactNode]
 }) {
-  const [share, setShare] = useState(50)
+  const [share, setShare] = useState(start)
   const box = useRef<HTMLDivElement>(null)
   return (
     <div
@@ -94,7 +99,7 @@ export function Split({
     >
       {first}
       <Divider
-        label="Resize request and response"
+        label={label}
         vertical={layout === "side-by-side"}
         value={share}
         min={20}
@@ -106,7 +111,7 @@ export function Split({
           onFull(side && (side === "start" ? "response" : "request"))
         }
         onChange={setShare}
-        onReset={() => setShare(50)}
+        onReset={() => setShare(start)}
         valueAt={({ clientX, clientY }) => {
           const area = box.current!.getBoundingClientRect()
           return layout === "stacked"

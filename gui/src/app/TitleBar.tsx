@@ -1,12 +1,15 @@
 import {
   Columns2,
   PanelLeft,
+  PersonRunning,
   Rows2,
   Search,
   Settings,
   SlidersHorizontal,
   SquareChevronRight,
 } from "lucide-react"
+import { BusyIcon } from "../components/CancelIcon"
+import { progressText } from "../runner/runner"
 import type { AppState } from "./useAppState"
 
 export function TitleBar({ app }: { app: AppState }) {
@@ -25,11 +28,17 @@ export function TitleBar({ app }: { app: AppState }) {
     inSettings,
     inCollection,
     openCollection,
+    inRunner,
+    runner,
+    openRunner,
     preferences,
     collectionName: name,
   } = app
   // The layout that it changes to, like the buttons of a body.
   const LayoutIcon = settings.layout === "stacked" ? Columns2 : Rows2
+  /** Only elsewhere: the runner shows it itself. */
+  const progress =
+    runner.running && !inRunner ? progressText(runner.run!) : undefined
   const collectionName = name || "No collection"
   return (
     <header className="titlebar" data-tauri-drag-region>
@@ -47,30 +56,41 @@ export function TitleBar({ app }: { app: AppState }) {
           <PanelLeft size={14} />
           <kbd>{keyFor("sidebar_toggle")}</kbd>
         </button>
-        <span className="joined">
+        <button
+          className="outline keyed"
+          aria-haspopup="dialog"
+          aria-label={`Collection: ${collectionName}`}
+          title={withKey("Switch collection", "collection_switcher")}
+          onClick={() => setPicker("collections")}
+        >
+          <span className="name">{collectionName}</span>
+          <kbd>{keyFor("collection_switcher")}</kbd>
+        </button>
+        {collection && (
           <button
             className="outline keyed"
-            aria-haspopup="dialog"
-            aria-label={`Collection: ${collectionName}`}
-            title={withKey("Switch collection", "collection_switcher")}
-            onClick={() => setPicker("collections")}
+            aria-label="Collection settings"
+            aria-pressed={inCollection}
+            title={withKey("Collection settings", "collection_settings_open")}
+            onClick={openCollection}
           >
-            <span className="name">{collectionName}</span>
-            <kbd>{keyFor("collection_switcher")}</kbd>
+            <SlidersHorizontal size={14} />
+            <kbd>{keyFor("collection_settings_open")}</kbd>
           </button>
-          {collection && (
-            <button
-              className="outline keyed"
-              aria-label="Collection settings"
-              aria-pressed={inCollection}
-              title={withKey("Collection settings", "collection_settings_open")}
-              onClick={openCollection}
-            >
-              <SlidersHorizontal size={14} />
-              <kbd>{keyFor("collection_settings_open")}</kbd>
-            </button>
-          )}
-        </span>
+        )}
+        {collection && (
+          <button
+            className="outline keyed"
+            aria-label="Runner"
+            aria-pressed={inRunner}
+            title={withKey("Runner", "runner_open")}
+            onClick={() => openRunner()}
+          >
+            {progress ? <BusyIcon size={14} /> : <PersonRunning size={14} />}
+            {progress}
+            <kbd>{keyFor("runner_open")}</kbd>
+          </button>
+        )}
       </div>
       <div data-tauri-drag-region>
         <button

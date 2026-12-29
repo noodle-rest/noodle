@@ -113,11 +113,12 @@ export function appPickers(app: AppState) {
     ...openActions(app)
       // The commands to create something have their own group.
       .filter(({ off, dialog = "" }) => !off && !/^new-/.test(dialog))
-      .map(({ label, dialog, run, action }) => ({
+      .map(({ label, detail, dialog, run, action }) => ({
         // The menus say it with their place.
         label: /^(Edit|Duplicate|Delete)$/.test(label)
           ? `${label} ${kind}`
           : label,
+        detail,
         shortcut: action && keyFor(action),
         run: run ?? (() => ask(dialog!)),
       })),
@@ -324,6 +325,11 @@ export function appPickers(app: AppState) {
                 label: "Collection settings",
                 shortcut: keyFor("collection_settings_open"),
                 run: openCollection,
+              },
+              {
+                label: "Run collection",
+                shortcut: keyFor("runner_open"),
+                run: () => app.openRunner(),
               },
               {
                 label: "Cookies",

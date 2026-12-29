@@ -11,6 +11,7 @@ import {
   type SendResult,
   type Settings,
   type TabPrefs,
+  type TreeItem,
 } from "../backend/noodle"
 import { problemNotice, yamlDraft, type WithYaml } from "../editor/yamlDraft"
 import { useEnvironments } from "../environments/useEnvironments"
@@ -24,6 +25,7 @@ import {
 } from "../requests/tree"
 import { urlPatch } from "../requests/UrlField"
 import { receive, type Sending } from "../response/sending"
+import { useRunner } from "../runner/useRunner"
 import { useSettings } from "../settings/useSettings"
 
 export interface Open extends OpenRequest, WithYaml {
@@ -89,7 +91,14 @@ export function useWorkspace(
   })
   /** The settings of the app are a window over everything. */
   const inSettings = preferences.page !== null
-  /** Those of the collection take the place of the request. */
+  const runner = useRunner({
+    dir,
+    collection,
+    environment,
+    onFinish: () => void refreshRef.current(),
+  })
+  /** The runner takes the place of the request too, and so do the settings of the collection. */
+  const inRunner = runner.isOpen && !inEditor
   const inCollection = preferences.inCollection && !inEditor
   const current: Open | undefined = inEditor ? undefined : opened[key]
   const variables = environment
@@ -109,11 +118,14 @@ export function useWorkspace(
       yaml: undefined,
     }))
 
+  /** The request that was open last, or the folder, with a `/` at its end. */
+  const lastOpen = useRef<string>(undefined)
   // In order, so that the last change wins.
   const remembered = useRef(Promise.resolve())
   const remember = (
     change: Omit<Parameters<typeof call<"remember">>[1], "dir">,
   ) => {
+    if (change.lastRequest) lastOpen.current = change.lastRequest
     remembered.current = remembered.current
       .then(() => call("remember", { dir, ...change }))
       .catch(() => {})
@@ -198,20 +210,18 @@ export function useWorkspace(
     setCollection(null)
     setLoadError("")
     setSelectedId(null)
+    lastOpen.current = undefined
     environments.close()
     folders.close()
     preferences.closeCollection()
+    runner.close()
     reload().then(
       (loaded) => {
         if (latest.current.dir !== dir) return
         setExpanded(new Set(loaded.expandedFolders))
         setTabs(loaded.tabs)
         folders.start(loaded.folderTabs)
-        const last = loaded.lastRequest
-        if (last && allRequests(loaded.tree).some(({ id }) => id === last))
-          select(last)
-        const path = last?.endsWith("/") && last.slice(0, -1)
-        if (path && folderPaths(loaded.tree).includes(path)) selectFolder(path)
+        openLast(loaded.tree, loaded.lastRequest)
       },
       (error) => latest.current.dir === dir && setLoadError(message(error)),
     )
@@ -240,6 +250,7 @@ export function useWorkspace(
   function select(id: string) {
     environments.close()
     preferences.closeCollection()
+    runner.close()
     folders.close()
     setSelectedId(id)
     setOpenError("")
@@ -254,6 +265,7 @@ export function useWorkspace(
 
   function selectFolder(path: string) {
     preferences.closeCollection()
+    runner.close()
     setSelectedId(null)
     setNotice(undefined)
     setExpanded((all) => new Set([...all, ...ancestors(path)]))
@@ -264,9 +276,33 @@ export function useWorkspace(
   function selectCollection() {
     environments.close()
     folders.close()
+    runner.close()
     setSelectedId(null)
     setNotice(undefined)
     preferences.openCollection()
+  }
+
+  /** Unless it is gone. */
+  function openLast(tree: TreeItem[], last?: string) {
+    if (last && allRequests(tree).some(({ id }) => id === last)) select(last)
+    const path = last?.endsWith("/") && last.slice(0, -1)
+    if (path && folderPaths(tree).includes(path)) selectFolder(path)
+  }
+  /** Closes the runner or the settings of the collection, and shows what they took the place of. */
+  function goBack() {
+    preferences.closeCollection()
+    runner.close()
+    openLast(collection?.tree ?? [], lastOpen.current)
+  }
+
+  /** For the whole collection, or with only the requests of a folder checked. */
+  function selectRunner(folder?: string) {
+    environments.close()
+    preferences.closeCollection()
+    folders.close()
+    setSelectedId(null)
+    setNotice(undefined)
+    runner.show(folder)
   }
 
   // The terminal app, an editor, or git may have changed the files meanwhile.
@@ -342,8 +378,10 @@ export function useWorkspace(
     }
   }
 
+  const waitForRun = "Wait until the run ends, or stop it"
   async function send() {
     if (!current || current.sending) return
+    if (runner.running) return setNotice({ text: waitForRun })
     if (current.yaml?.problem)
       return setNotice({
         text: problemNotice(current.yaml.problem),
@@ -565,6 +603,11 @@ export function useWorkspace(
     inSettings,
     inCollection,
     selectCollection,
+    inRunner,
+    runner,
+    selectRunner,
+    goBack,
+    waitForRun,
     expanded,
     toggleFolder,
     createFolder,

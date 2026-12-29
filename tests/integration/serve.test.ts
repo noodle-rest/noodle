@@ -10,7 +10,12 @@ import {
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve, sep } from "node:path"
-import type { ServeEvent, ServeMethods } from "../../src/app/serve"
+import type {
+  RunEvent,
+  RunStep,
+  ServeEvent,
+  ServeMethods,
+} from "../../src/app/serve"
 import type { Request } from "../../src/schema"
 
 let home: string
@@ -20,6 +25,7 @@ let child: Bun.Subprocess<"pipe", "pipe", "inherit">
 let entered: PromiseWithResolvers<void>
 let progressed: PromiseWithResolvers<void>
 let onReport: (report: ServeEvent) => void
+let onStep: (step: RunStep) => void
 let streamed: ReadableStreamDefaultController<Uint8Array>
 let nextId: number
 let waiting: Map<number, PromiseWithResolvers<unknown>>
@@ -48,6 +54,10 @@ async function readAnswers(stdout: ReadableStream<Uint8Array>) {
       const message = JSON.parse(line)
       const { id, event, result, error } = message
       if (event) {
+        if ("step" in message) {
+          onStep((message as RunEvent).step)
+          continue
+        }
         progressed.resolve()
         onReport(message)
         continue
@@ -71,6 +81,7 @@ beforeEach(async () => {
   entered = Promise.withResolvers()
   progressed = Promise.withResolvers()
   onReport = () => {}
+  onStep = () => {}
   http = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -1023,5 +1034,147 @@ describe("noodle serve", () => {
     await expect(
       activity({ requests: [{ ...requests[0], id: "../get" }] }),
     ).rejects.toThrow("invalid request id")
+  })
+
+  const RUN = {
+    environment: "local",
+    failFast: false,
+    delayMs: 0,
+  }
+
+  it("runs requests in order, reports each step, and keeps what they got", async () => {
+    const steps: string[] = []
+    onStep = (step) =>
+      steps.push(
+        step.type === "start"
+          ? `start ${step.requests.map(({ id, stage }) => `${id} ${stage}`)}`
+          : step.type === "done"
+            ? `done ${step.id} ${step.outcome} ${step.status}`
+            : `${step.type} ${step.id}`,
+      )
+    await writeFile(
+      requestFile("users/check"),
+      "name: Check\nmethod: GET\nurl: $base_url/check\ntags: [smoke]\nassert:\n  - expression: status\n    operator: equals\n    value: 201\n",
+    )
+    await writeFile(join(dir, "users", "folder.yml"), "tags: [people]\n")
+    expect(await call("open", { dir })).toMatchObject({
+      tags: {
+        "users/": ["people"],
+        "users/get": ["people"],
+        "users/check": ["people", "smoke"],
+      },
+      hooks: { setup: "users/get" },
+    })
+    await expect(call("run", { dir, ...RUN, ids: [] })).rejects.toThrow(
+      "Select a request to run",
+    )
+
+    const result = await call("run", {
+      dir,
+      ...RUN,
+      ids: ["users/check", "ping"],
+    })
+    expect(result).toMatchObject({
+      cancelled: false,
+      summary: { requestSuccesses: 2, requestFailures: 1 },
+    })
+    expect(steps).toEqual([
+      "start users/get setup,users/check main,ping main",
+      "sending users/get",
+      "done users/get passed 200",
+      "sending users/check",
+      "done users/check failed 200",
+      "sending ping",
+      "done ping passed 200",
+    ])
+    const entry = await call("runEntry", { dir, id: "users/get" })
+    expect(entry.response?.status).toBe(200)
+    expect(JSON.stringify(entry)).not.toContain("serve-secret-token")
+  })
+
+  it("says why a run did not start, and keeps the results of the last one", async () => {
+    await call("run", { dir, ...RUN, ids: ["ping"] })
+    await writeFile(
+      requestFile("broken"),
+      "name: Broken\nmethod: GET\nurl: $base_url/x\nscripts:\n  pre: const = 3\n",
+    )
+    const result = await call("run", { dir, ...RUN, ids: ["broken"] })
+    expect(result).toEqual({
+      failure: expect.stringMatching(/^Pre Script in request: broken\n/),
+    })
+    expect((await call("runEntry", { dir, id: "ping" })).request.id).toBe(
+      "ping",
+    )
+    await expect(call("runEntry", { dir, id: "broken" })).rejects.toThrow(
+      "The result is no longer here",
+    )
+  })
+
+  it("says when a long run did not keep the results of a request", async () => {
+    const check = `  - expression: status\n    operator: equals\n    value: "${"x".repeat(9000)}"\n`
+    await writeFile(
+      requestFile("ping"),
+      `name: Ping\nmethod: GET\nurl: $base_url/ping\nassert:\n${check.repeat(60)}`,
+    )
+    await writeFile(
+      join(dir, "rows.csv"),
+      `n\n${Array.from({ length: 12 }, (_, n) => n).join("\n")}\n`,
+    )
+    await call("run", { dir, ...RUN, ids: ["ping"], dataPath: "./rows.csv" })
+    const entry = (iteration: number) =>
+      call("runEntry", { dir, id: "ping", iteration })
+    const last = await entry(11)
+    expect(last.resultsOmitted).toBe(true)
+    expect(last.assertions).toBeUndefined()
+    expect(last.response?.status).toBe(200)
+    expect(last.error?.message).toBe("Expected values to be equal")
+  })
+
+  it("stops a run and skips the rest", async () => {
+    await writeFile(
+      requestFile("a-slow"),
+      "name: Slow\nmethod: GET\nurl: $base_url/slow\n",
+    )
+    const skipped: string[] = []
+    onStep = (step) => step.type === "skipped" && skipped.push(step.id)
+    const running = call(
+      "run",
+      { dir, ...RUN, ids: ["a-slow", "ping"] },
+      ++nextId,
+    )
+    const id = nextId
+    await entered.promise
+    await call("cancel", { id })
+    expect(await running).toMatchObject({
+      cancelled: true,
+      summary: { requestSuccesses: 1 },
+    })
+    expect(skipped).toEqual(["ping"])
+
+    // Also at once, before the first request.
+    const next = call("run", { dir, ...RUN, ids: ["ping"] })
+    await call("cancel", { id: nextId })
+    expect(await next).toMatchObject({ summary: { requestSuccesses: 0 } })
+  })
+
+  it("repeats a run for each row of a data file", async () => {
+    await writeFile(join(dir, "users.csv"), "user\nann\nbob\n")
+    const runData = (path: string) => call("runData", { dir, path })
+    expect(await runData("./users.csv")).toEqual({ rows: 2 })
+    await expect(runData("./other.csv")).rejects.toThrow(
+      "This file does not exist",
+    )
+    await writeFile(
+      requestFile("ping"),
+      "name: Ping\nmethod: GET\nurl: $base_url/$user\n",
+    )
+    let iterations: number | undefined
+    onStep = (step) => {
+      if (step.type === "start") iterations = step.iterations
+    }
+    await call("run", { dir, ...RUN, ids: ["ping"], dataPath: "./users.csv" })
+    expect(iterations).toBe(2)
+    const second = await call("runEntry", { dir, id: "ping", iteration: 1 })
+    expect(second.request.url).toEndWith("/bob")
   })
 })

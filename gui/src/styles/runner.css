@@ -1,0 +1,232 @@
+/* The runner. Its filter has the place of the URL. */
+.find .parts > svg {
+  flex: none;
+  margin-left: 8px;
+  color: var(--muted);
+}
+.find .var-input {
+  margin-left: 4px;
+  font: inherit;
+}
+.find .icon-button {
+  margin-right: 0;
+}
+.url.find .pick {
+  margin-right: 6px;
+  font-size: 13px;
+}
+/* The options are apart from the requests and their results. */
+[aria-label="Runner"] > .tabs > :last-child {
+  margin-left: auto;
+}
+.menu .name + small {
+  margin-left: 32px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.busy {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+/* Both lists: the requests under the name of their folder. */
+.pane > .scroll.runs {
+  padding-top: 0;
+  container-type: inline-size;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+:is(.pickrow, .run-line, .folder-name) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+}
+.runs .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.runs .end {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+/* Long tags leave the name in view. */
+.runs [role="group"] .end {
+  overflow: hidden;
+  max-width: 60cqw;
+}
+:is(.pickrow.all, .run-line) {
+  height: 40px;
+  border-bottom: 1px solid var(--line);
+}
+.choose [role="group"] > .pickrow:not(.folder-name) {
+  padding-left: 26px;
+}
+/* It stays in view, so that every request shows where it is. */
+.folder-name {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  height: 38px;
+  padding-top: 8px;
+  background: var(--background);
+  font-weight: 500;
+}
+.folder-name.pickrow:focus::before {
+  top: 8px;
+}
+.folder-name .name {
+  display: flex;
+  white-space: pre;
+}
+.folder-name .name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The folders around it lose their space first. */
+.folder-name .around {
+  flex-shrink: 1000;
+  min-width: 14px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.folder-name .around + span::before {
+  content: " / ";
+  color: var(--muted);
+  font-weight: 400;
+}
+.folder-name > svg {
+  flex: none;
+  margin-right: -2px;
+  opacity: 0.7;
+}
+/* Clear of the name of the folder. */
+[role="group"] > :is(.pickrow:not(.folder-name), button) {
+  scroll-margin-top: 40px;
+}
+.runs .method {
+  flex: none;
+  width: 36px;
+  font-size: 12px;
+}
+.tag.plain {
+  height: 20px;
+  padding: 0 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+/* In the text of the filter. */
+.find .tag {
+  display: inline;
+  padding: 3px 7px;
+}
+.check:indeterminate::before {
+  content: "";
+  width: 8px;
+  height: 1.5px;
+  background: var(--muted);
+}
+.run-line .choice {
+  flex: none;
+  height: 26px;
+  font-size: 13px;
+}
+.run-line .end {
+  flex: 1 1 0;
+  gap: 16px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.run-line .end > [role="status"] {
+  flex: none;
+}
+.run-line .env {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.runs h3 {
+  margin-top: 10px;
+  padding-bottom: 0;
+}
+.ran button {
+  display: grid;
+  grid-template-columns: 16px 36px minmax(0, 1fr) auto 30px 60px;
+  gap: 12px;
+  width: calc(100% + 16px);
+  height: 30px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  text-align: left;
+}
+.ran button:disabled {
+  opacity: 1;
+}
+.ran button:focus-visible {
+  outline: none;
+  background: var(--hover);
+}
+.ran button[aria-current="true"] {
+  background: var(--selected);
+}
+.ran :is(.dot, .busy) {
+  justify-self: center;
+}
+.ran .dot {
+  background: currentColor;
+}
+.ran .dot.next {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+.ran .busy {
+  color: var(--info);
+}
+.ran .next > :is(.name, .method) {
+  opacity: 0.55;
+}
+.ran .ms {
+  color: var(--muted);
+  text-align: right;
+}
+.ran .word {
+  grid-column: 5 / -1;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: right;
+}
+.ran .word.s5 {
+  color: var(--error);
+}
+/* Beside a result or in a small window, the names matter most. */
+@container (max-width: 420px) {
+  .run-line .env {
+    display: none;
+  }
+}
+@container (max-width: 320px) {
+  .ran button {
+    grid-template-columns: 16px minmax(0, 1fr) auto 30px;
+  }
+  .ran :is(.method, .ms),
+  .folder-name .around,
+  .folder-name .around + span::before {
+    display: none;
+  }
+  .ran .word {
+    grid-column: 4;
+  }
+}

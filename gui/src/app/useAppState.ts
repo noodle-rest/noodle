@@ -76,12 +76,15 @@ export function useAppState(initial: Settings) {
     dir,
     setDir,
     collection,
+    environment,
     environments,
     inEditor,
     preferences,
     inSettings,
     inCollection,
     selectCollection,
+    inRunner,
+    runner,
     losesChanges,
     key,
     current,
@@ -92,6 +95,7 @@ export function useAppState(initial: Settings) {
     selectedId,
     save,
     hasUnsaved,
+    unsaved,
     notice,
     setNotice,
   } = workspace
@@ -230,7 +234,14 @@ export function useAppState(initial: Settings) {
   }, [dialog, losesChanges])
 
   const activePane =
-    current || folder || environments.current || inCollection ? pane : "sidebar"
+    current || folder || environments.current || inCollection
+      ? pane
+      : inRunner
+        ? // Without an open result, there is no pane beside the list.
+          pane === "response" && !(runner.tab === "Results" && runner.open)
+          ? "request"
+          : pane
+        : "sidebar"
   /** Part of a response, which still arrives. */
   const partial = current?.sending?.response
   const response = partial ?? current?.result?.response
@@ -500,6 +511,60 @@ export function useAppState(initial: Settings) {
       flushSync(selectCollection)
       enterPane("request")
     })
+  /** As it was, or with only the requests of a folder. */
+  const openRunner = (folder?: string) =>
+    leave(() => {
+      flushSync(() => workspace.selectRunner(folder))
+      enterPane("request")
+    })
+  /** Whether a result of the run shows beside the list. */
+  const inResult = inRunner && runner.tab === "Results" && !!runner.open
+  const closeResult = () => {
+    const row = document.querySelector<HTMLElement>(
+      '.ran [aria-current="true"]',
+    )
+    flushSync(() => runner.openRow())
+    row?.focus()
+  }
+  /** Closes the runner or the settings of the collection. */
+  const goBack = () => {
+    flushSync(workspace.goBack)
+    void (enterPane("sidebar") || enterPane("url") || enterPane("request"))
+  }
+  /** What has unsaved changes that a run would miss, because it reads the files. */
+  const runBlockers = [
+    ...unsaved
+      .filter(({ key }) => key.replace(/^folder /, "").startsWith(`${dir}\n`))
+      .map(({ key, name }) => ({
+        name,
+        open: () => {
+          const path = key.slice(key.indexOf("\n") + 1)
+          if (key.startsWith("folder ")) workspace.selectFolder(path)
+          else workspace.select(path)
+        },
+      })),
+    ...(environment && environments.isDirty(environment)
+      ? [
+          {
+            name: environment,
+            open: () => environments.select(environment),
+          },
+        ]
+      : []),
+    ...(preferences.hasRefused(dir)
+      ? [{ name: "Collection settings", open: openCollection }]
+      : []),
+    ...(preferences.hasRefused("")
+      ? [{ name: "Proxy settings", open: () => preferences.open("proxy") }]
+      : []),
+  ]
+  const canRun = runner.isReady && !preferences.saving && !runBlockers.length
+  const startOrStopRun = () => {
+    if (runner.running) return runner.stop()
+    if (!canRun) return
+    flushSync(runner.start)
+    setPane("request")
+  }
   const openJar = () =>
     leave(() => {
       flushSync(() => {
@@ -593,6 +658,13 @@ export function useAppState(initial: Settings) {
     closeEditor,
     openCollection,
     openJar,
+    openRunner,
+    inResult,
+    closeResult,
+    goBack,
+    runBlockers,
+    canRun,
+    startOrStopRun,
     collectionName,
     leaving,
     leave,

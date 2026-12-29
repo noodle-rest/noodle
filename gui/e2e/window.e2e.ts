@@ -474,3 +474,59 @@ test("shows the name of an icon soon, for the mouse and the keyboard", async ({
   await close.click()
   await expect(tip).toBeHidden()
 })
+
+test("does with a click on the footer what its key does", async ({
+  app,
+  page,
+}) => {
+  const footer = page.getByRole("contentinfo", { name: "Shortcuts" })
+  const click = (name: string) =>
+    footer.getByRole("button", { name: new RegExp(` ${name}$`) }).click()
+  const main = page.getByRole("main")
+
+  // The selected row, all of them, and a result.
+  await page.keyboard.press("F5")
+  await click("select")
+  await expect(main.getByText("0 selected")).toBeVisible()
+  await click("select all")
+  await expect(main.getByText("2 selected")).toBeVisible()
+  await page.keyboard.press("Control+Enter")
+  const result = main.locator(".ran").getByRole("button", { name: "Ping" })
+  await expect(result).toBeEnabled()
+  await page.keyboard.press("End")
+  await expect(result).toBeFocused()
+  await click("open")
+  const details = page.getByRole("region", { name: "Result" })
+  await expect(details).toBeVisible()
+  await click("close")
+  await expect(details).toBeHidden()
+  await expect(result).toBeFocused()
+  await click("open")
+  await click("open request")
+  await expect(page.getByRole("main", { name: "Ping" })).toBeVisible()
+
+  // The text that has the focus: a body, whose first line folds.
+  await app.fillUrl(`${app.api}/users.json`)
+  await app.button("Send").click()
+  const body = app.response().locator(".cm-content")
+  await expect(body).toContainText("total")
+  await body.click({ position: { x: 5, y: 5 } })
+  await click("fold")
+  await expect(body).not.toContainText("total")
+
+  await app.request().getByRole("button", { name: "More" }).click()
+  await page.getByRole("menuitem", { name: "Documentation" }).click()
+  const text = page.getByRole("textbox", { name: "Documentation" })
+  await text.click()
+  await page.keyboard.type("one")
+  await page.keyboard.press("Meta+a")
+  await click("bold")
+  await expect(text).toHaveText("**one**")
+  await click("close")
+  await expect(text).toBeHidden()
+
+  await page.keyboard.press("g")
+  await expect(footer.getByText("to jump")).toBeVisible()
+  await click("dismiss")
+  await expect(footer.getByText("to jump")).toBeHidden()
+})

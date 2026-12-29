@@ -1,5 +1,6 @@
 import { FORMAT_KEYS, keyLabel, type ActionName } from "./keys"
 import type { Pane } from "./navigation"
+import type { RunnerTab } from "../runner/useRunner"
 import type { CollectionTab } from "../settings/pages"
 import { isMac } from "../platform"
 
@@ -21,14 +22,32 @@ export interface Hint {
   /** A key that is always the same. */
   key?: string
   word: string
+  /** It only says what to do, so a click does nothing. */
+  note?: boolean
   /** Whether it is the main action, drawn as a badge. */
   main?: boolean
 }
 
 export const FOLD_KEY = isMac ? "⌃G" : "Ctrl+G"
+export const SELECT_ALL_KEY = keyLabel("ctrl+a")
 const ENTER = isMac ? "↵" : "Enter"
 
 const hint = (action: ActionName, word: string): Hint => ({ action, word })
+const NAMES: Record<string, string> = {
+  "↵": "Enter",
+  Enter: "Enter",
+  Space: " ",
+  Esc: "Escape",
+  Tab: "Tab",
+}
+/** The press of a key that is always the same, by its label. */
+export const keyPress = (label: string) => ({
+  key: NAMES[label] ?? label.at(-1)!.toLowerCase(),
+  ctrlKey: /⌃|Ctrl/.test(label),
+  metaKey: label.includes("⌘"),
+})
+
+const close: Hint = { key: "Esc", word: "close" }
 const fold: Hint = { key: FOLD_KEY, word: "fold" }
 
 /**
@@ -40,6 +59,8 @@ export function footerHints(state: {
   environments?: boolean
   /** The open tab of the settings of the collection. */
   settings?: CollectionTab
+  /** The runner: its tab, whether it has results, and whether one of them shows beside them. */
+  runner?: { tab: RunnerTab; hasRun: boolean; open: boolean }
   /** Whether what is open has unsaved changes. */
   dirty?: boolean
   pane: Pane
@@ -76,11 +97,11 @@ export function footerHints(state: {
   overlay: boolean
   jumping: boolean
 }): { left: Hint[]; right: Hint[] } {
-  if (state.overlay) return { left: [{ key: "Esc", word: "close" }], right: [] }
+  if (state.overlay) return { left: [close], right: [] }
   if (state.jumping)
     return {
       left: [
-        { key: "Type key", word: "to jump" },
+        { key: "Type key", word: "to jump", note: true },
         { key: "Esc", word: "dismiss" },
       ],
       right: [],
@@ -107,10 +128,10 @@ export function footerHints(state: {
       ...(dirty ? [{ ...hint("request_save", "save"), main: true }] : []),
       ...(state.settings && pane === "request"
         ? settingsHints(state)
-        : requestHints(state)),
-      ...(state.view && pane === "request"
-        ? [{ key: "Esc", word: "close" }]
-        : []),
+        : state.runner && pane !== "sidebar"
+          ? runnerHints(state.runner, state)
+          : requestHints(state)),
+      ...(state.view && pane === "request" ? [close] : []),
     ],
     right: [
       ...(canExpand
@@ -144,20 +165,44 @@ function settingsHints({ focus }: State): Hint[] {
       { key: "Esc", word: "cancel" },
     ]
   if (focus === "search") return [{ key: "Esc", word: "close filter" }]
-  if (focus === "row") return [{ key: ENTER, word: "change" }]
+  if (focus === "row") return [{ key: ENTER, word: "change" }, close]
   if (focus === "cookie")
     return [
       hint("cookie_new", "new"),
       hint("response_query", "filter"),
       { key: ENTER, word: "edit" },
       hint("cookie_delete_domain", "delete"),
+      close,
     ]
-  if (focus !== "certificate") return []
+  if (focus !== "certificate") return [close]
   return [
     { key: ENTER, word: "edit" },
     { key: "Space", word: "on or off" },
     hint("browse_delete", "remove"),
+    close,
   ]
+}
+
+function runnerHints(
+  { tab, hasRun, open }: NonNullable<State["runner"]>,
+  { pane, focus }: State,
+): Hint[] {
+  const filter = hint("response_query", "filter")
+  if (pane === "url") return []
+  if (tab === "Options") {
+    if (focus === "text") return []
+    return [...(focus === "row" ? [{ key: ENTER, word: "change" }] : []), close]
+  }
+  if (tab === "Results" && !hasRun) return [close]
+  if (tab === "Requests")
+    return [
+      { key: "Space", word: "select" },
+      { key: SELECT_ALL_KEY, word: "select all" },
+      filter,
+      close,
+    ]
+  if (open) return [close, { key: "O", word: "open request" }, filter]
+  return [{ key: ENTER, word: "open" }, filter, close]
 }
 
 function environmentHints({ pane, focus }: State): Hint[] {

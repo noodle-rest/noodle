@@ -140,6 +140,31 @@ function bodyPreview(body: string | undefined) {
       }
 }
 
+/** The entry with short texts and only the start of each body. */
+export function boundedRunnerEntry(
+  entry: RunnerDetail["entry"],
+): RunnerDetail["entry"] {
+  return {
+    ...entry,
+    ...boundedExecutionResults(entry),
+    request: {
+      ...entry.request,
+      url: boundedDiagnosticText(entry.request.url),
+      ...bodyPreview(entry.request.body),
+    },
+    response: entry.response
+      ? { ...entry.response, ...bodyPreview(entry.response.body) }
+      : undefined,
+    network: entry.network?.map((event) => ({
+      ...event,
+      message: boundedDiagnosticText(event.message),
+    })),
+    error: entry.error
+      ? { message: boundedDiagnosticText(entry.error.message) }
+      : undefined,
+  }
+}
+
 function shortText(value: string): string {
   const bytes = new TextEncoder().encode(value.slice(0, 512))
   return value.length <= 512 && bytes.length <= 512
@@ -377,25 +402,7 @@ export function retainRunnerSnapshot(snapshot: RunnerSnapshot): RunnerSnapshot {
         execution: omittedResult
           ? boundedExecutionResults(omittedResult)
           : undefined,
-        entry: {
-          ...entry,
-          ...boundedExecutionResults(entry),
-          request: {
-            ...entry.request,
-            url: boundedDiagnosticText(entry.request.url),
-            ...bodyPreview(entry.request.body),
-          },
-          response: entry.response
-            ? { ...entry.response, ...bodyPreview(entry.response.body) }
-            : undefined,
-          network: entry.network?.map((event) => ({
-            ...event,
-            message: boundedDiagnosticText(event.message),
-          })),
-          error: entry.error
-            ? { message: boundedDiagnosticText(entry.error.message) }
-            : undefined,
-        },
+        entry: boundedRunnerEntry(entry),
       }),
     )
   }

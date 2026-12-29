@@ -204,7 +204,7 @@ export function Choice<T extends string>({
 }: {
   id: string
   "aria-describedby"?: string
-  options: { id: T; label: string }[]
+  options: { id: T; label: ReactNode }[]
   value: T
   onChange: (value: T) => void
 }) {
@@ -257,6 +257,7 @@ export function TagsField({
         <span className="tag" key={tag}>
           <span className="name">{tag}</span>
           <button
+            type="button"
             aria-label={`Remove ${tag}`}
             onClick={() =>
               change(

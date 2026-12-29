@@ -163,6 +163,13 @@ export function useSettings({
       call("changeCollection", { dir, change }),
     /** Whether something is typed or changed that is not saved. */
     unsaved: Object.keys(drafts).length > 0 || pending > 0,
+    /** Whether a change is still being saved. */
+    saving: pending > 0,
+    /** Whether a value was refused: of the collection, or of the app. */
+    hasRefused: (owner: string) =>
+      Object.entries(drafts).some(
+        ([key, { error }]) => error && key.startsWith(`${owner}\n`),
+      ),
     /** Saves what is being typed. */
     commitAll: () => {
       for (const key of Object.keys(latest.current)) void commit(key)
