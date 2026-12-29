@@ -588,9 +588,16 @@ export class CollectionCookieJar {
         lock = await acquireLock(this.file)
         const committedCount = this.journal.length
         const pending = this.journal.slice(0, committedCount)
-        const jar = newCookieJar()
+        // Another noodle may have repaired it by now, and then its cookies stay.
+        const repaired = await loadJar(this.file).catch(() => null)
+        const jar = repaired?.jar ?? newCookieJar()
         for (const mutation of pending) await applyMutation(jar, mutation)
-        const written = await writeJar(this.file, jar, null, true)
+        const written = await writeJar(
+          this.file,
+          jar,
+          repaired?.key ?? null,
+          !repaired,
+        )
         this.journal.splice(0, committedCount)
         for (const mutation of this.journal) {
           await applyMutation(written.jar, mutation)
