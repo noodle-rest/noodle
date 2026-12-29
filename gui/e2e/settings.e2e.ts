@@ -62,15 +62,36 @@ test("opens over the request, and closes with the keyboard", async ({
   await expect(app.row("Ping")).not.toBeFocused()
 })
 
-test("keeps the window open while a list or the themes close", async ({
+test("previews themes in a list, which closes without the window", async ({
   app,
   page,
 }) => {
   await openPage(app, "Appearance")
-  await page.getByRole("button", { name: "Theme" }).click()
-  await expect(page.getByRole("dialog")).toHaveCount(2)
+  const background = () =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  const before = await background()
+  const theme = page.getByRole("combobox", { name: "Theme" })
+  const list = page.getByRole("listbox")
+  await theme.click()
+  await list.getByRole("option", { name: "dracula" }).hover()
+  await expect.poll(background).not.toBe(before)
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("dialog")).toHaveCount(1)
+  await expect(list).toHaveCount(0)
+  await expect(appWindow(app)).toBeVisible()
+  await expect.poll(background).toBe(before)
+  expect(await app.config()).not.toContain("dracula")
+
+  await expect(theme).toBeFocused()
+  await page.keyboard.press("Enter")
+  // The list scrolls under the mouse, which does not take the choice back.
+  await page.keyboard.press("End")
+  await page.keyboard.press("d")
+  await expect(list.getByRole("option", { name: "dracula" })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect.poll(app.config).toContain("theme: dracula")
+  await expect(theme).toHaveText("dracula")
+  await expect.poll(background).not.toBe(before)
+
   await page.getByText("Side by side").click()
   await expect.poll(app.config).toContain("layout: side-by-side")
   await page.getByText("Stacked").click()
