@@ -118,6 +118,7 @@ it("reads the expiry as it writes it", () => {
     "2026-13-01",
     "2026-12-30 24:10",
     "2026-12-30 10:70",
+    "0099-12-30",
   ])
     expect(() => expiryFrom(text)).toThrow("The date is not valid")
 })

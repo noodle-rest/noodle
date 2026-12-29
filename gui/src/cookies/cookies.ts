@@ -26,9 +26,11 @@ export function cookieGroups(cookies: JarCookie[], filter = "") {
 const isPast = (expires: string | null | undefined, now: number) =>
   !!expires && Date.parse(expires) <= now
 
-/** Whether a response deletes the cookie: it sets one that is already over. */
-export const isDeleted = ({ expires }: ResponseCookie, now = Date.now()) =>
-  isPast(expires, now)
+/** Whether a response deletes the cookie: when it came, the cookie was already over. */
+export const isDeleted = (
+  { expires }: ResponseCookie,
+  receivedAt = Date.now(),
+) => isPast(expires, receivedAt)
 
 const two = (value: number) => String(value).padStart(2, "0")
 const timeOf = (date: Date) =>
@@ -128,8 +130,9 @@ export function expiryFrom(text: string, before: string | null = null) {
   const [, year, month, day, hour = 0, minute = 0] =
     /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?$/.exec(typed) ?? []
   const date = new Date(+year!, +month! - 1, +day!, +hour, +minute)
-  // The 31st of February would become a day in March.
+  // The 31st of February would become a day in March, and the year 99 is 1999.
   if (
+    date.getFullYear() !== +year! ||
     date.getMonth() !== +month! - 1 ||
     date.getDate() !== +day! ||
     +hour > 23 ||

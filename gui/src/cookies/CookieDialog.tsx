@@ -45,6 +45,7 @@ export function CookieDialog({
       (error: Error) => {
         throw new Error(
           cookieProblem(error.message, "The cookie was not saved"),
+          { cause: error },
         )
       },
     )

@@ -61,7 +61,8 @@ export function CookiesTab({
   }
   const changed = async (key?: string) => {
     from.current = { ...from.current, changed: true, key }
-    await read()
+    // The change is saved, so the dialog must not offer it again.
+    await read().catch(fail)
   }
   const close = () => {
     flushSync(() => setOpen(undefined))
@@ -74,7 +75,7 @@ export function CookiesTab({
   }
   const run = async (action: Promise<unknown>, failed: string) => {
     await action.catch((error: Error) => {
-      throw new Error(cookieProblem(error.message, failed))
+      throw new Error(cookieProblem(error.message, failed), { cause: error })
     })
     await changed()
   }

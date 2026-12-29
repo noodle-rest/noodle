@@ -110,6 +110,9 @@ export function usableKey(binding: string): string | null {
 
 /** The editor of environments, the cookie jar, and the requests are never open together. */
 function areApart(one: ActionName, other: ActionName) {
+  // The filter works in the jar too.
+  if ([one, other].includes("response_query"))
+    return [one, other].some((name) => ACTIONS[name][0] === "Environments")
   const areas = ["Request", "Environments", "Cookies"]
   const [a] = ACTIONS[one]
   const [b] = ACTIONS[other]

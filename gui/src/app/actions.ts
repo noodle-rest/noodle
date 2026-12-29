@@ -77,7 +77,9 @@ export function appActions(app: AppState) {
     const row = selectedRow()
     return (
       row?.querySelector<HTMLElement>(button) ??
-      row?.closest("section")?.querySelector<HTMLElement>(`h3 ${button}`) ??
+      row
+        ?.closest(".jar section")
+        ?.querySelector<HTMLElement>(`h3 ${button}`) ??
       document.querySelector<HTMLElement>(
         `[data-pane="request"] > .toolbar ${button}`,
       )

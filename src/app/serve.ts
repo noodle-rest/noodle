@@ -191,7 +191,7 @@ export type ServeEvent = {
     | "sentCookies"
     | "cookies"
     | "network"
-  > & { contentType: string }
+  > & { contentType: string; receivedAt?: number }
   /** The size of all that arrived. */
   bytes: number
   /** The size of what is kept of it. */
@@ -225,6 +225,8 @@ export interface SendResult {
   response?: Omit<Response, "bodyBytes"> & {
     size: number
     contentType: string
+    /** When it started to arrive. */
+    receivedAt?: number
     file?: ResponseFile
   }
   network?: NetworkEvent[]
@@ -710,6 +712,7 @@ export function createServer(
     let result: SendResult | undefined
     let cookieAccess: Awaited<ReturnType<typeof cookieJarFor>> | undefined
     let network: NetworkEvent[] = []
+    let receivedAt: number | undefined
     const readLive = createLiveBody()
     let textLength = 0
     let size = 0
@@ -727,6 +730,7 @@ export function createServer(
       reportTimer = setTimeout(report, livePublishMs(textLength))
     }
     const onBodyProgress = (progress: BodyProgress) => {
+      receivedAt ??= Date.now()
       const { text, events } = readLive(progress)
       const { status, statusText, headers, bytes, truncated } = progress
       const isFirst = progress.chunks === 0
@@ -744,6 +748,7 @@ export function createServer(
             sentHeaders: progress.sentHeaders,
             sentCookies: progress.sentCookies,
             cookies: progress.cookies,
+            receivedAt,
             network,
           },
         }),
@@ -859,6 +864,7 @@ export function createServer(
         ...(response && {
           response: {
             ...response,
+            receivedAt,
             size: responseByteSize(response),
             contentType: responseContentType(response.headers),
             file: keepBody(

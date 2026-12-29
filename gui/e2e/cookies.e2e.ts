@@ -118,6 +118,13 @@ test("does the same with the keyboard", async ({ app, page }) => {
   for (const name of ["one", "two", "three"]) await create(name, "a.test")
   await create("four", "b.test")
 
+  // The switch is of no domain, so there is nothing to delete.
+  await pane(app).locator(".setting", { hasText: "Cookie jar" }).focus()
+  await page.keyboard.press("Control+w")
+  await page.keyboard.press("ArrowDown")
+  await expect(cookie(app, "one")).toBeFocused()
+  await cookie(app, "four").focus()
+
   await page.keyboard.press("ArrowUp")
   await expect(cookie(app, "three")).toBeFocused()
   await page.keyboard.press("Enter")
@@ -262,14 +269,21 @@ test("reads the jar again when a request ends", async ({ app }) => {
   await start(app)
   await app.write(
     "live.yml",
-    "name: Live\nmethod: GET\nurl: $base_url/stream/events\n",
+    `name: Live
+method: GET
+url: $base_url/stream/events
+scripts:
+  post: |
+    noodle.cookies.set({ name: "late", value: "1" })
+`,
   )
   await app.page.reload()
   await app.open("Live")
   await app.button("Send").click()
   await expect(app.response()).toContainText("Receiving")
   await openJar(app)
-  await expect(pane(app)).toContainText("No cookies yet")
+  // The one of the response can be saved before the end; that of the script cannot.
+  await expect(cookie(app, "late")).toBeHidden()
   app.endStream()
-  await expect(cookie(app, "live")).toBeVisible()
+  await expect(cookie(app, "late")).toBeVisible()
 })

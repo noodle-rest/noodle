@@ -241,7 +241,9 @@ describe("noodle serve cookies", () => {
   })
 
   it("tells a send without the jar from one whose cookies are not saved", async () => {
+    const before = Date.now()
     const first = await send()
+    expect(first.response!.receivedAt).toBeGreaterThanOrEqual(before)
     expect(first.warnings).toEqual([])
     expect(first).not.toHaveProperty("cookieProblem")
     expect((await send()).response?.body).toBe("id=1")

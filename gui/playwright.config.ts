@@ -1,7 +1,6 @@
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { fileURLToPath } from "node:url"
 import { defineConfig, devices } from "@playwright/test"
 
 // noodle gets a home folder of its own, never the settings of the user. The
@@ -40,7 +39,8 @@ export default defineConfig({
     env: {
       HOME: home,
       USERPROFILE: home,
-      BUN_OPTIONS: `--preload=${fileURLToPath(new URL("./e2e/vault.ts", import.meta.url))}`,
+      // Relative to this folder, because Bun splits a path with a space.
+      BUN_OPTIONS: "--preload=./e2e/vault.ts",
     },
   },
 })

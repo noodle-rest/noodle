@@ -118,7 +118,7 @@ function CookieLine({
 }
 
 export function Cookies({
-  response: { cookies = [], sentCookies = [] },
+  response: { cookies = [], sentCookies = [], receivedAt },
   problem,
   onOpenJar,
 }: {
@@ -139,7 +139,7 @@ export function Cookies({
               const { name, value } = cookie
               // Two cookies can have the same name.
               const key = `${index} ${name}`
-              if (isDeleted(cookie))
+              if (isDeleted(cookie, receivedAt))
                 return (
                   <CookieLine
                     key={key}
