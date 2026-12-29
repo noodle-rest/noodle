@@ -42,7 +42,9 @@ export function tabThrough(dialog: HTMLElement, back: boolean) {
     (stop) =>
       isShown(stop) &&
       // The arrows move between the choices of a group.
-      !stop.matches(':disabled, [tabindex="-1"], [type="radio"]:not(:checked)'),
+      !stop.matches(
+        ':disabled, [tabindex="-1"]:not(.browse), [type="radio"]:not(:checked)',
+      ),
   )
   const at = stops.indexOf(document.activeElement as HTMLElement)
   const next = stops.at(

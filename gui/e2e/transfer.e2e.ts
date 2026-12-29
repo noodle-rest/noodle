@@ -102,6 +102,13 @@ test("reads another source before it imports", async ({ app, page }) => {
   await page.keyboard.press("Enter")
   await expect(dialog).toContainText("List pets")
 
+  // Each path has a button for the mouse, which Tab reaches too.
+  await dialog.getByRole("textbox", { name: "Source" }).click()
+  await page.keyboard.press("Tab")
+  await expect(
+    dialog.getByRole("button", { name: "Choose a file" }),
+  ).toBeFocused()
+
   const folder = dialog.getByRole("textbox", { name: "Folder" })
   await folder.click()
   await page.keyboard.press("Meta+a")

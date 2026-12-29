@@ -50,7 +50,7 @@ export function PathInput({
         className="icon-button browse"
         aria-label={label}
         title={label}
-        // Tab reaches it from the text.
+        // Outside a dialog, Tab goes to the next text or pane.
         tabIndex={-1}
         onClick={() => void browse()}
       >

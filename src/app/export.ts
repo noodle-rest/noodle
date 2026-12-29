@@ -19,7 +19,7 @@ export interface ExportOptions {
   collection: string
   format: string
   output: string
-  /** Fails instead of replacing an OpenAPI file; Postman never replaces one. */
+  /** Fails instead of using a file or directory that exists. */
   keepExisting?: boolean
 }
 
@@ -64,7 +64,16 @@ async function environmentServers(collectionPath: string) {
   )
 }
 
-async function ensureEmptyDirectory(path: string): Promise<void> {
+async function ensureEmptyDirectory(
+  path: string,
+  keepExisting?: boolean,
+): Promise<void> {
+  if (keepExisting) {
+    await mkdir(dirname(path), { recursive: true })
+    // Fails when another export just made it.
+    await mkdir(path)
+    return
+  }
   try {
     const output = await stat(path)
     if (!output.isDirectory()) {
@@ -156,7 +165,7 @@ export async function runExport(options: ExportOptions): Promise<ExportResult> {
     ]
 
     try {
-      await ensureEmptyDirectory(outputPath)
+      await ensureEmptyDirectory(outputPath, options.keepExisting)
       await writeFile(
         files[0]!,
         JSON.stringify(exported.document, null, 2) + "\n",

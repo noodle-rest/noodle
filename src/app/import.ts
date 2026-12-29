@@ -1,7 +1,6 @@
 import {
   existsSync,
   lstatSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   statSync,
@@ -36,6 +35,7 @@ import {
   saveFolder,
   saveSettings,
 } from "../filestore"
+import { loadCollection } from "../filestore/load"
 import {
   AUTH_INHERITANCE_VERSION,
   authInheritanceChanges,
@@ -287,45 +287,63 @@ function findConflicts(
 }
 
 /**
- * Existing folders without a folder.yml, whose requests would inherit the auth
- * or headers of the imported one. An existing folder.yml is a file in the way.
+ * Existing folders without a folder.yml, with requests that would inherit the
+ * auth or headers of the imported one. An existing folder.yml is a file in the way.
  */
 async function findChangedFolders(
   root: string,
   items: CollectionItem[],
   planned: Set<string>,
 ): Promise<string[]> {
+  const isDirectory = (path: string) =>
+    statSync(join(root, path), { throwIfNoEntry: false })?.isDirectory()
+  if (!items.some((it) => it.type === "folder" && isDirectory(it.data.path)))
+    return []
+  const existing = await loadCollection(root, {
+    tolerant: true,
+    loadScripts: false,
+  })
+  const { auth: collectionAuth } = await loadSettings(root)
+  const inherits = (auth?: Auth) => !auth || auth.type === "inherit"
+  const changes = (
+    children: CollectionItem[],
+    auth: boolean,
+    headers: boolean,
+  ): boolean =>
+    children.some((item) =>
+      item.type === "folder"
+        ? changes(
+            item.data.children,
+            auth && inherits(item.data.overrides?.auth),
+            headers,
+          )
+        : !planned.has(`${item.data.id}.yml`) &&
+          (headers || (auth && inherits(item.data.auth))),
+    )
   const changed: string[] = []
-  const visit = async (children: CollectionItem[]) => {
-    for (const item of children) {
+  const visit = (imported: CollectionItem[], current: CollectionItem[]) => {
+    for (const item of imported) {
       if (item.type !== "folder") continue
       const { path, overrides, children } = item.data
-      const dir = join(root, path)
-      if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) continue
-      await visit(children)
-      if (existsSync(join(dir, "folder.yml"))) continue
+      if (!isDirectory(path)) continue
+      const folders = current.filter((it) => it.type === "folder")
+      // On some disks, Items and items are the same folder.
+      const folder =
+        folders.find((it) => it.data.path === path) ??
+        folders.find((it) => it.data.path.toLowerCase() === path.toLowerCase())
+      if (!folder) continue
+      visit(children, folder.data.children)
+      if (existsSync(join(root, path, "folder.yml"))) continue
       const { auth, headers = {} } = overrides ?? {}
-      const keepsRequests = readdirSync(dir, {
-        recursive: true,
-        encoding: "utf8",
-      })
-        .map((name) => name.split(sep).join("/"))
-        .some(
-          (name) =>
-            /(^|\/)(?!folder\.yml$)[^/]+\.yml$/.test(name) &&
-            !planned.has(posix.join(path, name)),
-        )
-      if (!keepsRequests) continue
-      // Without auth in the collection, nothing changes for them.
-      const changesAuth =
-        auth &&
-        auth.type !== "inherit" &&
-        (auth.type !== "none" ||
-          ((await loadSettings(root)).auth?.type ?? "none") !== "none")
-      if (changesAuth || Object.keys(headers).length) changed.push(path)
+      // Without auth in the collection, "none" changes nothing for them.
+      const newAuth =
+        !inherits(auth) &&
+        (auth!.type !== "none" || (collectionAuth?.type ?? "none") !== "none")
+      if (changes(folder.data.children, newAuth, !!Object.keys(headers).length))
+        changed.push(path)
     }
   }
-  await visit(items)
+  visit(items, existing.items)
   return changed.sort()
 }
 

@@ -97,10 +97,13 @@ export function ImportDialog({
     const done = result.then(
       (answer) => {
         if (reading.current?.id !== id) return
-        const target = { ...next, folder: answer.folder }
-        setSource(from)
-        setTarget(target)
-        setShown({ ...target, source: from })
+        // What was typed meanwhile stays, and is read when it is complete.
+        setSource((now) => now || from)
+        setTarget(({ folder }) => ({
+          into: next.into,
+          folder: folder === next.folder ? answer.folder : folder,
+        }))
+        setShown({ into: next.into, folder: answer.folder, source: from })
         setPreview(answer)
         return answer
       },
@@ -268,7 +271,8 @@ export function ImportDialog({
                   onChange={(into) => {
                     const next = { ...target, into }
                     setTarget(next)
-                    read(shown!.source, next, true)
+                    // Another source can be typed, but not read yet.
+                    read(source, next, source === shown!.source)
                   }}
                 />
               </div>

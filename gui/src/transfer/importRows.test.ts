@@ -56,6 +56,17 @@ describe("importRows", () => {
       notes: ["No TRACE"],
       skipped: true,
     })
-    expect(rest).toEqual(["Lost"])
+    expect(rest).toEqual(["GET /other: Lost"])
+  })
+
+  it("finds an operation behind a server with variables and a path", () => {
+    const { rows } = importRows(
+      [
+        request("Admin", "GET", "https://$tenant.shop.test/v1/admin/pets"),
+        request("List", "GET", "https://$tenant.shop.test/v1/pets"),
+      ],
+      [warning(["GET /pets"], "No callbacks")],
+    )
+    expect(rows.map(({ notes }) => notes)).toEqual([[], ["No callbacks"]])
   })
 })

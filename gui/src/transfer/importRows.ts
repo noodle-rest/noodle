@@ -11,19 +11,15 @@ export interface ImportRow {
   skipped?: boolean
 }
 
-/** `$base_url/pets/:id` and `/pets/{id}` are the same address. */
-const addressOf = (method: string, url: string) =>
-  `${method} ${url.replace(/^\$\w+/, "").replace(/\{([^}]+)\}/g, ":$1")}`
-
 /** The tree of an import with each warning at its item; `rest` is about no single one. */
 export function importRows(tree: TreeItem[], warnings: Warning[]) {
-  const byAddress = new Map<string, ImportRow>()
+  const requests: { method: string; url: string; row: ImportRow }[] = []
   const rowOf = (item: TreeItem): ImportRow => {
     if (item.type === "folder")
       return { name: item.name, children: item.children.map(rowOf), notes: [] }
     const { name, method } = item
     const row = { name, method, notes: [] }
-    byAddress.set(addressOf(method, item.url), row)
+    requests.push({ method, url: item.url, row })
     return row
   }
   const rows = tree.map(rowOf)
@@ -36,6 +32,15 @@ export function importRows(tree: TreeItem[], warnings: Warning[]) {
       inside = row.children
     }
     return row
+  }
+  /** The request of `GET /pets/{id}`, whose URL has a server before the path. */
+  const findOperation = (name = "") => {
+    const [method, path] = name.replace(/\{([^}]+)\}/g, ":$1").split(" ", 2)
+    if (!path?.startsWith("/")) return
+    // The shortest, because /admin/pets ends with /pets too.
+    return requests
+      .filter((it) => it.method === method && it.url.endsWith(path))
+      .sort((a, b) => a.url.length - b.url.length)[0]?.row
   }
   const rest: string[] = []
   for (const { path, message, skipped } of warnings) {
@@ -52,17 +57,16 @@ export function importRows(tree: TreeItem[], warnings: Warning[]) {
       else list.push({ name, notes: [message], skipped: true })
       continue
     }
-    const [method = "", url] = path[0]?.split(" ", 2) ?? []
     const row =
       paths.map(find).find((it) => it) ??
-      (path.length === 1 && url
-        ? byAddress.get(addressOf(method, url))
-        : undefined)
-    if (row) row.notes.push(message)
-    else
-      rest.push(
-        path.length > 1 ? `${path.slice(1).join(" / ")}: ${message}` : message,
-      )
+      (path.length === 1 ? findOperation(path[0]) : undefined)
+    if (row) {
+      row.notes.push(message)
+      continue
+    }
+    // The name of the collection says nothing, but an operation does.
+    const names = / \//.test(path[0] ?? "") ? path : path.slice(1)
+    rest.push([names.join(" / "), message].filter(Boolean).join(": "))
   }
   return { rows, rest }
 }

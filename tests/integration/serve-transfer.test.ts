@@ -177,6 +177,14 @@ describe("noodle serve export", () => {
     const { path } = await methods.exportCollection(postman)
     expect(path).toBe(join(folder, "shop-postman"))
     expect(await methods.exportTarget(postman)).toBe("shop-postman-2")
+    const two = await Promise.allSettled([
+      methods.exportCollection(postman),
+      methods.exportCollection(postman),
+    ])
+    expect(two.map(({ status }) => status).sort()).toEqual([
+      "fulfilled",
+      "rejected",
+    ])
     await expect(
       methods.exportCollection({ ...target, folder: join(dir, "out") }),
     ).rejects.toThrow("outside")

@@ -4,10 +4,12 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   symlink,
   writeFile,
 } from "node:fs/promises"
+import { existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { planImport, writeImport } from "../../src/app/import"
@@ -342,6 +344,25 @@ it("refuses to change the auth or headers of requests in a folder", async () => 
   await writeFile(join(root, "settings.yml"), "schema_version: 2\n")
   await importFolder({ auth: bearer })
   expect((await plan()).conflicts).toEqual(["items/folder.yml"])
+  // Another case is the same folder where the disk says so.
+  await rename(join(root, "items"), join(root, "Items"))
+  expect((await plan()).conflicts).toEqual(
+    existsSync(join(root, "items")) ? ["items/folder.yml"] : [],
+  )
+  await rename(join(root, "Items"), join(root, "items"))
+  // A request with auth of its own does not inherit it.
+  const own = `${old}auth:\n  type: none\n`
+  await writeFile(join(root, "items", "deep", "old.yml"), own)
+  expect((await plan()).error).toBeUndefined()
+  // Neither does one in a folder with auth.
+  await writeFile(join(root, "items", "deep", "old.yml"), old)
+  await writeFile(
+    join(root, "items", "deep", "folder.yml"),
+    "meta:\n  name: Deep\nauth:\n  type: none\n",
+  )
+  expect((await plan()).error).toBeUndefined()
+  await rm(join(root, "items", "deep", "folder.yml"))
+  expect((await plan()).error).toContain("requests already in")
   // Without requests of its own, the folder can take the settings.
   await rm(join(root, "items", "deep", "old.yml"))
   expect((await plan()).error).toBeUndefined()
