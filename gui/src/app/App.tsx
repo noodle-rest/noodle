@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo } from "react"
 import { call, type Settings } from "../backend/noodle"
+import { WithKey } from "../components/FormatButton"
 import { VariableValues, type ReadVariable } from "../editor/variableValues"
 import { focusKind, noteFocus, type Pane } from "../keyboard/navigation"
 import { isMac } from "../platform"
@@ -97,7 +98,9 @@ export function App({ initial }: { initial: Settings }) {
             (app.inCollection ? app.collectionName : undefined)
           }
         >
-          <Content app={app} />
+          <WithKey value={app.withKey}>
+            <Content app={app} />
+          </WithKey>
           {!app.inSettings && <AppNotice app={app} />}
         </main>
 

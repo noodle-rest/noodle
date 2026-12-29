@@ -26,7 +26,7 @@ import { parseAuth } from "./auth"
 import { parseDescription } from "./description"
 import { parseScripts, parseTests } from "./scriptSource"
 
-const METHODS: readonly Method[] = [
+export const METHODS: readonly Method[] = [
   "GET",
   "POST",
   "PUT",
@@ -36,13 +36,46 @@ const METHODS: readonly Method[] = [
   "OPTIONS",
 ]
 
-const BODY_TYPES = [
+export const BODY_TYPES = [
   "none",
   "json",
   "xml",
   "multipart",
   "urlencoded",
   "binary",
+] as const
+
+/** The top-level fields of a request; the YAML editor of the desktop app completes them. */
+export const REQUEST_FIELDS = [
+  "name",
+  "description",
+  "method",
+  "url",
+  "timeout",
+  "tags",
+  "followRedirects",
+  "maxRedirects",
+  "sendCookies",
+  "headers",
+  "params",
+  "path_params",
+  "body",
+  "auth",
+  "body_type",
+  "form_data",
+  "file_path",
+  "tls",
+  "scripts",
+  "tests",
+  "capture",
+  "assert",
+] as const
+export const CAPTURE_FIELDS = ["value", "enabled", "persist"] as const
+export const ASSERT_FIELDS = [
+  "expression",
+  "operator",
+  "value",
+  "enabled",
 ] as const
 
 function isBodyType(s: string): s is BodyType {
@@ -75,30 +108,7 @@ export function parseRequest(id: string, yamlText: string): Request {
 
   const raw = doc as RawRequest
 
-  const knownKeys = new Set([
-    "name",
-    "description",
-    "method",
-    "url",
-    "timeout",
-    "tags",
-    "followRedirects",
-    "maxRedirects",
-    "sendCookies",
-    "headers",
-    "params",
-    "path_params",
-    "body",
-    "auth",
-    "body_type",
-    "form_data",
-    "file_path",
-    "tls",
-    "scripts",
-    "tests",
-    "capture",
-    "assert",
-  ])
+  const knownKeys = new Set<string>(REQUEST_FIELDS)
   for (const key of Object.keys(raw)) {
     if (!knownKeys.has(key)) {
       throw new Error(`lang.parseRequest: unknown field "${key}"`)
@@ -308,7 +318,7 @@ function parseCaptures(
     ) {
       const raw = declaration as Record<string, unknown>
       for (const key of Object.keys(raw)) {
-        if (key !== "value" && key !== "persist" && key !== "enabled") {
+        if (!(CAPTURE_FIELDS as readonly string[]).includes(key)) {
           throw new Error(
             `lang.parseRequest: unknown capture.${variable} field "${key}"`,
           )
@@ -373,12 +383,7 @@ function parseAssertions(value: unknown): ResponseAssertion[] | undefined {
     }
     const raw = item as Record<string, unknown>
     for (const key of Object.keys(raw)) {
-      if (
-        key !== "expression" &&
-        key !== "operator" &&
-        key !== "value" &&
-        key !== "enabled"
-      ) {
+      if (!(ASSERT_FIELDS as readonly string[]).includes(key)) {
         throw new Error(
           `lang.parseRequest: unknown assert[${index}] field "${key}"`,
         )

@@ -1,6 +1,7 @@
 import { javascriptLanguage } from "@codemirror/lang-javascript"
 import { json } from "@codemirror/lang-json"
 import { xml } from "@codemirror/lang-xml"
+import { yaml } from "@codemirror/lang-yaml"
 import {
   HighlightStyle,
   syntaxHighlighting,
@@ -52,6 +53,11 @@ const colors = syntaxHighlighting(
       color: "var(--textMuted)",
     },
   ]),
+)
+
+/** Plain text is a string in YAML, and a paragraph in Markdown. */
+const yamlText = syntaxHighlighting(
+  HighlightStyle.define([{ tag: tags.content, color: "var(--accent)" }]),
 )
 
 /** Opens the search of the editor inside the element. */
@@ -116,6 +122,7 @@ const LANGUAGES = {
   ...generatedCode,
   javascript: javascriptLanguage,
   markdown: liveMarkdown,
+  yaml: [yaml(), yamlText],
 }
 
 export function CodeEditor({
@@ -130,7 +137,14 @@ export function CodeEditor({
 }: {
   value: string
   /** Code is generated code; in a script, "#" starts a comment. */
-  language?: "json" | "xml" | "code" | "script" | "javascript" | "markdown"
+  language?:
+    | "json"
+    | "xml"
+    | "yaml"
+    | "code"
+    | "script"
+    | "javascript"
+    | "markdown"
   label: string
   /** The text of a request body, with variables, `$random`, and `$time`. */
   template?: boolean

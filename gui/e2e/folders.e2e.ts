@@ -98,7 +98,7 @@ test("adds a script to a folder and restores it", async ({ app, page }) => {
   await app.open("users")
   await expect(tab(app, "Pre Script")).toBeVisible()
   await expect(tab(app, "Tests")).toBeHidden()
-  await pane(app).getByRole("button", { name: "Add a script" }).click()
+  await pane(app).getByRole("button", { name: "More" }).click()
   await page.getByRole("menuitem", { name: "Tests" }).click()
   await pane(app).locator(".cm-content").fill("nothing()")
   await expect(pane(app).getByRole("status")).toContainText("nothing")

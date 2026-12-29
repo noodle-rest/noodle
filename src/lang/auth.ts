@@ -24,7 +24,7 @@ const OAUTH1_PLACEMENTS: readonly OAuth1Placement[] = [
   "query",
   "body",
 ]
-const OAUTH2_GRANTS: readonly OAuth2GrantType[] = [
+export const OAUTH2_GRANTS: readonly OAuth2GrantType[] = [
   "authorization_code",
   "client_credentials",
   "implicit",
@@ -144,29 +144,27 @@ function parseAdditionalParameters(
   })
 }
 
+export const OAUTH1_FIELDS = [
+  "type",
+  "consumer_key",
+  "consumer_secret",
+  "access_token",
+  "access_token_secret",
+  "signature_method",
+  "private_key",
+  "private_key_type",
+  "callback_url",
+  "verifier",
+  "timestamp",
+  "nonce",
+  "version",
+  "realm",
+  "placement",
+  "include_body_hash",
+] as const
+
 function parseOAuth1(raw: Record<string, unknown>, path: string): OAuth1Auth {
-  rejectUnknown(
-    raw,
-    [
-      "type",
-      "consumer_key",
-      "consumer_secret",
-      "access_token",
-      "access_token_secret",
-      "signature_method",
-      "private_key",
-      "private_key_type",
-      "callback_url",
-      "verifier",
-      "timestamp",
-      "nonce",
-      "version",
-      "realm",
-      "placement",
-      "include_body_hash",
-    ],
-    path,
-  )
+  rejectUnknown(raw, OAUTH1_FIELDS, path)
   const defaults = defaultOAuth1Auth()
   return {
     type: "oauth1",
@@ -236,48 +234,46 @@ function parseOAuth1(raw: Record<string, unknown>, path: string): OAuth1Auth {
   }
 }
 
+export const OAUTH2_FIELDS = [
+  "type",
+  "grant_type",
+  "discovery_url",
+  "discovery_url_kind",
+  "authorization_url",
+  "access_token_url",
+  "refresh_token_url",
+  "client_id",
+  "client_secret",
+  "username",
+  "password",
+  "scope",
+  "audience",
+  "redirect_uri",
+  "credentials_id",
+  "auto_fetch_token",
+  "auto_refresh_token",
+  "pkce",
+  "pkce_method",
+  "implicit_response_type",
+  "credentials_placement",
+  "client_authentication",
+  "client_assertion_algorithm",
+  "client_assertion_key",
+  "client_assertion_key_type",
+  "client_assertion_issuer",
+  "client_assertion_subject",
+  "client_assertion_audience",
+  "client_assertion_lifetime",
+  "token_source",
+  "token_placement",
+  "token_header",
+  "token_prefix",
+  "token_query_key",
+  "additional_parameters",
+] as const
+
 function parseOAuth2(raw: Record<string, unknown>, path: string): OAuth2Auth {
-  rejectUnknown(
-    raw,
-    [
-      "type",
-      "grant_type",
-      "discovery_url",
-      "discovery_url_kind",
-      "authorization_url",
-      "access_token_url",
-      "refresh_token_url",
-      "client_id",
-      "client_secret",
-      "username",
-      "password",
-      "scope",
-      "audience",
-      "redirect_uri",
-      "credentials_id",
-      "auto_fetch_token",
-      "auto_refresh_token",
-      "pkce",
-      "pkce_method",
-      "implicit_response_type",
-      "credentials_placement",
-      "client_authentication",
-      "client_assertion_algorithm",
-      "client_assertion_key",
-      "client_assertion_key_type",
-      "client_assertion_issuer",
-      "client_assertion_subject",
-      "client_assertion_audience",
-      "client_assertion_lifetime",
-      "token_source",
-      "token_placement",
-      "token_header",
-      "token_prefix",
-      "token_query_key",
-      "additional_parameters",
-    ],
-    path,
-  )
+  rejectUnknown(raw, OAUTH2_FIELDS, path)
   const defaults = defaultOAuth2Auth()
   const additional =
     raw.additional_parameters === undefined

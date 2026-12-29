@@ -41,6 +41,33 @@ describe("formatYamlValidationNotice", () => {
     expect(notice.detail).toBe("Line 4, Col 1: unexpected end of the stream")
   })
 
+  it("finds the line of a value that is not one of the known ones", () => {
+    const detail = (error: string) =>
+      formatYamlValidationNotice({
+        kind: "request",
+        fileName: "invalid.yml",
+        source: "name: a\nmethod: GOT\nurl: b\nauth:\n  type: magic\n",
+        error,
+      }).detail
+
+    expect(detail('lang.parseRequest: invalid method "GOT"')).toBe(
+      'Line 2: invalid method "GOT"',
+    )
+    expect(detail('lang.parseRequest: invalid auth.type "magic"')).toBe(
+      'Line 5: invalid auth.type "magic"',
+    )
+  })
+
+  it("reads a text with many escapes in linear time", () => {
+    const { detail } = formatYamlValidationNotice({
+      kind: "request",
+      fileName: "escapes.yml",
+      source: `method: GOT\nbody: |-\n  "${"\\n".repeat(5000)}"\n`,
+      error: 'lang.parseRequest: invalid method "GOT"',
+    })
+    expect(detail).toBe('Line 1: invalid method "GOT"')
+  })
+
   it("omits a line when the offending field is missing", () => {
     const notice = formatYamlValidationNotice({
       kind: "request",

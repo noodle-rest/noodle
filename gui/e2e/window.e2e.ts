@@ -368,3 +368,100 @@ test("types nothing in the URL after the focus left it", async ({
   await page.keyboard.type("2")
   await expect(app.url()).toHaveText("$base_url/ping2")
 })
+
+test("selects no text with a click beside it that moves a little", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  await app.request().getByRole("button", { name: "Assert" }).click()
+  const { x, y, width, height } = (await app.request().boundingBox())!
+  for (const part of [0.2, 0.5, 0.8]) {
+    await page.mouse.move(x + width * part, y + height - 60)
+    await page.mouse.down()
+    await page.mouse.move(x + width * part + 1, y + height - 60, { steps: 2 })
+    await page.mouse.up()
+    await expect(app.request().locator(".kv :focus")).toHaveCount(0)
+  }
+
+  // A drag inside a text still selects it.
+  const url = (await app.url().boundingBox())!
+  await page.mouse.move(url.x + 2, url.y + url.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(url.x + 90, url.y + url.height / 2, { steps: 5 })
+  await page.mouse.up()
+  expect(await page.evaluate(() => String(getSelection()))).not.toBe("")
+})
+
+test("shows the name of an icon soon, for the mouse and the keyboard", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  const tip = page.locator(".tooltip")
+  const code = app.button("Generate code")
+  const send = app.button("Send")
+  await expect(tip).toBeHidden()
+
+  await code.hover()
+  await expect(tip).toHaveText("Generate code")
+  // Only this one, not that of the system, and the button keeps its name.
+  await expect(code).toHaveAttribute("title", "")
+  await expect(code).toBeVisible()
+  await send.hover()
+  await expect(tip).toHaveText("Send")
+  await expect(code).toHaveAttribute("title", "Generate code")
+  const at = (await tip.boundingBox())!
+  const button = (await send.boundingBox())!
+  expect(at.y).toBeGreaterThanOrEqual(button.y + button.height)
+  expect(at.x + at.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+
+  await page.mouse.move(5, 300)
+  await expect(tip).toBeHidden()
+
+  await send.click()
+  const save = app.button("Save")
+  // On one line, also at the edge of the window after a shorter one there.
+  await page
+    .locator(".titlebar")
+    .getByRole("button", { name: "Settings", exact: true })
+    .hover()
+  await expect(tip).toHaveText("Settings")
+  await save.hover()
+  await expect(tip).toHaveText("Save to a file")
+  expect((await tip.boundingBox())!.height).toBeLessThan(30)
+
+  await page.mouse.move(5, 300)
+  await expect(tip).toBeHidden()
+  await page.keyboard.press("Meta+Alt+e")
+  // Again too, after the focus was somewhere else.
+  for (let time = 0; time < 2; time++) {
+    await page.keyboard.press("Shift+Tab")
+    await expect(app.button("Close YAML")).toBeFocused()
+    await expect(tip).toBeVisible()
+    await expect(tip).toHaveText("Close YAML")
+    await page.keyboard.press("Tab")
+    await expect(tip).toBeHidden()
+  }
+  // Also the icon under the mouse.
+  await app.button("Close YAML").hover()
+  await expect(tip).toBeVisible()
+  await page.keyboard.press("Shift+Tab")
+  await expect(app.button("Close YAML")).toBeFocused()
+  await expect(tip).toHaveText("Close YAML")
+  await expect(tip).toBeVisible()
+  await page.mouse.move(5, 300)
+  await page.keyboard.press("Escape")
+  await expect(tip).toBeHidden()
+
+  // Above the dialog.
+  await code.click()
+  await expect(tip).toBeHidden()
+  const close = app
+    .dialog("Generate code")
+    .getByRole("button", { name: "Close" })
+  await close.hover()
+  await expect(tip).toContainText("Close")
+  await close.click()
+  await expect(tip).toBeHidden()
+})

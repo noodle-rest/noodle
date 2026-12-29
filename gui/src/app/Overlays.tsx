@@ -1,3 +1,4 @@
+import { Dialog } from "../components/Dialog"
 import { Menu } from "../components/Menu"
 import { Palette } from "../components/Palette"
 import { EnvironmentDialogs } from "../environments/EnvironmentDialogs"
@@ -67,12 +68,12 @@ export function Overlays({ app }: { app: AppState }) {
           {...menuAt}
           label={`${inEditor ? "Environment" : folders.path !== null ? "Folder" : "Request"} actions`}
           items={openActions(app).map(
-            ({ label, icon, dialog, off, action }) => ({
+            ({ label, icon, dialog, run, off, action }) => ({
               label,
               icon,
               off,
               shortcut: action && keyFor(action),
-              run: () => ask(dialog),
+              run: run ?? (() => ask(dialog!)),
             }),
           )}
           onClose={() => setMenuAt(null)}
@@ -149,6 +150,18 @@ export function Overlays({ app }: { app: AppState }) {
           environment={environment}
           onClose={close}
         />
+      )}
+      {dialog === "leave-yaml" && (
+        <Dialog
+          title="Leave the YAML with a problem?"
+          confirm="Discard"
+          danger
+          onClose={close}
+          onConfirm={() => app.showYaml(false)}
+        >
+          <p>{app.yaml.problem}</p>
+          <p>The form shows the last version without a problem.</p>
+        </Dialog>
       )}
       {(dialog === "discard-all" ||
         dialog === "quit" ||

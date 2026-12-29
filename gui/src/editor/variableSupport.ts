@@ -31,23 +31,20 @@ import {
 } from "./variableMatches"
 import { hoverValue, valueNode, type ReadVariable } from "./variableValues"
 
-/** Completes variables, and in bodies also `$random` and `$time`, by the rules of the TUI. */
-export function completeVariables(
-  variables: string[] = [],
-  body?: BodyCompletion,
-  paths?: boolean,
-  /** Where the list goes: a modal hides everything outside it. */
-  parent: HTMLElement = document.body,
-  readVariable?: ReadVariable,
-  /** Completes something else than a variable. */
-  other?: CompletionSource,
-): Extension {
-  const complete = ({
-    state,
-    pos,
-    explicit,
-  }: CompletionContext): CompletionResult | null => {
-    const text = state.doc.toString()
+/** The part of a text that can have variables, at the same places. */
+export type VariablesOf = (text: string) => string
+const all: VariablesOf = (text) => text
+
+/** The names for the variable at the cursor. */
+export const variableSource =
+  (
+    variables: string[] = [],
+    body?: BodyCompletion,
+    readVariable?: ReadVariable,
+    part = all,
+  ): CompletionSource =>
+  ({ state, pos, explicit }: CompletionContext): CompletionResult | null => {
+    const text = part(state.doc.toString())
     const found = variableMatches(text, pos, variables, body, explicit)
     if (!found) return null
     const { token, names } = found
@@ -105,6 +102,51 @@ export function completeVariables(
       }),
     }
   }
+
+/** Shows the value of the variable under the pointer. */
+export const hoverVariables = (
+  readVariable: ReadVariable,
+  variables?: string[],
+  body?: BodyCompletion,
+  part = all,
+) =>
+  hoverValue((text, at) => {
+    const mark = variableMarks(part(text), variables, body).find(
+      ({ start, end }) => start <= at && at < end,
+    )
+    if (!mark || mark.generated || mark.missing) return
+    const name = text.slice(mark.start + 1, mark.end)
+    return { ...mark, read: async () => (await readVariable([name]))[name] }
+  })
+
+/** Explains the call of a generator while its arguments are typed. */
+export const generatorHelp = (body: BodyCompletion, part = all) =>
+  callHelp((text, cursor) => generatorCall(part(text), cursor, body))
+
+/** Typing opens the list by itself; deleting does not. */
+export const openOnDelete = (
+  isOpen: (text: string, cursor: number) => boolean,
+) =>
+  EditorView.updateListener.of(({ transactions, state, view }) => {
+    if (
+      transactions.some((change) => change.isUserEvent("delete")) &&
+      isOpen(state.doc.toString(), state.selection.main.head)
+    )
+      startCompletion(view)
+  })
+
+/** Completes variables, and in bodies also `$random` and `$time`, by the rules of the TUI. */
+export function completeVariables(
+  variables: string[] = [],
+  body?: BodyCompletion,
+  paths?: boolean,
+  /** Where the list goes: a modal hides everything outside it. */
+  parent: HTMLElement = document.body,
+  readVariable?: ReadVariable,
+  /** Completes something else than a variable. */
+  other?: CompletionSource,
+): Extension {
+  const complete = variableSource(variables, body, readVariable)
   return [
     // Not `override`, which would remove the closing tags of XML.
     EditorState.languageData.of(() => [
@@ -112,35 +154,14 @@ export function completeVariables(
       ...(paths ? [{ autocomplete: completePath }] : []),
       ...(other ? [{ autocomplete: other }] : []),
     ]),
-    body ? callHelp((text, cursor) => generatorCall(text, cursor, body)) : [],
+    body ? generatorHelp(body) : [],
     completionList(parent),
-    readVariable
-      ? hoverValue((text, at) => {
-          const mark = variableMarks(text, variables, body).find(
-            ({ start, end }) => start <= at && at < end,
-          )
-          if (!mark || mark.generated || mark.missing) return
-          const name = text.slice(mark.start + 1, mark.end)
-          return {
-            ...mark,
-            read: async () => (await readVariable([name]))[name],
-          }
-        })
-      : [],
-    // Typing opens the list by itself; deleting does not.
-    EditorView.updateListener.of(({ transactions, state, view }) => {
-      if (
-        transactions.some((change) => change.isUserEvent("delete")) &&
-        ((paths && state.doc.length && isPath(state.doc.toString())) ||
-          variableMatches(
-            state.doc.toString(),
-            state.selection.main.head,
-            variables,
-            body,
-          ))
-      )
-        startCompletion(view)
-    }),
+    readVariable ? hoverVariables(readVariable, variables, body) : [],
+    openOnDelete(
+      (text, cursor) =>
+        (!!paths && !!text && isPath(text)) ||
+        !!variableMatches(text, cursor, variables, body),
+    ),
   ]
 }
 
@@ -193,18 +214,22 @@ export const completeScriptPath =
   }
 
 /** The files and folders for a path, in place of the typed text. */
-async function pathCompletions(
+export async function pathCompletions(
   typed: string,
   pos: number,
   value: string,
   options: { dir?: string; setting?: PathSetting },
+  /** Where the typed text starts. */
+  start = 0,
+  /** How the file writes a path. */
+  write = (path: string) => path,
 ): Promise<CompletionResult | null> {
   const items = await call("paths", { value, ...options }).catch(() => [])
   const query = value.slice(Math.max(1, value.lastIndexOf("/") + 1))
   return {
     // The list goes here. At the start of a long path, it would be out of view.
-    from: Math.min(pos, typed.lastIndexOf("/") + 1),
-    to: typed.length,
+    from: Math.min(pos, start + typed.lastIndexOf("/") + 1),
+    to: start + typed.length,
     filter: false,
     getMatch: ({ label }) => {
       const at = label.toLowerCase().indexOf(query.toLowerCase())
@@ -213,11 +238,23 @@ async function pathCompletions(
     options: items.map(({ name, type, value }): Row => ({
       label: type === "directory" ? `${name}/` : name,
       kind: type,
-      apply: (view, completion) =>
+      apply: (view, completion) => {
+        const text = write(value)
+        // The path goes on in a folder, so before the quote that closes it.
+        const isOpen = type === "directory" && text.endsWith('"')
         view.dispatch({
-          ...insertCompletionText(view.state, value, 0, typed.length),
+          ...insertCompletionText(
+            view.state,
+            text,
+            start,
+            start + typed.length,
+          ),
+          ...(isOpen && {
+            selection: { anchor: start + text.length - 1 },
+          }),
           annotations: pickedCompletion.of(completion),
-        }),
+        })
+      },
     })),
   }
 }
@@ -269,14 +306,18 @@ async function valueDetails(
 export const variableMark = (className: string, missing?: boolean) =>
   Decoration.mark({
     class: missing ? `${className} missing` : className,
-    ...(missing && { attributes: { title: "Not defined or not valid" } }),
+    ...(missing && { attributes: { "data-tip": "Not defined or not valid" } }),
   })
 
 /** Shows the variables of a text as badges. */
-export const markVariables = (variables?: string[], body?: BodyCompletion) =>
+export const markVariables = (
+  variables?: string[],
+  body?: BodyCompletion,
+  part = all,
+) =>
   EditorView.decorations.compute(["doc"], (state) =>
     Decoration.set(
-      variableMarks(state.doc.toString(), variables, body).map(
+      variableMarks(part(state.doc.toString()), variables, body).map(
         ({ start, end, generated, missing }) =>
           variableMark(
             generated ? "part-variable generated" : "part-variable",

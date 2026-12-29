@@ -44,7 +44,11 @@ function validatePathId(id: string | undefined): void {
 export async function saveRequest(
   dir: string,
   req: Request,
-  options?: { overwrite?: boolean },
+  options?: {
+    overwrite?: boolean
+    /** The YAML to write as it is, with its comments. */
+    text?: string
+  },
 ): Promise<void> {
   const id = req.id
   validatePathId(id)
@@ -60,7 +64,7 @@ export async function saveRequest(
     throw new Error(`filestore.saveRequest: ${msg}`, { cause: e })
   }
 
-  const yamlStr = lang.serializeRequest(req)
+  const yamlStr = options?.text ?? lang.serializeRequest(req)
 
   try {
     await writeFile(filePath, yamlStr, {
@@ -84,7 +88,12 @@ export async function deleteRequest(dir: string, id: string): Promise<void> {
   }
 }
 
-export async function saveFolder(dir: string, folder: Folder): Promise<void> {
+export async function saveFolder(
+  dir: string,
+  folder: Folder,
+  /** The YAML to write as it is, with its comments. */
+  text?: string,
+): Promise<void> {
   validatePathId(folder.path)
   const folderDir = join(dir, folder.path)
 
@@ -95,7 +104,7 @@ export async function saveFolder(dir: string, folder: Folder): Promise<void> {
     throw new Error(`filestore.saveFolder: ${msg}`, { cause: e })
   }
 
-  const yamlStr = lang.serializeFolder(folder)
+  const yamlStr = text ?? lang.serializeFolder(folder)
 
   try {
     await writeFile(join(folderDir, "folder.yml"), yamlStr, "utf8")

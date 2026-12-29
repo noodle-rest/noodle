@@ -156,7 +156,7 @@ test("renames a request and keeps its other changes unsaved", async ({
 }) => {
   await app.open("Ping")
   await app.request().locator(".kv").last().getByLabel("Name").fill("X-Draft")
-  await app.request().getByRole("button", { name: "Add a check" }).click()
+  await app.request().getByRole("button", { name: "More" }).click()
   await page.getByRole("menuitem", { name: "Tests" }).click()
   const tests = app.request().getByRole("button", { name: "Tests" })
   await expect(tests).toHaveAttribute("aria-pressed", "true")
@@ -275,7 +275,7 @@ test("explains the completions of a script and of a body", async ({
   const chosen = list.getByRole("option", { selected: true })
   const explanation = list.locator(".cm-completionInfo")
 
-  await request.getByRole("button", { name: "Add a check" }).click()
+  await request.getByRole("button", { name: "More" }).click()
   await page.getByRole("menuitem", { name: "Tests" }).click()
   await request.getByRole("textbox", { name: "Tests" }).click()
   await page.keyboard.type("expect(1).toBeN")
@@ -344,7 +344,7 @@ test("completes what was typed while an answer without names came", async ({
   })
   await page.reload()
   await app.open("Ping")
-  await app.request().getByRole("button", { name: "Add a check" }).click()
+  await app.request().getByRole("button", { name: "More" }).click()
   await page.getByRole("menuitem", { name: "Tests" }).click()
   await app.request().getByRole("textbox", { name: "Tests" }).click()
   await page.keyboard.type("let a;")
@@ -382,7 +382,7 @@ test("explains the parameters of a function", async ({ app, page }) => {
   await page.keyboard.type(")")
   await expect(call).toBeHidden()
 
-  await request.getByRole("button", { name: "Add a check" }).click()
+  await request.getByRole("button", { name: "More" }).click()
   await page.getByRole("menuitem", { name: "Pre Script" }).click()
   await request.getByRole("textbox", { name: "Pre Script" }).click()
   // Fewer letters bring back the names that the longer text left out.
@@ -422,7 +422,7 @@ test("explains the parameters of a function", async ({ app, page }) => {
 test("keeps the editor and the completions in place", async ({ app, page }) => {
   await app.open("Ping")
   const request = app.request()
-  await request.getByRole("button", { name: "Add a check" }).click()
+  await request.getByRole("button", { name: "More" }).click()
   await page.getByRole("menuitem", { name: "Pre Script" }).click()
   const editor = request.locator(".editor")
   const size = await editor.boundingBox()
@@ -551,7 +551,7 @@ test("completes and chooses the path of a file", async ({ app, page }) => {
     request.getByRole("textbox", { name: "Value" }).first(),
   ).toHaveText("/other/photo.png")
 
-  await request.getByRole("button", { name: "Add a check" }).click()
+  await request.getByRole("button", { name: "More" }).click()
   await page.getByRole("menuitem", { name: "Pre Script" }).click()
   await app.choose("Script source", "External file", request)
   choose(`${app.dir}/../blog/settings.yml`)
@@ -763,7 +763,7 @@ test("shows the tabs of checks and scripts only when they are in use", async ({
 }) => {
   const tab = (name: string) =>
     app.request().getByRole("button", { name: new RegExp(`^${name}`) })
-  const add = app.request().getByRole("button", { name: "Add a check" })
+  const add = app.request().getByRole("button", { name: "More" })
   await app.open("Ping")
   await expect(tab("Assert")).toBeVisible()
   for (const name of ["Capture", "Pre Script", "Post Script", "Tests"])
@@ -875,7 +875,7 @@ test("writes a script, and uses a file instead", async ({ app, page }) => {
   await app.write("scripts/team.js", "noodle.request.headers.set('X-A', 'b')\n")
   await app.open("Ping")
   const request = app.request()
-  await request.getByRole("button", { name: "Add a check" }).click()
+  await request.getByRole("button", { name: "More" }).click()
   await page.getByRole("menuitem", { name: "Pre Script" }).click()
   const editor = request.getByRole("textbox", { name: "Pre Script" })
   await editor.click()
@@ -989,4 +989,22 @@ test("keeps what is typed before the last change is on the screen", async ({
   })
   await expect(app.unsaved("Ping")).toBeVisible()
   await expect(body).toHaveText("123")
+})
+
+test("shows the Path tab only for a URL with a path parameter", async ({
+  app,
+}) => {
+  await app.open("Ping")
+  const path = app.request().getByRole("button", { name: /^Path/ })
+  await expect(
+    app.request().getByRole("button", { name: "Auth" }),
+  ).toBeVisible()
+  await expect(path).toBeHidden()
+  await app.fillUrl("$base_url/:id")
+  await path.click()
+  // It does not close under the user.
+  await app.fillUrl("$base_url/ping")
+  await expect(path).toHaveAttribute("aria-pressed", "true")
+  await app.request().getByRole("button", { name: "Headers" }).click()
+  await expect(path).toBeHidden()
 })

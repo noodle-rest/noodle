@@ -104,7 +104,7 @@ export function TitleBar({ app }: { app: AppState }) {
             className="outline keyed"
             aria-haspopup="dialog"
             aria-label="Find a request"
-            title="Find a request"
+            title={withKey("Find a request", "request_find")}
             onClick={() => setPicker("requests")}
           >
             <Search size={13} />
@@ -117,7 +117,7 @@ export function TitleBar({ app }: { app: AppState }) {
             className="outline keyed"
             aria-haspopup="dialog"
             aria-label="Commands"
-            title="Commands"
+            title={withKey("Commands", "command_palette")}
             // The selected row keeps the focus, for the command that restores it.
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => setPicker("commands")}

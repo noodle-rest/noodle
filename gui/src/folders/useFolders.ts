@@ -1,4 +1,6 @@
 import { useRef, useState } from "react"
+import { folderOf, parseFolderFields } from "../../../src/folderFields"
+import { lang } from "../../../src/lang"
 import type { FolderFieldKind } from "../../../src/ui/editMode"
 import { getVisibleFolderTabs } from "../../../src/ui/requestTabContent"
 import {
@@ -8,14 +10,20 @@ import {
   type FolderFields,
   type FolderFile,
 } from "../backend/noodle"
+import { problemNotice, yamlDraft, type WithYaml } from "../editor/yamlDraft"
 import { noteSaving } from "../keyboard/navigation"
 
-export interface OpenFolder extends FolderFile {
+export interface OpenFolder extends FolderFile, WithYaml {
   draft: FolderFields
 }
 
-const isDirty = ({ folder, draft }: OpenFolder) =>
-  folder !== draft && JSON.stringify(folder) !== JSON.stringify(draft)
+export const folderYaml = yamlDraft<FolderFields, OpenFolder>({
+  kind: "folder",
+  saved: ({ folder }) => folder,
+  parse: (text, { path }) => parseFolderFields(path, text),
+  serialize: (draft) => lang.serializeFolder(folderOf(draft)),
+})
+const { isDirty } = folderYaml
 
 type Tabs = Collection["folderTabs"]
 
@@ -82,7 +90,8 @@ export function useFolders({
     setAll((all) => {
       const open = all[target]
       if (open && (isDirty(open) || open.version === file.version)) return all
-      return { ...all, [target]: { ...file, draft: file.folder } }
+      const { inYaml } = open ?? {}
+      return { ...all, [target]: { ...file, inYaml, draft: file.folder } }
     })
   }
 
@@ -97,13 +106,15 @@ export function useFolders({
 
   async function save(overwrite = false) {
     if (!current || (!dirty && !overwrite) || saving.current.has(key)) return
-    const { draft, version } = current
+    const { draft, version, yaml } = current
+    if (yaml?.problem) return say(problemNotice(yaml.problem), true)
     saving.current.add(key)
     const showSaved = noteSaving()
     try {
       const { warning, ...file } = await call("saveFolder", {
         dir,
         folder: draft,
+        text: yaml?.text,
         ...(!overwrite && { version }),
       })
       saves.current++
@@ -112,6 +123,7 @@ export function useFolders({
           ...file,
           // Keep what was typed while saving.
           draft: open.draft === draft ? file.folder : open.draft,
+          yaml: open.yaml === yaml ? undefined : open.yaml,
         })),
       )
       say(warning ?? `Saved ${file.folder.name}`)
@@ -171,11 +183,16 @@ export function useFolders({
     read,
     close: () => setPath(null),
     edit: (patch: Partial<FolderFields>) =>
-      update(key, ({ draft }) => ({ draft: { ...draft, ...patch } })),
+      update(key, ({ draft }) => ({
+        draft: { ...draft, ...patch },
+        yaml: undefined,
+      })),
+    /** Changes what is open of the folder, such as its YAML. */
+    updateOpen: (change: Partial<OpenFolder>) => update(key, () => change),
     save,
     /** The open folder goes back to its file. */
     discard: () => {
-      update(key, ({ folder }) => ({ draft: folder }))
+      update(key, ({ folder }) => ({ draft: folder, yaml: undefined }))
       return read(path!)
     },
     /** Drops every change without reading the files again. */
@@ -184,7 +201,7 @@ export function useFolders({
         Object.fromEntries(
           Object.entries(all).map(([key, open]) => [
             key,
-            { ...open, draft: open.folder },
+            { ...open, draft: open.folder, yaml: undefined },
           ]),
         ),
       ),

@@ -1,5 +1,5 @@
-import { WandSparkles } from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { FormatButton } from "../components/FormatButton"
 import type { ScriptPhase } from "../../../src/preRequestScript"
 import type { ScriptFields } from "../../../src/schema"
 import {
@@ -176,17 +176,7 @@ export function ScriptTab({
           }}
         />
         {source === "inline" && (
-          <button
-            className="icon-button"
-            data-action="format"
-            aria-label="Format"
-            title="Format"
-            onClick={({ currentTarget }) =>
-              void format(currentTarget.closest<HTMLElement>(".pane")!)
-            }
-          >
-            <WandSparkles size={13} />
-          </button>
+          <FormatButton onFormat={(pane) => void format(pane)} />
         )}
       </div>
       {asking && (

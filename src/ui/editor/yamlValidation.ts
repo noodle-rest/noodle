@@ -70,6 +70,12 @@ function extractFieldName(detail: string): string | undefined {
   const quotedField = detail.match(/^["']([^"']+)["']\s+must\b/i)?.[1]
   if (quotedField) return quotedField
 
+  // Such as: invalid method "GOT", expected one of ...
+  const invalidField = detail.match(
+    /^invalid ([a-z_]+(?:\.[a-z_]+)*) ["']/,
+  )?.[1]
+  if (invalidField) return invalidField
+
   return detail.match(
     /^([A-Za-z_][\w.-]*(?:\[\d+\])?(?:\.[A-Za-z_][\w-]*)*)\s+must\b/i,
   )?.[1]
@@ -77,7 +83,7 @@ function extractFieldName(detail: string): string | undefined {
 
 function yamlKey(line: string): string | undefined {
   const match = line.match(
-    /^\s*(?:-\s+)?(?:"((?:\\.|[^"])*)"|'((?:''|[^'])*)'|([^:#][^:]*?))\s*:/,
+    /^\s*(?:-\s+)?(?:"((?:\\.|[^"\\])*)"|'((?:''|[^'])*)'|([^:#][^:]*?))\s*:/,
   )
   if (!match) return undefined
   if (match[1] !== undefined) return match[1].replace(/\\(["\\])/g, "$1")

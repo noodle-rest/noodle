@@ -45,6 +45,7 @@ export function StatusBar({
     full: !!full,
     collection: !!collection,
     requestTab: folder ? folderTab(folders) : requestTab,
+    view: app.yaml.isOpen || app.docs.isOpen,
     bodyType: current?.draft.bodyType,
     responseText: !!bodyText,
     file:

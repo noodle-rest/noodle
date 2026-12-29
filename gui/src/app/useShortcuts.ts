@@ -38,8 +38,11 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     closeEditor,
     preferences,
     current,
+    folder,
     full,
     openRequestTab,
+    yaml,
+    docs,
   } = app
   const keyDown = (event: KeyboardEvent) => {
     // AltGr types letters, such as the Polish ń, and also reports Ctrl and Alt.
@@ -67,10 +70,14 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
       if (letter === "s") flushSync(() => setSidebarHidden(false))
       // These two also open while they are not in view, like in the terminal app.
       const hidden = ({ v: "Assert", c: "Capture" } as const)[letter]
-      if (hidden && current && full !== "response")
+      if (hidden && current && !yaml.isOpen && full !== "response")
         flushSync(() => openRequestTab(hidden))
+      // It has no tab to jump to.
+      const toDocs = letter === "w" && !!(current || folder) && !yaml.isOpen
+      if (toDocs) docs.toggle()
       if (
         letter === "escape" ||
+        toDocs ||
         keys.jump_mode.includes(pressed!) ||
         jumpTo(letter)
       )

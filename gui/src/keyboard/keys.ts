@@ -20,6 +20,7 @@ export const ACTIONS = {
   request_new: ["Request", "New request", "ctrl+n"],
   folder_new: ["Request", "New folder", "ctrl+alt+n"],
   request_edit_overlay: ["Request", "Edit request", "ctrl+e"],
+  request_edit_yaml: ["Request", "Edit YAML, or the form again", "ctrl+alt+e"],
   request_clone: ["Request", "Duplicate", "ctrl+k"],
   request_delete: ["Request", "Delete", "ctrl+w"],
   editor_format: [

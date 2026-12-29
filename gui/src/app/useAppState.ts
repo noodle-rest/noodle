@@ -10,12 +10,17 @@ import {
 } from "../backend/noodle"
 import { useCopied } from "../components/useCopied"
 import { searchEditor } from "../editor/CodeEditor"
+import type { DocumentationView } from "../editor/paneMenu"
+import type { YamlView } from "../editor/YamlEditor"
+import { folderYaml } from "../folders/useFolders"
 import { colorOf } from "../environments/colors"
 import { saveOrAsk } from "../environments/EnvironmentDialogs"
 import type { FocusKind } from "../keyboard/footer"
+import type { FolderFieldKind } from "../../../src/ui/editMode"
 import { appKeys, keyLabel, type ActionName } from "../keyboard/keys"
 import { enterPane, type Pane } from "../keyboard/navigation"
 import { getVisibleRequestTabs } from "../../../src/ui/requestTabContent"
+import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
 import { allRequests } from "../requests/tree"
 import {
   REQUEST_TAB_KINDS,
@@ -29,7 +34,7 @@ import { RESPONSE_TABS, type ResponseTab } from "../response/ResponsePane"
 import { tabText } from "../response/tabText"
 import { useJsonPath } from "../response/useJsonPath"
 import { applyTheme } from "../theme"
-import { isDirty, message, useWorkspace } from "./useWorkspace"
+import { isDirty, message, requestYaml, useWorkspace } from "./useWorkspace"
 
 export type DialogKind =
   | "new-request"
@@ -46,6 +51,7 @@ export type DialogKind =
   | "shortcuts"
   | "discard-all"
   | "code"
+  | "leave-yaml"
 
 export type Picker =
   | "commands"
@@ -89,13 +95,13 @@ export function useAppState(initial: Settings) {
   } = workspace
   const { theme, layout, keybinds, keybindError } = settings
   const keys = appKeys(keybinds)
+  const labelOf = (name: ActionName) => keys[name][0] && keyLabel(keys[name][0])
   /** The shortcut of an action as text, unless it has none or the settings hide them. */
   const keyFor = (name: ActionName) =>
-    settings.gui_shortcuts && keys[name][0]
-      ? keyLabel(keys[name][0])
-      : undefined
+    settings.gui_shortcuts ? labelOf(name) : undefined
+  /** For a title. Its tooltip shows the key only while the settings hide the others. */
   const withKey = (label: string, name: ActionName) =>
-    [label, keyFor(name)].filter(Boolean).join("  ")
+    [label, labelOf(name)].filter(Boolean).join("  ")
   const [dismissed, setDismissed] = useState<string>()
   // Stays while requests open and close, until it is read or the file is fixed.
   const shownNotice =
@@ -122,12 +128,19 @@ export function useAppState(initial: Settings) {
     "headers",
     revealed[key],
   )
-  const requestTabs = REQUEST_TABS.filter((tab) =>
+  const usedTabs = REQUEST_TABS.filter((tab) =>
     visible.includes(REQUEST_TAB_KINDS[tab]),
   )
   const requestTab =
-    requestTabs.find((tab) => REQUEST_TAB_KINDS[tab] === openTabs.requestTab) ??
+    usedTabs.find((tab) => REQUEST_TAB_KINDS[tab] === openTabs.requestTab) ??
     "Headers"
+  const inPath =
+    requestTab === "Path" ||
+    syncPathParamsWithUrl([], current?.draft.url ?? "").length > 0
+  // The documentation opens from the menu, like the YAML.
+  const requestTabs = usedTabs.filter(
+    (tab) => tab !== "Documentation" && (tab !== "Path" || inPath),
+  )
   const reveal = (tab: RequestTab) =>
     setRevealed((all) => {
       const kind = REQUEST_TAB_KINDS[tab]
@@ -374,6 +387,74 @@ export function useAppState(initial: Settings) {
     else if (canExpand) setFull(activePane)
   }
 
+  /** Puts the YAML of the request or folder in the place of its form, or takes it away. */
+  const showYaml = (inYaml: boolean) => {
+    try {
+      const show = () => {
+        if (folder) folders.updateOpen(folderYaml.show(folder, inYaml))
+        else if (current)
+          workspace.updateOpen(requestYaml.show(current, inYaml))
+        setFull(null)
+      }
+      flushSync(show)
+      // After its menu, which gives the focus back to its button.
+      queueMicrotask(() => enterPane("request"))
+    } catch (error) {
+      setNotice({ text: message(error), error: true })
+    }
+  }
+  const openItem = folder ?? current
+  const toggleYaml = () => {
+    if (openItem?.yaml?.problem) setDialog("leave-yaml")
+    else if (openItem) showYaml(!openItem.inYaml)
+  }
+  const yaml: YamlView = {
+    isOpen: !!openItem?.inYaml,
+    file: folder ? `${folder.folder.path}/folder.yml` : `${selectedId}.yml`,
+    text: !openItem?.inYaml
+      ? ""
+      : folder
+        ? folderYaml.text(folder)
+        : requestYaml.text(current!),
+    problem: openItem?.yaml?.problem,
+    type: (text) =>
+      folder
+        ? folders.updateOpen(folderYaml.type(folder, text))
+        : workspace.updateOpen(requestYaml.type(current!, text)),
+    toggle: toggleYaml,
+    label: openItem?.inYaml ? "Close YAML" : "Edit YAML",
+    shortcut: labelOf("request_edit_yaml"),
+  }
+
+  const inDocs =
+    (folder ? folders.tab : REQUEST_TAB_KINDS[requestTab]) === "documentation"
+  /** The tab that the documentation took the place of. */
+  const beforeDocs = useRef<Record<string, RequestTab | FolderFieldKind>>({})
+  const docs: DocumentationView = {
+    isOpen: inDocs && !yaml.isOpen,
+    filled: !!openItem?.draft.description?.trim(),
+    label: inDocs && !yaml.isOpen ? "Close documentation" : "Documentation",
+    toggle: () => {
+      if (!openItem || yaml.isOpen) return
+      const at = folder ? `${dir}\n${folder.folder.path}/` : key
+      const { tab } = folders
+      flushSync(() => {
+        if (inDocs) {
+          const back = beforeDocs.current[at]
+          if (folder) folders.openTab((back as FolderFieldKind) ?? "meta")
+          else openRequestTab((back as RequestTab) ?? "Headers")
+        } else {
+          beforeDocs.current[at] = folder ? tab : requestTab
+          if (folder) folders.openTab("documentation")
+          else openRequestTab("Documentation")
+        }
+        if (full === "response") setFull(null)
+      })
+      // After its menu, which gives the focus back to its button.
+      queueMicrotask(() => enterPane("request"))
+    },
+  }
+
   const openEditor = () => {
     if (!collection) return
     if (!inEditor) flushSync(environments.open)
@@ -494,6 +575,9 @@ export function useAppState(initial: Settings) {
     response,
     bodyText,
     searchPane,
+    yaml,
+    docs,
+    showYaml,
     openEditor,
     openVariable,
     closeEditor,

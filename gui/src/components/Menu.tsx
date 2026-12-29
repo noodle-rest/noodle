@@ -1,5 +1,5 @@
 import { Check, type LucideIcon } from "lucide-react"
-import { useLayoutEffect, useRef } from "react"
+import { useLayoutEffect, useRef, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import { menuTarget } from "../keyboard/menuKeys"
 import { useExit } from "./useExit"
@@ -11,7 +11,11 @@ export interface MenuItem {
   dot?: string
   icon?: LucideIcon
   shortcut?: string
+  /** After the label. */
+  badge?: ReactNode
   off?: boolean
+  /** Parts it from the items below. */
+  line?: boolean
   /** Set on every item of a list to choose from. */
   chosen?: boolean
   run: () => void
@@ -134,6 +138,7 @@ export function Menu({
             key={item.label}
             type="button"
             role={isList ? "option" : "menuitem"}
+            className={item.line ? "line" : undefined}
             aria-selected={item.chosen}
             disabled={item.off}
             onPointerMove={(event) =>
@@ -153,6 +158,7 @@ export function Menu({
             >
               {item.label}
             </span>
+            {item.badge}
             {item.shortcut && <kbd>{item.shortcut}</kbd>}
             {item.chosen && <Check size={14} />}
           </button>

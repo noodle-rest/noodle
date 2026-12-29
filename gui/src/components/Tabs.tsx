@@ -1,8 +1,8 @@
-import { Plus, type LucideIcon } from "lucide-react"
+import { Ellipsis, X, type LucideIcon } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal, flushSync } from "react-dom"
 import { enterPane, type Pane } from "../keyboard/navigation"
-import { Menu } from "./Menu"
+import { Menu, type MenuItem } from "./Menu"
 
 /** Marks a tab that holds something. */
 export const Filled = () => (
@@ -29,11 +29,21 @@ export function Tabs<T extends string>({
   badges?: Partial<Record<T, ReactNode>>
   /** The letters of the jump mode, for the tabs of a pane. */
   jumps?: Record<T, string>
-  /** The tabs that show only when they hold something, for a menu that opens them. */
+  /** The menu at the end. */
   more?: {
+    /** Always at the top of it. */
+    first: MenuItem[]
+    /** The tabs that show only when they hold something, which it opens. */
     tabs: readonly (readonly [T, LucideIcon])[]
     jump: string
-    label: string
+    /** Shows in the place of the tabs, with a button that closes it in that of the menu. */
+    instead?: {
+      title: ReactNode
+      /** What the button does, and its key. */
+      label: string
+      shortcut?: string
+      close: () => void
+    }
   }
 }) {
   const [menuAt, setMenuAt] = useState<DOMRect>()
@@ -46,56 +56,84 @@ export function Tabs<T extends string>({
   }, [value])
   return (
     <div className="tabs" ref={list}>
-      {tabs.map((tab) => (
+      {more?.instead?.title ??
+        tabs.map((tab) => (
+          <button
+            key={tab}
+            // In the form of a dialog, it would submit.
+            type="button"
+            aria-pressed={tab === value}
+            data-jump={jumps?.[tab]}
+            onClick={({ currentTarget }) => {
+              flushSync(() => onChange(tab))
+              enter(currentTarget)
+            }}
+          >
+            {tab}
+            {!!badges[tab] && <small>{badges[tab]}</small>}
+          </button>
+        ))}
+      {more?.instead ? (
         <button
-          key={tab}
-          // In the form of a dialog, it would submit.
+          key="close"
           type="button"
-          aria-pressed={tab === value}
-          data-jump={jumps?.[tab]}
-          onClick={({ currentTarget }) => {
-            flushSync(() => onChange(tab))
-            enter(currentTarget)
-          }}
-        >
-          {tab}
-          {!!badges[tab] && <small>{badges[tab]}</small>}
-        </button>
-      ))}
-      {more && (
-        <button
-          type="button"
-          className="add"
-          aria-label={more.label}
-          title={more.label}
-          aria-haspopup="menu"
-          aria-expanded={!!menuAt}
+          className="add close"
+          aria-label={more.instead.label}
+          title={[more.instead.label, more.instead.shortcut]
+            .filter(Boolean)
+            .join("  ")}
           data-jump={more.jump}
-          onClick={({ currentTarget }) => {
-            currentTarget.focus() // Safari's engine does not focus a clicked button.
-            setMenuAt(currentTarget.getBoundingClientRect())
+          onClick={({ currentTarget, detail }) => {
+            // A question before it closes gives the focus back, also to the text after Escape.
+            if (detail) currentTarget.focus()
+            more.instead!.close()
           }}
         >
-          <Plus size={14} />
+          <X size={14} />
         </button>
+      ) : (
+        more && (
+          <button
+            key="more"
+            type="button"
+            className="add"
+            aria-label="More"
+            title="More"
+            aria-haspopup="menu"
+            aria-expanded={!!menuAt}
+            data-jump={more.jump}
+            onClick={({ currentTarget }) => {
+              currentTarget.focus() // Safari's engine does not focus a clicked button.
+              setMenuAt(currentTarget.getBoundingClientRect())
+            }}
+          >
+            <Ellipsis size={14} />
+          </button>
+        )
       )}
       {more &&
         menuAt &&
         createPortal(
           <Menu
-            label={more.label}
+            label="More"
             x={menuAt.left}
             y={menuAt.bottom + 4}
-            items={more.tabs.map(([tab, icon]) => ({
-              label: tab,
-              icon,
-              off: tabs.includes(tab),
-              run: () => {
-                flushSync(() => onChange(tab))
-                // After the menu, which gives the focus back to its button.
-                queueMicrotask(() => enter(list.current!))
-              },
-            }))}
+            items={[
+              ...more.first.map((item, at) => ({
+                ...item,
+                line: at === more.first.length - 1,
+              })),
+              ...more.tabs.map(([tab, icon]) => ({
+                label: tab,
+                icon,
+                off: tabs.includes(tab),
+                run: () => {
+                  flushSync(() => onChange(tab))
+                  // After the menu, which gives the focus back to its button.
+                  queueMicrotask(() => enter(list.current!))
+                },
+              })),
+            ]}
             onClose={() => setMenuAt(undefined)}
           />,
           document.body,

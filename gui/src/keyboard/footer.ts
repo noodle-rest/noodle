@@ -52,6 +52,8 @@ export function footerHints(state: {
   /** Whether a collection is open. */
   collection: boolean
   requestTab: string
+  /** Whether the YAML or the documentation has the place of the tabs. */
+  view?: boolean
   bodyType?: string
   /** Whether the response pane shows a text body. */
   responseText: boolean
@@ -105,6 +107,9 @@ export function footerHints(state: {
       ...(state.settings && pane === "request"
         ? settingsHints(state)
         : requestHints(state)),
+      ...(state.view && pane === "request"
+        ? [{ key: "Esc", word: "close" }]
+        : []),
     ],
     right: [
       ...(canExpand

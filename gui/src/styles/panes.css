@@ -171,6 +171,8 @@ small:has(> .s5) {
 /* Its buttons float over the end of the body, so it takes no height of its own. */
 .toolbar {
   --height: 24px;
+  /* Not see-through, because the body is behind them. */
+  --fill: color-mix(in srgb, var(--text) 9%, var(--background));
   position: relative;
   z-index: 1;
   display: flex;
@@ -183,33 +185,26 @@ small:has(> .s5) {
   pointer-events: none;
 }
 .toolbar > button {
-  --fill: var(--pop);
   flex: none;
   height: var(--height);
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
   font-size: 12px;
   pointer-events: auto;
 }
 .toolbar > :is(button, .field.pick.quiet) {
   background: var(--fill);
+  color: var(--text);
 }
 .toolbar > .field.pick.quiet {
   flex: none;
   gap: 4px;
   padding: 0 7px;
 }
-.toolbar > .field.pick.quiet:not(:focus-visible) {
-  border-color: var(--line-strong);
-}
 .toolbar > .icon-button {
   width: var(--height);
 }
-/* Not see-through, because the body is behind them. */
 .toolbar > button:hover:enabled,
 .toolbar:focus > .pick {
-  --fill: color-mix(in srgb, var(--text) 13%, var(--background));
-  color: var(--text);
+  --fill: color-mix(in srgb, var(--text) 17%, var(--background));
 }
 .toolbar > button:disabled {
   opacity: 1;
@@ -236,6 +231,25 @@ small:has(> .s5) {
 }
 .head .tabs {
   flex: 1;
+}
+/* A text that is being typed has a problem most of the time. */
+.toolbar.over-yaml > .body-problem {
+  animation: show-late 1ms 300ms backwards;
+}
+@keyframes show-late {
+  from {
+    visibility: hidden;
+  }
+}
+/* In the place of the tabs. */
+.instead {
+  min-width: 0;
+  padding: 0 4px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* The status last, as a tint of its text, like Send. What does not fit wraps out of sight, the status never. */
 .status:not(:empty) {
@@ -276,12 +290,11 @@ small:has(> .s5) {
   min-width: 0;
   max-height: 40px;
   margin: 0 auto 0 0;
-  padding: 3px 10px;
+  padding: 4px 10px;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  background: var(--pop);
-  border: 1px solid var(--line-strong);
+  background: var(--fill);
   border-radius: 6px;
   font-size: 13px;
   line-height: 16px;
