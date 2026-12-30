@@ -38,7 +38,7 @@
   max-width: 40%;
   overflow: hidden;
   color: var(--secondary);
-  font: 13px/20px var(--mono);
+  font: 1.3rem/2rem var(--mono);
   text-overflow: ellipsis;
   white-space: pre;
 }
@@ -64,7 +64,7 @@
 }
 .node > .cells > span {
   overflow: hidden;
-  font: 13px/20px var(--mono);
+  font: 1.3rem/2rem var(--mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -88,7 +88,7 @@
 .path > code {
   direction: rtl;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 1.2rem;
   text-overflow: ellipsis;
 }
 /* In line with the name of the value. */

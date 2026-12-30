@@ -51,6 +51,22 @@ describe("loadConfig", () => {
     writeFileSync(join(dir, CONFIG_FILE_NAME), "theme_mode: sepia\n")
     expect(loadConfig(dir).theme_mode).toBeUndefined()
   })
+  it("keeps the font size and the marks of the desktop app", () => {
+    const gui = {
+      gui_font_size: 16,
+      gui_last_status: true,
+      gui_git_changes: true,
+    }
+    saveConfig(dir, { ...DEFAULTS, ...gui })
+    expect(loadConfig(dir)).toMatchObject(gui)
+    for (const size of ["11", "19", "14.5", '"16"']) {
+      writeFileSync(
+        join(dir, CONFIG_FILE_NAME),
+        `gui_font_size: ${size}\ngui_last_status: "yes"\n`,
+      )
+      expect(loadConfig(dir)).toEqual(DEFAULTS)
+    }
+  })
   it("returns defaults when file does not exist", () => {
     const result = loadConfig(dir)
     expect(result).toEqual(DEFAULTS)

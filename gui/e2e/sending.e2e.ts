@@ -469,3 +469,78 @@ test("does not show a body that was not sent", async ({ app }) => {
   await window.getByRole("button", { name: "Request" }).click()
   await expect(window).toContainText("The request has no body.")
 })
+
+test("compares two sends of the history", async ({ app, page }) => {
+  await app.open("Ping")
+  await app.response().getByRole("button", { name: "Timeline" }).click()
+  const items = app.response().getByRole("listitem")
+  const rows = items.getByRole("button")
+  for (const [index, path] of ["one", "second", "third"].entries()) {
+    await app.fillUrl(`$base_url/${path}`)
+    await page.keyboard.press("Meta+Enter")
+    await expect(rows).toHaveCount(index + 1)
+  }
+  await rows.first().focus()
+  await page.keyboard.press("Space")
+  await expect(items.first().getByRole("checkbox")).toBeChecked()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await items.last().getByRole("checkbox").click()
+  await page.keyboard.press("c")
+  const window = app.dialog("Compare responses")
+  // The older one is first, whichever was selected first.
+  await expect(window.locator(".minus")).toContainText("/one")
+  await expect(window.locator(".plus")).toContainText("/third")
+  await expect(window.locator("mark").first()).toBeVisible()
+  await page.keyboard.press("ArrowDown")
+  await expect(
+    window.getByRole("button", { name: "Next change" }),
+  ).toBeDisabled()
+  await page.keyboard.press("ArrowRight")
+  await expect(window).toContainText("content-length:")
+  await page.keyboard.press("Escape")
+  await expect(window).toBeHidden()
+
+  // A third one takes the place of the one that was selected first.
+  await items.nth(1).getByRole("checkbox").click()
+  await expect(items.first().getByRole("checkbox")).not.toBeChecked()
+  await app.response().getByRole("button", { name: "Compare 2" }).click()
+  await expect(window.locator(".plus")).toContainText("/second")
+})
+
+test("compares long bodies up to their end", async ({ app, page }) => {
+  const lines = (changed: string) =>
+    Array.from({ length: 3000 }, (_, at) => (at % 6 ? "s" : changed))
+  const entry = (timestamp: number, changed: string) =>
+    `- timestamp: ${timestamp}
+  request: {}
+  response:
+    status: 200
+    headers: {}
+    size: 6000
+    timeMs: 1
+    body: |-
+${lines(changed)
+  .map((line) => `      ${line}\n`)
+  .join("")}`
+  await app.write(".timeline/ping.yml", entry(2, "b") + entry(1, "a"))
+  await page.reload()
+  await app.open("Ping")
+  await app.response().getByRole("button", { name: "Timeline" }).click()
+  const items = app.response().getByRole("listitem")
+  await items.first().getByRole("checkbox").click()
+  await items.last().getByRole("checkbox").click()
+  await page.keyboard.press("c")
+  const window = app.dialog("Compare responses")
+  const last = window.locator('[data-change="499"]')
+  await expect(window.locator(".minus").first()).toBeVisible()
+  await expect(last).toHaveCount(0)
+  // The end of what is there brings the rest.
+  await window.locator(".same").last().scrollIntoViewIfNeeded()
+  await expect(last).toHaveCount(1)
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("c")
+  await expect(last).toHaveCount(0)
+  await page.keyboard.press("ArrowUp")
+  await expect(last).toBeInViewport()
+  await expect(last).toHaveAttribute("aria-current", "true")
+})

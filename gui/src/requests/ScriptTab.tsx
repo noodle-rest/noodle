@@ -1,5 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { FormatButton } from "../components/FormatButton"
+import { ExternalLink } from "lucide-react"
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
+import { FormatButton, WithKey } from "../components/FormatButton"
 import type { ScriptPhase } from "../../../src/preRequestScript"
 import type { ScriptFields } from "../../../src/schema"
 import {
@@ -14,6 +22,8 @@ import { CodeEditor, editCode } from "../editor/CodeEditor"
 import { scriptSupport } from "../editor/scriptSupport"
 import { completeScriptPath } from "../editor/variableSupport"
 import { PathInput } from "../editor/PathInput"
+import { isExternalScriptSource } from "../../../src/lang/scriptSource"
+import { ScriptOrder, type Order } from "./ScriptOrder"
 
 const SOURCES = optionsOf({ inline: "Inline", external: "External file" })
 type Source = (typeof SOURCES)[number]["id"]
@@ -28,6 +38,8 @@ export function ScriptTab({
   dir,
   variables,
   requestIds,
+  order,
+  onOpenInEditor,
 }: {
   /** Whose script it is. */
   owner: "request" | "folder" | "collection"
@@ -40,9 +52,13 @@ export function ScriptTab({
   variables?: string[]
   /** For `noodle.runRequest`. */
   requestIds: string[]
+  /** Only a request has scripts that run before its own. */
+  order?: Order
+  onOpenInEditor: (path: string) => void
 }) {
   const { id, label } = SCRIPT_TABS.find((tab) => tab.phase === phase)!
   const value = scriptText(fields, phase)
+  const withKey = useContext(WithKey)
   const isPath = value.startsWith("./")
   // An empty script does not tell which of both it is.
   const [chosen, setChosen] = useState<Source>(isPath ? "external" : "inline")
@@ -113,6 +129,7 @@ export function ScriptTab({
 
   return (
     <>
+      {!!order?.before.length && <ScriptOrder {...order} />}
       {source === "inline" ? (
         <CodeEditor
           label={label}
@@ -177,6 +194,18 @@ export function ScriptTab({
         />
         {source === "inline" && (
           <FormatButton onFormat={(pane) => void format(pane)} />
+        )}
+        {isExternalScriptSource(value) && (
+          <button
+            type="button"
+            className="icon-button"
+            data-action="script_open_external"
+            aria-label="Open in editor"
+            title={withKey("Open in editor", "script_open_external")}
+            onClick={() => onOpenInEditor(value)}
+          >
+            <ExternalLink size={14} />
+          </button>
         )}
       </div>
       {asking && (

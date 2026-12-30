@@ -3,12 +3,15 @@ import { existsSync, readFileSync, lstatSync } from "node:fs"
 import {
   access,
   chmod,
+  lstat,
   mkdir,
   readFile,
   realpath,
   rename,
   rm,
   stat,
+  unlink,
+  writeFile,
 } from "node:fs/promises"
 import { homedir } from "node:os"
 import {
@@ -28,6 +31,8 @@ import {
   saveConfig,
   type NoodleConfig,
 } from "../config"
+import { FONT_SIZE } from "../fontSize"
+import { installNoodleSkill } from "../agentSkill"
 import { generateCode, getCodeTarget } from "../codegen"
 import { CODE_LANGUAGES } from "../codegen/targets"
 import { formatImportCounts, isSkippedItem } from "../converters"
@@ -49,6 +54,7 @@ import { STREAM_RETAIN_LIMIT } from "../executionBounds"
 import { executionStatus, type ExecutionStatus } from "../executionResults"
 import { acquireFileLock } from "../fileLock"
 import {
+  activityCsv,
   activityRequests,
   activitySummary,
   computeFolderActivity,
@@ -62,10 +68,14 @@ import {
   deleteRequest,
   filestore,
   flushTimelines,
+  loadCollectionFiles,
+  loadLastStatus,
   loadSettings,
   loadTimeline,
   loadTimelineBody,
+  timelineEntryText,
   moveTimeline,
+  parseSettingsText,
   pruneTimeline,
   renameTimelineEnvironment,
   saveFolder,
@@ -73,6 +83,11 @@ import {
   saveSettings,
   saveTimelineEntry,
 } from "../filestore"
+import {
+  AUTH_INHERITANCE_VERSION,
+  withExplicitAuth,
+} from "../filestore/migrate"
+import { committedText, gitChanges } from "../git"
 import { folderOf, parseFolderFields, type FolderFields } from "../folderFields"
 import { loadIterationData, runResultKey } from "../iterationData"
 import { lang } from "../lang"
@@ -98,7 +113,15 @@ import {
   suggestedResponseFilename,
 } from "../responseBody"
 import { LINKS, type LinkName } from "../links"
+import { mergeFolderOverrides } from "../requests/mergeFolderOverrides"
+import {
+  clearOAuth2Token,
+  currentOAuth2Token,
+  oauth2TokenStatus,
+  resolveOAuth2Token,
+} from "../requests/oauth2"
 import { openSystemBrowser } from "../requests/oauth2Browser"
+import { substitute } from "../requests/substitute"
 import { openResponseFile, saveResponseFile } from "../responseFile"
 import { boundedRunnerEntry, retainRunnerSnapshot } from "../runnerSession"
 import { RunScope } from "../runScope"
@@ -124,6 +147,7 @@ import type {
   CollectionTlsSettings,
   Environment,
   NetworkEvent,
+  OAuth2Auth,
   Request,
   Response,
   ScriptFields,
@@ -132,7 +156,13 @@ import type {
   TimelineBodyRef,
   TimelineEntry,
 } from "../schema"
+import {
+  environmentSecretValues,
+  redactKnownSecrets,
+  requestSensitiveValues,
+} from "../secrets/redact"
 import { validateScriptSyntax, type ScriptPhase } from "../preRequestScript"
+import { SCRIPT_TABS, scriptText } from "../scriptAuthoring"
 import { createScriptSourceResolver } from "../scriptSourceResolver"
 import { effectiveRequestTags } from "../tags"
 import { buildTimelineEntry } from "../timelineEntry"
@@ -140,6 +170,7 @@ import { isValidTlsHost, resolveTlsPath } from "../tls"
 import { getExportTargetPath, type ExportFormat } from "../ui/collectionExport"
 import { planCollectionImport } from "../ui/collectionImport"
 import { formatCodeFields } from "../ui/editor/codeFormatting"
+import { formatYamlValidationNotice } from "../ui/editor/yamlValidation"
 import { validateJsonContent } from "../ui/editor/jsonValidation"
 import type { ScriptCompletionContext } from "../ui/editor/scriptCompletion"
 import { createScriptDiagnostics } from "../ui/editor/scriptDiagnostics"
@@ -153,6 +184,7 @@ import {
   type KeybindOverrides,
 } from "../ui/keybind"
 import { KEYBINDS_FILE_NAME, saveKeybinds } from "../ui/keybindConfig"
+import { describeLargeValue, largeValueBytes } from "../ui/largeValue"
 import { listPathCompletions } from "../ui/path-completion/pathCompletion"
 import type { FolderFieldKind } from "../ui/editMode"
 import { resolveCollectionRegistration } from "../ui/settings/collectionRegistry"
@@ -180,8 +212,11 @@ import {
   collectionTree,
   cookieJarFor,
   cookieList,
+  createCollection,
   environmentFor,
   errorMessage,
+  initCollection,
+  isCollectionRoot,
   persistResponseCaptures,
   persistScriptChanges,
   proxyPolicyFor,
@@ -199,6 +234,9 @@ import {
 
 /** The path of a file or folder in the settings, which have no variables. */
 export type PathSetting = "file" | "folder"
+
+/** A whole disk has no preview: reading a folder of requests takes far less. */
+const OPEN_FOLDER_MS = 5000
 
 /** A `$` in the name of a file is not a variable. */
 const literalPath = (path: string) => path.replaceAll("$", "$$$$")
@@ -290,6 +328,23 @@ export interface SendResult {
   warnings: string[]
   /** The jar could not be read before the send, or not be written after it, or only without encryption. */
   cookieProblem?: "unread" | "unsaved" | "unencrypted"
+}
+
+/** Whose OAuth 2 token it is. */
+export interface TokenParams {
+  dir: string
+  /** Of the request, or the path of the folder; empty for the collection. */
+  id: string
+  /** Its auth, also when it is not saved. */
+  auth: Auth
+  environment?: string
+}
+
+export interface TokenStatus {
+  /** Whether a new one needs the browser of the user. */
+  inBrowser: boolean
+  /** Undefined without a stored one. */
+  token?: { expiresAt?: number; sessionOnly: boolean }
 }
 
 /** One cookie, all cookies of a domain, or the whole jar. */
@@ -424,6 +479,27 @@ function authsOf({ auth, items }: Collection) {
   }
   add(items)
   return auths
+}
+
+/** Which scripts the collection, as "", and each folder has, for the requests inside. Never their source. */
+function scriptsOf({ scripts, tests, items }: Collection) {
+  const owners: Record<string, { name: string; phases: ScriptPhase[] }> = {}
+  const add = (path: string, name: string, fields: ScriptFields) => {
+    const phases = SCRIPT_TABS.map(({ phase }) => phase).filter((phase) =>
+      scriptText(fields, phase),
+    )
+    if (phases.length) owners[path] = { name, phases }
+  }
+  const addAll = (items: CollectionItem[]) => {
+    for (const { type, data } of items) {
+      if (type !== "folder") continue
+      add(data.path, data.name, data)
+      addAll(data.children)
+    }
+  }
+  add("", "", { scripts, tests })
+  addAll(items)
+  return owners
 }
 
 /** Names only; undefined for a file that cannot be read. */
@@ -654,6 +730,132 @@ function itemsIn(items: CollectionItem[], path: string): CollectionItem[] {
   throw new Error(`The folder "${path}" is no longer there`)
 }
 
+/** What a YAML file of a collection is, by its path: the settings, a folder.yml, or a request. */
+function yamlTarget(file: string) {
+  if (file === "settings.yml") return { kind: "settings" as const, id: "" }
+  if (!file.endsWith(".yml")) throw new Error(`${file} is not a YAML file`)
+  const id = file.slice(0, -".yml".length)
+  validateId(id)
+  if (id.endsWith("/folder"))
+    return { kind: "folder" as const, id: parentOf(id) }
+  validateRequestBasename(id)
+  return { kind: "request" as const, id }
+}
+
+/** Why noodle cannot read this text as that file, with its line when it is known. */
+function yamlProblem(file: string, text: string): string | undefined {
+  const { kind, id } = yamlTarget(file)
+  try {
+    if (kind === "settings") parseSettingsText(text)
+    else if (kind === "folder") parseFolderFields(id, text)
+    else lang.parseRequest(id, text)
+  } catch (error) {
+    return formatYamlValidationNotice({
+      kind: kind === "folder" ? "folder" : "request",
+      fileName: file,
+      source: text,
+      error: plainMessage(error).replace(/^settings\.yml: /, ""),
+    }).detail
+  }
+}
+
+/** Never outside of the collection: loading skips links, so they are no files of it. */
+async function yamlPath(root: string, file: string) {
+  yamlTarget(file)
+  let path = root
+  for (const name of file.split("/")) {
+    path = join(path, name)
+    if ((await lstat(path).catch(() => null))?.isSymbolicLink())
+      throw new Error(`${file} is a link`)
+  }
+  return path
+}
+
+async function readYaml(root: string, file: string) {
+  const text = await readFile(await yamlPath(root, file), "utf8")
+  return {
+    text,
+    version: createHash("sha256").update(text).digest("hex"),
+    problem: yamlProblem(file, text),
+  }
+}
+
+/** Whether the collection is one from before auth was inherited. */
+async function isOld(root: string) {
+  const settings = await loadSettings(root).catch(() => null)
+  // From the text, when the settings are the file with the problem.
+  const text = settings
+    ? ""
+    : await readFile(join(root, "settings.yml"), "utf8").catch(() => "")
+  const version =
+    settings?.schemaVersion ??
+    Number(/^schema_version:\s*(\d+)/m.exec(text)?.[1] ?? 1)
+  return version < AUTH_INHERITANCE_VERSION
+}
+
+/**
+ * The file that the upgrade of an old collection waits for. It changes how auth
+ * is inherited, and needs all files.
+ */
+async function upgradeBlocker(root: string, broken: string[]) {
+  if (broken.length && (await isOld(root)))
+    return broken.find((file) => file === "settings.yml") ?? broken[0]
+}
+
+/**
+ * The root of a collection for reading or changing what is in it. Until its
+ * upgrade, "inherit" and "none" mean something else, so a draft from before
+ * could later go out with the credentials of its folder.
+ */
+async function upgradedRoot(dir: string): Promise<string> {
+  const root = await requireCollectionRoot(dir)
+  const settings = await loadSettings(root).catch(() => null)
+  if ((settings?.schemaVersion ?? 1) >= AUTH_INHERITANCE_VERSION) return root
+  const { fileErrors } = await loadCollectionFiles(root, { loadScripts: false })
+  const file = await upgradeBlocker(
+    root,
+    fileErrors.map(({ file }) => file),
+  )
+  if (file) throw new Error(`${file} has a problem`)
+  return root
+}
+
+/**
+ * The collection for sending a request, without the files that have a problem.
+ * Refuses when it would go out with other auth or headers: without those of a
+ * folder around it or of the settings, or with inherited ones that a collection
+ * gets only after its upgrade, which waits for all files. A script cannot reach
+ * what is in a folder with a problem either.
+ */
+async function collectionFor(root: string, id: string): Promise<Collection> {
+  const { collection, fileErrors } = await loadCollectionFiles(root)
+  const isBroken = new Set(fileErrors.map(({ file }) => file))
+  const names = id.split("/")
+  const needed = [
+    "settings.yml",
+    await upgradeBlocker(root, [...isBroken]),
+    ...names
+      .slice(1)
+      .map((_, at) => `${names.slice(0, at + 1).join("/")}/folder.yml`),
+  ].find((file) => file && isBroken.has(file))
+  if (needed) throw new Error(`${needed} has a problem`)
+  const complete = (items: CollectionItem[]): CollectionItem[] =>
+    items
+      .filter(
+        ({ type, data }) =>
+          type === "request" || !isBroken.has(`${data.path}/folder.yml`),
+      )
+      .map((item) =>
+        item.type === "request"
+          ? item
+          : {
+              ...item,
+              data: { ...item.data, children: complete(item.data.children) },
+            },
+      )
+  return { ...collection, items: complete(collection.items) }
+}
+
 /** Whether a path is a folder, or in it. */
 function contains(folder: string, path: string): boolean {
   const inside = relative(folder, path)
@@ -792,12 +994,21 @@ const folderTags = (
     return [[`${path}/`, new Set(all)], ...folderTags(children, all)]
   })
 
+/** The requests in a folder, and the environment whose results count. */
+interface ActivityParams {
+  dir: string
+  path: string
+  environment?: string
+  requests: ChildRequest[]
+}
+
 export function createServer(
   emit: (event: ServeEvent | RunEvent) => void,
   configDir = getNoodleConfigDir(),
 ) {
   const systemProxy = takeSystemProxyFromEnv()
   const sends = new Map<number, AbortController>()
+  let installing: ReturnType<typeof installNoodleSkill> | undefined
   /** That of the app: an import never uses the proxy of the open collection. */
   const appProxyPolicy = async () => {
     const { proxy } = loadConfig(configDir)
@@ -849,6 +1060,88 @@ export function createServer(
       copyError: isText ? undefined : binaryCopyError(response, cancelled),
     }
   }
+  /** Writes a file that the user chose, which no longer has the response that was saved there. */
+  async function writeChosen(path: string, bytes: Uint8Array, replace = false) {
+    if (replace) {
+      // The old file stays until the new one is complete.
+      const part = join(dirname(path), `.${randomUUID()}.part`)
+      try {
+        await saveResponseFile(part, bytes)
+        await replaceFile(part, path)
+      } catch (error) {
+        await rm(part, { force: true })
+        throw error
+      }
+    } else await saveResponseFile(path, bytes)
+    for (const body of bodies.values())
+      if (body.saved === path) body.saved = undefined
+  }
+
+  async function saveText(file: string, text: string, replace?: boolean) {
+    const path = resolve(expandUserPath(file))
+    await writeChosen(path, new TextEncoder().encode(text), replace)
+    return { path }
+  }
+
+  async function activityOf(params: ActivityParams) {
+    const root = await requireCollectionRoot(params.dir)
+    for (const { id } of params.requests) validateId(id)
+    const { timelineMaxEntries = DEFAULT_TIMELINE_MAX_ENTRIES } =
+      await loadSettings(root)
+    const environment = params.environment ?? null
+    const histories = await loadHistories(
+      root,
+      activityRequests(params.requests, params.path.length + 1),
+    )
+    const activity = computeFolderActivity(
+      histories,
+      environment,
+      timelineMaxEntries,
+    )
+    return { histories, activity, environment }
+  }
+
+  /** Whether secrets can be stored for a collection. Reading them must not add an ID to its file. */
+  async function hasCollectionId(root: string) {
+    if ((await loadSettings(root)).collectionId) return true
+    if (!existsSync(join(root, ".noodle", "collection-id"))) return false
+    // The file lost its ID; the next send would use the old one again.
+    await withRequestLock(root, () => ensureCollectionId(root))
+    return true
+  }
+
+  /** The OAuth 2 auth that is used there, also an inherited one. */
+  async function tokenOwner({ dir, id, auth }: TokenParams) {
+    const root = await requireCollectionRoot(dir)
+    // Without its URL and headers, whose problems say nothing about the token.
+    const owner: Request = {
+      id,
+      name: id,
+      method: "GET",
+      url: "",
+      timeout: 0,
+      headers: {},
+      params: [],
+      auth,
+    }
+    const request = mergeFolderOverrides(
+      owner,
+      await collectionFor(root, id),
+      id,
+    )
+    if (request.auth?.type !== "oauth2")
+      throw new Error("This auth is not OAuth 2.0")
+    return { root, request, auth: request.auth }
+  }
+
+  /** The same with its values. A secret in the environment needs the ID of the collection. */
+  async function tokenAuth(params: TokenParams) {
+    const { root, request } = await tokenOwner(params)
+    const values = await environmentFor(root, params.environment)
+    const { auth } = substitute(request, values ?? { name: "", vars: {} })
+    return { auth: auth as OAuth2Auth, values }
+  }
+
   /** What the last run of each collection sent and got. */
   const runEntries = new Map<string, Map<string, RunEntry>>()
   /** The last import that was previewed, for writing it, and what was read for it. */
@@ -857,6 +1150,18 @@ export function createServer(
     | undefined
   /** Starts its worker at the first script, which takes a slow computer more than 5 seconds. */
   const scripts = createScriptDiagnostics(undefined, 15_000)
+
+  /** In the list of both apps, unless it is there already. `done` is what worked before. */
+  const addToList = (path: string, done: string) =>
+    changeConfig(configDir, (config) => ({
+      ...config,
+      collections: [...new Set([...config.collections, path])],
+    })).catch((error) => {
+      throw new Error(
+        `${done} ${path}, but it could not be added to the list: ${errorMessage(error)}`,
+        { cause: error },
+      )
+    })
 
   let lastChange: Promise<unknown> = Promise.resolve()
   /** One at a time, because a login is in the vault and its use in the file. */
@@ -973,7 +1278,7 @@ export function createServer(
       const root = await requireCollectionRoot(params.dir)
       validateId(request.id)
       bodies.delete(bodyKey(root, request.id))
-      const collection = await filestore.loadCollection(root)
+      const collection = await collectionFor(root, request.id)
       const settings = await loadSettings(root)
       const environment = await environmentFor(root, params.environment)
       const proxyPolicy = await proxyPolicyFor(
@@ -1120,6 +1425,9 @@ export function createServer(
         confirm_undo_all: config.confirm_undo_all,
         format_on_save: config.format_on_save ?? false,
         gui_shortcuts: config.gui_shortcuts ?? true,
+        gui_font_size: config.gui_font_size ?? FONT_SIZE.default,
+        gui_last_status: config.gui_last_status ?? false,
+        gui_git_changes: config.gui_git_changes ?? false,
         ...changedKeybinds(configDir),
         collections: await Promise.all(
           collections.map(async (path) => ({
@@ -1144,6 +1452,9 @@ export function createServer(
           | "confirm_undo_all"
           | "format_on_save"
           | "gui_shortcuts"
+          | "gui_font_size"
+          | "gui_last_status"
+          | "gui_git_changes"
           | "external_editor"
           | "proxy"
         >
@@ -1151,6 +1462,7 @@ export function createServer(
     ) {
       const { theme, layout, confirm_undo_all, format_on_save } = change
       const { theme_mode, gui_shortcuts, external_editor, proxy } = change
+      const { gui_font_size, gui_last_status, gui_git_changes } = change
       await changeApp(
         (config) => ({
           ...config,
@@ -1160,6 +1472,9 @@ export function createServer(
           ...(confirm_undo_all !== undefined && { confirm_undo_all }),
           ...(format_on_save !== undefined && { format_on_save }),
           ...(gui_shortcuts !== undefined && { gui_shortcuts }),
+          ...(gui_font_size !== undefined && { gui_font_size }),
+          ...(gui_last_status !== undefined && { gui_last_status }),
+          ...(gui_git_changes !== undefined && { gui_git_changes }),
           ...(external_editor && { external_editor }),
           ...(proxy && { proxy: withLogin(proxy, config.proxy) }),
         }),
@@ -1194,14 +1509,10 @@ export function createServer(
     /** What the jar of a collection has saved. */
     async cookies({ dir }: { dir: string }) {
       const root = await requireCollectionRoot(dir)
-      const { collectionId, cookies } = await loadSettings(root)
-      if (!collectionId && cookies?.enabled !== false) {
-        // Without an ID nothing was saved, and reading must not add one to the file.
-        if (!existsSync(join(root, ".noodle", "collection-id")))
-          return { state: "encrypted" as const, warnings: [], cookies: [] }
-        // The file lost its ID; the next send would use the old jar again.
-        await withRequestLock(root, () => ensureCollectionId(root))
-      }
+      const { cookies } = await loadSettings(root)
+      // Without an ID nothing was saved.
+      if (cookies?.enabled !== false && !(await hasCollectionId(root)))
+        return { state: "encrypted" as const, warnings: [], cookies: [] }
       return cookieList(root, configDir)
     },
 
@@ -1255,7 +1566,7 @@ export function createServer(
 
     /** Saves only what it names, so another change in the file stays. */
     async changeCollection(params: { dir: string; change: CollectionChange }) {
-      const root = await requireCollectionRoot(params.dir)
+      const root = await upgradedRoot(params.dir)
       const { tls, ...rest } = params.change
       const fields: CollectionFields = Object.fromEntries(
         Object.entries(rest).map(([name, value]) => [name, value ?? undefined]),
@@ -1463,6 +1774,58 @@ export function createServer(
       return { path: found.path }
     },
 
+    /** Creates a collection with an example request. */
+    async createCollection(params: { name: string; folder: string }) {
+      const path = await createCollection(
+        params.name.trim(),
+        fullPath(params.folder),
+      )
+      await addToList(path, "Created")
+      return { path }
+    },
+
+    /**
+     * Adds the collection of a folder to the list. Another folder stays as it is:
+     * `preview` then says what it would be as a collection.
+     */
+    async openFolder(params: { path: string }) {
+      const path = resolve(fullPath(params.path))
+      const found = await stat(path).catch(() => null)
+      if (!found?.isDirectory())
+        throw new Error(`${collapseUserPath(path)} is not a folder`)
+      if (await isCollectionRoot(path)) {
+        await addToList(path, "Found")
+        return { path }
+      }
+      const signal = AbortSignal.timeout(OPEN_FOLDER_MS)
+      const { collection, fileErrors } = await loadCollectionFiles(path, {
+        migrate: false,
+        loadScripts: false,
+        signal,
+      }).catch((error) => {
+        if (!signal.aborted) throw error
+        throw new Error(
+          "This folder is too large. Choose the one with the requests.",
+          { cause: error },
+        )
+      })
+      return {
+        path,
+        preview: {
+          tree: collectionTree(collection.items),
+          /** The YAML files that are no requests. */
+          others: fileErrors.length,
+        },
+      }
+    },
+
+    /** Makes a folder a collection, without changing the files in it. */
+    async initCollection(params: { path: string }) {
+      const path = await initCollection(fullPath(params.path))
+      await addToList(path, "Initialized")
+      return { path }
+    },
+
     /**
      * Reads a file or link and says what importing it would create. Writes
      * nothing. `cancel` stops a download.
@@ -1486,6 +1849,15 @@ export function createServer(
         const root = params.dir && (await requireCollectionRoot(params.dir))
         if (params.into === "current" && !root)
           throw new Error("Open a collection first")
+        if (params.into === "current") {
+          // It could add auth to a folder with a request that cannot be read.
+          const { fileErrors } = await loadCollectionFiles(root as string, {
+            migrate: false,
+            loadScripts: false,
+          })
+          if (fileErrors[0])
+            throw new Error(`Fix ${fileErrors[0].file} before this import`)
+        }
         const text = params.source.trim()
         const source = isImportUrl(text) ? text : fullPath(text)
         const { signal } = controller
@@ -1557,17 +1929,20 @@ export function createServer(
             )
           : await writeImport(plan)
       previewed = undefined
-      if (destination.kind !== "current")
-        await changeConfig(configDir, (config) => ({
-          ...config,
-          collections: [...new Set([...config.collections, path])],
-        })).catch((error) => {
-          throw new Error(
-            `Imported to ${path}, but it could not be added to the list: ${errorMessage(error)}`,
-            { cause: error },
-          )
-        })
-      return { path, counts: formatImportCounts(counts) }
+      let active: string | undefined
+      if (destination.kind !== "current") {
+        await addToList(path, "Imported to")
+        // The first send needs its address, and there is no other choice to make.
+        const [only, ...others] = plan.result.environments
+        if (only && !others.length) {
+          active = only.name
+          await changeSettings(path, (settings) => ({
+            ...settings,
+            environment: active,
+          }))
+        }
+      }
+      return { path, counts: formatImportCounts(counts), active }
     },
 
     /** The name of the file or folder that an export would create. */
@@ -1618,9 +1993,22 @@ export function createServer(
     async open({ dir }: { dir: string }) {
       const root = await requireCollectionRoot(dir)
       // Loading can upgrade the collection, so the settings are read after it.
-      const collection = await filestore.loadCollection(root)
-      const settings = await loadSettings(root)
+      const { collection, fileErrors } = await loadCollectionFiles(root)
+      const problems = fileErrors.map(({ file, message }) => ({
+        file,
+        message,
+      }))
+      const settings = problems.some(({ file }) => file === "settings.yml")
+        ? {}
+        : await loadSettings(root)
       return {
+        /** The files that noodle cannot read. The tree has the others. */
+        problems,
+        /** The one to fix before anything else opens. */
+        blocker: await upgradeBlocker(
+          root,
+          problems.map(({ file }) => file),
+        ),
         tree: collectionTree(collection.items),
         environments: await Promise.all(
           (await listEnvironmentsWithColors(environmentsIn(root)))
@@ -1641,6 +2029,7 @@ export function createServer(
             .map(([id, tags]) => [id, [...tags]]),
         ) as Record<string, string[]>,
         auths: authsOf(collection),
+        scripts: scriptsOf(collection),
         hooks: (settings.hooks ?? {}) as CollectionHooks,
         tlsVerify: settings.tls?.verify ?? true,
         lastRequest: await loadLastRequest(root),
@@ -1871,7 +2260,7 @@ export function createServer(
       return generateCode(
         request,
         target,
-        await filestore.loadCollection(root),
+        await collectionFor(root, request.id),
         fill && environment
           ? await loadWithoutVault(root, environment)
           : undefined,
@@ -2014,7 +2403,7 @@ export function createServer(
     },
 
     async get({ dir, id }: { dir: string; id: string }) {
-      return readRequest(await requireCollectionRoot(dir), id)
+      return readRequest(await upgradedRoot(dir), id)
     },
 
     // Without a version, the save replaces whatever is on disk.
@@ -2025,7 +2414,7 @@ export function createServer(
       /** The YAML of the request as it was typed, to write in place of its fields. */
       text?: string
     }) {
-      const root = await requireCollectionRoot(params.dir)
+      const root = await upgradedRoot(params.dir)
       const { version, text } = params
       validateId(params.request.id)
       const { fields: request, warning } =
@@ -2049,7 +2438,7 @@ export function createServer(
       /** A cURL command, in the place of the fields. */
       curl?: string
     }) {
-      const root = await requireCollectionRoot(params.dir)
+      const root = await upgradedRoot(params.dir)
       const request: Request = {
         method: "GET",
         url: "",
@@ -2073,7 +2462,7 @@ export function createServer(
     },
 
     async createFolder(params: { dir: string; parent: string; name: string }) {
-      const root = await requireCollectionRoot(params.dir)
+      const root = await upgradedRoot(params.dir)
       const path = childPath(params.parent, params.name)
       // Saving over a folder would drop its headers, auth, and scripts.
       if (await exists(join(root, path)))
@@ -2087,8 +2476,82 @@ export function createServer(
       return { path }
     },
 
+    /** A file with a problem: its text, and what is wrong with it. */
+    async yamlFile({ dir, file }: { dir: string; file: string }) {
+      const root = await requireCollectionRoot(dir)
+      return { ...(await readYaml(root, file)), old: await isOld(root) }
+    },
+
+    async yamlProblem({ file, text }: { file: string; text: string }) {
+      return yamlProblem(file, text)
+    },
+
+    /**
+     * Writes the text as it is, once noodle can read it. Without a version, over
+     * whatever is there. An `old` text is from before the upgrade of its collection:
+     * after it, a request without auth says so, or it would get that of its folder.
+     */
+    async saveYaml(params: {
+      dir: string
+      file: string
+      text: string
+      version?: string
+      old?: boolean
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { file, version } = params
+      let { text } = params
+      const problem = yamlProblem(file, text)
+      if (problem) throw new Error(problem)
+      await withRequestLock(root, async () => {
+        if (version !== undefined) {
+          const current = await readYaml(root, file).catch(() => null)
+          if (current?.version !== version)
+            throw new ServeError(`${file} changed on disk.`, "conflict")
+        }
+        const { kind, id } = yamlTarget(file)
+        if (params.old && kind === "request" && !(await isOld(root))) {
+          const explicit = withExplicitAuth(id, text)
+          if (explicit === null)
+            throw new Error(
+              `Add "auth" to ${file}: the collection was upgraded, and without it the request would get the auth of its folder`,
+            )
+          text = explicit
+        }
+        const path = await yamlPath(root, file)
+        await mkdir(dirname(path), { recursive: true })
+        // Settings that are cut off could be valid, without auth or proxy.
+        const part = join(dirname(path), `.${randomUUID()}.tmp`)
+        try {
+          const mode = await stat(path).then(
+            (info) => info.mode & 0o777,
+            () => undefined,
+          )
+          await writeFile(part, text, { mode })
+          await replaceFile(part, path)
+        } catch (error) {
+          await unlink(part).catch(() => {})
+          throw error
+        }
+      })
+      return { version: createHash("sha256").update(text).digest("hex") }
+    },
+
+    /** Deletes a request that cannot be read, or the folder.yml of a folder, which stays. */
+    async removeYaml({ dir, file }: { dir: string; file: string }) {
+      const root = await requireCollectionRoot(dir)
+      const { kind, id } = yamlTarget(file)
+      if (kind === "settings")
+        throw new Error("The settings of a collection cannot be deleted")
+      await withRequestLock(root, async () => {
+        if (kind === "request") await assertNotHook(root, id)
+        await unlink(await yamlPath(root, file))
+        bodies.delete(bodyKey(root, id))
+      })
+    },
+
     async folder({ dir, path }: { dir: string; path: string }) {
-      return readFolder(await requireCollectionRoot(dir), path)
+      return readFolder(await upgradedRoot(dir), path)
     },
 
     // Without a version, the save replaces whatever is on disk.
@@ -2099,7 +2562,7 @@ export function createServer(
       /** The folder.yml as it was typed, to write in place of the fields. */
       text?: string
     }) {
-      const root = await requireCollectionRoot(params.dir)
+      const root = await upgradedRoot(params.dir)
       const { text } = params
       const { path } = params.folder
       const { fields, warning } =
@@ -2293,26 +2756,8 @@ export function createServer(
     },
 
     /** What the Activity tab of a folder shows about the requests inside. */
-    async folderActivity(params: {
-      dir: string
-      path: string
-      environment?: string
-      requests: ChildRequest[]
-    }) {
-      const root = await requireCollectionRoot(params.dir)
-      for (const { id } of params.requests) validateId(id)
-      const { timelineMaxEntries = DEFAULT_TIMELINE_MAX_ENTRIES } =
-        await loadSettings(root)
-      const environment = params.environment ?? null
-      const histories = await loadHistories(
-        root,
-        activityRequests(params.requests, params.path.length + 1),
-      )
-      const activity = computeFolderActivity(
-        histories,
-        environment,
-        timelineMaxEntries,
-      )
+    async folderActivity(params: ActivityParams) {
+      const { histories, activity, environment } = await activityOf(params)
       return {
         ...activity,
         summary: activitySummary(activity),
@@ -2323,9 +2768,45 @@ export function createServer(
       }
     },
 
+    /** Writes what that tab shows as a table. */
+    async exportActivity(
+      params: ActivityParams & { file: string; replace?: boolean },
+    ) {
+      const { activity, environment } = await activityOf(params)
+      return saveText(
+        params.file,
+        activityCsv(activity.requests, environment),
+        params.replace,
+      )
+    },
+
     async timeline({ dir, id }: { dir: string; id: string }) {
       validateId(id)
       return loadTimeline(await requireCollectionRoot(dir), id)
+    },
+
+    /** For each request that was sent, the status of the last time, or 0 without a response. */
+    async lastStatuses({ dir, ids }: { dir: string; ids: string[] }) {
+      const root = await requireCollectionRoot(dir)
+      ids.forEach(validateId)
+      const statuses = await Promise.all(
+        ids.map(async (id) => [id, await loadLastStatus(root, id)] as const),
+      )
+      return Object.fromEntries(
+        statuses.filter((it): it is [string, number] => it[1] !== undefined),
+      )
+    },
+
+    async gitChanges({ dir }: { dir: string }) {
+      return gitChanges(await requireCollectionRoot(dir))
+    },
+
+    /** The YAML of a request in the last commit, or null, and now. */
+    async gitVersions({ dir, id }: { dir: string; id: string }) {
+      const root = await requireCollectionRoot(dir)
+      const file = `${id}.yml`
+      const { text } = await readYaml(root, file)
+      return { before: await committedText(root, file), after: text }
     },
 
     async timelineBody(params: {
@@ -2339,6 +2820,23 @@ export function createServer(
         params.id,
         params.ref,
       )
+    },
+
+    /** Writes an entry of the history, with both bodies. */
+    async exportEntry(params: {
+      dir: string
+      id: string
+      entry: TimelineEntry
+      file: string
+      replace?: boolean
+    }) {
+      const { dir, id, entry, file, replace } = params
+      validateId(id)
+      const text = await timelineEntryText(await requireCollectionRoot(dir), {
+        ...entry,
+        request: { ...entry.request, id },
+      })
+      return saveText(file, text, replace)
     },
 
     send,
@@ -2509,22 +3007,90 @@ export function createServer(
     }) {
       const body = await bodyOf(params)
       const path = resolve(expandUserPath(params.path))
-      if (params.replace) {
-        // The old file stays until the new one is complete.
-        const part = join(dirname(path), `.${randomUUID()}.part`)
-        try {
-          await saveResponseFile(part, body.bytes)
-          await replaceFile(part, path)
-        } catch (error) {
-          await rm(part, { force: true })
-          throw error
-        }
-      } else await saveResponseFile(path, body.bytes)
-      // The file no longer has what another response saved there.
-      for (const other of bodies.values())
-        if (other.saved === path) other.saved = undefined
+      await writeChosen(path, body.bytes, params.replace)
       body.saved = path
       return { path }
+    },
+
+    /** Saves one long value of a response: the bytes behind base64, or else its text. */
+    async saveValue(params: {
+      value: string
+      path: string
+      replace?: boolean
+    }) {
+      const large = describeLargeValue(params.value)
+      if (!large) throw new Error("This value is not a large one")
+      const path = resolve(expandUserPath(params.path))
+      await writeChosen(path, largeValueBytes(large), params.replace)
+      return { path }
+    },
+
+    /** Whether there is a token, without its value. Changes nothing. */
+    async tokenStatus(params: TokenParams): Promise<TokenStatus> {
+      const { root, auth } = await tokenOwner(params)
+      return {
+        inBrowser: /^(authorization_code|implicit)$/.test(auth.grant_type),
+        token: (await hasCollectionId(root))
+          ? await oauth2TokenStatus((await tokenAuth(params)).auth, root)
+          : undefined,
+      }
+    },
+
+    /** Gets a new token, if needed in the browser of the user. `cancel` stops it. */
+    async fetchToken(params: TokenParams, id: number) {
+      const controller = new AbortController()
+      sends.set(id, controller)
+      let secrets: string[] = []
+      try {
+        const { root } = await tokenOwner(params)
+        await withRequestLock(root, () => ensureCollectionId(root))
+        const { auth, values } = await tokenAuth(params)
+        secrets = [
+          ...requestSensitiveValues({ auth, headers: {} }),
+          ...environmentSecretValues(values),
+        ]
+        const settings = await loadSettings(root)
+        const { signal } = controller
+        signal.throwIfAborted()
+        await resolveOAuth2Token(
+          auth,
+          {
+            collectionDir: root,
+            mode: "interactive",
+            signal,
+            proxyPolicy: await proxyPolicyFor(
+              root,
+              settings,
+              false,
+              systemProxy,
+              configDir,
+            ),
+            tlsPolicy: await tlsPolicyFor(root, settings, false),
+          },
+          { force: true },
+        )
+      } catch (error) {
+        // Without its cause, because a provider can repeat a secret.
+        throw new Error(redactKnownSecrets(errorMessage(error), secrets))
+      } finally {
+        sends.delete(id)
+      }
+    },
+
+    /** The value of the token; only for a copy that the user asked for. */
+    async revealToken(params: TokenParams): Promise<string> {
+      const { root } = await tokenOwner(params)
+      const token =
+        (await hasCollectionId(root)) &&
+        (await currentOAuth2Token((await tokenAuth(params)).auth, root))
+      if (!token) throw new Error("There is no OAuth 2 token to copy")
+      return token
+    },
+
+    async clearToken(params: TokenParams) {
+      const { root } = await tokenOwner(params)
+      await withRequestLock(root, () => ensureCollectionId(root))
+      await clearOAuth2Token((await tokenAuth(params)).auth, root)
     },
 
     /** Opens the saved body in the default app of the system. */
@@ -2534,6 +3100,13 @@ export function createServer(
       await openResponseFile(saved)
     },
 
+    /** The skill for agents, as `noodle agent install` installs it. */
+    installSkill: () =>
+      // Two at once would move each other's files away.
+      (installing ??= installNoodleSkill().finally(
+        () => (installing = undefined),
+      )),
+
     /** Takes only a name, so that nothing in the window can open another address. */
     async openLink({ name }: { name: LinkName }) {
       if (!Object.hasOwn(LINKS, name)) throw new Error(`Unknown link: ${name}`)
@@ -2541,17 +3114,33 @@ export function createServer(
     },
 
     /** Opens a collection, or without one the folder of the settings, in the external editor. */
-    async openInEditor({ dir, path }: { dir?: string; path?: string }) {
+    async openInEditor(params: {
+      dir?: string
+      /** A folder of the collection, one of its YAML files, or one of its scripts as "./name.js". */
+      path?: string
+    }) {
+      const { dir, path } = params
       let folder = dir ? await requireCollectionRoot(dir) : configDir
-      if (dir && path !== undefined) {
-        validateId(path)
+      if (dir && path?.startsWith("./"))
+        folder = await createScriptSourceResolver(folder)
+          .resolveFile(path, { scope: "collection", path })
+          .catch((error) => {
+            throw new Error(`${path} is missing, or cannot be read`, {
+              cause: error,
+            })
+          })
+      else if (dir && path !== undefined) {
+        const isFile = path.endsWith(".yml")
+        if (isFile) yamlTarget(path)
+        else validateId(path)
         const root = folder
         folder = join(root, path)
         if (!contains(await realpath(root), await realpath(folder)))
           throw new Error(`${path} is outside of the collection`)
         // An editor would create what it does not find.
-        if (!(await stat(folder)).isDirectory())
-          throw new Error(`${path} is not a folder`)
+        const found = await stat(folder)
+        if (isFile ? !found.isFile() : !found.isDirectory())
+          throw new Error(`${path} is not a ${isFile ? "file" : "folder"}`)
       }
       const { external_editor } = loadConfig(configDir)
       const editor = resolveExternalEditor(

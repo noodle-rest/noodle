@@ -16,10 +16,13 @@ import {
   optionsOf,
   Select,
   Setting,
+  Stepper,
   Swatches,
   Switch,
 } from "../components/controls"
 import { useExit } from "../components/useExit"
+import { FONT_SIZE } from "../../../src/fontSize"
+import { keyLabel } from "../keyboard/keys"
 import { enterPane } from "../keyboard/navigation"
 import { applyTheme, THEME_MODES, themeChoices } from "../theme"
 import { AboutPage } from "./AboutPage"
@@ -201,14 +204,52 @@ function Appearance({ app }: { app: AppState }) {
         )}
       </Setting>
       <Setting
+        label="Font size"
+        help={`Of the app and the code, also with ${keyLabel("ctrl++")} and ${keyLabel("ctrl+-")}`}
+      >
+        {(props) => (
+          <Stepper
+            {...props}
+            {...FONT_SIZE}
+            unit="px"
+            value={settings.gui_font_size}
+            onChange={app.setFontSize}
+          />
+        )}
+      </Setting>
+      <Setting
         label="Show shortcuts"
-        help="On buttons, in lists, and in the bar at the bottom; when off, in tooltips"
+        help="On buttons, in lists, and in the bar at the bottom; when off, in tooltips and the command palette"
       >
         {(props) => (
           <Switch
             {...props}
             checked={settings.gui_shortcuts}
             onChange={(on) => configure({ gui_shortcuts: on })}
+          />
+        )}
+      </Setting>
+      <Setting
+        label="Show last status"
+        help="In the list of requests: 200, 404, or ERR"
+      >
+        {(props) => (
+          <Switch
+            {...props}
+            checked={settings.gui_last_status}
+            onChange={(on) => configure({ gui_last_status: on })}
+          />
+        )}
+      </Setting>
+      <Setting
+        label="Show Git changes"
+        help="In the list of requests, when the collection is in a Git repository"
+      >
+        {(props) => (
+          <Switch
+            {...props}
+            checked={settings.gui_git_changes}
+            onChange={(on) => configure({ gui_git_changes: on })}
           />
         )}
       </Setting>

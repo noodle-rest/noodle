@@ -388,6 +388,20 @@ export async function collectionCreate(
   name: string,
   output: string,
 ): Promise<{ path: string; name: string }> {
+  const path = await createCollection(name, output)
+  const config = loadConfig(CONFIG_DIR)
+  saveConfig(CONFIG_DIR, {
+    ...config,
+    collections: upsertCollectionPath(config.collections, path),
+  })
+  return { path, name }
+}
+
+/** Creates the folder with an example request, without adding it to the list. */
+export async function createCollection(
+  name: string,
+  output: string,
+): Promise<string> {
   validateCollectionName(name)
   const path = resolve(output, name)
   if (existsSync(path)) throw new Error(`collection already exists: ${path}`)
@@ -403,18 +417,24 @@ export async function collectionCreate(
     headers: {},
     params: [],
   })
-  const config = loadConfig(CONFIG_DIR)
-  saveConfig(CONFIG_DIR, {
-    ...config,
-    collections: upsertCollectionPath(config.collections, path),
-  })
-  return { path, name }
+  return path
 }
 
 export async function collectionInit(
   path: string,
   configDir = CONFIG_DIR,
 ): Promise<{ path: string }> {
+  const absolutePath = await initCollection(path)
+  const config = loadConfig(configDir)
+  saveConfig(configDir, {
+    ...config,
+    collections: upsertCollectionPath(config.collections, absolutePath),
+  })
+  return { path: absolutePath }
+}
+
+/** Makes a folder a collection, without adding it to the list. */
+export async function initCollection(path: string): Promise<string> {
   const absolutePath = resolve(path)
   if (!existsSync(absolutePath)) {
     throw new Error(`directory not found: ${absolutePath}`)
@@ -427,12 +447,7 @@ export async function collectionInit(
   }
 
   await ensureCollectionBootstrapped(absolutePath)
-  const config = loadConfig(configDir)
-  saveConfig(configDir, {
-    ...config,
-    collections: upsertCollectionPath(config.collections, absolutePath),
-  })
-  return { path: absolutePath }
+  return absolutePath
 }
 
 async function isDirectory(path: string): Promise<boolean> {
@@ -443,7 +458,7 @@ async function isDirectory(path: string): Promise<boolean> {
   }
 }
 
-async function isCollectionRoot(path: string): Promise<boolean> {
+export async function isCollectionRoot(path: string): Promise<boolean> {
   const entries = await readdir(path, { withFileTypes: true })
   return entries.some((entry) => {
     if (entry.name === "settings.yml" || entry.name === ".environments") {

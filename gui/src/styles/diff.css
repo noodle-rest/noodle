@@ -1,0 +1,100 @@
+/* Two versions of a text in one list: the Git changes of a request, and two responses. */
+.diff {
+  width: max-content;
+  min-width: 100%;
+  font: 1.35rem/2.2rem var(--mono);
+  user-select: text;
+}
+.diff > div {
+  display: grid;
+  grid-template-columns: 3.4rem 3.4rem 1.8rem 1fr;
+  padding-right: 14px;
+  white-space: pre;
+}
+.diff i {
+  padding-right: 10px;
+  color: var(--muted);
+  font-style: normal;
+  text-align: right;
+  user-select: none;
+}
+.diff b {
+  font-weight: 400;
+}
+.diff .plus {
+  --kind: var(--success);
+}
+.diff .minus {
+  --kind: var(--error);
+}
+.diff :is(.plus, .minus) {
+  background: color-mix(in srgb, var(--kind) 11%, transparent);
+}
+.diff :is(.plus, .minus) > b {
+  color: var(--kind);
+}
+/* The one that the arrows went to. */
+.diff [aria-current] {
+  box-shadow: inset 2px 0 var(--kind);
+}
+.diff mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--kind) 32%, transparent);
+  color: inherit;
+}
+.diff > .same {
+  position: sticky;
+  left: 0;
+  display: flex;
+  align-items: center;
+  height: 3rem;
+  margin: 2px 0;
+  padding: 0 14px;
+  background: var(--hover);
+  color: var(--muted);
+  font:
+    1.3rem "Geist Variable",
+    system-ui,
+    sans-serif;
+}
+.pane .changes {
+  padding: 6px 0;
+}
+.compare .sides {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.compare .sides > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 1.3rem;
+  white-space: nowrap;
+}
+.compare .sides :is(strong, time) {
+  font-weight: 500;
+}
+.compare .sides time {
+  color: var(--text);
+}
+.compare .sides span {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compare .box {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+}

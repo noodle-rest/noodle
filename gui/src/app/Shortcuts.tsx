@@ -1,5 +1,5 @@
 import { Dialog } from "../components/Dialog"
-import { FOLD_KEY, SELECT_ALL_KEY } from "../keyboard/footer"
+import { DEFINE_KEY, FOLD_KEY, SELECT_ALL_KEY } from "../keyboard/footer"
 import {
   ACTION_GROUPS,
   ACTIONS,
@@ -25,6 +25,10 @@ const MOVES = [
   ["Select all requests of a run", SELECT_ALL_KEY],
   ["Cancel, or go to the sidebar", "Esc"],
   ["Fold or unfold the text", FOLD_KEY],
+  ["Set the variable at the cursor", DEFINE_KEY],
+  ["Check the value at the cursor of a response", "A"],
+  ["Select or compare in the Timeline", "Space", "C"],
+  ["Larger or smaller text", keyLabel("ctrl++"), keyLabel("ctrl+-")],
   [
     "Bold or italic documentation",
     keyLabel(FORMAT_KEYS.bold),

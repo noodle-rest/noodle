@@ -1,4 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core"
+import { activityFileName, entryFileName } from "../../../src/format"
+import type { TimelineEntry } from "../../../src/schema"
 import type {
   PathSetting,
   RunStep,
@@ -21,6 +23,8 @@ export type AppSettings = Result<"appSettings">
 export type CollectionSettings = Result<"collectionSettings">
 export type CookieJar = Result<"cookies">
 export type ImportPreview = Result<"previewImport">
+/** A folder that is not a collection yet. */
+export type FoundFolder = Required<Result<"openFolder">>
 export type TabPrefs = Collection["tabs"][string]
 export type {
   CertificateChange,
@@ -33,6 +37,8 @@ export type {
   RunPlace,
   RunStep,
   SendResult,
+  TokenParams,
+  TokenStatus,
 } from "../../../src/app/serve"
 export type { FolderFields } from "../../../src/folderFields"
 
@@ -138,6 +144,10 @@ export const startRun = (
 export const previewImport = (params: Params<"previewImport">) =>
   start("previewImport", params)
 
+/** Its ID, for `cancel`, comes before the answer. */
+export const fetchToken = (params: Params<"fetchToken">) =>
+  start("fetchToken", params)
+
 /** Only the window of the system tells it, not a browser. Returns what ends it. */
 export function onFileDrag(handle: (drag: FileDrag) => void) {
   fileDragged = handle
@@ -164,21 +174,35 @@ export async function pickFile(
   })
   return path && call("shortPath", { path, dir, setting })
 }
-/** Asks where to save the response of a request. Returns its path, or null without a choice. */
-export async function saveResponse(
-  request: { dir: string; id: string },
+/** Asks where to save a file. Returns its path, or null without a choice. */
+async function saveAs(
   name: string,
+  write: (path: string, replace: boolean) => Promise<{ path: string }>,
 ): Promise<string | null> {
   const path = await invoke<string | null>("save_file", { name })
-  if (!path) return null
   // The dialog of the system asks before it replaces a file; the prompt of a browser does not.
-  const saved = await call("saveResponse", {
-    ...request,
-    path,
-    replace: isTauri(),
-  })
-  return saved.path
+  return path && (await write(path, isTauri())).path
 }
+export const saveResponse = (
+  request: { dir: string; id: string },
+  name: string,
+) =>
+  saveAs(name, (path, replace) =>
+    call("saveResponse", { ...request, path, replace }),
+  )
+/** One value of a response. */
+export const saveValue = (value: string, name: string) =>
+  saveAs(name, (path, replace) => call("saveValue", { value, path, replace }))
+/** What the Activity tab of a folder shows. */
+export const saveActivity = (params: Params<"folderActivity">) =>
+  saveAs(activityFileName(params.path, params.environment), (file, replace) =>
+    call("exportActivity", { ...params, file, replace }),
+  )
+/** An entry of the Timeline, whole. */
+export const saveEntry = (dir: string, id: string, entry: TimelineEntry) =>
+  saveAs(entryFileName(id, entry.timestamp), (file, replace) =>
+    call("exportEntry", { dir, id, entry, file, replace }),
+  )
 export const quit = () => void invoke("quit")
 export function onQuitRequest(ask: () => void) {
   quitRequested = ask

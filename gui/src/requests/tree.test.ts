@@ -9,6 +9,7 @@ import {
   folderPaths,
   inheritedAuth,
   movedPlace,
+  scriptsBefore,
 } from "./tree"
 
 const get: TreeItem = {
@@ -139,4 +140,18 @@ it("finds the nearest auth around a request or folder", () => {
   expect(at("ping")).toEqual({ path: "", name: "collection" })
   expect(inheritedAuth({}, "users/admin/get")).toBeUndefined()
   expect(inheritedAuth({}, "constructor/get")).toBeUndefined()
+})
+
+it("lists whose scripts run before that of a request, from the outside", () => {
+  const scripts = {
+    "users/admin": { name: "Admin", phases: ["pre" as const] },
+    users: { name: "Users", phases: ["post" as const] },
+    "": { name: "Shop", phases: ["pre" as const, "post" as const] },
+  }
+  expect(scriptsBefore(scripts, "users/admin/get", "pre")).toEqual([
+    { path: "", name: "Shop" },
+    { path: "users/admin", name: "Admin" },
+  ])
+  expect(scriptsBefore(scripts, "ping", "tests")).toEqual([])
+  expect(scriptsBefore({}, "constructor/get", "pre")).toEqual([])
 })

@@ -1,11 +1,15 @@
 import { Dialog } from "../components/Dialog"
 import { Menu } from "../components/Menu"
 import { Palette } from "../components/Palette"
+import { MakeCollection, NewCollection } from "../collections/CollectionDialogs"
+import { DefineVariable } from "../environments/DefineVariable"
 import { EnvironmentDialogs } from "../environments/EnvironmentDialogs"
 import { FolderDialogs } from "../folders/FolderDialogs"
+import { RepairDialogs } from "../repair/RepairDialogs"
 import { CodeGenerator } from "../requests/CodeGenerator"
 import { RequestDialogs } from "../requests/RequestDialogs"
 import { allRequests, folderPaths, parentPath } from "../requests/tree"
+import { CheckMenu } from "../response/CheckMenu"
 import { ExportDialog } from "../transfer/ExportDialog"
 import { ImportDialog } from "../transfer/ImportDialog"
 import { SettingsWindow } from "../settings/SettingsWindow"
@@ -65,11 +69,29 @@ export function Overlays({ app }: { app: AppState }) {
         />
       )}
 
+      {app.defining && (
+        <DefineVariable
+          {...app.defining}
+          environments={collection!.environments}
+          active={environment!}
+          onSave={environments.define}
+          onClose={() => app.setDefining(undefined)}
+        />
+      )}
+      {app.checkMenu && (
+        <CheckMenu
+          {...app.checkMenu}
+          onCheck={app.addCheck}
+          onCapture={() => app.addCapture(app.checkMenu!.value)}
+          onFilter={() => app.filterBy(app.checkMenu!.value)}
+          onClose={() => app.setCheckMenu(undefined)}
+        />
+      )}
       {menuAt && (
         <Menu
           x={menuAt.x}
           y={menuAt.y}
-          label={`${menuAt.inRoot ? "Collection" : inEditor ? "Environment" : folders.path !== null ? "Folder" : "Request"} actions`}
+          label={`${menuAt.inRoot ? "Collection" : inEditor ? "Environment" : app.repair.file !== null ? "File" : folders.path !== null ? "Folder" : "Request"} actions`}
           items={(menuAt.inRoot ? rootActions : openActions)(app).map(
             ({ label, icon, dialog, run, off, line, action }) => ({
               label,
@@ -116,7 +138,8 @@ export function Overlays({ app }: { app: AppState }) {
           folder={
             app.inRoot
               ? ""
-              : (folders.path ?? (selectedId ? parentPath(selectedId) : ""))
+              : (folders.path ??
+                parentPath(selectedId ?? app.repair.file ?? ""))
           }
           variables={variables}
           onCreate={create}
@@ -151,6 +174,43 @@ export function Overlays({ app }: { app: AppState }) {
             onClose={close}
           />
         )}
+      {!inEditor &&
+        app.repair.current &&
+        (dialog === "delete" ||
+          dialog === "discard" ||
+          dialog === "conflict") && (
+          <RepairDialogs
+            key={`file ${dialog}`}
+            dialog={dialog}
+            repair={app.repair}
+            onError={(error) =>
+              setNotice({ text: message(error), error: true })
+            }
+            onClose={close}
+          />
+        )}
+      {dialog === "new-collection" && (
+        <NewCollection
+          name={app.newName}
+          folder={
+            dir
+              ? app
+                  .fromHome(dir.replace(/[/\\][^/\\]+$/, ""))
+                  .replace(/^~/, "@")
+              : "@/"
+          }
+          onCreate={app.createCollection}
+          onClose={close}
+        />
+      )}
+      {dialog === "make-collection" && (
+        <MakeCollection
+          found={app.foundFolder!}
+          fromHome={app.fromHome}
+          onMake={app.makeCollection}
+          onClose={close}
+        />
+      )}
       {current && dialog === "code" && (
         <CodeGenerator
           dir={dir}

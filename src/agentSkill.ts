@@ -4,12 +4,14 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readlink,
+  realpath,
   rename,
   rm,
   symlink,
   writeFile,
 } from "node:fs/promises"
-import { dirname, join, resolve } from "node:path"
+import { dirname, join, resolve, sep } from "node:path"
 import skill from "../.agents/skills/noodle-use/SKILL.md" with { type: "text" }
 import schema from "../.agents/skills/noodle-use/schema.md" with { type: "text" }
 // @ts-expect-error Bun embeds this declaration as text, not a TypeScript module.
@@ -106,14 +108,23 @@ async function hasManagedMarker(path: string): Promise<boolean> {
       NOODLE_SKILL_MARKER_CONTENT
     )
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+    // Also a link to nothing, to itself, or to a file.
+    if (
+      ["ENOENT", "ELOOP", "ENOTDIR"].includes(
+        (error as NodeJS.ErrnoException).code ?? "",
+      )
+    )
+      return false
     throw new Error(`Failed to read skill marker for ${path}`, {
       cause: error,
     })
   }
 }
 
-async function isUnmanagedPath(targetPath: string): Promise<boolean> {
+async function isUnmanagedPath(
+  targetPath: string,
+  canonicalPath: string,
+): Promise<boolean> {
   let info
   try {
     info = await lstat(targetPath)
@@ -124,8 +135,15 @@ async function isUnmanagedPath(targetPath: string): Promise<boolean> {
     })
   }
 
-  if (info.isSymbolicLink()) return false
-  return !(info.isDirectory() && (await hasManagedMarker(targetPath)))
+  if (info.isSymbolicLink()) {
+    // Without following it, because the managed copy may be gone or broken.
+    const linkedPath = resolve(dirname(targetPath), await readlink(targetPath))
+    if (linkedPath === resolve(canonicalPath)) return false
+    // One from a home folder that was renamed or moved to another computer.
+    const inHome = join(sep, ".agents", "skills", "noodle-use")
+    if (linkedPath.endsWith(inHome) && !(await exists(linkedPath))) return false
+  } else if (!info.isDirectory()) return true
+  return !(await hasManagedMarker(targetPath))
 }
 
 function unmanagedPathsError(paths: string[]): Error {
@@ -134,8 +152,12 @@ function unmanagedPathsError(paths: string[]): Error {
   )
 }
 
-async function assertReplaceablePath(targetPath: string, force = false) {
-  if (!force && (await isUnmanagedPath(targetPath))) {
+async function assertReplaceablePath(
+  targetPath: string,
+  canonicalPath: string,
+  force = false,
+) {
+  if (!force && (await isUnmanagedPath(targetPath, canonicalPath))) {
     throw unmanagedPathsError([targetPath])
   }
 }
@@ -154,6 +176,7 @@ export async function isNoodleSkillInstalled(home?: string): Promise<boolean> {
 async function replacePath(
   stagedPath: string,
   targetPath: string,
+  canonicalPath: string,
   force = false,
 ): Promise<SkillReplacement> {
   const parent = dirname(targetPath)
@@ -166,12 +189,12 @@ async function replacePath(
     inode: stagedInfo.ino,
   })
   if (await exists(targetPath)) {
-    await assertReplaceablePath(targetPath, force)
+    await assertReplaceablePath(targetPath, canonicalPath, force)
     backupPath = await mkdtemp(join(parent, ".noodle-use-backup-"))
     await rm(backupPath, { recursive: true, force: true })
     await rename(targetPath, backupPath)
     try {
-      await assertReplaceablePath(backupPath, force)
+      await assertReplaceablePath(backupPath, canonicalPath, force)
     } catch (error) {
       try {
         await rename(backupPath, targetPath)
@@ -282,7 +305,7 @@ async function writeCanonicalSkill(path: string, force = false) {
       join(stagedPath, NOODLE_SKILL_MARKER),
       NOODLE_SKILL_MARKER_CONTENT,
     )
-    return await replacePath(stagedPath, path, force)
+    return await replacePath(stagedPath, path, path, force)
   })
 }
 
@@ -301,7 +324,7 @@ async function linkSkill(
       stagedPath,
       process.platform === "win32" ? "junction" : "dir",
     )
-    return await replacePath(stagedPath, targetPath, force)
+    return await replacePath(stagedPath, targetPath, canonicalPath, force)
   })
 }
 
@@ -324,6 +347,16 @@ async function detectedToolLinks(home: string): Promise<string[]> {
   return links
 }
 
+/** Whether both are the same folder, such as when one is a link to the other. */
+async function isSameFolder(a: string, b: string): Promise<boolean> {
+  try {
+    return (await realpath(a)) === (await realpath(b))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+    throw new Error(`Failed to inspect path ${a}`, { cause: error })
+  }
+}
+
 export async function installNoodleSkill(
   home?: string,
   force = false,
@@ -331,13 +364,13 @@ export async function installNoodleSkill(
   const root = userHome(home)
   const { canonical } = getNoodleSkillPaths(root)
   const action = (await isNoodleSkillInstalled(root)) ? "updated" : "installed"
-  const linked = await detectedToolLinks(root)
-  const targetPaths = [canonical, ...linked]
+  const targets = await detectedToolLinks(root)
+  const linked: string[] = []
 
   if (!force) {
     const unmanaged: string[] = []
-    for (const target of targetPaths) {
-      if (await isUnmanagedPath(target)) unmanaged.push(target)
+    for (const target of [canonical, ...targets]) {
+      if (await isUnmanagedPath(target, canonical)) unmanaged.push(target)
     }
     if (unmanaged.length) throw unmanagedPathsError(unmanaged)
   }
@@ -345,8 +378,11 @@ export async function installNoodleSkill(
   const replacements: SkillReplacement[] = []
   try {
     replacements.push(await writeCanonicalSkill(canonical, force))
-    for (const target of linked) {
+    for (const target of targets) {
+      // The skill is already there, and a link would replace it with itself.
+      if (await isSameFolder(dirname(target), dirname(canonical))) continue
       replacements.push(await linkSkill(target, canonical, force))
+      linked.push(target)
     }
   } catch (error) {
     if (error instanceof SkillReplacementError) {

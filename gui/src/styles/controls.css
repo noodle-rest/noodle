@@ -49,7 +49,7 @@
   overflow-y: auto;
 }
 .field.lines > .var-input .cm-scroller {
-  line-height: 20px;
+  line-height: 2rem;
 }
 /* Like a password field; the name of a variable is no secret, and hiding it hides mistakes. */
 .hidden-text {
@@ -72,6 +72,29 @@
 .field:is(:disabled, :has(:disabled)) {
   opacity: 0.45;
   border-color: var(--line-input);
+}
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  overflow: hidden;
+  border: 1px solid var(--line-input);
+  border-radius: 6px;
+}
+.stepper button {
+  width: 32px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 0;
+  color: var(--muted);
+}
+.stepper [aria-disabled="true"] {
+  opacity: 0.45;
+}
+.stepper output {
+  width: 5.6rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 .field.number {
   width: 104px;
@@ -148,7 +171,7 @@ dialog .field.pick {
   padding-left: 7px;
   background: var(--selected);
   border-radius: 4px;
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 .tag button {
   width: 20px;
@@ -294,9 +317,8 @@ dialog .field.pick {
   display: none;
 }
 /* Hidden in the settings, except where the keys are what it is about. */
-.no-shortcuts kbd:not(.shortcuts dd *, .btn.key *, .fixed-key *, .tooltip *),
-.no-shortcuts .palette-footer:has(> span:last-child:empty),
-.no-shortcuts .palette-footer > span:has(kbd) {
+.no-shortcuts
+  kbd:not(.shortcuts dd *, .btn.key *, .fixed-key *, .tooltip *, .palette *) {
   display: none;
 }
 .btn.risk.risk {
@@ -323,7 +345,7 @@ dialog .field.pick {
   padding: 0;
   color: inherit;
   font: inherit;
-  line-height: 20px;
+  line-height: 2rem;
 }
 .setting {
   display: flex;
@@ -344,8 +366,8 @@ dialog .field.pick {
 :is(.setting, .group) small {
   display: block;
   color: var(--muted);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 1.3rem;
+  line-height: 1.8rem;
 }
 .setting .warn {
   color: var(--warning);

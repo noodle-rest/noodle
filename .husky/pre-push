@@ -1,4 +1,8 @@
 #!/usr/bin/env sh
 
+# In a worktree, Git tells a hook where the repository is. The Git commands of the
+# tests would then change this one instead of their own.
+unset $(git rev-parse --local-env-vars)
+
 bun run typecheck
 bun run test

@@ -1,4 +1,5 @@
-import type { TreeItem } from "../backend/noodle"
+import type { ScriptPhase } from "../../../src/preRequestScript"
+import type { Collection, TreeItem } from "../backend/noodle"
 
 type RequestItem = Extract<TreeItem, { type: "request" }>
 
@@ -12,6 +13,19 @@ export function folderPaths(items: TreeItem[]): string[] {
   return items.flatMap((item) =>
     item.type === "folder" ? [item.path, ...folderPaths(item.children)] : [],
   )
+}
+
+/** The name of a folder, unless it is gone. */
+export function folderNameAt(
+  items: TreeItem[],
+  path: string,
+): string | undefined {
+  for (const item of items) {
+    if (item.type !== "folder") continue
+    if (item.path === path) return item.name
+    if (path.startsWith(`${item.path}/`))
+      return folderNameAt(item.children, path)
+  }
 }
 
 export const parentPath = (id: string) =>
@@ -31,6 +45,19 @@ export function inheritedAuth<T>(auths: Record<string, T>, id: string) {
   )
   return path === undefined ? undefined : { path, ...auths[path]! }
 }
+
+/** Whose scripts run before that of a request, in order; the path of the collection is "". */
+export const scriptsBefore = (
+  scripts: Collection["scripts"],
+  id: string,
+  phase: ScriptPhase,
+) =>
+  ["", ...ancestors(id)]
+    .filter(
+      (path) =>
+        Object.hasOwn(scripts, path) && scripts[path]!.phases.includes(phase),
+    )
+    .map((path) => ({ path, name: scripts[path]!.name }))
 
 /** Its ID, or the path of a folder with a "/" at the end. */
 export const placeOf = (item: TreeItem) =>

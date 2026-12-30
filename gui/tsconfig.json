@@ -14,6 +14,7 @@
     "src",
     "e2e",
     "playwright.config.ts",
-    "../src/converters/postman/types.d.ts"
+    "../src/converters/postman/types.d.ts",
+    "../src/types/assets.d.ts"
   ]
 }

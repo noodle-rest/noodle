@@ -10,6 +10,20 @@ import { saveFolder, saveRequest, saveSettings } from "./save"
 
 export const AUTH_INHERITANCE_VERSION = 2
 
+// The text of a request from version 1, where missing auth means none, for version 2.
+// Null when it cannot be added to the end.
+export function withExplicitAuth(id: string, raw: string): string | null {
+  const parsed = yaml.load(raw)
+  if (parsed && typeof parsed === "object" && Object.hasOwn(parsed, "auth"))
+    return raw
+  const newline = raw.includes("\r\n") ? "\r\n" : "\n"
+  const separator = raw && !raw.endsWith("\n") ? newline : ""
+  const next = `${raw}${separator}auth:${newline}  type: none${newline}`
+  return valid(() => lang.parseRequest(id, next).auth?.type === "none")
+    ? next
+    : null
+}
+
 // Version 1 collections treated missing request auth as none and skipped
 // folder auth none. Rewrite them once so every request keeps its auth.
 // Returns false when it did not migrate, so callers that parsed items before
@@ -67,24 +81,14 @@ export async function migrateAuthInheritance(
       if (!inherited || request.auth?.type !== "inherit") continue
       const path = join(dir, `${request.id}.yml`)
       const raw = await readFile(path, "utf8")
-      const parsed = yaml.load(raw)
-      if (
-        parsed &&
-        typeof parsed === "object" &&
-        Object.hasOwn(parsed, "auth")
-      ) {
+      const next = withExplicitAuth(request.id, raw)
+      if (next === raw) {
         // Another load may have migrated this file since it was parsed.
         request.auth = lang.parseRequest(request.id, raw).auth
         continue
       }
       request.auth = { type: "none" }
-      const newline = raw.includes("\r\n") ? "\r\n" : "\n"
-      const separator = raw && !raw.endsWith("\n") ? newline : ""
-      const next = `${raw}${separator}auth:${newline}  type: none${newline}`
-      if (
-        valid(() => lang.parseRequest(request.id, next).auth?.type === "none")
-      )
-        await writeFile(path, next, "utf8")
+      if (next !== null) await writeFile(path, next, "utf8")
       else await saveRequest(dir, request)
     }
   }

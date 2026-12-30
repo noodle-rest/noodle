@@ -1,5 +1,6 @@
 import { folderTab } from "../folders/FolderPane"
 import { footerHints, keyPress, type Hint } from "../keyboard/footer"
+import { SETTINGS_FILE } from "../repair/files"
 import type { AppActions } from "./actions"
 import type { AppState } from "./useAppState"
 
@@ -28,7 +29,9 @@ export function StatusBar({
   actions: AppActions
 }) {
   const {
+    dir,
     collection,
+    repair,
     inEditor,
     inSettings,
     inCollection,
@@ -55,17 +58,27 @@ export function StatusBar({
     environments: inEditor,
     settings: inCollection ? preferences.tab : undefined,
     runner: app.inRunner
-      ? { tab: app.runner.tab, hasRun: !!app.runner.run, open: app.inResult }
+      ? {
+          tab: app.runner.tab,
+          hasRun: !!app.runner.run,
+          open: app.inResult,
+          failed: !!app.failures.length,
+        }
       : undefined,
     dirty,
     pane: activePane,
     focus: focused,
     request: !!current,
     folder: !!folder,
+    repair: repair.current && { canDelete: repair.file !== SETTINGS_FILE },
+    start: !dir,
     full: !!full,
     collection: !!collection,
     requestTab: folder ? folderTab(folders) : requestTab,
-    view: app.yaml.isOpen || app.docs.isOpen,
+    view: app.yaml.isOpen || app.docs.isOpen || app.changes.isOpen,
+    changes: app.changes.isOpen,
+    canCheck: inBody && !!app.responseActions.check,
+    picked: app.responseTab === "Timeline" ? app.picked.length : undefined,
     bodyType: current?.draft.bodyType,
     responseText: !!bodyText,
     file:
@@ -76,8 +89,19 @@ export function StatusBar({
     otherFormat:
       inBody && app.responseActions.run.switchFormat ? view.format : undefined,
     list: view.list || view.visual,
+    atValue: app.atValue,
+    missing: app.missing,
+    script: { file: !!app.script.file, order: !!app.script.before.length },
+    activity: app.hasActivity,
     otherTab: !!tab,
-    overlay: !!(picker || dialog || menuAt || inSettings),
+    overlay: !!(
+      picker ||
+      dialog ||
+      menuAt ||
+      inSettings ||
+      app.defining ||
+      app.checkMenu
+    ),
     jumping,
   })
   const footerHint = ({ action, key, word, main, note }: Hint) => {

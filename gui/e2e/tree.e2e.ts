@@ -1,4 +1,5 @@
-import { join } from "node:path"
+import { execFileSync } from "node:child_process"
+import { dirname, join } from "node:path"
 import { rm, stat } from "node:fs/promises"
 import { expect, test, type App } from "./app"
 
@@ -397,4 +398,72 @@ test("creates in the root and opens all folders from the empty space", async ({
   await page.keyboard.type("expand all")
   await page.keyboard.press("Enter")
   await expect(app.row("Get admin")).toBeVisible()
+})
+
+test("shows the last status of each request, when the settings ask for it", async ({
+  app,
+}) => {
+  await app.open("Ping")
+  await app.button("Send").click()
+  await expect(app.response()).toContainText("200 OK")
+  await expect(app.row("Ping").getByLabel(/^Last status/)).toHaveCount(0)
+  await app.configure("gui_last_status: true")
+  await expect(app.row("Ping").getByLabel("Last status 200")).toBeVisible()
+  await app.row("users").click()
+  await expect(app.row("List users")).toBeVisible()
+  await expect(app.row("List users").getByLabel(/last/i)).toHaveCount(0)
+  await app.open("Ping")
+  await app.fillUrl("http://127.0.0.1:1")
+  await app.button("Send").click()
+  await expect(app.row("Ping").getByLabel("The last send failed")).toHaveText(
+    "ERR",
+  )
+})
+
+test("shows what changed since the last commit, when the settings ask for it", async ({
+  app,
+  page,
+}) => {
+  // The repository starts above the collection.
+  await app.write("constructor.yml", request("Constructor"))
+  const git = (...args: string[]) =>
+    execFileSync("git", [
+      ...["-C", dirname(app.dir), "-c", "user.name=Test"],
+      ...["-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"],
+      ...["-c", "core.hooksPath=/dev/null", ...args],
+    ])
+  git("init", "-q")
+  git("add", ".")
+  git("commit", "-qm", "first")
+  await app.write("added.yml", request("Added"))
+  await app.configure("gui_git_changes: true")
+  await expect(
+    app.row("Added").getByLabel("Not in the last commit"),
+  ).toHaveText("A")
+  const changed = app.row("Ping").getByLabel("Changed since the last commit")
+  await expect(changed).toHaveCount(0)
+  // Its file name is also a part of every object.
+  await expect(
+    app.row("Constructor").getByLabel("Changed since the last commit"),
+  ).toHaveCount(0)
+
+  await app.open("Ping")
+  await app.fillUrl("$base_url/pong")
+  await page.keyboard.press("Meta+s")
+  await changed.click()
+  const view = app.request()
+  await expect(view).toContainText("Changes since the last commit")
+  await expect(view.locator(".minus")).toContainText("$base_url/ping")
+  await expect(view.locator(".plus").first()).toContainText("$base_url/pong")
+  await page.keyboard.press("Escape")
+  await expect(view).not.toContainText("Changes since the last commit")
+
+  await page.keyboard.press("Meta+p")
+  await page.keyboard.type("show changes")
+  await page.keyboard.press("Enter")
+  await expect(view).toContainText("Changes since the last commit")
+  // A commit in a terminal, which the window sees when it gets the focus.
+  git("commit", "-qam", "second")
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+  await expect(changed).toHaveCount(0)
 })

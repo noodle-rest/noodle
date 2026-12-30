@@ -3,14 +3,24 @@ import { flushSync } from "react-dom"
 import {
   call,
   onQuitRequest,
+  pickFile,
   quit,
+  saveActivity,
+  saveEntry,
   saveResponse,
+  saveValue,
+  type FoundFolder,
   type Settings,
   type TabPrefs,
 } from "../backend/noodle"
+import { FONT_SIZE } from "../../../src/fontSize"
+import { relativeTime } from "../../../src/format"
+import { activityParams } from "../folders/Activity"
+import type { Origin, Place } from "../response/Results"
 import { useCopied } from "../components/useCopied"
 import { searchEditor } from "../editor/CodeEditor"
-import type { DocumentationView } from "../editor/paneMenu"
+import type { ChangesView, DocumentationView } from "../editor/paneMenu"
+import type { DefineVariable } from "../editor/variableValues"
 import type { YamlView } from "../editor/YamlEditor"
 import { folderYaml } from "../folders/useFolders"
 import { colorOf } from "../environments/colors"
@@ -19,22 +29,57 @@ import type { FocusKind } from "../keyboard/footer"
 import type { FolderFieldKind } from "../../../src/ui/editMode"
 import { appKeys, keyLabel, type ActionName } from "../keyboard/keys"
 import { enterPane, type Pane } from "../keyboard/navigation"
+import type {
+  Auth,
+  Request,
+  ResponseAssertion,
+  ScriptFields,
+  TimelineEntry,
+} from "../../../src/schema"
+import { isExternalScriptSource } from "../../../src/lang/scriptSource"
+import {
+  SCRIPT_TABS,
+  scriptPhase,
+  scriptText,
+  type ScriptField,
+} from "../../../src/scriptAuthoring"
 import { getVisibleRequestTabs } from "../../../src/ui/requestTabContent"
 import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
-import { allRequests, type Target } from "../requests/tree"
+import {
+  allRequests,
+  folderNameAt,
+  inheritedAuth,
+  scriptsBefore,
+  type Target,
+} from "../requests/tree"
+import { useMarks } from "../requests/useMarks"
+import { useToken } from "../requests/useToken"
 import {
   REQUEST_TAB_KINDS,
   REQUEST_TABS,
   type RequestTab,
 } from "../requests/RequestPane"
 import { bodyView, isRich } from "../response/bodyView"
+import { freeName, jsonPathOf, type CheckedValue } from "../response/checkValue"
 import { formatBody } from "../response/formatBody"
 import type { ResponseActions } from "../response/BodyActions"
 import { RESPONSE_TABS, type ResponseTab } from "../response/ResponsePane"
 import { tabText } from "../response/tabText"
 import { useJsonPath } from "../response/useJsonPath"
+import {
+  valueFile,
+  type AtValue,
+  type ValueActions,
+} from "../response/valueActions"
+import type { CollectionTab } from "../settings/pages"
 import { applyTheme, systemLight } from "../theme"
-import { isDirty, message, requestYaml, useWorkspace } from "./useWorkspace"
+import {
+  isDirty,
+  message,
+  requestYaml,
+  useWorkspace,
+  type Notice,
+} from "./useWorkspace"
 
 export type DialogKind =
   | "new-request"
@@ -54,6 +99,8 @@ export type DialogKind =
   | "leave-yaml"
   | "import"
   | "export"
+  | "new-collection"
+  | "make-collection"
 
 export type Picker =
   | "commands"
@@ -62,6 +109,20 @@ export type Picker =
   | "environments"
   | "themes"
   | "modes"
+  | "failures"
+
+/**
+ * Copies a text that noodle still has to send. The engine only lets a key press or
+ * click copy, so it gets the promise at once, not the text later.
+ */
+async function copyLater(text: Promise<string>) {
+  const type = "text/plain"
+  const blob = text.then((value) => new Blob([value], { type }))
+  await Promise.all([
+    text,
+    navigator.clipboard.write([new ClipboardItem({ [type]: blob })]),
+  ])
+}
 
 /** A share of the window, within reason. */
 export const defaultSidebar = () =>
@@ -91,6 +152,9 @@ export function useAppState(initial: Settings) {
     current,
     folder,
     folders,
+    opened,
+    keyOf,
+    repair,
     openTabs,
     openTab,
     selectedId,
@@ -101,7 +165,10 @@ export function useAppState(initial: Settings) {
     setNotice,
   } = workspace
   const { theme, theme_mode, layout, keybinds, keybindError } = settings
+  const collectionName =
+    settings.collections.find(({ path }) => path === dir)?.name ?? dir
   const keys = appKeys(keybinds)
+  /** The shortcut of an action as text. The palette always shows it. */
   const labelOf = (name: ActionName) => keys[name][0] && keyLabel(keys[name][0])
   /** The shortcut of an action as text, unless it has none or the settings hide them. */
   const keyFor = (name: ActionName) =>
@@ -116,6 +183,26 @@ export function useAppState(initial: Settings) {
     (keybindError && keybindError !== dismissed
       ? { text: keybindError, error: true }
       : undefined)
+  const [lastNotice, setLastNotice] = useState<Notice & { at: number }>()
+  useEffect(() => {
+    if (notice && !notice.stays) setLastNotice({ ...notice, at: Date.now() })
+  }, [notice])
+  useEffect(() => {
+    if (keybindError)
+      setLastNotice({ text: keybindError, error: true, at: Date.now() })
+  }, [keybindError])
+  /** Shows it again, for who missed it. Without one, there is no command for it. */
+  const showLastNotice =
+    lastNotice &&
+    (() => {
+      const { at, text, error } = lastNotice
+      const ago = relativeTime(at)
+      setNotice({
+        text: `${ago === "now" ? "Just now" : `${ago} ago`}: ${text}`,
+        error,
+        stays: true,
+      })
+    })
   const [picker, setPicker] = useState<Picker | null>(null)
   /** `inRoot` is the menu of the whole list, not of what is open. */
   const [menuAt, setMenuAt] = useState<{
@@ -126,7 +213,9 @@ export function useAppState(initial: Settings) {
   /** Whether the dialog creates in the root, and not beside what is open. */
   const [inRoot, setInRoot] = useState(false)
   const [sidebar, setSidebar] = useState(defaultSidebar)
-  const [sidebarHidden, setSidebarHidden] = useState(false)
+  const [isHidden, setSidebarHidden] = useState(false)
+  // Without a collection, there is nothing to list.
+  const sidebarHidden = isHidden || !dir
   const [pane, setPane] = useState<Pane>("sidebar")
   /** The pane that hides the other one, until another request opens. */
   const [full, setFull] = useState<Pane | null>(null)
@@ -190,6 +279,11 @@ export function useAppState(initial: Settings) {
         ),
       ),
     )
+    setRecentKeys((all) =>
+      all.map((key) =>
+        key.startsWith(inDir) ? inDir + follow(key.slice(inDir.length)) : key,
+      ),
+    )
     const row = document.querySelector<HTMLElement>(
       `[data-place="${CSS.escape(follow(from))}"]`,
     )
@@ -199,7 +293,25 @@ export function useAppState(initial: Settings) {
     if (focused === document.body || focused?.closest('[data-pane="sidebar"]'))
       row?.focus()
   }
+  /** The requests that were open, in every collection, the last one first. */
+  const [recentKeys, setRecentKeys] = useState<string[]>([])
+  const isSending = !!current?.sending
+  useEffect(() => {
+    if (!selectedId) return
+    // Not each one that the arrows go past, unless it is sent.
+    const timer = setTimeout(
+      () => setRecentKeys((all) => [key, ...all.filter((it) => it !== key)]),
+      isSending ? 0 : 1000,
+    )
+    return () => clearTimeout(timer)
+  }, [key, selectedId, isSending])
+  const recent = recentKeys
+    .filter((key) => key.startsWith(`${dir}\n`))
+    .map((key) => key.slice(dir.length + 1))
+  /** The request whose changes since the last commit are in the place of its tabs. */
+  const [changesOf, setChangesOf] = useState<string>()
   const openRequestTab = (tab: RequestTab) => {
+    setChangesOf(undefined)
     reveal(tab)
     openTab(selectedId!, { requestTab: REQUEST_TAB_KINDS[tab] })
   }
@@ -223,6 +335,8 @@ export function useAppState(initial: Settings) {
 
   /** The entry of the Timeline in the window. */
   const [entry, setEntry] = useState<string | null>(null)
+  /** Those of it to compare. */
+  const [picked, setPicked] = useState<string[]>([])
   /** Opens a request from the activity of its folder, or one of its sends. */
   const openActivity = (id: string, entry?: string) => {
     if (entry) openTab(id, { responseTab: "timeline" })
@@ -278,7 +392,7 @@ export function useAppState(initial: Settings) {
   }, [dialog, losesChanges])
 
   const activePane =
-    current || folder || environments.current || inCollection
+    current || folder || repair.current || environments.current || inCollection
       ? pane
       : inRunner
         ? // Without an open result, there is no pane beside the list.
@@ -356,15 +470,7 @@ export function useAppState(initial: Settings) {
     else {
       if (!file) return
       if (file.copyError) throw new Error(file.copyError)
-      const text = call("responseBytes", { dir, id: selectedId! })
-      // The engine only lets a key press or click copy, so it gets the promise
-      // at once, not the text later.
-      const type = "text/plain"
-      const blob = text.then((base64) => new Blob([base64], { type }))
-      await Promise.all([
-        text,
-        navigator.clipboard.write([new ClipboardItem({ [type]: blob })]),
-      ])
+      await copyLater(call("responseBytes", { dir, id: selectedId! }))
     }
     setLastCopy({ of: copySource, tab: "Body", what: "response_copy_body" })
   }
@@ -414,9 +520,71 @@ export function useAppState(initial: Settings) {
     !view.format || view.visual || query?.text !== undefined
       ? undefined
       : () => setRaw((all) => ({ ...all, [key]: view.format === "raw" }))
+  /** The value at the cursor of the body, for its checks. */
+  const checked = useRef<CheckedValue>(undefined)
+  const [canCheck, setCanCheck] = useState(false)
+  // The same function always, because a new one would set up the editor again.
+  const [tellValue] = useState(() => (value?: CheckedValue) => {
+    checked.current = value
+    setCanCheck(!!value)
+  })
+  const [checkMenu, setCheckMenu] = useState<{
+    at: DOMRect
+    value: CheckedValue
+  }>()
+  /** Adds a row to a tab of the request, unless it is there, and selects it. */
+  const showRow = (
+    tab: "Assert" | "Capture",
+    at: number,
+    change?: Partial<Request>,
+  ) => {
+    flushSync(() => {
+      if (current!.inYaml)
+        workspace.updateOpen(requestYaml.show(current!, false))
+      if (change) workspace.edit(change)
+      openRequestTab(tab)
+      setFull(null)
+    })
+    document
+      .querySelectorAll<HTMLElement>('[data-pane="request"] .kv')
+      [at]?.focus()
+  }
+  const addCheck = (check: ResponseAssertion) => {
+    const { assertions = [] } = current!.draft
+    const same = assertions.findIndex(
+      (it) =>
+        it.expression === check.expression &&
+        it.operator === check.operator &&
+        it.value === check.value &&
+        it.enabled !== false,
+    )
+    if (same >= 0) return showRow("Assert", same)
+    showRow("Assert", assertions.length, {
+      assertions: [...assertions, check],
+    })
+  }
+  const addCapture = ({ expression, name }: CheckedValue) => {
+    const { captures = {} } = current!.draft
+    showRow("Capture", Object.keys(captures).length, {
+      captures: {
+        ...captures,
+        [freeName(name, captures)]: { value: expression, enabled: true },
+      },
+    })
+  }
+  /** The filter is only in the source, and opens with the next render of that. */
+  const latestQuery = useRef(query)
+  latestQuery.current = query
+  const filterBy = ({ expression }: CheckedValue) => {
+    if (view.visual) switchView()
+    latestQuery.current?.setPath(jsonPathOf(expression))
+  }
   const responseActions: ResponseActions = {
     view,
     query,
+    check: canCheck
+      ? (at) => checked.current && setCheckMenu({ at, value: checked.current })
+      : undefined,
     tab,
     saved: savedFile,
     copied,
@@ -431,6 +599,65 @@ export function useAppState(initial: Settings) {
     },
     withKey,
   }
+  const saySaved = (saving: Promise<string | null>) =>
+    report(saving.then((path) => path && setNotice({ text: `Saved ${path}` })))
+  const exportEntry = (entry: TimelineEntry) =>
+    saySaved(saveEntry(dir, selectedId!, entry))
+  /** Whether the open Activity tab has something to export. */
+  const [hasActivity, setHasActivity] = useState(false)
+  const exportActivity = () =>
+    saySaved(
+      saveActivity(
+        activityParams(dir, folder!.folder.path, environment, collection!.tree),
+      ),
+    )
+  /** Whether the cursor of a body or its selected row has a long value. */
+  const [atValue, setAtValue] = useState<AtValue>()
+  const requestName = current?.request.name ?? "response"
+  const valueSteps = {
+    copy: async ({ value }) => {
+      await navigator.clipboard.writeText(value)
+      return true
+    },
+    save: async (value) => {
+      const path = await saveValue(value.value, valueFile(value, requestName))
+      if (path) setNotice({ text: `Saved ${path}` })
+      return !!path
+    },
+  } satisfies Partial<ValueActions>
+  const latestSteps = useRef({ valueSteps, withKey, report })
+  latestSteps.current = { valueSteps, withKey, report }
+  /** The same object always, because a new one would close the values of an editor. */
+  const [valueActions] = useState<ValueActions>(() => {
+    const step =
+      (what: "copy" | "save"): ValueActions["copy"] =>
+      async (value) => {
+        const { valueSteps, report } = latestSteps.current
+        const done = valueSteps[what](value)
+        report(done)
+        return done.catch(() => false)
+      }
+    return {
+      copy: step("copy"),
+      save: step("save"),
+      atValue: setAtValue,
+      withKey: (...label) => latestSteps.current.withKey(...label),
+    }
+  })
+  const setFontSize = (size: number) => {
+    const { min, max } = FONT_SIZE
+    const gui_font_size = Math.min(max, Math.max(min, size))
+    if (gui_font_size !== settings.gui_font_size) configure({ gui_font_size })
+  }
+  /** The variable without a value that gets one, and where it is on the screen. */
+  const [defining, setDefining] = useState<{ name: string; at: DOMRect }>()
+  /** The one at the cursor. */
+  const [missing, setMissing] = useState<string>()
+  // The same object always, because a new one would set up every editor again.
+  const [defineMissing] = useState<DefineVariable>(() => ({
+    open: (name, at) => setDefining({ name, at }),
+    atCursor: setMissing,
+  }))
   const toggleSidebar = () => {
     setSidebarHidden(!sidebarHidden)
     if (pane === "sidebar") setPane("url")
@@ -464,12 +691,18 @@ export function useAppState(initial: Settings) {
     }
   }
   const openItem = folder ?? current
+  const inChanges =
+    settings.gui_git_changes && !!current && !folder && changesOf === key
   const toggleYaml = () => {
+    if (inChanges) {
+      flushSync(() => setChangesOf(undefined))
+      if (openItem?.inYaml) return void enterPane("request")
+    }
     if (openItem?.yaml?.problem) setDialog("leave-yaml")
     else if (openItem) showYaml(!openItem.inYaml)
   }
   const yaml: YamlView = {
-    isOpen: !!openItem?.inYaml,
+    isOpen: !!openItem?.inYaml && !inChanges,
     file: folder ? `${folder.folder.path}/folder.yml` : `${selectedId}.yml`,
     text: !openItem?.inYaml
       ? ""
@@ -482,7 +715,7 @@ export function useAppState(initial: Settings) {
         ? folders.updateOpen(folderYaml.type(folder, text))
         : workspace.updateOpen(requestYaml.type(current!, text)),
     toggle: toggleYaml,
-    label: openItem?.inYaml ? "Close YAML" : "Edit YAML",
+    label: openItem?.inYaml && !inChanges ? "Close YAML" : "Edit YAML",
     shortcut: labelOf("request_edit_yaml"),
   }
 
@@ -491,11 +724,18 @@ export function useAppState(initial: Settings) {
   /** The tab that the documentation took the place of. */
   const beforeDocs = useRef<Record<string, RequestTab | FolderFieldKind>>({})
   const docs: DocumentationView = {
-    isOpen: inDocs && !yaml.isOpen,
+    isOpen: inDocs && !yaml.isOpen && !inChanges,
     filled: !!openItem?.draft.description?.trim(),
-    label: inDocs && !yaml.isOpen ? "Close documentation" : "Documentation",
+    label:
+      inDocs && !yaml.isOpen && !inChanges
+        ? "Close documentation"
+        : "Documentation",
     toggle: () => {
       if (!openItem || yaml.isOpen) return
+      if (inChanges) {
+        flushSync(() => setChangesOf(undefined))
+        if (inDocs || openItem.inYaml) return void enterPane("request")
+      }
       const at = folder ? `${dir}\n${folder.folder.path}/` : key
       const { tab } = folders
       flushSync(() => {
@@ -547,6 +787,33 @@ export function useAppState(initial: Settings) {
     setNextCollection(next)
     setDialog("switch")
   }
+  /** The name for the new collection, and the folder that can become one. */
+  const [newName, setNewName] = useState("")
+  const [foundFolder, setFoundFolder] = useState<FoundFolder>()
+  const newCollection = (name = "") => {
+    setNewName(name)
+    setDialog("new-collection")
+  }
+  /** Opens a collection that noodle added to the list. */
+  const openListed = async (path: string) =>
+    switchCollection(await workspace.listed(path))
+  const createCollection = async (name: string, folder: string) =>
+    openListed((await call("createCollection", { name, folder })).path)
+  const makeCollection = async (path: string) =>
+    openListed((await call("initCollection", { path })).path)
+  /** Opens the collection in a folder, or asks whether to make one of it. */
+  const openFolder = (path: string) =>
+    report(
+      call("openFolder", { path }).then(async ({ path, preview }) => {
+        if (!preview) return openListed(path)
+        setFoundFolder({ path, preview })
+        setDialog("make-collection")
+      }),
+    )
+  const chooseFolder = () =>
+    report(
+      pickFile(undefined, "folder").then((path) => path && openFolder(path)),
+    )
   const closeEditor = () =>
     leave(() => {
       flushSync(environments.close)
@@ -578,15 +845,35 @@ export function useAppState(initial: Settings) {
     flushSync(workspace.goBack)
     void (enterPane("sidebar") || enterPane("url") || enterPane("request"))
   }
-  /** What has unsaved changes that a run would miss, because it reads the files. */
-  const runBlockers = [
+  /** Opens a file that noodle cannot read, for its text. */
+  const fixFile = (file: string) => {
+    flushSync(() => workspace.selectFile(file))
+    enterPane("request")
+  }
+  /** What a run cannot read, or would miss because it is not saved. */
+  const runBlockers: { name: string; broken?: boolean; open: () => void }[] = [
+    ...(collection?.problems ?? []).map(({ file }) => ({
+      name: file,
+      broken: true,
+      open: () => fixFile(file),
+    })),
     ...unsaved
-      .filter(({ key }) => key.replace(/^folder /, "").startsWith(`${dir}\n`))
+      .filter(({ key }) =>
+        key.replace(/^(folder|file) /, "").startsWith(`${dir}\n`),
+      )
+      // Already there as a file with a problem.
+      .filter(
+        ({ key }) =>
+          !collection?.problems.some(
+            ({ file }) => key === `file ${dir}\n${file}`,
+          ),
+      )
       .map(({ key, name }) => ({
         name,
         open: () => {
           const path = key.slice(key.indexOf("\n") + 1)
-          if (key.startsWith("folder ")) workspace.selectFolder(path)
+          if (key.startsWith("file ")) fixFile(path)
+          else if (key.startsWith("folder ")) workspace.selectFolder(path)
           else workspace.select(path)
         },
       })),
@@ -623,7 +910,7 @@ export function useAppState(initial: Settings) {
     })
   /** The auth of a folder, or with "" that of the collection. */
   const openAuth = async (path: string) => {
-    let read: Promise<unknown> | undefined
+    let read: void | Promise<unknown> = undefined
     flushSync(() => {
       if (path) return void (read = workspace.selectFolder(path, "auth"))
       selectCollection()
@@ -634,6 +921,145 @@ export function useAppState(initial: Settings) {
     // Unless the user went somewhere else meanwhile.
     if (document.activeElement === document.body) enterPane("request")
   }
+  /** What has the open tab of the auth or a script: a request, a folder, or the collection. */
+  const owner: {
+    id: string
+    auth?: Auth
+    tab: string
+    fields?: ScriptFields
+  } | null = inEditor
+    ? null
+    : inCollection
+      ? {
+          id: "",
+          auth: preferences.collection?.auth,
+          tab: preferences.tab,
+          fields: preferences.collection,
+        }
+      : folder
+        ? {
+            id: folder.folder.path,
+            auth: folder.draft.auth,
+            tab: folders.tab,
+            fields: folder.draft,
+          }
+        : current
+          ? {
+              id: selectedId!,
+              auth: current.draft.auth ?? { type: "inherit" },
+              tab: REQUEST_TAB_KINDS[requestTab],
+              fields: current.draft,
+            }
+          : null
+  const authType =
+    owner?.auth?.type === "inherit"
+      ? inheritedAuth(collection?.auths ?? {}, owner.id)?.type
+      : owner?.auth?.type
+  const token = useToken(
+    owner?.auth && authType === "oauth2"
+      ? { dir, id: owner.id, auth: owner.auth, environment }
+      : undefined,
+    owner?.tab.toLowerCase() === "auth" && !yaml.isOpen,
+    current?.result,
+    copyLater,
+    report,
+  )
+  const phase =
+    owner && !yaml.isOpen
+      ? (scriptPhase(owner.tab) ??
+        SCRIPT_TABS.find(({ label }) => label === owner.tab)?.phase)
+      : undefined
+  const scriptSource = phase ? scriptText(owner!.fields ?? {}, phase) : ""
+  /** Of the open tab: the file with the script, and whose scripts run before it. */
+  const script = {
+    file: isExternalScriptSource(scriptSource) ? scriptSource : undefined,
+    before:
+      phase && current && !inCollection
+        ? scriptsBefore(collection?.scripts ?? {}, selectedId!, phase).map(
+            ({ path, name }) => ({ path, name: path ? name : collectionName }),
+          )
+        : [],
+  }
+  /** The script of the same phase of a folder, or with "" that of the collection. */
+  const openScript = (path: string) => {
+    const { id, label } = SCRIPT_TABS.find((tab) => tab.phase === phase)!
+    flushSync(() => {
+      if (path) return workspace.selectFolder(path, id)
+      selectCollection()
+      preferences.openTab(label)
+    })
+    enterPane("request")
+  }
+  /** Where a check or script of a request is written, unless that is gone. */
+  const placeOf = (
+    id: string,
+    { tab, source }: Origin,
+  ): (Place & { detail: string }) | undefined => {
+    const items = collection?.tree ?? []
+    const scope = source?.scope ?? "request"
+    const path = source?.scopeId ?? id
+    const name =
+      scope === "collection"
+        ? collectionName
+        : scope === "folder"
+          ? folderNameAt(items, path)
+          : allRequests(items).find((it) => it.id === path)?.name
+    if (name === undefined) return
+    const label = REQUEST_TABS.find((it) => REQUEST_TAB_KINDS[it] === tab)!
+    const isOwn = scope === "request" && path === id
+    return {
+      title: isOwn ? label : `${label} of ${name}`,
+      detail: `${name}, ${label}`,
+      open: () => {
+        flushSync(() => {
+          setPane("request")
+          if (scope === "request") return workspace.select(path, tab)
+          if (scope === "folder")
+            return workspace.selectFolder(path, tab as ScriptField)
+          selectCollection()
+          preferences.openTab(label as CollectionTab)
+        })
+        toFocus.current = !enterPane("request")
+      },
+    }
+  }
+  /** What opens next gets the focus as soon as it is read. */
+  const toFocus = useRef(false)
+  const isRead = !!(current || folder)
+  useEffect(() => {
+    if (!isRead || !toFocus.current) return
+    toFocus.current = false
+    // Unless the user went somewhere else meanwhile.
+    if (document.activeElement === document.body) enterPane("request")
+  }, [isRead])
+  /** The failures in the open Results tab of a run. */
+  const [shownFailures, setFailures] = useState<
+    { text: string; origin: Origin; request: string }[]
+  >([])
+  const failures = shownFailures.flatMap(({ text, origin, request }) => {
+    const place = placeOf(request, origin)
+    return place ? [{ text, ...place }] : []
+  })
+  /** Asks which one, unless all are in the same place. */
+  const openFailure = () =>
+    new Set(failures.map(({ detail }) => detail)).size > 1
+      ? setPicker("failures")
+      : failures[0]?.open()
+  const reloadCollection = async () => {
+    if (!(await workspace.refresh())) return
+    setNotice({
+      text: `Reloaded ${collectionName}${hasUnsaved ? ". Your unsaved changes are still here." : ""}`,
+    })
+  }
+  const installSkill = () =>
+    call("installSkill", undefined).then(
+      ({ action }) => setNotice({ text: `Noodle skill ${action}` }),
+      (error) =>
+        setNotice({
+          text: `Failed to install Noodle skill: ${message(error)}`,
+          error: true,
+        }),
+    )
   /** Opens a dialog; these two end in another environment. */
   const ask = (dialog: DialogKind) =>
     dialog === "new-environment" || dialog === "duplicate"
@@ -646,9 +1072,11 @@ export function useAppState(initial: Settings) {
         ? preferences.commitAll()
         : inEditor
           ? saveOrAsk(environments, setDialog)
-          : folder
-            ? folders.save()
-            : save()
+          : repair.file !== null
+            ? repair.save()
+            : folder
+              ? folders.save()
+              : save()
   /** Not another one that opened since, to quit for example. */
   const close = () => {
     setInRoot(false)
@@ -663,16 +1091,52 @@ export function useAppState(initial: Settings) {
     colorOf(collection?.environments.find((item) => item.name === name)?.color)
   const dirty = inEditor
     ? environments.dirty
-    : folders.dirty || (!!current && isDirty(current))
+    : repair.dirty || folders.dirty || (!!current && isDirty(current))
   const busy = !!current?.sending
   const tree = collection?.tree
   const requestIds = useMemo(
     () => allRequests(tree ?? []).map(({ id }) => id),
     [tree],
   )
+  const { statuses, changes: gitChanges } = useMarks({
+    dir,
+    ids: requestIds,
+    loaded: collection,
+    status: settings.gui_last_status,
+    git: settings.gui_git_changes,
+  })
+  /** Of this session, or else of the history, which can be off. */
+  const statusOf = (id: string) => {
+    if (!statuses) return
+    const result = opened[keyOf(id)]?.result
+    if (result?.response) return result.response.status
+    return result?.error && result.status !== "cancelled" ? 0 : statuses[id]
+  }
+  const changes: ChangesView = {
+    isOpen: inChanges,
+    isUseful: inChanges || (!!selectedId && !!gitChanges?.[selectedId]),
+    toggle: () => {
+      flushSync(() => {
+        setChangesOf(inChanges ? undefined : key)
+        if (full === "response") setFull(null)
+      })
+      // After its menu, which gives the focus back to its button.
+      queueMicrotask(() => enterPane("request"))
+    },
+    label: inChanges ? "Close changes" : "Show changes",
+    title: `Changes since the last commit${current && isDirty(current) ? ", without those not saved yet" : ""}`,
+  }
+  /** Opens them for a request that may not be the open one. */
+  const showChanges = (id: string) => {
+    flushSync(() => {
+      workspace.select(id)
+      setChangesOf(keyOf(id))
+      setFull(null)
+    })
+    // One that is read first gets the focus after that.
+    toFocus.current = !enterPane("request")
+  }
   const { home } = settings
-  const collectionName =
-    settings.collections.find(({ path }) => path === dir)?.name ?? dir
   const fromHome = (path: string) =>
     path.startsWith(home) && /^[/\\]/.test(path.slice(home.length))
       ? `~${path.slice(home.length)}`
@@ -696,6 +1160,12 @@ export function useAppState(initial: Settings) {
     sidebarHidden,
     setSidebarHidden,
     toggleSidebar,
+    defining,
+    setDefining,
+    missing,
+    // Without an environment, nothing would use the value.
+    defineMissing: environment ? defineMissing : undefined,
+    setFontSize,
     setPane,
     activePane,
     full,
@@ -717,6 +1187,7 @@ export function useAppState(initial: Settings) {
     editing,
     keys,
     keyFor,
+    labelOf,
     withKey,
     switchLayout,
     layoutLabel,
@@ -732,6 +1203,22 @@ export function useAppState(initial: Settings) {
     openCollection,
     openJar,
     openAuth,
+    token: owner?.auth && authType === "oauth2" ? token : undefined,
+    script,
+    openScript,
+    placeOf,
+    failures,
+    setFailures,
+    openFailure,
+    exportEntry,
+    exportActivity,
+    hasActivity,
+    setHasActivity,
+    showLastNotice,
+    reloadCollection,
+    installSkill,
+    atValue,
+    valueActions,
     openInEditor,
     openRunner,
     inResult,
@@ -741,6 +1228,14 @@ export function useAppState(initial: Settings) {
     canRun,
     startOrStopRun,
     collectionName,
+    newName,
+    newCollection,
+    createCollection,
+    openFolder,
+    chooseFolder,
+    foundFolder,
+    makeCollection,
+    fixFile,
     leaving,
     leave,
     nextCollection,
@@ -750,6 +1245,21 @@ export function useAppState(initial: Settings) {
     environmentColor,
     entry,
     setEntry,
+    picked,
+    setPicked,
+    recent,
+    // The text with the problem would lose a new row.
+    tellValue: current?.yaml?.problem ? undefined : tellValue,
+    checkMenu,
+    filterBy,
+    setCheckMenu,
+    addCheck,
+    addCapture,
+    report,
+    statusOf,
+    gitChanges,
+    changes,
+    showChanges,
     openActivity,
     dirty,
     busy,

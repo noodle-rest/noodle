@@ -21,7 +21,14 @@ import { formatBody } from "./formatBody"
 import { HeaderTable, pairs, tableText } from "./HeaderTable"
 import { Network, networkText } from "./Network"
 import { ResponseBody } from "./ResponseBody"
-import { entryResults, Results, resultsBadge, resultsText } from "./Results"
+import {
+  entryResults,
+  Results,
+  resultsBadge,
+  resultsText,
+  type Origin,
+  type Place,
+} from "./Results"
 import { isStream } from "./stream"
 import { StreamList } from "./StreamList"
 import { useJsonPath } from "./useJsonPath"
@@ -58,6 +65,7 @@ export function EntryView({
   takesFocus,
   status,
   buttons,
+  placeOf,
 }: {
   dir: string
   id: string
@@ -77,6 +85,8 @@ export function EntryView({
   status?: ReactNode
   /** Before those of each tab. */
   buttons?: ReactNode
+  /** Where a failure of its checks is written. */
+  placeOf?: (origin: Origin) => Place | undefined
 }) {
   const { request, response } = entry
   const [copied, setCopied] = useCopied<ActionName>()
@@ -256,7 +266,7 @@ export function EntryView({
             {failure && <span className="reason">{failure}</span>}
           </p>
         ) : tab === "Results" ? (
-          <Results groups={results} />
+          <Results groups={results} placeOf={placeOf} />
         ) : tab === "Network" ? (
           <Network
             result={entry}
@@ -294,7 +304,7 @@ export function EntryView({
 }
 
 /** Large bodies are in files of their own. */
-function useSavedText(
+export function useSavedText(
   dir: string,
   id: string,
   source?: SavedText,

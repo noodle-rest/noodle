@@ -12,6 +12,8 @@ body,
 }
 html {
   color-scheme: dark;
+  /* The sizes of the text are in rem, which the setting for the font size changes. */
+  font-size: 10px;
   /* Surfaces and lines are tints of the text, so every theme stays calm. */
   --hover: color-mix(in srgb, var(--text) 6%, transparent);
   --selected: color-mix(in srgb, var(--text) 10%, transparent);
@@ -37,7 +39,7 @@ body {
   background: var(--background);
   color: var(--text);
   font:
-    14px/21px "Geist Variable",
+    1.4rem/2.1rem "Geist Variable",
     system-ui,
     sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -75,12 +77,12 @@ code,
 .editor,
 table {
   font-family: var(--mono);
-  font-size: 13.5px;
+  font-size: 1.35rem;
 }
 kbd {
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
+  font-size: 1.2rem;
 }
 /* A label and its shortcut share a baseline. */
 .label {

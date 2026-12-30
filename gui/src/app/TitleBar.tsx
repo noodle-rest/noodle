@@ -43,19 +43,21 @@ export function TitleBar({ app }: { app: AppState }) {
   return (
     <header className="titlebar" data-tauri-drag-region>
       <div data-tauri-drag-region>
-        <button
-          className="outline keyed"
-          aria-label="Sidebar"
-          aria-pressed={!sidebarHidden}
-          title={withKey(
-            sidebarHidden ? "Show the sidebar" : "Hide the sidebar",
-            "sidebar_toggle",
-          )}
-          onClick={toggleSidebar}
-        >
-          <PanelLeft size={14} />
-          <kbd>{keyFor("sidebar_toggle")}</kbd>
-        </button>
+        {app.dir && (
+          <button
+            className="outline keyed"
+            aria-label="Sidebar"
+            aria-pressed={!sidebarHidden}
+            title={withKey(
+              sidebarHidden ? "Show the sidebar" : "Hide the sidebar",
+              "sidebar_toggle",
+            )}
+            onClick={toggleSidebar}
+          >
+            <PanelLeft size={14} />
+            <kbd>{keyFor("sidebar_toggle")}</kbd>
+          </button>
+        )}
         <button
           className="outline keyed"
           aria-haspopup="dialog"

@@ -2,8 +2,10 @@ import type { Collection, CollectionSettings, Request } from "../schema"
 import {
   loadCollection,
   loadCollectionBrowse,
+  loadCollectionFiles,
   loadSettings,
   parseCollectionSettings,
+  parseSettingsText,
   type LoadOptions,
 } from "./load"
 import {
@@ -15,11 +17,13 @@ import {
 } from "./save"
 import { ensureCollectionBootstrapped } from "./bootstrap"
 import {
+  loadLastStatus,
   loadTimeline,
   loadTimelineBody,
   loadRuns,
   saveRuns,
   exportTimelineEntry,
+  timelineEntryText,
   getDownloadsDir,
   saveTimelineEntry,
   moveTimeline,
@@ -32,8 +36,10 @@ import {
 } from "./timeline"
 
 export {
+  loadCollectionFiles,
   loadSettings,
   parseCollectionSettings,
+  parseSettingsText,
   loadCollectionBrowse,
   saveSettings,
   saveRequest,
@@ -41,11 +47,13 @@ export {
   saveFolder,
   deleteFolder,
   ensureCollectionBootstrapped,
+  loadLastStatus,
   loadTimeline,
   loadTimelineBody,
   loadRuns,
   saveRuns,
   exportTimelineEntry,
+  timelineEntryText,
   getDownloadsDir,
   saveTimelineEntry,
   moveTimeline,

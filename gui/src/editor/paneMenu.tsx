@@ -1,4 +1,4 @@
-import { BookText, FileCode } from "lucide-react"
+import { BookText, FileCode, GitCompare } from "lucide-react"
 import { Filled } from "../components/Tabs"
 import type { YamlView } from "./YamlEditor"
 
@@ -12,8 +12,23 @@ export interface DocumentationView {
   label: string
 }
 
+/** What Git says about the open request, which shows like its YAML too. */
+export interface ChangesView {
+  isOpen: boolean
+  /** Whether something changed since the last commit. */
+  isUseful: boolean
+  toggle: () => void
+  label: string
+  /** Of what shows. */
+  title: string
+}
+
 /** What the menu of the tabs always has, and what shows in the place of both while one of it is open. */
-export const paneMenu = (yaml: YamlView, docs: DocumentationView) => ({
+export const paneMenu = (
+  yaml: YamlView,
+  docs: DocumentationView,
+  changes?: ChangesView,
+) => ({
   jump: "o",
   first: [
     {
@@ -28,23 +43,32 @@ export const paneMenu = (yaml: YamlView, docs: DocumentationView) => ({
       icon: BookText,
       run: docs.toggle,
     },
+    ...(changes?.isUseful
+      ? [{ label: changes.label, icon: GitCompare, run: changes.toggle }]
+      : []),
   ],
-  instead: yaml.isOpen
+  instead: changes?.isOpen
     ? {
-        title: (
-          <span className="instead mono" title={yaml.file}>
-            {yaml.file}
-          </span>
-        ),
-        label: yaml.label,
-        shortcut: yaml.shortcut,
-        close: yaml.toggle,
+        title: <span className="instead">{changes.title}</span>,
+        label: changes.label,
+        close: changes.toggle,
       }
-    : docs.isOpen
+    : yaml.isOpen
       ? {
-          title: <span className="instead">Documentation</span>,
-          label: docs.label,
-          close: docs.toggle,
+          title: (
+            <span className="instead mono" title={yaml.file}>
+              {yaml.file}
+            </span>
+          ),
+          label: yaml.label,
+          shortcut: yaml.shortcut,
+          close: yaml.toggle,
         }
-      : undefined,
+      : docs.isOpen
+        ? {
+            title: <span className="instead">Documentation</span>,
+            label: docs.label,
+            close: docs.toggle,
+          }
+        : undefined,
 })

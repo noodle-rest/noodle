@@ -13,13 +13,20 @@ import type { SendResult, TabPrefs } from "../backend/noodle"
 import { headersToRows, rowsToHeaders } from "../components/rows"
 import { RowsEditor } from "../components/RowsEditor"
 import { Filled, Tabs } from "../components/Tabs"
-import { paneMenu, type DocumentationView } from "../editor/paneMenu"
+import {
+  paneMenu,
+  type ChangesView,
+  type DocumentationView,
+} from "../editor/paneMenu"
 import { YamlEditor, type YamlView } from "../editor/YamlEditor"
 import { AuthTab, type Inherits } from "./AuthTab"
 import { BodyTab } from "./BodyTab"
 import { AssertTab, CaptureTab } from "./CheckTabs"
+import { Changes } from "./Changes"
 import { DocumentationTab } from "./DocumentationTab"
 import { ScriptTab } from "./ScriptTab"
+import type { Order } from "./ScriptOrder"
+import type { Token } from "./useToken"
 import { SettingsTab } from "./SettingsTab"
 
 export const REQUEST_TABS = [
@@ -84,12 +91,16 @@ export function RequestPane({
   edit,
   yaml,
   docs,
+  changes,
   tab,
   tabs,
   onTab,
   response,
   requestIds,
   inherits,
+  token,
+  order,
+  onOpenInEditor,
   collectionTlsVerify,
   variables,
   dir,
@@ -102,6 +113,7 @@ export function RequestPane({
   edit: Edit
   yaml: YamlView
   docs: DocumentationView
+  changes: ChangesView
   tab: RequestTab
   /** The tabs in view. */
   tabs: RequestTab[]
@@ -110,6 +122,11 @@ export function RequestPane({
   /** Of the whole collection. */
   requestIds: string[]
   inherits: Inherits
+  /** Of an OAuth 2 auth, also an inherited one. */
+  token?: Token
+  /** The scripts of the open phase that run before its own. */
+  order: Order
+  onOpenInEditor: (path: string) => void
   collectionTlsVerify: boolean
   /** Names in the active environment, when they are known. */
   variables?: string[]
@@ -136,7 +153,7 @@ export function RequestPane({
         tabs={tabs}
         more={{
           tabs: OPTIONAL_TABS,
-          ...paneMenu(yaml, docs),
+          ...paneMenu(yaml, docs, changes),
         }}
         jumps={REQUEST_JUMPS}
         value={tab}
@@ -159,7 +176,9 @@ export function RequestPane({
           Settings: content.settings && <Filled />,
         }}
       />
-      {yaml.isOpen ? (
+      {changes.isOpen ? (
+        <Changes dir={dir} request={saved} />
+      ) : yaml.isOpen ? (
         <YamlEditor kind="request" {...{ yaml, dir, variables, response }} />
       ) : tab === "Headers" ? (
         <RowsEditor
@@ -202,6 +221,7 @@ export function RequestPane({
           auth={request.auth ?? { type: "inherit" }}
           savedAuth={saved.auth ?? { type: "inherit" }}
           inherits={inherits}
+          token={token}
           variables={variables}
           onChange={(auth) => edit({ auth })}
         />
@@ -216,6 +236,7 @@ export function RequestPane({
           id={request.id}
           fields={request}
           {...{ phase, edit, dir, variables, requestIds }}
+          {...{ order, onOpenInEditor }}
         />
       ) : (
         <SettingsTab

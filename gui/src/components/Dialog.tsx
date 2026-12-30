@@ -183,13 +183,20 @@ export function Dialog({
 }
 
 /** The name in a form, under `name`. */
-export const NameField = ({ value = "" }: { value?: string }) => (
+export const NameField = ({
+  value = "",
+  onChange,
+}: {
+  value?: string
+  onChange?: (name: string) => void
+}) => (
   <label>
     <span>Name</span>
     <input
       className="field"
       name="name"
       defaultValue={value}
+      onChange={(event) => onChange?.(event.target.value)}
       required
       // React leaves the attribute out, and the dialog then focuses its first control.
       ref={(input) => input?.setAttribute("autofocus", "")}

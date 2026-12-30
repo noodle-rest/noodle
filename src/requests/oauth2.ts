@@ -49,6 +49,8 @@ export interface OAuth2Context {
 }
 
 const memoryTokens = new Map<string, OAuth2TokenSet>()
+/** The keys of the tokens that the vault did not take. */
+const sessionTokens = new Set<string>()
 const inflight = new Map<string, Promise<OAuth2TokenSet>>()
 
 function isLoopback(hostname: string): boolean {
@@ -289,7 +291,9 @@ async function saveToken(
   token: OAuth2TokenSet,
 ): Promise<void> {
   const credentialKey = oauth2CredentialKey(auth)
-  memoryTokens.set(memoryKey(context.collectionDir, credentialKey), token)
+  const key = memoryKey(context.collectionDir, credentialKey)
+  memoryTokens.set(key, token)
+  sessionTokens.add(key)
   if (!context.collectionDir) {
     warn(context, "OAuth 2 token is available for this session only")
     return
@@ -300,6 +304,7 @@ async function saveToken(
       credentialKey,
       JSON.stringify(token),
     )
+    sessionTokens.delete(key)
   } catch {
     warn(
       context,
@@ -313,7 +318,9 @@ export async function clearOAuth2Token(
   collectionDir?: string,
 ): Promise<void> {
   const credentialKey = oauth2CredentialKey(auth)
-  memoryTokens.delete(memoryKey(collectionDir, credentialKey))
+  const key = memoryKey(collectionDir, credentialKey)
+  memoryTokens.delete(key)
+  sessionTokens.delete(key)
   if (collectionDir) {
     try {
       await deleteOAuth2Credential(collectionDir, credentialKey)
@@ -803,4 +810,19 @@ export async function currentOAuth2Token(
     onAuthEvent,
   })
   return token ? tokenValue(auth, token) : undefined
+}
+
+/** What can be said of the current token without its value; undefined without one. */
+export async function oauth2TokenStatus(
+  auth: OAuth2Auth,
+  collectionDir?: string,
+): Promise<{ expiresAt?: number; sessionOnly: boolean } | undefined> {
+  const token = await loadToken(auth, { collectionDir, mode: "cached-only" })
+  if (!token || !tokenValue(auth, token)) return undefined
+  return {
+    expiresAt: token._noodle_expires_at,
+    sessionOnly: sessionTokens.has(
+      memoryKey(collectionDir, oauth2CredentialKey(auth)),
+    ),
+  }
 }

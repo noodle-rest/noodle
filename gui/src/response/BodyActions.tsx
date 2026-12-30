@@ -17,6 +17,7 @@ import {
 } from "lucide-react"
 import { useRef, type ReactNode } from "react"
 import type { ActionName } from "../keyboard/keys"
+import type { OpenChecks } from "./checkValue"
 import { BodyFilter, matchCount } from "./BodyFilter"
 import { SWITCH_LABELS, type BodyView, type ShownResponse } from "./bodyView"
 import type { TabText } from "./tabText"
@@ -32,6 +33,8 @@ export interface ResponseActions {
   saved?: string
   /** What the open tab shows, except for the body. */
   tab?: TabText
+  /** Opens what the value at the cursor offers, when it can be checked. */
+  check?: OpenChecks
   /** The buttons that every tab has, where the response is part of something else. */
   before?: ReactNode
   /** What was copied last from the open tab of this response. */

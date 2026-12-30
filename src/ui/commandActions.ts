@@ -12,6 +12,7 @@ import { copyToClipboard } from "./clipboard"
 import { showToast } from "./Toast"
 import { findFolderByPath, findRequestById, flattenRequests } from "./tree"
 import { loadActivityCsv } from "../folderActivity"
+import { activityFileName } from "../format"
 import { DEFAULT_TIMELINE_MAX_ENTRIES, getDownloadsDir } from "../filestore"
 import { collapseUserPath } from "../userPath"
 import type { UseRequestDraftResult } from "../hooks/useRequestDraft"
@@ -609,9 +610,7 @@ export function exportFolderActivity(c: CommandActionsConfig): boolean {
   }
   const { error, activeName } = c.envStateRef.current
   const environment = error ? null : activeName
-  const name = [folder.path.split("/").at(-1), environment, "activity.csv"]
-    .filter(Boolean)
-    .join("-")
+  const name = activityFileName(folder.path, environment)
   void (async () => {
     const csv = await loadActivityCsv(
       c.collectionDir,

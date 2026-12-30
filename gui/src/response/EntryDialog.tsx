@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useContext, useState } from "react"
 import type { TimelineEntry } from "../../../src/schema"
 import { formatTransferSize } from "../../../src/ui/format"
 import { formatRequestUrl } from "../../../src/ui/timeline/formatTimeline"
@@ -8,6 +8,7 @@ import type { ResponseActions } from "./BodyActions"
 import { ENTRY_TABS, EntryView, type EntryTab } from "./EntryView"
 import { EntryStatus } from "./Status"
 import { spaced } from "./units"
+import { NoticeContext } from "./valueActions"
 
 /** One request of the history, with what came back. */
 export function EntryDialog({
@@ -18,6 +19,7 @@ export function EntryDialog({
   withKey,
   onNewer,
   onOlder,
+  onExport,
   onClose,
 }: {
   dir: string
@@ -28,10 +30,13 @@ export function EntryDialog({
   /** Without it, there is no newer one. */
   onNewer?: () => void
   onOlder?: () => void
+  /** Saves all of it to a file. */
+  onExport: () => void
   onClose: () => void
 }) {
   const { request, response, error, envName } = entry
   const [tab, setTab] = useState<EntryTab>("Response")
+  const notice = useContext(NoticeContext)
   const turn = (step: number) => () =>
     setTab(
       ENTRY_TABS[
@@ -52,26 +57,33 @@ export function EntryDialog({
         arrowdown: () => onOlder?.(),
         arrowleft: turn(-1),
         arrowright: turn(1),
+        // As in the terminal app.
+        e: onExport,
       }}
       note={
-        <div>
-          <button
-            type="button"
-            className="btn"
-            disabled={!onNewer}
-            onClick={onNewer}
-          >
-            <kbd>↑</kbd>Newer
+        <>
+          <div>
+            <button
+              type="button"
+              className="btn"
+              disabled={!onNewer}
+              onClick={onNewer}
+            >
+              <kbd>↑</kbd>Newer
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={!onOlder}
+              onClick={onOlder}
+            >
+              <kbd>↓</kbd>Older
+            </button>
+          </div>
+          <button type="button" className="btn" onClick={onExport}>
+            <kbd>E</kbd>Export
           </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={!onOlder}
-            onClick={onOlder}
-          >
-            <kbd>↓</kbd>Older
-          </button>
-        </div>
+        </>
       }
     >
       <div className="summary">
@@ -109,6 +121,7 @@ export function EntryDialog({
         cutOff="This body was cut off when it was saved"
         takesFocus
       />
+      {notice}
     </Dialog>
   )
 }

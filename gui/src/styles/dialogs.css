@@ -33,7 +33,7 @@ dialog::backdrop {
 .shortcuts h3 {
   margin: 0 0 4px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 1.3rem;
   font-weight: 500;
 }
 .shortcuts dl {
@@ -52,7 +52,7 @@ dialog::backdrop {
   gap: 8px;
   margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 .shortcuts dd kbd {
   margin: 0;
@@ -71,17 +71,17 @@ dialog footer .btn {
 }
 dialog h2 {
   margin: 0 0 14px;
-  font-size: 15px;
+  font-size: 1.5rem;
   font-weight: 600;
 }
 dialog :is(label, .address) {
   display: grid;
-  grid-template-columns: 82px 1fr;
+  grid-template-columns: 8.2rem 1fr;
   align-items: center;
   margin-bottom: 8px;
 }
 dialog .address {
-  grid-template-columns: 82px auto minmax(0, 1fr);
+  grid-template-columns: 8.2rem auto minmax(0, 1fr);
 }
 dialog .address .pick {
   width: max-content;
@@ -110,4 +110,44 @@ dialog footer {
   justify-content: flex-end;
   gap: 6px;
   margin-top: 18px;
+}
+
+/* Under a variable without a value, to give it one there. */
+.define {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 372px;
+  margin: 0;
+  padding: 14px;
+  background: var(--pop);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / var(--shade, 40%));
+}
+.define::backdrop {
+  background: none;
+}
+.define p {
+  margin: 0 0 10px;
+}
+.define .part-variable {
+  color: var(--error);
+}
+.define .line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.define label {
+  flex: none;
+  width: 5.6rem;
+  margin: 0;
+  color: var(--muted);
+}
+.define .field {
+  flex: 1;
+}
+.define .secret {
+  color: var(--warning);
 }

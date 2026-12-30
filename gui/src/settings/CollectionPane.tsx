@@ -92,6 +92,7 @@ export function CollectionPane({ app }: { app: AppState }) {
         <AuthTab
           auth={auth.value}
           savedAuth={savedAuth}
+          token={app.token}
           variables={variables}
           onChange={auth.change}
         />
@@ -116,6 +117,7 @@ export function CollectionPane({ app }: { app: AppState }) {
           fields={scripts.value}
           edit={scripts.change}
           {...{ dir, variables, requestIds }}
+          onOpenInEditor={(path) => app.openInEditor({ dir, path })}
         />
       )}
     </section>

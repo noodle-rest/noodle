@@ -13,9 +13,11 @@ const TEXT =
   'textarea, .cm-content, input:not([type="checkbox"], [type="radio"])'
 /** A text of many lines, where Enter adds a line. */
 const LINES = ".lines .cm-content"
-/** Not the button over YAML, whose text is all of the pane. */
+/** Not the button over YAML, whose text is all of the pane, or that of Activity, which has a key. */
 const ROW =
-  ".toolbar:not(.over-yaml), .kv, .setting, .cookie[tabindex], .activity button, .inherited button, .pickrow, .run-line, .ran button:enabled, .links button"
+  ".toolbar:not(.over-yaml, .activity + .toolbar), .kv, .setting, .cookie[tabindex], .activity button, .inherited button, .pickrow, .run-line, .ran button:enabled, .links button"
+/** In one line, where the arrows go from one to the next. */
+const LINE = ".links button, .script-order button, .stepper button"
 /** The text of the bar at the top: an address, or the name of an environment. */
 const BAR_TEXT = ".cm-content, input"
 const ITEMS: Record<Pane, string> = {
@@ -239,6 +241,8 @@ function editRow(row: HTMLElement, key: string) {
   const chosen = choices.findIndex((choice) => choice.matches(":checked"))
   if (choices.length) choices[(chosen + 1) % choices.length]!.click()
   // Its buttons format what is selected in the text.
+  else if (row.querySelector(".stepper"))
+    row.querySelector<HTMLElement>(".stepper button")!.focus()
   else if (row.matches(".formats"))
     row.parentElement!.querySelector<HTMLElement>(".cm-content")!.focus()
   else
@@ -260,6 +264,15 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing)
     return false
   const target = event.target as HTMLElement
+  // The start page has no panes. From anywhere, because a click beside its rows takes
+  // the focus away.
+  const start = scope() === document && document.querySelector(".welcome")
+  if (start && /^(Arrow(Up|Down)|Home|End)$/.test(key)) {
+    const rows = all(start, "button")
+    const labels = rows.map(() => "")
+    rows[menuTarget(labels, rows.indexOf(target), key)]?.focus()
+    return true
+  }
   // These have their own keys: a text search, the messages of a stream, a divider, a list of completions,
   // and the help for a call, which Escape closes.
   if (
@@ -390,9 +403,9 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
     folder?.focus()
     return true
   }
-  if (step && target.matches(".links button")) {
-    const links = all(root, ".links button")
-    links[links.indexOf(target) + step]?.focus()
+  if (step && target.matches(LINE)) {
+    const line = all(root, LINE)
+    line[line.indexOf(target) + step]?.focus()
     return true
   }
   if (step) {
@@ -411,6 +424,8 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
     return true
   }
 
+  if (key === "ArrowDown" && target.matches(".script-order button"))
+    return body ? (body.focus(), true) : enterPane("request")
   // In a text, the arrows move its own cursor.
   if (target.closest(".editor")) return false
   // Nothing to move to: only Enter opens the methods, or selects a row again.

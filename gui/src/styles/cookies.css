@@ -23,18 +23,18 @@
 }
 .cookie > strong {
   color: var(--secondary);
-  font: 13.5px/21px var(--mono);
+  font: 1.35rem/2.1rem var(--mono);
   overflow-wrap: anywhere;
 }
 .cookie code {
   display: block;
-  line-height: 21px;
+  line-height: 2.1rem;
 }
 .cookie small {
   display: block;
   color: var(--muted);
-  font-size: 13px;
-  line-height: 19px;
+  font-size: 1.3rem;
+  line-height: 1.9rem;
   overflow-wrap: anywhere;
 }
 /* The jar shows one line of a value; its form and Copy have all of it. */
@@ -115,7 +115,7 @@
   background: var(--hover);
 }
 .cookies :is(strong, code, dd) {
-  font: 13.5px/21px var(--mono);
+  font: 1.35rem/2.1rem var(--mono);
 }
 .cookies strong {
   color: var(--secondary);
@@ -131,22 +131,22 @@
 }
 .cookies button > small {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 .cookies button > .deleted {
   color: color-mix(in srgb, var(--error) 80%, var(--text));
 }
 .cookies dl {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 7.2rem minmax(0, 1fr);
   gap: 0 16px;
   margin: 0;
   padding: 4px 0 10px calc(var(--name) + 16px);
 }
 .cookies dt {
   color: var(--muted);
-  font-size: 13px;
-  line-height: 21px;
+  font-size: 1.3rem;
+  line-height: 2.1rem;
 }
 .cookies dd {
   margin: 0;

@@ -9,6 +9,16 @@ export type VariableValue = VariableValues[string]
 export type ReadVariable = (names: string[]) => Promise<VariableValues>
 export const VariableValues = createContext<ReadVariable | undefined>(undefined)
 
+/** Asks for the value of a variable that has none, in place. */
+export interface DefineVariable {
+  open: (name: string, at: DOMRect) => void
+  /** Tells the footer which one is at the cursor. */
+  atCursor: (name?: string) => void
+}
+export const DefineVariables = createContext<DefineVariable | undefined>(
+  undefined,
+)
+
 /** Only text, because a value can come from anywhere. */
 export function valueNode(found: VariableValue) {
   const dom = document.createElement("div")

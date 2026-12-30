@@ -15,6 +15,8 @@ export function Sidebar({ app }: { app: AppState }) {
     toggleFolder,
     folders,
     selectFolder,
+    repair,
+    selectFile,
     selectedId,
     select,
     keyOf,
@@ -59,12 +61,6 @@ export function Sidebar({ app }: { app: AppState }) {
             {loadError}
           </p>
         )}
-        {!dir && (
-          <p className="hint">
-            No collections yet. Run <code>noodle collection create</code>, or
-            add one in the settings, under Collections.
-          </p>
-        )}
         {dir && !collection && !loadError && (
           <p className="hint">Loading requests…</p>
         )}
@@ -86,7 +82,7 @@ export function Sidebar({ app }: { app: AppState }) {
           />
         ) : (
           <>
-            {collection && !items.length && (
+            {collection && !items.length && !collection.problems.length && (
               <p className="hint">No requests here yet.</p>
             )}
             <RequestTree
@@ -94,6 +90,9 @@ export function Sidebar({ app }: { app: AppState }) {
               drag={drag}
               selectedId={selectedId}
               folderPath={folders.path}
+              broken={collection?.problems.map(({ file }) => file) ?? []}
+              openFile={repair.file}
+              onFile={selectFile}
               expanded={expanded}
               unsavedOf={(id) => {
                 const open = opened[keyOf(id)]
@@ -102,6 +101,9 @@ export function Sidebar({ app }: { app: AppState }) {
                 )
               }}
               isFolderDirty={folders.isDirty}
+              statusOf={app.statusOf}
+              changes={app.gitChanges}
+              onChanges={app.showChanges}
               onSelect={select}
               onFolder={selectFolder}
               onToggle={toggleFolder}
