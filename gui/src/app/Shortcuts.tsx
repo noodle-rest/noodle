@@ -8,6 +8,7 @@ import {
   keyLabel,
   type Keys,
 } from "../keyboard/keys"
+import { isMac } from "../platform"
 
 // Fixed, like in the terminal app.
 const MOVES = [
@@ -34,6 +35,8 @@ const MOVES = [
     keyLabel(FORMAT_KEYS.bold),
     keyLabel(FORMAT_KEYS.italic),
   ],
+  // On a Mac, the menu shows it.
+  ...(isMac ? [] : [["Quit", keyLabel("ctrl+q")]]),
 ]
 
 export function Shortcuts({

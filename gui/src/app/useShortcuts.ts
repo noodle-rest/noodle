@@ -78,6 +78,24 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
       event.preventDefault()
       return app.setFontSize(app.settings.gui_font_size + larger)
     }
+    // On a Mac, the menu has this key. It asks only when something is unsaved.
+    if (!isMac && pressed === "ctrl+q") {
+      event.preventDefault()
+      return setDialog("quit")
+    }
+    // The engine of the window on Linux does not undo in a field by itself.
+    if (
+      !isMac &&
+      typing &&
+      event.ctrlKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === "z" &&
+      target.matches("input, textarea")
+    ) {
+      event.preventDefault()
+      document.execCommand(event.shiftKey ? "redo" : "undo")
+      return
+    }
     const digit = pressed && shiftedDigit(event)
     if (digit && actionNames.some((name) => keys[name].includes(digit)))
       pressed = digit
