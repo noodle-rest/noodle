@@ -407,7 +407,6 @@ const loadWithoutVault = (root: string, name: string) =>
 const secretNames = ({ secretVars = {} }: Environment) =>
   Object.keys(secretVars).filter((name) => secretVars[name] !== "disabled")
 
-/** Names only; undefined for a file that cannot be read. */
 /** The auth of the collection as "", and of each folder that does not inherit it. Never its values. */
 function authsOf({ auth, items }: Collection) {
   const auths: Record<string, { type: Auth["type"]; name: string }> = {}
@@ -425,6 +424,7 @@ function authsOf({ auth, items }: Collection) {
   return auths
 }
 
+/** Names only; undefined for a file that cannot be read. */
 async function variableNames(root: string, name: string) {
   const loaded = await loadWithoutVault(root, name).catch(() => undefined)
   return loaded && [...Object.keys(loaded.vars), ...secretNames(loaded)]
