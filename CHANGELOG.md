@@ -23,6 +23,7 @@ All notable changes to Noodle are documented in this file.
 - See the environment and the exact time of a send in its Timeline details, and the environment in the list when there is room.
 - Move through the Timeline list with PageUp/PageDown and Home/End. In the details, fold the body with `f`, expand large values with Enter, and use Tab to choose whether the scroll keys move the URL, the headers, or the body.
 - Fill in the `$random` and `$time` values of a body when you interpolate generated code, also without an active environment. Before, the code kept them as templates, which no client understands.
+- Use the Noodle theme in its new colors: a night blue background with violet as the main color, and vivid colors for methods, statuses, and code. It is still the default theme.
 
 ### 🐞 Fixes
 
@@ -50,6 +51,7 @@ All notable changes to Noodle are documented in this file.
 - Fit Timeline rows to the pane when you resize it, show methods such as `OPTIONS` in full, and select the newest entry after each send, also at the history limit.
 - Say when a request's history cannot be read or is turned off, instead of "No timeline entries yet".
 - Switch response tabs with the arrow keys before the first send.
+- Read every theme on each of its surfaces, and tell its colors apart. Muted text was too faint in many themes, and some used one color for two meanings, such as `POST` and `DELETE`.
 
 ### 📚 Documentation
 

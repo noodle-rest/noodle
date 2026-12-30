@@ -23,6 +23,15 @@ export const ancestors = (id: string): string[] => {
   return parent ? [...ancestors(parent), parent] : []
 }
 
+/** The nearest auth around a request or folder; the path of the collection is "". */
+export function inheritedAuth<T>(auths: Record<string, T>, id: string) {
+  // Not auths[path], which a folder named "constructor" would find in every object.
+  const path = [...ancestors(id).reverse(), ""].find((path) =>
+    Object.hasOwn(auths, path),
+  )
+  return path === undefined ? undefined : { path, ...auths[path]! }
+}
+
 /** Its ID, or the path of a folder with a "/" at the end. */
 export const placeOf = (item: TreeItem) =>
   item.type === "request" ? item.id : `${item.path}/`

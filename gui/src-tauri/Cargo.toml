@@ -4,6 +4,11 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
+# The Dock and the menu bar show this name while the app is not packaged.
+[[bin]]
+name = "Noodle"
+path = "src/main.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

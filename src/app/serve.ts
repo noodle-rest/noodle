@@ -118,6 +118,7 @@ import {
 import type {
   Collection,
   CollectionItem,
+  Auth,
   ClientCertificateProfile,
   CollectionSettings,
   CollectionTlsSettings,
@@ -405,6 +406,25 @@ const loadWithoutVault = (root: string, name: string) =>
 
 const secretNames = ({ secretVars = {} }: Environment) =>
   Object.keys(secretVars).filter((name) => secretVars[name] !== "disabled")
+
+/** The auth of the collection as "", and of each folder that does not inherit it. Never its values. */
+function authsOf({ auth, items }: Collection) {
+  // Without a prototype, so that a folder can be named "__proto__".
+  const auths: Record<string, { type: Auth["type"]; name: string }> =
+    Object.create(null)
+  if (auth) auths[""] = { type: auth.type, name: "" }
+  const add = (items: CollectionItem[]) => {
+    for (const item of items) {
+      if (item.type !== "folder") continue
+      const { path, name, overrides, children } = item.data
+      if (overrides?.auth && overrides.auth.type !== "inherit")
+        auths[path] = { type: overrides.auth.type, name }
+      add(children)
+    }
+  }
+  add(items)
+  return auths
+}
 
 /** Names only; undefined for a file that cannot be read. */
 async function variableNames(root: string, name: string) {
@@ -1095,6 +1115,7 @@ export function createServer(
         /** Shortens the paths that people read. */
         home: homedir(),
         theme,
+        theme_mode: config.theme_mode ?? "dark",
         layout,
         confirm_undo_all: config.confirm_undo_all,
         format_on_save: config.format_on_save ?? false,
@@ -1118,6 +1139,7 @@ export function createServer(
         Pick<
           NoodleConfig,
           | "theme"
+          | "theme_mode"
           | "layout"
           | "confirm_undo_all"
           | "format_on_save"
@@ -1128,11 +1150,12 @@ export function createServer(
       >,
     ) {
       const { theme, layout, confirm_undo_all, format_on_save } = change
-      const { gui_shortcuts, external_editor, proxy } = change
+      const { theme_mode, gui_shortcuts, external_editor, proxy } = change
       await changeApp(
         (config) => ({
           ...config,
           ...(theme && { theme }),
+          ...(theme_mode && { theme_mode }),
           ...(layout && { layout }),
           ...(confirm_undo_all !== undefined && { confirm_undo_all }),
           ...(format_on_save !== undefined && { format_on_save }),
@@ -1617,6 +1640,7 @@ export function createServer(
             .filter(([, tags]) => tags.size)
             .map(([id, tags]) => [id, [...tags]]),
         ) as Record<string, string[]>,
+        auths: authsOf(collection),
         hooks: (settings.hooks ?? {}) as CollectionHooks,
         tlsVerify: settings.tls?.verify ?? true,
         lastRequest: await loadLastRequest(root),

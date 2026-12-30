@@ -11,6 +11,7 @@ import {
   palenightTheme,
   systemTheme,
 } from "../../src/ui/theme"
+import { contrastRatio, difference, selectedRow } from "./_colors"
 import type { TerminalColors } from "@opentui/core"
 
 function terminalColors(
@@ -39,22 +40,6 @@ function terminalColors(
     highlightBackground: null,
     highlightForeground: null,
   }
-}
-
-function contrastRatio(a: string, b: string): number {
-  const luminance = (hex: string) => {
-    const [r, g, b] = hex
-      .match(/[0-9a-f]{2}/gi)!
-      .map((channel) => parseInt(channel, 16) / 255)
-      .map((channel) =>
-        channel <= 0.03928
-          ? channel / 12.92
-          : ((channel + 0.055) / 1.055) ** 2.4,
-      )
-    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
-  }
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (light! + 0.05) / (dark! + 0.05)
 }
 
 describe("THEMES", () => {
@@ -193,9 +178,9 @@ describe("THEMES", () => {
 
   it("maps Claude Code's dark palette to terminal theme roles", () => {
     expect(claudeCodeTheme).toMatchObject({
-      primary: "#da7756",
+      primary: "#e98563",
       secondary: "#b1b9f9",
-      success: "#7a8f5f",
+      success: "#92a877",
       text: "#ffffff",
       background: "#1f1f1f",
       backgroundPanel: "#1f1f1f",
@@ -211,28 +196,72 @@ describe("THEMES", () => {
     }
   })
 
-  it("maps the Noodle landing palette to terminal theme roles", () => {
-    expect(noodleTheme).toMatchObject({
-      primary: "#59c9be",
-      secondary: "#f2c65a",
-      accent: "#ef7b63",
-      success: "#9dcb82",
-      text: "#f3efe7",
-      textMuted: "#aaa39a",
-      background: "#181714",
-      backgroundPanel: "#181714",
-      backgroundElement: "#24211d",
-      border: "#3b3630",
-      borderActive: "#59c9be",
-      borderSubtle: "#514a42",
-    })
-  })
-
   it("uses Noodle as the default theme", () => {
     expect(DEFAULT_THEME_NAME).toBe("noodle")
     expect(THEMES[DEFAULT_THEME_INDEX]).toBe(noodleTheme)
   })
 })
+
+// Both apps show these colors as they are.
+describe.each(THEMES.map((theme) => [theme.name, theme] as const))(
+  "%s",
+  (_, theme) => {
+    it("has readable text on every surface", () => {
+      const { text, background, backgroundPanel, backgroundElement } = theme
+      for (const surface of [background, backgroundPanel])
+        expect(contrastRatio(text, surface)).toBeGreaterThanOrEqual(7)
+      for (const surface of [
+        background,
+        backgroundPanel,
+        backgroundElement,
+        selectedRow(theme),
+      ])
+        for (const name of [
+          "primary",
+          "secondary",
+          "accent",
+          "error",
+          "warning",
+          "success",
+          "info",
+          "textMuted",
+        ] as const)
+          expect(
+            contrastRatio(theme[name], surface),
+            `${name} on ${surface}`,
+          ).toBeGreaterThanOrEqual(4.5)
+      // The thumb of a scrollbar.
+      expect(
+        contrastRatio(theme.borderActive, backgroundPanel),
+      ).toBeGreaterThanOrEqual(3)
+    })
+
+    it("keeps muted text apart from text", () => {
+      expect(contrastRatio(theme.text, theme.textMuted)).toBeGreaterThanOrEqual(
+        1.29,
+      )
+    })
+
+    it.each([
+      // Methods and statuses.
+      ["success", "warning"],
+      ["success", "info"],
+      ["success", "error"],
+      ["warning", "info"],
+      ["warning", "error"],
+      ["info", "error"],
+      // Save and Delete; a known and a missing variable.
+      ["primary", "error"],
+      // A string or $random, and a missing variable.
+      ["accent", "error"],
+      // A key and a string, in the desktop and in the terminal app.
+      ["secondary", "accent"],
+      ["secondary", "success"],
+    ] as const)("tells %s from %s", (a, b) => {
+      expect(difference(theme[a], theme[b])).toBeGreaterThan(7)
+    })
+  },
+)
 
 describe("contrastOnPrimary", () => {
   it("returns light text for a dark primary", () => {

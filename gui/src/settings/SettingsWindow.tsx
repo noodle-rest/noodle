@@ -21,18 +21,14 @@ import {
 } from "../components/controls"
 import { useExit } from "../components/useExit"
 import { enterPane } from "../keyboard/navigation"
-import { applyTheme, themeChoices } from "../theme"
+import { applyTheme, THEME_MODES, themeChoices } from "../theme"
 import { AboutPage } from "./AboutPage"
 import { CollectionsPage } from "./CollectionsPage"
 import { KeyboardPage } from "./KeyboardPage"
 import { APP_PAGES, type AppPage } from "./pages"
 import { ProxyPage } from "./ProxyPage"
 
-const THEMES = themeChoices.map(({ name, swatches }) => ({
-  id: name,
-  label: name,
-  badge: <Swatches colors={swatches} />,
-}))
+const MODES = optionsOf(THEME_MODES)
 const LAYOUTS = optionsOf({
   stacked: "Stacked",
   "side-by-side": "Side by side",
@@ -166,10 +162,31 @@ function Appearance({ app }: { app: AppState }) {
         {(props) => (
           <Select
             {...props}
-            options={THEMES}
+            options={themeChoices(settings.theme_mode).map(
+              ({ name, swatches }) => ({
+                id: name,
+                label: name,
+                badge: <Swatches colors={swatches} />,
+              }),
+            )}
             value={settings.theme}
             onChange={(theme) => configure({ theme })}
-            onPreview={(theme) => applyTheme(theme ?? settings.theme)}
+            onPreview={(theme) =>
+              applyTheme(theme ?? settings.theme, settings.theme_mode)
+            }
+          />
+        )}
+      </Setting>
+      <Setting
+        label="Mode"
+        help="System follows the appearance of the computer"
+      >
+        {(props) => (
+          <Choice
+            {...props}
+            options={MODES}
+            value={settings.theme_mode}
+            onChange={(theme_mode) => configure({ theme_mode })}
           />
         )}
       </Setting>

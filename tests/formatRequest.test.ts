@@ -44,10 +44,10 @@ describe("methodColor", () => {
     expect(methodColor("DELETE", theme)).toBe("#e06c75")
   })
   it("HEAD → textMuted", () => {
-    expect(methodColor("HEAD", theme)).toBe("#808080")
+    expect(methodColor("HEAD", theme)).toBe(theme.textMuted)
   })
   it("OPTIONS → textMuted", () => {
-    expect(methodColor("OPTIONS", theme)).toBe("#808080")
+    expect(methodColor("OPTIONS", theme)).toBe(theme.textMuted)
   })
 })
 

@@ -1,6 +1,6 @@
 import { Select } from "../components/controls"
 import { RowsEditor } from "../components/RowsEditor"
-import { COLORS } from "./colors"
+import { colorOptions } from "./colors"
 import type { Environments } from "./useEnvironments"
 
 /** The letters of the jump mode. */
@@ -38,7 +38,7 @@ export function EnvironmentEditor({
           look="badge"
           jump={ENVIRONMENT_JUMPS.color}
           aria-label="Color"
-          options={COLORS}
+          options={colorOptions()}
           value={draft.color ?? ""}
           onChange={(color) => edit({ color: color || undefined })}
         />

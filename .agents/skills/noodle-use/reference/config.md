@@ -9,6 +9,7 @@ selection, and global proxy policy:
 
 ```yaml
 theme: noodle
+theme_mode: dark
 layout: stacked
 confirm_undo_all: true
 format_on_save: false
@@ -29,6 +30,7 @@ All fields are optional; missing fields use defaults.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `theme` | string | `"noodle"` | TUI theme name. Controls colors and styling. Noodle does NOT validate this value; an unrecognized name falls back to the Noodle theme. Known theme names: `opencode`, `catppuccin`, `dracula`, `nord`, `tokyonight`, `gruvbox`, `ayu`, `monokai`, `solarized`, `onedark`, `aura`, `everforest`, `kanagawa`, `rosepine`, `material`, `carbonfox`, `synthwave84`, `system`, `catppuccin-frappe`, `catppuccin-macchiato`, `claude-code`, `cobalt2`, `cursor`, `flexoki`, `github`, `matrix`, `mercury`, `nightowl`, `noodle`, `orng`, `osaka-jade`, `palenight`, `vercel`, `vesper`, `zenburn`. The `system` theme follows the current terminal palette and falls back to Noodle colors when palette detection is unavailable. |
+| `theme_mode` | `"system"` \| `"light"` \| `"dark"` | `"dark"` | Whether the desktop app shows the theme in light or dark; `system` follows the appearance of the computer. Invalid values fall back to `"dark"`. The terminal app ignores it. |
 | `layout` | `"stacked"` \| `"side-by-side"` | `"stacked"` | Pane arrangement. `stacked` = vertical (sidebar top, request middle, response bottom). `side-by-side` = horizontal split. Invalid values fall back to `"stacked"`. |
 | `confirm_undo_all` | boolean | `true` | Whether `Ctrl+Z` (undo all unsaved request and folder changes outside an editor) shows a confirmation dialog before reverting. Set to `false` to skip the confirmation. |
 | `format_on_save` | boolean | `false` | Format inline scripts/tests and JSON bodies through TUI request, folder, and collection saves. Preserve external files, XML, invalid source, and unevaluated body templates. |

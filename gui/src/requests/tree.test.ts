@@ -7,6 +7,7 @@ import {
   dropMark,
   dropTarget,
   folderPaths,
+  inheritedAuth,
   movedPlace,
 } from "./tree"
 
@@ -123,4 +124,19 @@ it("follows what moved", () => {
   expect(movedPlace("a/bc", "a/b/", "b/")).toBe("a/bc")
   expect(movedPlace("a/x", "a/x", "x")).toBe("x")
   expect(movedPlace("a/xy", "a/x", "x")).toBe("a/xy")
+})
+
+it("finds the nearest auth around a request or folder", () => {
+  const auths = { "": "collection", users: "outer", "users/admin": "own" }
+  const wrap = Object.fromEntries(
+    Object.entries(auths).map(([path, name]) => [path, { name }]),
+  )
+  const at = (id: string) => inheritedAuth(wrap, id)
+  expect(at("users/admin/get")).toEqual({ path: "users/admin", name: "own" })
+  // A folder does not inherit from itself.
+  expect(at("users/admin")).toEqual({ path: "users", name: "outer" })
+  expect(at("other/get")).toEqual({ path: "", name: "collection" })
+  expect(at("ping")).toEqual({ path: "", name: "collection" })
+  expect(inheritedAuth({}, "users/admin/get")).toBeUndefined()
+  expect(inheritedAuth({}, "constructor/get")).toBeUndefined()
 })

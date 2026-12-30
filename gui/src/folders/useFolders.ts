@@ -1,4 +1,5 @@
 import { useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { folderOf, parseFolderFields } from "../../../src/folderFields"
 import { lang } from "../../../src/lang"
 import type { FolderFieldKind } from "../../../src/ui/editMode"
@@ -88,18 +89,28 @@ export function useFolders({
     // It may hold what the file had before a save.
     if (before !== saves.current)
       return shown.current === target ? read(path) : undefined
-    setAll((all) => {
+    const add = (all: Record<string, OpenFolder>) => {
       const open = all[target]
       if (open && (isDirty(open) || open.version === file.version)) return all
       const { inYaml } = open ?? {}
       return { ...all, [target]: { ...file, inYaml, draft: file.folder } }
-    })
+    }
+    flushSync(() => setAll(add)) // It is on the page for who waits for it.
   }
 
-  function select(path: string) {
+  /** With its last tab, or another one that is always in view. */
+  function select(path: string, tab?: FolderFieldKind) {
     setPath(path)
+    if (tab) {
+      // YAML with a problem stays, because closing it would lose the text.
+      update(keyOf(path), ({ yaml }) =>
+        yaml?.problem ? {} : { inYaml: false },
+      )
+      setTabs((all) => ({ ...all, [path]: tab }))
+      rememberTabs({ [path]: tab })
+    }
     setError("")
-    read(path).catch(
+    return read(path).catch(
       (error: Error) =>
         shown.current === keyOf(path) && setError(error.message),
     )

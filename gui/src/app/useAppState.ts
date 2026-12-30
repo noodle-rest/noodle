@@ -33,7 +33,7 @@ import type { ResponseActions } from "../response/BodyActions"
 import { RESPONSE_TABS, type ResponseTab } from "../response/ResponsePane"
 import { tabText } from "../response/tabText"
 import { useJsonPath } from "../response/useJsonPath"
-import { applyTheme } from "../theme"
+import { applyTheme, systemLight } from "../theme"
 import { isDirty, message, requestYaml, useWorkspace } from "./useWorkspace"
 
 export type DialogKind =
@@ -61,6 +61,7 @@ export type Picker =
   | "collections"
   | "environments"
   | "themes"
+  | "modes"
 
 /** A share of the window, within reason. */
 export const defaultSidebar = () =>
@@ -99,7 +100,7 @@ export function useAppState(initial: Settings) {
     notice,
     setNotice,
   } = workspace
-  const { theme, layout, keybinds, keybindError } = settings
+  const { theme, theme_mode, layout, keybinds, keybindError } = settings
   const keys = appKeys(keybinds)
   const labelOf = (name: ActionName) => keys[name][0] && keyLabel(keys[name][0])
   /** The shortcut of an action as text, unless it has none or the settings hide them. */
@@ -253,10 +254,20 @@ export function useAppState(initial: Settings) {
     // Another one can cut it short.
     document.startViewTransition(() => flushSync(change)).ready.catch(() => {})
   }
-  // The theme picker previews themes; closing it brings the saved one back.
+  /** Only to render again what reads the colors of the page, such as their names. */
+  const [, setShownColors] = useState("")
+  // The pickers preview themes and modes; closing one brings the saved ones back.
   useEffect(() => {
-    if (picker !== "themes") applyTheme(theme)
-  }, [theme, picker])
+    if (picker === "themes" || picker === "modes") return
+    const show = () => {
+      applyTheme(theme, theme_mode)
+      setShownColors(`${theme} ${theme_mode} ${systemLight().matches}`)
+    }
+    show()
+    const system = systemLight()
+    system.addEventListener("change", show)
+    return () => system.removeEventListener("change", show)
+  }, [theme, theme_mode, picker])
 
   useEffect(() => onQuitRequest(() => setDialog("quit")), [])
   // The dialog takes the focus from a setting, which saves it.
@@ -610,6 +621,19 @@ export function useAppState(initial: Settings) {
       })
       enterPane("request")
     })
+  /** The auth of a folder, or with "" that of the collection. */
+  const openAuth = async (path: string) => {
+    let read: Promise<unknown> | undefined
+    flushSync(() => {
+      if (path) return void (read = workspace.selectFolder(path, "auth"))
+      selectCollection()
+      preferences.openTab("Auth")
+    })
+    if (enterPane("request")) return
+    await read
+    // Unless the user went somewhere else meanwhile.
+    if (document.activeElement === document.body) enterPane("request")
+  }
   /** Opens a dialog; these two end in another environment. */
   const ask = (dialog: DialogKind) =>
     dialog === "new-environment" || dialog === "duplicate"
@@ -707,6 +731,7 @@ export function useAppState(initial: Settings) {
     closeEditor,
     openCollection,
     openJar,
+    openAuth,
     openInEditor,
     openRunner,
     inResult,

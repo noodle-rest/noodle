@@ -45,10 +45,10 @@ describe("statusColor", () => {
     expect(statusColor(599, theme)).toBe("#e06c75")
   })
   it("out of range → textMuted", () => {
-    expect(statusColor(100, theme)).toBe("#808080")
-    expect(statusColor(199, theme)).toBe("#808080")
-    expect(statusColor(600, theme)).toBe("#808080")
-    expect(statusColor(0, theme)).toBe("#808080")
+    expect(statusColor(100, theme)).toBe(theme.textMuted)
+    expect(statusColor(199, theme)).toBe(theme.textMuted)
+    expect(statusColor(600, theme)).toBe(theme.textMuted)
+    expect(statusColor(0, theme)).toBe(theme.textMuted)
   })
 })
 

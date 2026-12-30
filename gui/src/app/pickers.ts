@@ -1,6 +1,7 @@
 import type { PaletteAction, PaletteItem } from "../components/Palette"
 import { allRequests, parentPath } from "../requests/tree"
-import { applyTheme, themeChoices } from "../theme"
+import { optionsOf } from "../components/controls"
+import { applyTheme, THEME_MODES, themeChoices } from "../theme"
 import { SWITCH_LABELS } from "../response/bodyView"
 import { ACTIONS } from "../keyboard/keys"
 import { rowBehind } from "../keyboard/navigation"
@@ -8,6 +9,8 @@ import { appActions, openActions, treeActions } from "./actions"
 import { formatMarkdown, searchEditor } from "../editor/CodeEditor"
 import { FORMAT_BUTTONS } from "../requests/DocumentationTab"
 import type { AppState, Picker } from "./useAppState"
+
+const MODES = optionsOf(THEME_MODES)
 
 /** The content of each list that the palette can show. */
 export function appPickers(app: AppState) {
@@ -55,7 +58,7 @@ export function appPickers(app: AppState) {
     responseTab,
     searchPane,
   } = app
-  const { theme, collections } = settings
+  const { theme, theme_mode, collections } = settings
   /** In the menus, so that the mouse can also leave the editor. */
   const editorItem = inEditor
     ? { label: "Close environments", run: closeEditor }
@@ -364,6 +367,10 @@ export function appPickers(app: AppState) {
           run: () => setPicker("themes"),
         },
         {
+          label: "Change theme mode",
+          run: () => setPicker("modes"),
+        },
+        {
           label: layoutLabel,
           shortcut: keyFor("layout_toggle"),
           run: switchLayout,
@@ -440,14 +447,25 @@ export function appPickers(app: AppState) {
     themes: () => ({
       placeholder: "Change theme",
       hint: "Also changes the terminal app",
-      items: themeChoices.map(({ name, detail, swatches }) => ({
+      items: themeChoices(theme_mode).map(({ name, detail, swatches }) => ({
         label: name,
         detail,
         swatches,
         active: name === theme,
         run: () => configure({ theme: name }),
       })),
-      onHighlight: ({ label }) => applyTheme(label),
+      onHighlight: ({ label }) => applyTheme(label, theme_mode),
+    }),
+    modes: () => ({
+      placeholder: "Change theme mode",
+      hint: "Only in this app",
+      items: MODES.map(({ id, label }) => ({
+        label,
+        active: id === theme_mode,
+        run: () => configure({ theme_mode: id }),
+      })),
+      onHighlight: ({ label }) =>
+        applyTheme(theme, MODES.find((mode) => mode.label === label)?.id),
     }),
   }
   return pickers

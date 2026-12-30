@@ -26,6 +26,13 @@ html {
   --mono:
     "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
+html.light {
+  color-scheme: light;
+  /* A shadow is much stronger on a light page. */
+  --shade: 18%;
+  /* A tint would make the colors in a selected row too faint to read. */
+  --pop: var(--background);
+}
 body {
   background: var(--background);
   color: var(--text);

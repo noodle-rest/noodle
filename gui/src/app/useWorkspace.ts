@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { lang } from "../../../src/lang"
 import type { Method, Request } from "../../../src/schema"
+import type { FolderFieldKind } from "../../../src/ui/editMode"
 import {
   call,
   NoodleError,
@@ -186,6 +187,7 @@ export function useWorkspace(
       Pick<
         Settings,
         | "theme"
+        | "theme_mode"
         | "layout"
         | "confirm_undo_all"
         | "format_on_save"
@@ -275,14 +277,14 @@ export function useWorkspace(
     )
   }
 
-  function selectFolder(path: string) {
+  function selectFolder(path: string, tab?: FolderFieldKind) {
     preferences.closeCollection()
     runner.close()
     setSelectedId(null)
     setNotice(undefined)
     setExpanded((all) => new Set([...all, ...ancestors(path)]))
     remember({ lastRequest: `${path}/` })
-    folders.select(path)
+    return folders.select(path, tab)
   }
 
   function selectCollection() {
