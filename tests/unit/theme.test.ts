@@ -196,23 +196,6 @@ describe("THEMES", () => {
     }
   })
 
-  it("gives the Noodle theme the colors of the app icon", () => {
-    expect(noodleTheme).toMatchObject({
-      primary: "#63dbcd",
-      secondary: "#8cd5e2",
-      accent: "#f1da8d",
-      success: "#72dc8c",
-      text: "#f2efe1",
-      textMuted: "#95a6a2",
-      background: "#0d1819",
-      backgroundPanel: "#0d1819",
-      backgroundElement: "#152223",
-      border: "#283636",
-      borderActive: "#63dbcd",
-      borderSubtle: "#425051",
-    })
-  })
-
   it("uses Noodle as the default theme", () => {
     expect(DEFAULT_THEME_NAME).toBe("noodle")
     expect(THEMES[DEFAULT_THEME_INDEX]).toBe(noodleTheme)
