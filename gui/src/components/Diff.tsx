@@ -1,7 +1,8 @@
+import { useEffect, useRef, useState } from "react"
 import type { DiffRow } from "./diffRows"
 
-// shortcut: at most this many lines are on the page; draw only those in view when
-// people compare longer texts.
+// shortcut: this many lines are on the page at first, and as many more each time its
+// end is in view; draw only those in view when people compare much longer texts.
 const LIMIT = 3000
 
 const SIGNS = { same: " ", minus: "-", plus: "+" }
@@ -17,10 +18,24 @@ export function Diff({
   /** The change that is selected. */
   at?: number
 }) {
+  const [drawn, setDrawn] = useState(LIMIT)
+  const selected = rows.findIndex(
+    (row) => at !== undefined && row.kind !== "skipped" && row.change === at,
+  )
+  const limit = Math.max(drawn, selected + LIMIT)
+  const end = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!end.current) return
+    const observer = new IntersectionObserver(
+      ([entry]) => entry!.isIntersecting && setDrawn(limit + LIMIT),
+    )
+    observer.observe(end.current)
+    return () => observer.disconnect()
+  }, [limit, rows])
   let change = -1
   return (
     <div className="diff">
-      {rows.slice(0, LIMIT).map((row, index) => {
+      {rows.slice(0, limit).map((row, index) => {
         if (row.kind === "skipped")
           return (
             <div key={index} className="same">
@@ -46,9 +61,9 @@ export function Diff({
           </div>
         )
       })}
-      {rows.length > LIMIT && (
-        <div className="same">
-          {count(rows.length - LIMIT)} more, which are not shown
+      {rows.length > limit && (
+        <div className="same" ref={end}>
+          {count(rows.length - limit)} more
         </div>
       )}
     </div>

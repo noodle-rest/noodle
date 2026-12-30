@@ -160,6 +160,9 @@ describe("Git changes", () => {
         "api/",
       ),
     ).toEqual({ a: "changed" })
+    expect(Object.keys(parseChanges("?? __proto__.yml\0", ""))).toEqual([
+      "__proto__",
+    ])
   })
 })
 

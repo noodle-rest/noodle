@@ -8,7 +8,6 @@ import {
 import { useEffect, useRef, useState } from "react"
 import type { AppState } from "../app/useAppState"
 import { onFileDrag } from "../backend/noodle"
-import { menuTarget } from "../keyboard/menuKeys"
 
 /** What shows before there is a collection: the ways to get one. */
 export function Start({ app }: { app: AppState }) {
@@ -26,25 +25,6 @@ export function Start({ app }: { app: AppState }) {
       setOver(over)
       if (path) openFolder.current(path)
     })
-  }, [isFree])
-  useEffect(() => {
-    if (!isFree) return
-    // From anywhere, because a click beside the rows takes the focus away.
-    const move = (event: KeyboardEvent) => {
-      if (!/^(Arrow(Up|Down)|Home|End)$/.test(event.key)) return
-      const all = [...(rows.current?.querySelectorAll("button") ?? [])]
-      const at = all.indexOf(document.activeElement as HTMLButtonElement)
-      event.preventDefault()
-      all[
-        menuTarget(
-          all.map(() => ""),
-          at,
-          event.key,
-        )
-      ]?.focus()
-    }
-    window.addEventListener("keydown", move)
-    return () => window.removeEventListener("keydown", move)
   }, [isFree])
   useEffect(() => rows.current?.querySelector("button")?.focus(), [])
 

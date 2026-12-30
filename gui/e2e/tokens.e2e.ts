@@ -136,3 +136,22 @@ test("has the token of an inherited auth, and of its folder", async ({
   const folder = app.page.getByRole("region", { name: "Folder" })
   await expect(folder).toContainText("Expires in 42 min")
 })
+
+test("says nothing of a refusal of the auth from before a change", async ({
+  app,
+}) => {
+  await app.write(
+    "ping.yml",
+    `name: Ping\nmethod: GET\nurl: $base_url/ping\n${oauth(app).replace("client_id: shop", "client_id: late")}`,
+  )
+  await app.open("Ping")
+  await auth(app).click()
+  await get(app).click()
+  await expect(app.request().getByText("Getting a token")).toBeVisible()
+  await app.request().getByLabel("Client ID").click()
+  await app.page.keyboard.type("-new")
+  app.push('{"error":"access_denied"}')
+  app.endStream()
+  await expect(app.request().getByText("Getting a token")).toBeHidden()
+  await expect(app.request()).not.toContainText("refused")
+})

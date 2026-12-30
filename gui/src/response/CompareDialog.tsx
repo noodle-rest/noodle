@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import type { TimelineEntry } from "../../../src/schema"
 import { formatTransferSize } from "../../../src/ui/format"
 import { Dialog } from "../components/Dialog"
@@ -71,9 +72,10 @@ export function CompareDialog({
     box.current!.querySelectorAll<HTMLElement>("[data-change]")
   const go = (step: number) => {
     const next = at === undefined ? (step > 0 ? 0 : changes - 1) : at + step
-    if (!places()[next]) return
-    setAt(next)
-    places()[next]!.scrollIntoView({ block: "center" })
+    if (next < 0 || next >= changes) return
+    // A change far below is not on the page before.
+    flushSync(() => setAt(next))
+    places()[next]?.scrollIntoView({ block: "center" })
   }
   const show = (next: (typeof TABS)[number]) => {
     setTab(next)

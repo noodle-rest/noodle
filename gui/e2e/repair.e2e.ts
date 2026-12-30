@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs"
+import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type App } from "./app"
 
@@ -159,4 +160,40 @@ test("opens only the broken file of an old collection", async ({ app }) => {
   await app.open("Ping")
   await app.button("Send").click()
   await expect(app.response()).toContainText("/ping")
+})
+
+test("keeps what is typed while a file is saved, and says that a run would miss it", async ({
+  app,
+}) => {
+  const { page } = app
+  const fixed = REFUND.replace("PSOT", "PUT")
+  await app.write("refund.yml", REFUND)
+  await reopen(app)
+  await app.row("refund.yml").click()
+  await expect(editor(app)).toBeVisible()
+  await type(app, fixed)
+  await expect(file(app).getByText(/invalid method/)).toHaveCount(0)
+  // Another process that writes holds the save until it is done.
+  const lock = ".noodle/requests.lock"
+  await app.write(`${lock}/owner`, `${process.pid}:test`)
+  await page.keyboard.press("Meta+s")
+  await page.keyboard.press("Meta+ArrowDown")
+  await page.keyboard.insertText("seq: 7\n")
+  await rm(join(app.dir, lock), { recursive: true })
+  await expect(page.getByText("Saved refund.yml")).toBeVisible()
+  expect(await app.read("refund.yml")).toBe(fixed)
+  await expect(app.row("Refund")).toBeVisible()
+  await expect(editor(app)).toContainText("seq: 7")
+
+  await app.row("Ping").click()
+  await page.keyboard.press("F5")
+  await expect(page.getByRole("main")).toContainText(
+    "There are unsaved changes in refund.yml",
+  )
+  await app.button("Open refund.yml").click()
+  await page.keyboard.press("Meta+s")
+  await expect(
+    page.getByRole("main", { name: "Refund", exact: true }),
+  ).toBeVisible()
+  expect(await app.read("refund.yml")).toBe(`${fixed}seq: 7\n`)
 })

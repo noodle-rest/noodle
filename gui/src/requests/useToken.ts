@@ -42,7 +42,11 @@ export function useToken(
   const [changes, setChanges] = useState(0)
   const cancelled = useRef<number>(undefined)
 
-  const key = owner && isShown ? JSON.stringify(owner) : undefined
+  const auth = owner && JSON.stringify(owner)
+  /** The auth now, also for a call that ends later. */
+  const latest = useRef(auth)
+  latest.current = auth
+  const key = isShown ? auth : undefined
   useEffect(() => {
     if (!key) return
     let current = true
@@ -80,8 +84,9 @@ export function useToken(
       } catch (error) {
         if (cancelled.current === id) return
         const text = reason((error as Error).message)
-        if (shown.current === place) setFailed({ place: place!, text })
-        else report(Promise.reject(new Error(text)))
+        if (shown.current !== place) report(Promise.reject(new Error(text)))
+        // Of the auth before a change, it says nothing about the one now.
+        else if (latest.current === auth) setFailed({ place: place!, text })
       } finally {
         setFetching(({ [place!]: _, ...others }) => others)
       }

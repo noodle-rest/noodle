@@ -264,6 +264,15 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
   if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing)
     return false
   const target = event.target as HTMLElement
+  // The start page has no panes. From anywhere, because a click beside its rows takes
+  // the focus away.
+  const start = scope() === document && document.querySelector(".welcome")
+  if (start && /^(Arrow(Up|Down)|Home|End)$/.test(key)) {
+    const rows = all(start, "button")
+    const labels = rows.map(() => "")
+    rows[menuTarget(labels, rows.indexOf(target), key)]?.focus()
+    return true
+  }
   // These have their own keys: a text search, the messages of a stream, a divider, a list of completions,
   // and the help for a call, which Escape closes.
   if (

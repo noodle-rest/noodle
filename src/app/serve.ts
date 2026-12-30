@@ -783,11 +783,14 @@ async function readYaml(root: string, file: string) {
  */
 async function upgradeBlocker(root: string, broken: string[]) {
   if (!broken.length) return
-  // As text, because the settings can be the file with the problem.
-  const settings = await readFile(join(root, "settings.yml"), "utf8").catch(
-    () => "",
-  )
-  const version = Number(/^schema_version:\s*(\d+)/m.exec(settings)?.[1] ?? 1)
+  const settings = await loadSettings(root).catch(() => null)
+  // From the text, when the settings are the file with the problem.
+  const text = settings
+    ? ""
+    : await readFile(join(root, "settings.yml"), "utf8").catch(() => "")
+  const version =
+    settings?.schemaVersion ??
+    Number(/^schema_version:\s*(\d+)/m.exec(text)?.[1] ?? 1)
   if (version < AUTH_INHERITANCE_VERSION)
     return broken.find((file) => file === "settings.yml") ?? broken[0]
 }
@@ -2508,6 +2511,7 @@ export function createServer(
           throw error
         }
       })
+      return { version: createHash("sha256").update(text).digest("hex") }
     },
 
     /** Deletes a request that cannot be read, or the folder.yml of a folder, which stays. */

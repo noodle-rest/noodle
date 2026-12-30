@@ -42,6 +42,8 @@ export function useRepair({
   const shown = useRef<string | null>(null)
   shown.current = file === null || covered ? null : key
   const saving = useRef(false)
+  const latest = useRef(all)
+  latest.current = all
 
   const drop = (key: string) => setAll(({ [key]: _, ...rest }) => rest)
 
@@ -62,15 +64,25 @@ export function useRepair({
     if (problem) return say(problemNotice(problem), true)
     saving.current = true
     try {
-      await call("saveYaml", {
+      const saved = await call("saveYaml", {
         dir,
         file: file!,
         text: draft,
         ...(!overwrite && { version }),
       })
-      drop(key)
+      setAll((all) =>
+        all[key]
+          ? {
+              ...all,
+              [key]: { ...all[key], text: draft, version: saved.version },
+            }
+          : all,
+      )
       say(`Saved ${file}`)
       const { tree } = await reload()
+      // What was typed since then stays, and is saved next.
+      if (latest.current[key]?.draft !== draft) return
+      drop(key)
       if (shown.current === key) onSettled(file!, tree)
     } catch (error) {
       // The dialog stays open and shows it.

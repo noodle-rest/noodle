@@ -61,7 +61,8 @@ async function git(
 
 /** Reads `git status --porcelain -z`, whose paths start at the root of the repository. */
 export function parseChanges(status: string, prefix: string) {
-  const changes: Record<string, GitChange> = {}
+  // Without a prototype, so that a request can be named "__proto__".
+  const changes: Record<string, GitChange> = Object.create(null)
   for (const line of status.split("\0")) {
     const path = line.slice(3)
     if (!path.startsWith(prefix) || !path.endsWith(".yml")) continue

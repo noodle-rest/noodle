@@ -194,6 +194,13 @@ describe("files with a problem", () => {
     expect(received).toEqual([])
   })
 
+  it("knows an upgraded collection by its settings, however they are written", async () => {
+    for (const settings of ['"schema_version": 2\n', "{schema_version: 2}\n"]) {
+      await write("settings.yml", settings)
+      expect((await send("ping")).status).toBe("done")
+    }
+  })
+
   it("sends nothing of an old collection that is not upgraded yet", async () => {
     // Before its upgrade, this request has no auth instead of that of its folder.
     await write("settings.yml", "cookies:\n  enabled: false\n")
@@ -297,8 +304,9 @@ describe("files with a problem", () => {
       methods.saveYaml({ dir, file, text: "name: [", version }),
     ).rejects.toThrow()
     expect(await read(file)).toBe(BROKEN)
-    await methods.saveYaml({ dir, file, text: fixed, version })
+    const saved = await methods.saveYaml({ dir, file, text: fixed, version })
     expect(await read(file)).toBe(fixed)
+    expect((await methods.yamlFile({ dir, file })).version).toBe(saved.version)
     await expect(
       methods.saveYaml({
         dir,

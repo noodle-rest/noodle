@@ -858,12 +858,22 @@ export function useAppState(initial: Settings) {
       open: () => fixFile(file),
     })),
     ...unsaved
-      .filter(({ key }) => key.replace(/^folder /, "").startsWith(`${dir}\n`))
+      .filter(({ key }) =>
+        key.replace(/^(folder|file) /, "").startsWith(`${dir}\n`),
+      )
+      // Already there as a file with a problem.
+      .filter(
+        ({ key }) =>
+          !collection?.problems.some(
+            ({ file }) => key === `file ${dir}\n${file}`,
+          ),
+      )
       .map(({ key, name }) => ({
         name,
         open: () => {
           const path = key.slice(key.indexOf("\n") + 1)
-          if (key.startsWith("folder ")) workspace.selectFolder(path)
+          if (key.startsWith("file ")) fixFile(path)
+          else if (key.startsWith("folder ")) workspace.selectFolder(path)
           else workspace.select(path)
         },
       })),
