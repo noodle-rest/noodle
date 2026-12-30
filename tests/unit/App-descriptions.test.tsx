@@ -333,7 +333,7 @@ describe("documentation in the TUI", () => {
         .flatMap((line) => line.spans)
         .find((span) => span.text === "▄")
       expect(thumb?.fg.toString()).toBe(
-        RGBA.fromHex(THEMES[0]!.textMuted).toString(),
+        RGBA.fromHex(THEMES[0]!.borderActive).toString(),
       )
       // The scrollbar scrolls the text without ending the edit.
       await act(async () => h.mockMouse.click(bar.x, bar.y))

@@ -11,6 +11,7 @@ import {
   palenightTheme,
   systemTheme,
 } from "../../src/ui/theme"
+import type { Theme } from "../../src/ui/theme-data"
 import type { TerminalColors } from "@opentui/core"
 
 function terminalColors(
@@ -193,9 +194,9 @@ describe("THEMES", () => {
 
   it("maps Claude Code's dark palette to terminal theme roles", () => {
     expect(claudeCodeTheme).toMatchObject({
-      primary: "#da7756",
+      primary: "#e98563",
       secondary: "#b1b9f9",
-      success: "#7a8f5f",
+      success: "#92a877",
       text: "#ffffff",
       background: "#1f1f1f",
       backgroundPanel: "#1f1f1f",
@@ -233,6 +234,100 @@ describe("THEMES", () => {
     expect(THEMES[DEFAULT_THEME_INDEX]).toBe(noodleTheme)
   })
 })
+
+/** How different two colors look: their distance in Oklab, times 100. */
+function difference(a: string, b: string) {
+  const oklab = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((at) => {
+      const c = parseInt(hex.slice(at, at + 2), 16) / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    }) as [number, number, number]
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ]
+  }
+  const other = oklab(b)
+  return 100 * Math.hypot(...oklab(a).map((value, i) => value - other[i]!))
+}
+
+/** The selected row of the desktop app: --selected in gui/src/styles/base.css. */
+function selectedRow({ text, background }: Theme) {
+  const channel = (hex: string, at: number) =>
+    parseInt(hex.slice(at, at + 2), 16)
+  return `#${[1, 3, 5]
+    .map((at) =>
+      Math.round(channel(text, at) * 0.1 + channel(background, at) * 0.9)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`
+}
+
+// Both apps show these colors as they are.
+describe.each(THEMES.map((theme) => [theme.name, theme] as const))(
+  "%s",
+  (_, theme) => {
+    it("has readable text on every surface", () => {
+      const { text, background, backgroundPanel, backgroundElement } = theme
+      for (const surface of [background, backgroundPanel])
+        expect(contrastRatio(text, surface)).toBeGreaterThanOrEqual(7)
+      for (const surface of [
+        background,
+        backgroundPanel,
+        backgroundElement,
+        selectedRow(theme),
+      ])
+        for (const name of [
+          "primary",
+          "secondary",
+          "accent",
+          "error",
+          "warning",
+          "success",
+          "info",
+          "textMuted",
+        ] as const)
+          expect(
+            contrastRatio(theme[name], surface),
+            `${name} on ${surface}`,
+          ).toBeGreaterThanOrEqual(4.5)
+      // The thumb of a scrollbar.
+      expect(
+        contrastRatio(theme.borderActive, backgroundPanel),
+      ).toBeGreaterThanOrEqual(3)
+    })
+
+    it("keeps muted text apart from text", () => {
+      expect(contrastRatio(theme.text, theme.textMuted)).toBeGreaterThanOrEqual(
+        1.29,
+      )
+    })
+
+    it.each([
+      // Methods and statuses.
+      ["success", "warning"],
+      ["success", "info"],
+      ["success", "error"],
+      ["warning", "info"],
+      ["warning", "error"],
+      ["info", "error"],
+      // Save and Delete; a known and a missing variable.
+      ["primary", "error"],
+      // A string or $random, and a missing variable.
+      ["accent", "error"],
+      // A key and a string, in the desktop and in the terminal app.
+      ["secondary", "accent"],
+      ["secondary", "success"],
+    ] as const)("tells %s from %s", (a, b) => {
+      expect(difference(theme[a], theme[b])).toBeGreaterThan(7)
+    })
+  },
+)
 
 describe("contrastOnPrimary", () => {
   it("returns light text for a dark primary", () => {
