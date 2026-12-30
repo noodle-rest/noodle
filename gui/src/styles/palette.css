@@ -97,12 +97,15 @@
   gap: 2px 11px;
   height: 50px;
 }
+.palette-row.stacked:not(:has(.palette-mark)) {
+  grid-template-columns: minmax(0, 1fr);
+}
 .stacked .palette-label {
   max-width: none;
 }
 /* Cut at its start: the end tells the paths apart. */
 .stacked .palette-detail {
-  grid-area: 2 / 2;
+  grid-area: 2 / -2;
   direction: rtl;
   text-align: left;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { STREAM_EVENT_LIMIT } from "../../../src/executionBounds"
 import { responseContentType } from "../../../src/responseBody"
 import { formatSize, formatTransferSize } from "../../../src/ui/format"
+import type { TimelineEntry } from "../../../src/schema"
 import type { SendResult } from "../backend/noodle"
 import { Tabs } from "../components/Tabs"
 import type { ActionName } from "../keyboard/keys"
@@ -62,6 +63,7 @@ export function ResponsePane({
   onOpenJar,
   entry,
   onEntry,
+  onExportEntry,
 }: {
   /** The other pane fills the space of both. */
   hidden: boolean
@@ -87,6 +89,7 @@ export function ResponsePane({
   /** The entry of the Timeline in the window. */
   entry: string | null
   onEntry: (entry: string | null) => void
+  onExportEntry: (entry: TimelineEntry) => void
 }) {
   const { view, query } = responseActions
   const partial = sending?.response
@@ -234,6 +237,7 @@ export function ResponsePane({
           withKey={responseActions.withKey}
           open={entry}
           onOpen={onEntry}
+          onExport={onExportEntry}
         />
       ) : tab === "Results" ? (
         <Results groups={results} />

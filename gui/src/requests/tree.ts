@@ -15,6 +15,19 @@ export function folderPaths(items: TreeItem[]): string[] {
   )
 }
 
+/** The name of a folder, unless it is gone. */
+export function folderNameAt(
+  items: TreeItem[],
+  path: string,
+): string | undefined {
+  for (const item of items) {
+    if (item.type !== "folder") continue
+    if (item.path === path) return item.name
+    if (path.startsWith(`${item.path}/`))
+      return folderNameAt(item.children, path)
+  }
+}
+
 export const parentPath = (id: string) =>
   id.slice(0, Math.max(0, id.lastIndexOf("/")))
 

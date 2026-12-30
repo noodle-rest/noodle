@@ -1,14 +1,30 @@
+import { ArrowUpRight } from "lucide-react"
 import type { ExecutionStatus } from "../../../src/executionStatus"
+import type { ScriptSource } from "../../../src/preRequestScript"
 import type {
   AssertionOperator,
   AssertionValue,
   TimelineEntry,
 } from "../../../src/schema"
+import { SCRIPT_TABS, type ScriptField } from "../../../src/scriptAuthoring"
 import { entryResultsStatus } from "../../../src/ui/timeline/formatTimeline"
 import type { SendResult } from "../backend/noodle"
 
 type Execution = NonNullable<SendResult["execution"]>
 type Log = NonNullable<Execution["tests"]>["logs"][number]
+
+/** The tab with a check or script, and whose it is, unless it is that of the request. */
+export interface Origin {
+  tab: ScriptField | "assertions" | "captures"
+  source?: ScriptSource
+}
+
+/** What the user can open from a failure. */
+export interface Place {
+  /** For example "Tests of Users". */
+  title: string
+  open: () => void
+}
 
 interface ResultItem {
   /** Without a value, it was cancelled or never ran. */
@@ -23,6 +39,8 @@ interface ResultItem {
   detail?: string
   ms?: number
   logs?: Log[]
+  /** Where it is written. */
+  origin?: Origin
 }
 
 export interface ResultGroup {
@@ -89,6 +107,7 @@ export function resultGroups({
           (operator === "matches" && result.message !== "Regex did not match")
         return {
           passed,
+          origin: { tab: "assertions" },
           name: expression,
           relation: RELATIONS[operator],
           operand: show(expected),
@@ -106,6 +125,7 @@ export function resultGroups({
       [
         ...(tests?.results ?? []).map((test) => ({
           passed: test.passed,
+          origin: { tab: "tests" as const, source: test.source },
           name: test.name,
           detail: test.passed ? undefined : test.message,
           ms: test.durationMs,
@@ -113,6 +133,7 @@ export function resultGroups({
         // Only inherited scripts fill the list.
         ...(tests?.errors ?? [tests?.error ?? []].flat()).map((error) => ({
           passed: false,
+          origin: { tab: "tests" as const, source: error.source },
           name: "Test script",
           detail: located(error),
         })),
@@ -125,6 +146,7 @@ export function resultGroups({
       captures,
       (captures?.results ?? []).map((capture) => ({
         passed: capture.success,
+        origin: { tab: "captures" },
         name: capture.variable,
         relation: "from",
         operand: capture.expression,
@@ -144,6 +166,10 @@ export function resultGroups({
         const owner = script.source?.scopeId ?? script.scope
         return {
           passed: script.cancelled ? undefined : script.success && !unsaved,
+          origin: {
+            tab: SCRIPT_TABS.find(({ phase }) => phase === script.phase)!.id,
+            source: script.source,
+          },
           name: `${script.phase === "pre" ? "Before the request" : "After the response"}${script.scope === "request" ? "" : ` (${owner})`}`,
           detail: script.cancelled ? "Cancelled" : error && located(error),
           ms: script.durationMs,
@@ -179,12 +205,14 @@ function located({
 /** The history only knows that a capture failed, or in old entries any check. */
 export function entryResults(entry: TimelineEntry): ResultGroup[] {
   const groups = resultGroups(entry)
-  const unnamed = (title: string, name: string) => [
+  const unnamed = (title: string, name: string, origin?: Origin) => [
     ...groups,
-    { title, items: [{ passed: false, name }] },
+    { title, items: [{ passed: false, name, origin }] },
   ]
   if (entry.captureFailed)
-    return unnamed("Captures", "The history does not save which one failed")
+    return unnamed("Captures", "The history does not save which one failed", {
+      tab: "captures",
+    })
   return entryResultsStatus(entry) === "error" && !countOf(groups, false)
     ? unnamed("Not saved", "A check failed that the history does not save")
     : groups
@@ -201,6 +229,21 @@ export const nothingRan = (groups: ResultGroup[]) =>
 const countOf = (groups: ResultGroup[], outcome?: boolean) =>
   groups.flatMap(({ items }) => items).filter((it) => it.passed === outcome)
     .length
+
+/** Each failure whose place is known, as one line. */
+export const failuresOf = (groups: ResultGroup[]) =>
+  groups
+    .flatMap(({ items }) => items)
+    .flatMap(({ passed, origin, name, relation, operand }) =>
+      passed === false && origin
+        ? [
+            {
+              text: [name, relation, operand].filter(Boolean).join(" "),
+              origin,
+            },
+          ]
+        : [],
+    )
 
 /** How many passed, or failed when one did. */
 export function resultsBadge(
@@ -258,7 +301,14 @@ export function resultsText(groups: ResultGroup[]): string {
     .join("\n\n")
 }
 
-export function Results({ groups }: { groups: ResultGroup[] }) {
+export function Results({
+  groups,
+  placeOf,
+}: {
+  groups: ResultGroup[]
+  /** With it, a failure opens where it is written, unless that is gone. */
+  placeOf?: (origin: Origin) => Place | undefined
+}) {
   if (!groups.length)
     return (
       <p className="empty">
@@ -277,7 +327,15 @@ export function Results({ groups }: { groups: ResultGroup[] }) {
           </h3>
           <ul>
             {group.items.map((item, index) => (
-              <Item key={index} item={item} />
+              <Item
+                key={index}
+                item={item}
+                place={
+                  item.passed === false && item.origin
+                    ? placeOf?.(item.origin)
+                    : undefined
+                }
+              />
             ))}
           </ul>
           <Logs logs={group.logs} />
@@ -289,11 +347,18 @@ export function Results({ groups }: { groups: ResultGroup[] }) {
 
 function Item({
   item: { passed, name, relation, operand, value, detail, ms, logs },
+  place,
 }: {
   item: ResultItem
+  place?: Place
 }) {
   return (
-    <li className={passed === false ? "failed" : undefined}>
+    <li
+      className={passed === false ? "failed" : undefined}
+      title={place && `Open ${place.title}`}
+      // Not at the end of a selection of its text.
+      onClick={place && (() => getSelection()?.isCollapsed && place.open())}
+    >
       <span
         className={`dot ${passed ? "s2" : passed === false ? "s5" : ""}`}
         role="img"
@@ -323,6 +388,15 @@ function Item({
         {passed === false
           ? "Failed"
           : ms !== undefined && `${Math.round(ms)} ms`}
+        {place && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`Open ${place.title}`}
+          >
+            <ArrowUpRight size={15} />
+          </button>
+        )}
       </span>
       <Logs logs={logs} />
     </li>

@@ -1265,6 +1265,52 @@ describe("noodle serve", () => {
     ).rejects.toThrow("invalid request id")
   })
 
+  it("exports the activity of a folder and an entry of the history", async () => {
+    const { request } = await call("get", { dir, id: "users/get" })
+    await call("send", { dir, environment: "local", request })
+    const activity = {
+      dir,
+      path: "users",
+      environment: "local",
+      requests: [{ id: "users/get", name: "Get", method: "GET" as const }],
+    }
+    const file = join(home, "activity.csv")
+    expect(await call("exportActivity", { ...activity, file })).toEqual({
+      path: file,
+    })
+    const csv = await readFile(file, "utf8")
+    expect(csv).toContain(",Get,GET,sent,1,")
+    // Only the dialog of the system asks before it replaces a file.
+    await expect(
+      call("exportActivity", { ...activity, file }),
+    ).rejects.toThrow()
+    expect(await readFile(file, "utf8")).toBe(csv)
+    await call("exportActivity", { ...activity, file, replace: true })
+
+    const [entry] = await call("timeline", { dir, id: "users/get" })
+    const target = { dir, id: "users/get", entry: entry! }
+    const saved = join(home, "entry.yml")
+    await call("exportEntry", { ...target, file: saved })
+    const text = await readFile(saved, "utf8")
+    expect(text).toContain("status: 200")
+    expect(text).not.toContain("serve-secret-token")
+    await expect(
+      call("exportEntry", { ...target, id: "../get", file: saved }),
+    ).rejects.toThrow("invalid request id")
+  })
+
+  it("installs the skill for agents, but never over another one", async () => {
+    expect(await call("installSkill")).toMatchObject({ action: "installed" })
+    const skill = join(home, ".agents/skills/noodle-use/SKILL.md")
+    expect(existsSync(skill)).toBe(true)
+    expect(await call("installSkill")).toMatchObject({ action: "updated" })
+    await rm(join(home, ".agents"), { recursive: true })
+    await mkdir(join(home, ".agents/skills/noodle-use"), { recursive: true })
+    await writeFile(skill, "mine")
+    await expect(call("installSkill")).rejects.toThrow("--force")
+    expect(await readFile(skill, "utf8")).toBe("mine")
+  })
+
   const RUN = {
     environment: "local",
     failFast: false,

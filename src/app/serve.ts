@@ -31,6 +31,7 @@ import {
   saveConfig,
   type NoodleConfig,
 } from "../config"
+import { installNoodleSkill } from "../agentSkill"
 import { generateCode, getCodeTarget } from "../codegen"
 import { CODE_LANGUAGES } from "../codegen/targets"
 import { formatImportCounts, isSkippedItem } from "../converters"
@@ -52,6 +53,7 @@ import { STREAM_RETAIN_LIMIT } from "../executionBounds"
 import { executionStatus, type ExecutionStatus } from "../executionResults"
 import { acquireFileLock } from "../fileLock"
 import {
+  activityCsv,
   activityRequests,
   activitySummary,
   computeFolderActivity,
@@ -69,6 +71,7 @@ import {
   loadSettings,
   loadTimeline,
   loadTimelineBody,
+  timelineEntryText,
   moveTimeline,
   parseSettingsText,
   pruneTimeline,
@@ -976,6 +979,14 @@ const folderTags = (
     return [[`${path}/`, new Set(all)], ...folderTags(children, all)]
   })
 
+/** The requests in a folder, and the environment whose results count. */
+interface ActivityParams {
+  dir: string
+  path: string
+  environment?: string
+  requests: ChildRequest[]
+}
+
 export function createServer(
   emit: (event: ServeEvent | RunEvent) => void,
   configDir = getNoodleConfigDir(),
@@ -1048,6 +1059,30 @@ export function createServer(
     } else await saveResponseFile(path, bytes)
     for (const body of bodies.values())
       if (body.saved === path) body.saved = undefined
+  }
+
+  async function saveText(file: string, text: string, replace?: boolean) {
+    const path = resolve(expandUserPath(file))
+    await writeChosen(path, new TextEncoder().encode(text), replace)
+    return { path }
+  }
+
+  async function activityOf(params: ActivityParams) {
+    const root = await requireCollectionRoot(params.dir)
+    for (const { id } of params.requests) validateId(id)
+    const { timelineMaxEntries = DEFAULT_TIMELINE_MAX_ENTRIES } =
+      await loadSettings(root)
+    const environment = params.environment ?? null
+    const histories = await loadHistories(
+      root,
+      activityRequests(params.requests, params.path.length + 1),
+    )
+    const activity = computeFolderActivity(
+      histories,
+      environment,
+      timelineMaxEntries,
+    )
+    return { histories, activity, environment }
   }
 
   /** Whether secrets can be stored for a collection. Reading them must not add an ID to its file. */
@@ -2666,26 +2701,8 @@ export function createServer(
     },
 
     /** What the Activity tab of a folder shows about the requests inside. */
-    async folderActivity(params: {
-      dir: string
-      path: string
-      environment?: string
-      requests: ChildRequest[]
-    }) {
-      const root = await requireCollectionRoot(params.dir)
-      for (const { id } of params.requests) validateId(id)
-      const { timelineMaxEntries = DEFAULT_TIMELINE_MAX_ENTRIES } =
-        await loadSettings(root)
-      const environment = params.environment ?? null
-      const histories = await loadHistories(
-        root,
-        activityRequests(params.requests, params.path.length + 1),
-      )
-      const activity = computeFolderActivity(
-        histories,
-        environment,
-        timelineMaxEntries,
-      )
+    async folderActivity(params: ActivityParams) {
+      const { histories, activity, environment } = await activityOf(params)
       return {
         ...activity,
         summary: activitySummary(activity),
@@ -2694,6 +2711,18 @@ export function createServer(
           : undefined,
         empty: histories.every(({ sends }) => sends?.length === 0),
       }
+    },
+
+    /** Writes what that tab shows as a table. */
+    async exportActivity(
+      params: ActivityParams & { file: string; replace?: boolean },
+    ) {
+      const { activity, environment } = await activityOf(params)
+      return saveText(
+        params.file,
+        activityCsv(activity.requests, environment),
+        params.replace,
+      )
     },
 
     async timeline({ dir, id }: { dir: string; id: string }) {
@@ -2712,6 +2741,23 @@ export function createServer(
         params.id,
         params.ref,
       )
+    },
+
+    /** Writes an entry of the history, with both bodies. */
+    async exportEntry(params: {
+      dir: string
+      id: string
+      entry: TimelineEntry
+      file: string
+      replace?: boolean
+    }) {
+      const { dir, id, entry, file, replace } = params
+      validateId(id)
+      const text = await timelineEntryText(await requireCollectionRoot(dir), {
+        ...entry,
+        request: { ...entry.request, id },
+      })
+      return saveText(file, text, replace)
     },
 
     send,
@@ -2974,6 +3020,9 @@ export function createServer(
       if (!saved) throw new Error("Save the response first")
       await openResponseFile(saved)
     },
+
+    /** The skill for agents, as `noodle agent install` installs it. */
+    installSkill: () => installNoodleSkill(),
 
     /** Takes only a name, so that nothing in the window can open another address. */
     async openLink({ name }: { name: LinkName }) {

@@ -5,12 +5,17 @@ import {
   onQuitRequest,
   pickFile,
   quit,
+  saveActivity,
+  saveEntry,
   saveResponse,
   saveValue,
   type FoundFolder,
   type Settings,
   type TabPrefs,
 } from "../backend/noodle"
+import { relativeTime } from "../../../src/format"
+import { activityParams } from "../folders/Activity"
+import type { Origin, Place } from "../response/Results"
 import { useCopied } from "../components/useCopied"
 import { searchEditor } from "../editor/CodeEditor"
 import type { DocumentationView } from "../editor/paneMenu"
@@ -22,17 +27,19 @@ import type { FocusKind } from "../keyboard/footer"
 import type { FolderFieldKind } from "../../../src/ui/editMode"
 import { appKeys, keyLabel, type ActionName } from "../keyboard/keys"
 import { enterPane, type Pane } from "../keyboard/navigation"
-import type { Auth, ScriptFields } from "../../../src/schema"
+import type { Auth, ScriptFields, TimelineEntry } from "../../../src/schema"
 import { isExternalScriptSource } from "../../../src/lang/scriptSource"
 import {
   SCRIPT_TABS,
   scriptPhase,
   scriptText,
+  type ScriptField,
 } from "../../../src/scriptAuthoring"
 import { getVisibleRequestTabs } from "../../../src/ui/requestTabContent"
 import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
 import {
   allRequests,
+  folderNameAt,
   inheritedAuth,
   scriptsBefore,
   type Target,
@@ -54,8 +61,15 @@ import {
   type AtValue,
   type ValueActions,
 } from "../response/valueActions"
+import type { CollectionTab } from "../settings/pages"
 import { applyTheme, systemLight } from "../theme"
-import { isDirty, message, requestYaml, useWorkspace } from "./useWorkspace"
+import {
+  isDirty,
+  message,
+  requestYaml,
+  useWorkspace,
+  type Notice,
+} from "./useWorkspace"
 
 export type DialogKind =
   | "new-request"
@@ -85,6 +99,7 @@ export type Picker =
   | "environments"
   | "themes"
   | "modes"
+  | "failures"
 
 /**
  * Copies a text that noodle still has to send. The engine only lets a key press or
@@ -155,6 +170,26 @@ export function useAppState(initial: Settings) {
     (keybindError && keybindError !== dismissed
       ? { text: keybindError, error: true }
       : undefined)
+  const [lastNotice, setLastNotice] = useState<Notice & { at: number }>()
+  useEffect(() => {
+    if (notice && !notice.stays) setLastNotice({ ...notice, at: Date.now() })
+  }, [notice])
+  useEffect(() => {
+    if (keybindError)
+      setLastNotice({ text: keybindError, error: true, at: Date.now() })
+  }, [keybindError])
+  /** Shows it again, for who missed it. Without one, there is no command for it. */
+  const showLastNotice =
+    lastNotice &&
+    (() => {
+      const { at, text, error } = lastNotice
+      const ago = relativeTime(at)
+      setNotice({
+        text: `${ago === "now" ? "Just now" : `${ago} ago`}: ${text}`,
+        error,
+        stays: true,
+      })
+    })
   const [picker, setPicker] = useState<Picker | null>(null)
   /** `inRoot` is the menu of the whole list, not of what is open. */
   const [menuAt, setMenuAt] = useState<{
@@ -459,6 +494,18 @@ export function useAppState(initial: Settings) {
     },
     withKey,
   }
+  const saySaved = (saving: Promise<string | null>) =>
+    report(saving.then((path) => path && setNotice({ text: `Saved ${path}` })))
+  const exportEntry = (entry: TimelineEntry) =>
+    saySaved(saveEntry(dir, selectedId!, entry))
+  /** Whether the open Activity tab has something to export. */
+  const [hasActivity, setHasActivity] = useState(false)
+  const exportActivity = () =>
+    saySaved(
+      saveActivity(
+        activityParams(dir, folder!.folder.path, environment, collection!.tree),
+      ),
+    )
   /** Whether the cursor of a body or its selected row has a long value. */
   const [atValue, setAtValue] = useState<AtValue>()
   const requestName = current?.request.name ?? "response"
@@ -797,6 +844,76 @@ export function useAppState(initial: Settings) {
     })
     enterPane("request")
   }
+  /** Where a check or script of a request is written, unless that is gone. */
+  const placeOf = (
+    id: string,
+    { tab, source }: Origin,
+  ): (Place & { detail: string }) | undefined => {
+    const items = collection?.tree ?? []
+    const scope = source?.scope ?? "request"
+    const path = source?.scopeId ?? id
+    const name =
+      scope === "collection"
+        ? collectionName
+        : scope === "folder"
+          ? folderNameAt(items, path)
+          : allRequests(items).find((it) => it.id === path)?.name
+    if (name === undefined) return
+    const label = REQUEST_TABS.find((it) => REQUEST_TAB_KINDS[it] === tab)!
+    const isOwn = scope === "request" && path === id
+    return {
+      title: isOwn ? label : `${label} of ${name}`,
+      detail: `${name}, ${label}`,
+      open: () => {
+        flushSync(() => {
+          setPane("request")
+          if (scope === "request") return workspace.select(path, tab)
+          if (scope === "folder")
+            return workspace.selectFolder(path, tab as ScriptField)
+          selectCollection()
+          preferences.openTab(label as CollectionTab)
+        })
+        toFocus.current = !enterPane("request")
+      },
+    }
+  }
+  /** What opens next gets the focus as soon as it is read. */
+  const toFocus = useRef(false)
+  const isRead = !!(current || folder)
+  useEffect(() => {
+    if (!isRead || !toFocus.current) return
+    toFocus.current = false
+    // Unless the user went somewhere else meanwhile.
+    if (document.activeElement === document.body) enterPane("request")
+  }, [isRead])
+  /** The failures in the open Results tab of a run. */
+  const [shownFailures, setFailures] = useState<
+    { text: string; origin: Origin; request: string }[]
+  >([])
+  const failures = shownFailures.flatMap(({ text, origin, request }) => {
+    const place = placeOf(request, origin)
+    return place ? [{ text, ...place }] : []
+  })
+  /** Asks which one, unless all are in the same place. */
+  const openFailure = () =>
+    new Set(failures.map(({ detail }) => detail)).size > 1
+      ? setPicker("failures")
+      : failures[0]?.open()
+  const reloadCollection = async () => {
+    if (!(await workspace.refresh())) return
+    setNotice({
+      text: `Reloaded ${collectionName}${hasUnsaved ? ". Your unsaved changes are still here." : ""}`,
+    })
+  }
+  const installSkill = () =>
+    call("installSkill", undefined).then(
+      ({ action }) => setNotice({ text: `Noodle skill ${action}` }),
+      (error) =>
+        setNotice({
+          text: `Failed to install Noodle skill: ${message(error)}`,
+          error: true,
+        }),
+    )
   /** Opens a dialog; these two end in another environment. */
   const ask = (dialog: DialogKind) =>
     dialog === "new-environment" || dialog === "duplicate"
@@ -898,6 +1015,17 @@ export function useAppState(initial: Settings) {
     token: owner?.auth && authType === "oauth2" ? token : undefined,
     script,
     openScript,
+    placeOf,
+    failures,
+    setFailures,
+    openFailure,
+    exportEntry,
+    exportActivity,
+    hasActivity,
+    setHasActivity,
+    showLastNotice,
+    reloadCollection,
+    installSkill,
     atValue,
     valueActions,
     openInEditor,

@@ -65,6 +65,14 @@ export const { isDirty } = requestYaml
 
 const EMPTY_REQUEST = { url: "", params: [] } as unknown as Request
 
+/** What the app says for a moment. */
+export interface Notice {
+  text: string
+  error?: boolean
+  /** Only the user closes it, as an error. */
+  stays?: boolean
+}
+
 /** The open collection: its settings, requests, and environments, and what is not saved yet. */
 export function useWorkspace(
   initial: Settings,
@@ -80,7 +88,7 @@ export function useWorkspace(
   // Requests opened in this session, with their unsaved changes and responses.
   const [opened, setOpened] = useState<Record<string, Open>>({})
   const [openError, setOpenError] = useState("")
-  const [notice, setNotice] = useState<{ text: string; error?: boolean }>()
+  const [notice, setNotice] = useState<Notice>()
   const [tabs, setTabs] = useState<Record<string, TabPrefs>>({})
   const openTabs = tabs[selectedId ?? ""] ?? DEFAULT_TABS
 
@@ -302,7 +310,8 @@ export function useWorkspace(
     })
   }
 
-  function select(id: string) {
+  /** On its last tab, or on another one, over its YAML. */
+  function select(id: string, tab?: TabPrefs["requestTab"]) {
     const file = requestFile(id)
     if (broken.current.includes(file) && !isChanged(id)) return selectFile(file)
     if (blocker.current) return selectBlocker()
@@ -312,6 +321,11 @@ export function useWorkspace(
     folders.close()
     repair.close()
     setSelectedId(id)
+    if (tab) {
+      openTab(id, { requestTab: tab })
+      // YAML with a problem stays, because closing it would lose the text.
+      update(keyOf(id), ({ yaml }) => (yaml?.problem ? {} : { inYaml: false }))
+    }
     setOpenError("")
     setNotice(undefined)
     setExpanded((all) => new Set([...all, ...ancestors(id)]))
@@ -403,37 +417,43 @@ export function useWorkspace(
   }
 
   // The terminal app, an editor, or git may have changed the files meanwhile.
+  const readAgain = async () => {
+    await writes.current.last
+    const { count } = writes.current
+    const shared = await call("settings", undefined)
+    if (count === writes.current.count) setSettings(shared)
+    await preferences.read()
+    if (!dir) return setDir(shared.collections[0]?.path ?? "")
+    const { tree, environments: listed } = await reload()
+    await environments.refresh(listed.map(({ name }) => name))
+    if (repair.file !== null) {
+      const isBroken = broken.current.includes(repair.file)
+      if (isBroken) await repair.read(repair.file)
+      // Another app fixed or deleted it.
+      else if (!repair.dirty) openOwner(repair.file, tree)
+      return
+    }
+    // Another app broke what is open.
+    const open =
+      selectedId !== null
+        ? !isChanged(selectedId) && requestFile(selectedId)
+        : folders.path !== null &&
+          !folders.isDirty(folders.path) &&
+          folderFile(folders.path)
+    if (open && broken.current.includes(open)) return selectFile(open)
+    if (selectedId && allRequests(tree).some(({ id }) => id === selectedId))
+      await read(selectedId)
+    if (folders.path !== null && folderPaths(tree).includes(folders.path))
+      await folders.read(folders.path)
+  }
+  /** Returns whether it could read all. What is not saved stays. */
   const refresh = async () => {
     try {
-      await writes.current.last
-      const { count } = writes.current
-      const shared = await call("settings", undefined)
-      if (count === writes.current.count) setSettings(shared)
-      await preferences.read()
-      if (!dir) return setDir(shared.collections[0]?.path ?? "")
-      const { tree, environments: listed } = await reload()
-      await environments.refresh(listed.map(({ name }) => name))
-      if (repair.file !== null) {
-        const isBroken = broken.current.includes(repair.file)
-        if (isBroken) await repair.read(repair.file)
-        // Another app fixed or deleted it.
-        else if (!repair.dirty) openOwner(repair.file, tree)
-        return
-      }
-      // Another app broke what is open.
-      const open =
-        selectedId !== null
-          ? !isChanged(selectedId) && requestFile(selectedId)
-          : folders.path !== null &&
-            !folders.isDirty(folders.path) &&
-            folderFile(folders.path)
-      if (open && broken.current.includes(open)) return selectFile(open)
-      if (selectedId && allRequests(tree).some(({ id }) => id === selectedId))
-        await read(selectedId)
-      if (folders.path !== null && folderPaths(tree).includes(folders.path))
-        await folders.read(folders.path)
+      await readAgain()
+      return true
     } catch (error) {
       setNotice({ text: message(error), error: true })
+      return false
     }
   }
   const refreshRef = useRef(refresh)
@@ -852,7 +872,7 @@ export function useWorkspace(
 
   // Errors stay until they are read.
   useEffect(() => {
-    if (!notice || notice.error) return
+    if (!notice || notice.error || notice.stays) return
     const timer = setTimeout(() => setNotice(undefined), 4000)
     return () => clearTimeout(timer)
   }, [notice])
@@ -921,6 +941,7 @@ export function useWorkspace(
     losesChanges,
     unsavedSettings,
     discardAll,
+    refresh,
     notice,
     setNotice,
   }

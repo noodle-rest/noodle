@@ -202,6 +202,9 @@ export function appPickers(app: AppState) {
       ? [commandOf("script_execution_order", "Go to the order of the scripts")]
       : []),
   ]
+  const activityItems: PaletteItem[] = app.hasActivity
+    ? [commandOf("activity_export", "Export activity as CSV")]
+    : []
   const responseItems: PaletteItem[] = [
     ...(app.atValue && activePane === "response"
       ? [
@@ -311,7 +314,7 @@ export function appPickers(app: AppState) {
       hint: `Noodle v${settings.version}`,
       items: [
         ...(current || folder || inEditor || inFile
-          ? [...openItems, ...tokenItems, ...scriptItems]
+          ? [...openItems, ...tokenItems, ...scriptItems, ...activityItems]
           : []
         ).map((item, index) => ({
           ...(!index && { group: kind[0]!.toUpperCase() + kind.slice(1) }),
@@ -396,8 +399,18 @@ export function appPickers(app: AppState) {
               },
             ]
           : []),
+        ...(dir
+          ? [
+              {
+                // Also for one that could not be read.
+                ...(!collection && { group: "Go to" }),
+                label: "Reload collection",
+                run: () => void app.reloadCollection(),
+              },
+            ]
+          : []),
         {
-          ...(!collection && { group: "Go to" }),
+          ...(!dir && { group: "Go to" }),
           label: "Switch collection",
           shortcut: keyFor("collection_switcher"),
           run: () => setPicker("collections"),
@@ -410,6 +423,10 @@ export function appPickers(app: AppState) {
         {
           label: "Open settings in editor",
           run: () => openInEditor({}),
+        },
+        {
+          label: "Install the Noodle skill for agents",
+          run: () => void app.installSkill(),
         },
         {
           label: "Change theme",
@@ -445,6 +462,9 @@ export function appPickers(app: AppState) {
                 run: toggleFull,
               },
             ]
+          : []),
+        ...(app.showLastNotice
+          ? [{ label: "Show the last notice", run: app.showLastNotice }]
           : []),
         {
           label: "Keyboard shortcuts",
@@ -485,6 +505,15 @@ export function appPickers(app: AppState) {
         detail: fromHome(path),
         active: path === dir,
         run: () => switchCollection({ path, name }),
+      })),
+    }),
+    failures: () => ({
+      placeholder: "Open a failure",
+      stacked: true,
+      items: app.failures.map(({ text, detail, open }) => ({
+        label: text,
+        detail,
+        run: open,
       })),
     }),
     environments: () => ({

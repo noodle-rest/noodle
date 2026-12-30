@@ -18,6 +18,26 @@ export function localTime(ts: number): string {
   return new Date(ts).toLocaleString("sv-SE")
 }
 
+/** The name of the file for an exported entry of the Timeline. */
+export function entryFileName(id: string, timestamp: number): string {
+  const base = id.split(/[\\/]/).at(-1) || "request"
+  // File systems limit names to 255 bytes; the time and a suffix need room.
+  const name = new TextDecoder()
+    .decode(new TextEncoder().encode(base).subarray(0, 200))
+    .replace(/\uFFFD+$/, "")
+  const time = localTime(timestamp).replace(" ", "-").replaceAll(":", "")
+  return `${name}-${time}.yml`
+}
+
+/** The name of the file for the exported activity of a folder. */
+export const activityFileName = (
+  path: string,
+  environment?: string | null,
+): string =>
+  [path.split("/").at(-1), environment, "activity.csv"]
+    .filter(Boolean)
+    .join("-")
+
 export function shortMethod(m: string): string {
   return m === "DELETE" ? "DEL" : m
 }

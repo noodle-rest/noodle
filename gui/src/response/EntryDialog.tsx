@@ -19,6 +19,7 @@ export function EntryDialog({
   withKey,
   onNewer,
   onOlder,
+  onExport,
   onClose,
 }: {
   dir: string
@@ -29,6 +30,8 @@ export function EntryDialog({
   /** Without it, there is no newer one. */
   onNewer?: () => void
   onOlder?: () => void
+  /** Saves all of it to a file. */
+  onExport: () => void
   onClose: () => void
 }) {
   const { request, response, error, envName } = entry
@@ -54,26 +57,33 @@ export function EntryDialog({
         arrowdown: () => onOlder?.(),
         arrowleft: turn(-1),
         arrowright: turn(1),
+        // As in the terminal app.
+        e: onExport,
       }}
       note={
-        <div>
-          <button
-            type="button"
-            className="btn"
-            disabled={!onNewer}
-            onClick={onNewer}
-          >
-            <kbd>↑</kbd>Newer
+        <>
+          <div>
+            <button
+              type="button"
+              className="btn"
+              disabled={!onNewer}
+              onClick={onNewer}
+            >
+              <kbd>↑</kbd>Newer
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={!onOlder}
+              onClick={onOlder}
+            >
+              <kbd>↓</kbd>Older
+            </button>
+          </div>
+          <button type="button" className="btn" onClick={onExport}>
+            <kbd>E</kbd>Export
           </button>
-          <button
-            type="button"
-            className="btn"
-            disabled={!onOlder}
-            onClick={onOlder}
-          >
-            <kbd>↓</kbd>Older
-          </button>
-        </div>
+        </>
       }
     >
       <div className="summary">

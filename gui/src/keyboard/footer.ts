@@ -61,7 +61,13 @@ export function footerHints(state: {
   /** The open tab of the settings of the collection. */
   settings?: CollectionTab
   /** The runner: its tab, whether it has results, and whether one of them shows beside them. */
-  runner?: { tab: RunnerTab; hasRun: boolean; open: boolean }
+  runner?: {
+    tab: RunnerTab
+    hasRun: boolean
+    open: boolean
+    /** Whether the open result shows failures. */
+    failed?: boolean
+  }
   /** Whether what is open has unsaved changes. */
   dirty?: boolean
   pane: Pane
@@ -101,6 +107,8 @@ export function footerHints(state: {
   atValue?: "show all" | "hide" | "row"
   /** What the open tab of a script has: the file with it, and an order. */
   script?: { file: boolean; order: boolean }
+  /** Whether the Activity tab has something to export. */
+  activity?: boolean
   /** Whether another tab of the response has something to copy. */
   otherTab?: boolean
   overlay: boolean
@@ -219,7 +227,7 @@ function settingsHints(state: State): Hint[] {
 }
 
 function runnerHints(
-  { tab, hasRun, open }: NonNullable<State["runner"]>,
+  { tab, hasRun, open, failed }: NonNullable<State["runner"]>,
   state: State,
 ): Hint[] {
   const { pane, focus } = state
@@ -241,7 +249,7 @@ function runnerHints(
     return [
       ...(pane === "response" ? valueHints(state) : []),
       close,
-      { key: "O", word: "open request" },
+      { key: "O", word: failed ? "open failure" : "open request" },
       filter,
     ]
   return [{ key: ENTER, word: "open" }, filter, close]
@@ -323,6 +331,7 @@ function requestHints(state: State): Hint[] {
   if (requestTab === "Activity")
     return [
       ...(focus === "row" ? [{ key: ENTER, word: "open" }] : []),
+      ...(state.activity ? [hint("activity_export", "export CSV")] : []),
       ...revertAll,
     ]
   const canToggle =

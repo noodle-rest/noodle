@@ -1,5 +1,5 @@
 import { SquareArrowOutUpRight } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { entryResultsStatus } from "../../../src/ui/timeline/formatTimeline"
 import type { AppState } from "../app/useAppState"
 import { Split } from "../app/Split"
@@ -8,6 +8,7 @@ import { ErrorMessage, Message } from "../components/Message"
 import { Filled, Tabs } from "../components/Tabs"
 import { allRequests, folderPaths } from "../requests/tree"
 import { EntryView, type EntryTab } from "../response/EntryView"
+import { entryResults, failuresOf } from "../response/Results"
 import { EntryStatus } from "../response/Status"
 import { ChooseList } from "./ChooseList"
 import { OptionsTab } from "./OptionsTab"
@@ -163,7 +164,7 @@ function Problems({ app }: { app: AppState }) {
 
 /** What one request of the run sent and got. */
 function Details({ app, row }: { app: AppState; row: RunRow }) {
-  const { dir, runner, requestIds, select, withKey } = app
+  const { dir, runner, requestIds, select, withKey, setFailures } = app
   const { id, iteration, key } = row
   const run = runner.run!.id
   const [loaded, setLoaded] = useState<{
@@ -192,6 +193,22 @@ function Details({ app, row }: { app: AppState; row: RunRow }) {
     !!entry &&
     (entryResultsStatus(entry) === "error" ||
       !!(omitted && entry.response && entry.error))
+  const shownTab = tab ?? (checksFailed ? "Results" : "Response")
+  const inResults = shownTab === "Results" && !omitted
+  const failures = useMemo(
+    () =>
+      entry && inResults
+        ? failuresOf(entryResults(entry)).map((failure) => ({
+            ...failure,
+            request: entry.request.id,
+          }))
+        : [],
+    [entry, inResults],
+  )
+  useEffect(() => {
+    setFailures(failures)
+    return () => setFailures([])
+  }, [failures])
   return (
     <section
       className="pane run-details"
@@ -206,7 +223,8 @@ function Details({ app, row }: { app: AppState; row: RunRow }) {
           dir={dir}
           id={entry.request.id}
           entry={entry}
-          tab={tab ?? (checksFailed ? "Results" : "Response")}
+          tab={shownTab}
+          placeOf={(origin) => app.placeOf(entry.request.id, origin)}
           onTab={setTab}
           withKey={withKey}
           cutOff="This body was not kept whole. Send the request to see all of it."
@@ -224,7 +242,7 @@ function Details({ app, row }: { app: AppState; row: RunRow }) {
                 type="button"
                 className="icon-button to-request"
                 aria-label="Open request"
-                title="Open request  O"
+                title={app.failures.length ? "Open request" : "Open request  O"}
                 onClick={() => select(entry.request.id)}
               >
                 <SquareArrowOutUpRight size={14} />

@@ -67,6 +67,7 @@ export const ACTIONS = {
     "Go to the order of the scripts",
     "ctrl+alt+r",
   ],
+  activity_export: ["Request", "Export the activity of the folder", "x"],
   browse_delete: ["Request", "Remove or restore the row", "ctrl+d"],
   browse_toggle_form_type: ["Request", "Form row: text or file", "ctrl+t"],
   browse_revert_all: ["Request", "Discard changes", "ctrl+r"],

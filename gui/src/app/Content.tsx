@@ -87,6 +87,9 @@ export function Content({ app }: { app: AppState }) {
             tree: collection?.tree ?? [],
             busy: folderBusy,
             onOpen: openActivity,
+            onResults: app.setHasActivity,
+            onExport: app.exportActivity,
+            exportLabel: withKey("Export as CSV", "activity_export"),
           }}
         />
       ) : current ? (
@@ -175,6 +178,7 @@ export function Content({ app }: { app: AppState }) {
               onOpenJar={openJar}
               entry={entry}
               onEntry={setEntry}
+              onExportEntry={app.exportEntry}
             />
           </Split>
         </>

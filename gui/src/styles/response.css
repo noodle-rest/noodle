@@ -196,6 +196,31 @@ th {
 .results .failed :is(.outcome, .mark) {
   color: var(--error);
 }
+/* A failure opens where it is written; its arrow takes the place of "Failed". */
+.results li:has(.mark > button) {
+  position: relative;
+  cursor: default;
+}
+.results .mark > button {
+  position: absolute;
+  top: 3px;
+  right: -5px;
+  opacity: 0;
+}
+.results li:has(.mark > button):is(:hover, :focus-within) {
+  margin: 0 -10px;
+  padding-inline: 10px;
+  border-radius: 6px;
+  background: var(--hover);
+}
+.results li:has(.mark > button):is(:hover, :focus-within) .mark {
+  color: transparent;
+}
+.results li:is(:hover, :focus-within) > .mark > button {
+  right: 5px;
+  color: var(--text);
+  opacity: 1;
+}
 .results pre {
   margin: 0;
   color: var(--muted);

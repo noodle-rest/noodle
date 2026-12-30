@@ -205,6 +205,7 @@ export function appActions(app: AppState) {
     script_open_external: () => !!buttonOf("request", "script_open_external"),
     script_execution_order: () =>
       !!buttonOf("request", "script_execution_order"),
+    activity_export: () => app.hasActivity && activePane === "request",
     browse_delete: () =>
       (inSettings || activePane === "request") && !!selectedRow(),
     browse_toggle_form_type: () =>
@@ -320,6 +321,7 @@ export function appActions(app: AppState) {
     cookie_delete_domain: clickInJar("cookie_delete_domain"),
     cookie_delete: clickInJar("cookie_delete"),
     cookie_clear: clickInJar("cookie_clear"),
+    activity_export: app.exportActivity,
     browse_delete: () => revertRow(selectedRow()!),
     browse_toggle_form_type: () => {
       const index = formIndex(selectedRow()!)

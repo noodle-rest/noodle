@@ -1,7 +1,7 @@
 import { expect, it } from "bun:test"
 import type { SendResult } from "../backend/noodle"
 import type { TimelineEntry } from "../../../src/schema"
-import { entryResults, resultGroups } from "./Results"
+import { entryResults, failuresOf, resultGroups } from "./Results"
 
 type Execution = NonNullable<SendResult["execution"]>
 /** Only the fields that the list reads. */
@@ -102,7 +102,12 @@ it("fails a script whose variables could not be saved", () => {
 it("shows the errors of test scripts once", () => {
   const error = { message: "x is not defined" }
   const tests = { evaluated: true, results: [], error }
-  const line = { passed: false, name: "Test script", detail: error.message }
+  const line = {
+    passed: false,
+    origin: { tab: "tests" as const },
+    name: "Test script",
+    detail: error.message,
+  }
   expect(items({ tests })).toEqual([line])
   expect(items({ tests: { ...tests, errors: [error, error] } })).toEqual([
     line,
@@ -128,4 +133,30 @@ it("says that a check failed when the history does not save which one", () => {
     "Captures",
   ])
   expect(failures({ ...old, assertions: failed })).toEqual(["Assertions"])
+})
+
+it("knows where each failure is written", () => {
+  const source = { scope: "folder", scopeId: "users", kind: "inline" }
+  const check = { expression: "status", operator: "equals", expected: 201 }
+  expect(
+    failuresOf(
+      groups({
+        assertions: {
+          evaluated: true,
+          results: [
+            { ...check, passed: false, actual: 200 },
+            { ...check, passed: true },
+          ],
+        },
+        tests: {
+          evaluated: true,
+          logs: [],
+          results: [{ name: "has a name", passed: false, source }],
+        },
+      }),
+    ).map(({ text, origin }) => [text, origin.tab, origin.source?.scopeId]),
+  ).toEqual([
+    ["status equals 201", "assertions", undefined],
+    ["has a name", "tests", "users"],
+  ])
 })

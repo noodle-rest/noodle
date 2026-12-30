@@ -124,7 +124,7 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     const row = target.closest<HTMLElement>("[data-place]")
     if (!name) {
       if (open && !inWindow) return
-      if (event.key === "Escape" && !typing && notice?.error)
+      if (event.key === "Escape" && !typing && (notice?.error || notice?.stays))
         setNotice(undefined)
       else if (
         event.key === "Escape" &&
@@ -146,6 +146,15 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
       else if (inRunner && !typing && !open && pressed === "ctrl+a")
         // It would select the text of the page.
         document.querySelector<HTMLElement>(".choose .all .check")?.click()
+      else if (
+        inResult &&
+        app.failures.length &&
+        activePane !== "sidebar" &&
+        !typing &&
+        !open &&
+        pressed === "o"
+      )
+        app.openFailure()
       else if (arrow && !open && !inEditor && row) {
         const target = arrowTarget(collection!.tree, row.dataset.place!, arrow)
         if (target) void moveItem(row.dataset.place!, target)

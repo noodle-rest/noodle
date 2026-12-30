@@ -160,6 +160,7 @@ it("shows what the runner can do", () => {
   expect(left({})).toBe("open, filter, close")
   expect(left({ hasRun: false })).toBe("close")
   expect(left({ open: true })).toBe("close, open request, filter")
+  expect(left({ open: true, failed: true })).toBe("close, open failure, filter")
   expect(left({ tab: "Options" })).toBe("close")
   expect(left({ tab: "Options" }, { focus: "row" })).toBe("change, close")
   expect(left({}, { pane: "url" })).toBe("")

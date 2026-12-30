@@ -58,7 +58,12 @@ export function StatusBar({
     environments: inEditor,
     settings: inCollection ? preferences.tab : undefined,
     runner: app.inRunner
-      ? { tab: app.runner.tab, hasRun: !!app.runner.run, open: app.inResult }
+      ? {
+          tab: app.runner.tab,
+          hasRun: !!app.runner.run,
+          open: app.inResult,
+          failed: !!app.failures.length,
+        }
       : undefined,
     dirty,
     pane: activePane,
@@ -83,6 +88,7 @@ export function StatusBar({
     list: view.list || view.visual,
     atValue: app.atValue,
     script: { file: !!app.script.file, order: !!app.script.before.length },
+    activity: app.hasActivity,
     otherTab: !!tab,
     overlay: !!(picker || dialog || menuAt || inSettings),
     jumping,

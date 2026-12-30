@@ -171,6 +171,8 @@ nav .error {
   border-radius: 9px;
   box-shadow: 0 8px 24px rgb(0 0 0 / var(--shade, 35%));
   overflow-wrap: anywhere;
+  /* An error can list paths. */
+  white-space: pre-line;
 }
 /* Above the buttons of a file, such as Open after Save. */
 :has([data-pane="response"] > .toolbar) > .notice {

@@ -19,7 +19,7 @@ import { basename, dirname, join, relative } from "node:path"
 import * as yaml from "../yaml"
 import type { ParamEntry, TimelineBodyRef, TimelineEntry } from "../schema"
 import { acquireFileLock } from "../fileLock"
-import { localTime } from "../format"
+import { entryFileName } from "../format"
 import { replaceFile } from "../replaceFile"
 import { prepareResponseOutput } from "../responseFile"
 import { validateId } from "../requestId"
@@ -352,12 +352,11 @@ export async function loadTimelineBody(
   }
 }
 
-/** Writes an entry with both bodies to a new file in the Downloads folder. */
-export async function exportTimelineEntry(
+/** An entry as YAML that stands alone, so saved bodies move into it. */
+export async function timelineEntryText(
   colDir: string,
   entry: TimelineEntry,
 ): Promise<string> {
-  // The exported file stands alone, so saved bodies move into it.
   const withBody = async <
     T extends { body?: string; bodyRef?: TimelineBodyRef },
   >(
@@ -371,24 +370,28 @@ export async function exportTimelineEntry(
         }
       : part
   }
-  const exported: TimelineEntry = {
+  return yaml.dump({
     ...entry,
     request: await withBody(entry.request),
     response: entry.response && (await withBody(entry.response)),
-  }
-  const base = entry.request.id.split(/[\\/]/).at(-1) || "request"
-  // File systems limit names to 255 bytes; the time and a suffix need room.
-  const name = Buffer.from(base)
-    .subarray(0, 200)
-    .toString("utf8")
-    .replace(/\uFFFD+$/, "")
-  const time = localTime(entry.timestamp).replace(" ", "-").replaceAll(":", "")
+  } satisfies TimelineEntry)
+}
+
+/** Writes an entry with both bodies to a new file in the Downloads folder. */
+export async function exportTimelineEntry(
+  colDir: string,
+  entry: TimelineEntry,
+): Promise<string> {
+  const text = await timelineEntryText(colDir, entry)
   const output = await prepareResponseOutput(
-    join(await getDownloadsDir(), `${name}-${time}.yml`),
+    join(
+      await getDownloadsDir(),
+      entryFileName(entry.request.id, entry.timestamp),
+    ),
     { unique: true },
   )
   try {
-    return await output.save(new TextEncoder().encode(yaml.dump(exported)))
+    return await output.save(new TextEncoder().encode(text))
   } finally {
     await output.close()
   }

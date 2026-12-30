@@ -55,6 +55,7 @@ export function Timeline({
   withKey,
   open,
   onOpen: setOpen,
+  onExport,
 }: {
   dir: string
   id: string
@@ -64,6 +65,7 @@ export function Timeline({
   /** The entry in the window. */
   open: string | null
   onOpen: (entry: string | null) => void
+  onExport: (entry: TimelineEntry) => void
 }) {
   const list = useRef<HTMLUListElement>(null)
   // One that still loads must not open when the user comes back later.
@@ -106,6 +108,7 @@ export function Timeline({
           withKey={withKey}
           onNewer={move(-1)}
           onOlder={move(1)}
+          onExport={() => onExport(entries[at]!)}
           onClose={() => {
             flushSync(() => setOpen(null))
             // The one that was shown last, not the one that opened the window.
