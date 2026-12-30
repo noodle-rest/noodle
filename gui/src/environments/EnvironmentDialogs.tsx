@@ -2,7 +2,7 @@ import { useRef, useState } from "react"
 import { NoodleError } from "../backend/noodle"
 import { Select, Setting, Switch } from "../components/controls"
 import { Dialog, NameField } from "../components/Dialog"
-import { COLORS } from "./colors"
+import { colorOptions } from "./colors"
 import type { Environments } from "./useEnvironments"
 
 export type EnvironmentDialog =
@@ -54,7 +54,7 @@ export function EnvironmentDialogs({
         <NameField />
         <label>
           <span>Color</span>
-          <Select name="color" options={COLORS} />
+          <Select name="color" options={colorOptions()} />
         </label>
       </Dialog>
     )
