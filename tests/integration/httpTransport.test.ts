@@ -4,6 +4,7 @@ import { connect, createServer, type AddressInfo } from "node:net"
 import { createServer as createHttpServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import pkg from "../../package.json" with { type: "json" }
 import type { Request } from "../../src/schema"
 import { send } from "../../src/requests"
 import { httpFetch } from "../../src/requests/httpTransport"
@@ -62,12 +63,12 @@ async function echo(over: Partial<Request>) {
 }
 
 describe("HTTP transport", () => {
-  it("sends fetch's default headers and keeps user values", async () => {
+  it("sends its default headers and keeps user values", async () => {
     const sent = await echo({
       method: "GET",
       headers: { "X-Api-Key": { value: "k", enabled: true } },
     })
-    expect(sent.headers["user-agent"]).toBe(navigator.userAgent)
+    expect(sent.headers["user-agent"]).toBe(`noodle-rest/${pkg.version}`)
     expect(sent.headers.accept).toBe("*/*")
     expect(sent.headers.host).toBe(`127.0.0.1:${server.port}`)
     expect(sent.headers["x-api-key"]).toBe("k")

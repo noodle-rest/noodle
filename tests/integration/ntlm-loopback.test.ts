@@ -18,6 +18,7 @@ import {
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { gzipSync } from "node:zlib"
+import pkg from "../../package.json" with { type: "json" }
 import type { Request } from "../../src/schema"
 import { send } from "../../src/requests/send"
 import { ntlmV2Hash } from "../../src/requests/ntlm"
@@ -230,6 +231,28 @@ describe("NTLM loopback", () => {
     expect(signatures).toEqual(["NTLMSSP\0", "NTLMSSP\0"])
     expect(messageTypes).toEqual([1, 3])
     expect(sockets.size).toBe(1)
+  })
+
+  it("names Noodle on every leg unless the request has a User-Agent", async () => {
+    const agents: (string | undefined)[] = []
+    const server = createServer(ntlmHandler(new Set(), []))
+    server.on("request", (request) =>
+      agents.push(request.headers["user-agent"]),
+    )
+    servers.push(server)
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", () => resolve()),
+    )
+    const { port } = server.address() as AddressInfo
+    const url = `http://127.0.0.1:${port}/protected`
+    await send(ntlmRequest(url))
+    await send(
+      ntlmRequest(url, {
+        headers: { "User-Agent": { value: "mine", enabled: true } },
+      }),
+    )
+    const own = `noodle-rest/${pkg.version}`
+    expect(agents).toEqual([own, own, own, "mine", "mine", "mine"])
   })
 
   it("keeps the handshake on one authenticated CONNECT tunnel", async () => {

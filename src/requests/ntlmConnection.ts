@@ -7,6 +7,7 @@ import {
   readResponseHead,
   setConnectionPhases,
   SocketReader,
+  USER_AGENT,
   write,
   type SentExchange,
 } from "./socket"
@@ -37,6 +38,7 @@ export async function createNtlmConnection(
   const baseHeaders = new Headers(serialized.headers)
   baseHeaders.set("host", target.host)
   baseHeaders.set("connection", "keep-alive")
+  if (!baseHeaders.has("user-agent")) baseHeaders.set("user-agent", USER_AGENT)
   baseHeaders.delete("proxy-authorization")
   baseHeaders.delete("transfer-encoding")
   if (body === undefined) baseHeaders.delete("content-length")
