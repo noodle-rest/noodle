@@ -202,7 +202,7 @@ function Appearance({ app }: { app: AppState }) {
       </Setting>
       <Setting
         label="Show shortcuts"
-        help="On buttons, in lists, and in the bar at the bottom; when off, in tooltips"
+        help="On buttons, in lists, and in the bar at the bottom; when off, in tooltips and the command palette"
       >
         {(props) => (
           <Switch

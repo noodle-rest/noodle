@@ -156,6 +156,7 @@ export function useAppState(initial: Settings) {
   const collectionName =
     settings.collections.find(({ path }) => path === dir)?.name ?? dir
   const keys = appKeys(keybinds)
+  /** The shortcut of an action as text. The palette always shows it. */
   const labelOf = (name: ActionName) => keys[name][0] && keyLabel(keys[name][0])
   /** The shortcut of an action as text, unless it has none or the settings hide them. */
   const keyFor = (name: ActionName) =>
@@ -997,6 +998,7 @@ export function useAppState(initial: Settings) {
     editing,
     keys,
     keyFor,
+    labelOf,
     withKey,
     switchLayout,
     layoutLabel,

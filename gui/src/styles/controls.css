@@ -294,9 +294,8 @@ dialog .field.pick {
   display: none;
 }
 /* Hidden in the settings, except where the keys are what it is about. */
-.no-shortcuts kbd:not(.shortcuts dd *, .btn.key *, .fixed-key *, .tooltip *),
-.no-shortcuts .palette-footer:has(> span:last-child:empty),
-.no-shortcuts .palette-footer > span:has(kbd) {
+.no-shortcuts
+  kbd:not(.shortcuts dd *, .btn.key *, .fixed-key *, .tooltip *, .palette *) {
   display: none;
 }
 .btn.risk.risk {

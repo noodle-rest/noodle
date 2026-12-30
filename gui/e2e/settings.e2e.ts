@@ -249,8 +249,13 @@ test("hides the shortcuts and the footer, and shows them again", async ({
   await page.keyboard.type("2")
   await expect(app.unsaved("Ping")).toBeVisible()
   await page.getByRole("button", { name: "Commands" }).click()
+  // The palette teaches the keys, so it always shows them.
+  const save = page.getByRole("option", { name: "Save request" })
+  await expect(save.locator("kbd")).toHaveText("⌘S")
+  await expect(save.locator("kbd")).toBeVisible()
+  await expect(page.getByRole("dialog").getByText("esc")).toBeVisible()
+  await save.click()
   await expect(visibleKeys).toHaveCount(0)
-  await page.getByRole("option", { name: "Save request" }).click()
   await expect.poll(() => app.read("ping.yml")).toContain("/ping2")
   // It can restore one row too.
   await page

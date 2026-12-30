@@ -37,7 +37,7 @@ export function appPickers(app: AppState) {
     full,
     canExpand,
     toggleFull,
-    keyFor,
+    labelOf,
     switchLayout,
     layoutLabel,
     fromHome,
@@ -66,7 +66,7 @@ export function appPickers(app: AppState) {
     : {
         label: "Edit environments",
         name: "env_editor" as const,
-        shortcut: keyFor("env_editor"),
+        shortcut: labelOf("env_editor"),
         run: openEditor,
       }
   const { view, saved, run, tab } = responseActions
@@ -97,18 +97,18 @@ export function appPickers(app: AppState) {
   const mainItem: PaletteItem | undefined = busy
     ? {
         label: "Cancel request",
-        shortcut: keyFor("request_send"),
+        shortcut: labelOf("request_send"),
         run: cancel,
       }
     : inEditor
       ? {
           label: "New environment",
-          shortcut: keyFor("env_new"),
+          shortcut: labelOf("env_new"),
           run: () => ask("new-environment"),
         }
       : current && {
           label: "Send request",
-          shortcut: keyFor("request_send"),
+          shortcut: labelOf("request_send"),
           run: () => void send(),
         }
   const openItems: PaletteItem[] = [
@@ -117,7 +117,7 @@ export function appPickers(app: AppState) {
       ? [
           {
             label: `Save ${kind}`,
-            shortcut: keyFor(inEditor ? "env_save" : "request_save"),
+            shortcut: labelOf(inEditor ? "env_save" : "request_save"),
             run: () => void saveOpen(),
           },
         ]
@@ -131,14 +131,14 @@ export function appPickers(app: AppState) {
           ? `${label} ${kind}`
           : label,
         detail,
-        shortcut: action && keyFor(action),
+        shortcut: action && labelOf(action),
         run: run ?? (() => ask(dialog!)),
       })),
     ...(canRevert
       ? [
           {
             label: ACTIONS.browse_delete[1],
-            shortcut: keyFor("browse_delete"),
+            shortcut: labelOf("browse_delete"),
             run: () => {
               row!.focus()
               appActions(app).run.browse_delete(row!)
@@ -187,11 +187,11 @@ export function appPickers(app: AppState) {
           { label: "Clear the OAuth 2 token", run: token.clear },
         ]
   const commandOf = (
-    name: Parameters<typeof keyFor>[0],
+    name: Parameters<typeof labelOf>[0],
     label: string,
   ): PaletteItem => ({
     label,
-    shortcut: keyFor(name),
+    shortcut: labelOf(name),
     run: () => void appActions(app).run[name](document.body),
   })
   const scriptItems: PaletteItem[] = [
@@ -216,7 +216,7 @@ export function appPickers(app: AppState) {
       ? [
           {
             label: `Copy response ${tab.what}`,
-            shortcut: keyFor("response_copy_body"),
+            shortcut: labelOf("response_copy_body"),
             run: run.copyTab,
           },
         ]
@@ -225,7 +225,7 @@ export function appPickers(app: AppState) {
       ? [
           {
             label: "Save response file",
-            shortcut: keyFor("response_save_file"),
+            shortcut: labelOf("response_save_file"),
             run: run.save,
           },
         ]
@@ -234,7 +234,7 @@ export function appPickers(app: AppState) {
       ? [
           {
             label: "Open saved response",
-            shortcut: keyFor("response_open_file"),
+            shortcut: labelOf("response_open_file"),
             run: run.open,
           },
         ]
@@ -247,7 +247,9 @@ export function appPickers(app: AppState) {
               : "Copy response as base64",
             // The key copies the open tab.
             shortcut:
-              responseTab === "Body" ? keyFor("response_copy_body") : undefined,
+              responseTab === "Body"
+                ? labelOf("response_copy_body")
+                : undefined,
             run: run.copy,
           },
         ]
@@ -256,7 +258,7 @@ export function appPickers(app: AppState) {
       ? [
           {
             label: "Copy response details",
-            shortcut: keyFor("response_copy_metadata"),
+            shortcut: labelOf("response_copy_metadata"),
             run: run.copyDetails,
           },
         ]
@@ -265,7 +267,7 @@ export function appPickers(app: AppState) {
       ? [
           {
             label: SWITCH_LABELS[view.other],
-            shortcut: keyFor("response_body_view"),
+            shortcut: labelOf("response_body_view"),
             run: run.switchView,
           },
         ]
@@ -275,7 +277,7 @@ export function appPickers(app: AppState) {
           {
             label: SWITCH_LABELS[view.format],
             // The key formats the request while its pane is the active one.
-            shortcut: app.inBody ? keyFor("editor_format") : undefined,
+            shortcut: app.inBody ? labelOf("editor_format") : undefined,
             run: run.switchFormat,
           },
         ]
@@ -333,12 +335,12 @@ export function appPickers(app: AppState) {
               {
                 group: "Create",
                 label: "New request",
-                shortcut: keyFor("request_new"),
+                shortcut: labelOf("request_new"),
                 run: () => setDialog("new-request"),
               },
               {
                 label: "New folder",
-                shortcut: keyFor("folder_new"),
+                shortcut: labelOf("folder_new"),
                 run: () => setDialog("new-folder"),
               },
             ]
@@ -369,28 +371,28 @@ export function appPickers(app: AppState) {
               {
                 group: "Go to",
                 label: "Find request",
-                shortcut: keyFor("request_find"),
+                shortcut: labelOf("request_find"),
                 run: () => setPicker("requests"),
               },
               {
                 label: "Switch environment",
-                shortcut: keyFor("env_picker"),
+                shortcut: labelOf("env_picker"),
                 run: () => setPicker("environments"),
               },
               editorItem,
               {
                 label: "Collection settings",
-                shortcut: keyFor("collection_settings_open"),
+                shortcut: labelOf("collection_settings_open"),
                 run: openCollection,
               },
               {
                 label: "Run collection",
-                shortcut: keyFor("runner_open"),
+                shortcut: labelOf("runner_open"),
                 run: () => app.openRunner(),
               },
               {
                 label: "Cookies",
-                shortcut: keyFor("cookie_jar_open"),
+                shortcut: labelOf("cookie_jar_open"),
                 run: openJar,
               },
               {
@@ -412,12 +414,12 @@ export function appPickers(app: AppState) {
         {
           ...(!dir && { group: "Go to" }),
           label: "Switch collection",
-          shortcut: keyFor("collection_switcher"),
+          shortcut: labelOf("collection_switcher"),
           run: () => setPicker("collections"),
         },
         {
           label: "Settings",
-          shortcut: keyFor("settings_open"),
+          shortcut: labelOf("settings_open"),
           run: () => preferences.open(),
         },
         {
@@ -430,7 +432,7 @@ export function appPickers(app: AppState) {
         },
         {
           label: "Change theme",
-          shortcut: keyFor("theme_picker"),
+          shortcut: labelOf("theme_picker"),
           run: () => setPicker("themes"),
         },
         {
@@ -439,14 +441,14 @@ export function appPickers(app: AppState) {
         },
         {
           label: layoutLabel,
-          shortcut: keyFor("layout_toggle"),
+          shortcut: labelOf("layout_toggle"),
           run: switchLayout,
         },
         ...(dir
           ? [
               {
                 label: sidebarHidden ? "Show the sidebar" : "Hide the sidebar",
-                shortcut: keyFor("sidebar_toggle"),
+                shortcut: labelOf("sidebar_toggle"),
                 run: toggleSidebar,
               },
             ]
@@ -458,7 +460,7 @@ export function appPickers(app: AppState) {
           ? [
               {
                 label: full ? "Show both panes" : `Expand the ${activePane}`,
-                shortcut: keyFor("pane_expand"),
+                shortcut: labelOf("pane_expand"),
                 run: toggleFull,
               },
             ]
@@ -468,7 +470,7 @@ export function appPickers(app: AppState) {
           : []),
         {
           label: "Keyboard shortcuts",
-          shortcut: keyFor("help_toggle"),
+          shortcut: labelOf("help_toggle"),
           run: () => setDialog("shortcuts"),
         },
       ],
