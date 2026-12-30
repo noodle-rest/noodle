@@ -573,5 +573,15 @@ test.describe("outside macOS, where the window has no menu", () => {
     await expect(name).toHaveValue("")
     await page.keyboard.press("Control+Shift+z")
     await expect(name).toHaveValue("abc")
+    // A Russian keyboard.
+    const russian = { key: "я", code: "KeyZ", ctrlKey: true }
+    await name.dispatchEvent("keydown", russian)
+    await expect(name).toHaveValue("")
+    await name.dispatchEvent("keydown", {
+      ...russian,
+      key: "Я",
+      shiftKey: true,
+    })
+    await expect(name).toHaveValue("abc")
   })
 })

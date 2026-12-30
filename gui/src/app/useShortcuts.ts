@@ -21,6 +21,10 @@ const IN_WINDOW = new Set<ActionName>([
   "env_save",
   "browse_delete",
 ])
+const UNDO_KEYS: Record<string, string> = {
+  "ctrl+z": "undo",
+  "ctrl+shift+z": "redo",
+}
 const windowPane = (target: Element) =>
   target.closest('[data-pane="request"]') ? "request" : "sidebar"
 
@@ -84,16 +88,10 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
       return setDialog("quit")
     }
     // The engine of the window on Linux does not undo in a field by itself.
-    if (
-      !isMac &&
-      typing &&
-      event.ctrlKey &&
-      !event.altKey &&
-      event.key.toLowerCase() === "z" &&
-      target.matches("input, textarea")
-    ) {
+    const undo = UNDO_KEYS[pressedKey(event, false)!]
+    if (!isMac && undo && typing && target.matches("input, textarea")) {
       event.preventDefault()
-      document.execCommand(event.shiftKey ? "redo" : "undo")
+      document.execCommand(undo)
       return
     }
     const digit = pressed && shiftedDigit(event)
