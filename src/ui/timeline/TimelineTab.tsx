@@ -6,8 +6,13 @@ import { useKeymap } from "@opentui/keymap/react"
 import type { TimelineEntry as TimelineEntryType } from "../../schema"
 import { shortMethod } from "../../format"
 import { useTheme } from "../theme"
-import { TimelineEntry } from "./TimelineEntry"
-import { entryKey, entryMethod } from "./formatTimeline"
+import { rowSpace, TimelineEntry } from "./TimelineEntry"
+import {
+  entryKey,
+  entryMethod,
+  entryResultsStatus,
+  timelineDetails,
+} from "./formatTimeline"
 
 export function TimelineTab({
   entries,
@@ -81,6 +86,14 @@ export function TimelineTab({
     5,
     ...entries.map((entry) => stringWidth(shortMethod(entryMethod(entry)))),
   )
+  const details = timelineDetails(
+    entries,
+    rowSpace(
+      containerWidth,
+      methodWidth,
+      entries.some((entry) => entryResultsStatus(entry) !== null),
+    ),
+  )
 
   return (
     <scrollbox
@@ -108,6 +121,7 @@ export function TimelineTab({
             isSelected={idx === selectedIdx}
             containerWidth={containerWidth}
             methodWidth={methodWidth}
+            details={details[idx]!}
             onActivate={() => {
               onPaneFocus?.()
               select(idx)
