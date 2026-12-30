@@ -176,7 +176,39 @@ export function appPickers(app: AppState) {
           : []),
       ]
     : []
+  const { token } = app
+  const tokenItems: PaletteItem[] = !token
+    ? []
+    : token.fetching
+      ? [{ label: "Stop getting the OAuth 2 token", run: token.cancel }]
+      : [
+          { label: "Get an OAuth 2 token", run: () => void token.get() },
+          { label: "Copy the OAuth 2 token", run: token.copy },
+          { label: "Clear the OAuth 2 token", run: token.clear },
+        ]
+  const commandOf = (
+    name: Parameters<typeof keyFor>[0],
+    label: string,
+  ): PaletteItem => ({
+    label,
+    shortcut: keyFor(name),
+    run: () => void appActions(app).run[name](document.body),
+  })
+  const scriptItems: PaletteItem[] = [
+    ...(app.script.file
+      ? [commandOf("script_open_external", "Open the script in an editor")]
+      : []),
+    ...(app.script.before.length
+      ? [commandOf("script_execution_order", "Go to the order of the scripts")]
+      : []),
+  ]
   const responseItems: PaletteItem[] = [
+    ...(app.atValue && activePane === "response"
+      ? [
+          commandOf("response_value_copy", "Copy the selected long value"),
+          commandOf("response_value_save", "Save the selected long value"),
+        ]
+      : []),
     ...(tab
       ? [
           {
@@ -278,12 +310,13 @@ export function appPickers(app: AppState) {
       placeholder: "Search commands",
       hint: `Noodle v${settings.version}`,
       items: [
-        ...(current || folder || inEditor || inFile ? openItems : []).map(
-          (item, index) => ({
-            ...(!index && { group: kind[0]!.toUpperCase() + kind.slice(1) }),
-            ...item,
-          }),
-        ),
+        ...(current || folder || inEditor || inFile
+          ? [...openItems, ...tokenItems, ...scriptItems]
+          : []
+        ).map((item, index) => ({
+          ...(!index && { group: kind[0]!.toUpperCase() + kind.slice(1) }),
+          ...item,
+        })),
         ...formatItems.map((item, index) => ({
           ...(!index && { group: "Documentation" }),
           ...item,

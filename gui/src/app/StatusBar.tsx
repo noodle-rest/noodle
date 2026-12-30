@@ -81,6 +81,8 @@ export function StatusBar({
     otherFormat:
       inBody && app.responseActions.run.switchFormat ? view.format : undefined,
     list: view.list || view.visual,
+    atValue: app.atValue,
+    script: { file: !!app.script.file, order: !!app.script.before.length },
     otherTab: !!tab,
     overlay: !!(picker || dialog || menuAt || inSettings),
     jumping,

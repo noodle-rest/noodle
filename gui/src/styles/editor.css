@@ -267,3 +267,73 @@
 .formats {
   gap: 4px;
 }
+/* A very long string of a response: what it is, and its buttons over what follows. */
+.large-value {
+  position: relative;
+  display: inline-block;
+  /* That of a line, which must not get higher. */
+  height: 22px;
+  line-height: 22px;
+  vertical-align: top;
+}
+.large-value.shown {
+  margin-right: 6px;
+}
+.large-value > .large {
+  display: block;
+  height: 20px;
+  margin: 1px 0;
+  padding: 0 7px;
+  background: color-mix(in srgb, var(--warning) 13%, transparent);
+  border-radius: 5px;
+  color: var(--warning);
+  font: inherit;
+  line-height: 20px;
+}
+.large-value > .large:hover:enabled {
+  background: color-mix(in srgb, var(--warning) 22%, transparent);
+}
+.large-value > .value-action {
+  position: absolute;
+  top: calc(50% - 9px);
+  left: calc(100% + 4px);
+}
+.large-value > .value-action + .value-action {
+  left: calc(100% + 26px);
+}
+/* So that the pointer can go from the value to its buttons. */
+.large-value:hover::after {
+  content: "";
+  position: absolute;
+  inset: 0 -44px 0 100%;
+}
+.value-action {
+  z-index: 1;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  justify-content: center;
+  background: color-mix(in srgb, var(--text) 9%, var(--background));
+  border-radius: 5px;
+  color: var(--text);
+  opacity: 0;
+}
+.value-action:hover:enabled {
+  background: color-mix(in srgb, var(--text) 17%, var(--background));
+}
+:is(.large-value, .node):hover > .value-action {
+  opacity: 1;
+}
+.value-action > svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.node > code.large {
+  flex: 0 1 auto;
+}

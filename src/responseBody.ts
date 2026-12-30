@@ -114,8 +114,10 @@ function safeFilename(value: string): string | undefined {
   )
     return undefined
   let bounded = ""
+  // Not with Buffer, because the desktop app runs this in a browser.
+  const encoder = new TextEncoder()
   for (const character of name) {
-    if (Buffer.byteLength(bounded + character, "utf8") > 180) break
+    if (encoder.encode(bounded + character).length > 180) break
     bounded += character
   }
   return bounded.replace(/[. ]+$/, "") || undefined

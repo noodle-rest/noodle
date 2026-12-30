@@ -79,6 +79,7 @@ export function Content({ app }: { app: AppState }) {
           key={folder.folder.path}
           {...{ folders, dir, variables, requestIds, yaml, docs }}
           inherits={inheritsAt(folder.folder.path)}
+          token={app.token}
           onOpenInEditor={(path) => app.openInEditor({ dir, path })}
           activity={{
             dir,
@@ -139,6 +140,13 @@ export function Content({ app }: { app: AppState }) {
               response={current.result?.response}
               requestIds={requestIds}
               inherits={inheritsAt(selectedId!)}
+              token={app.token}
+              order={{
+                before: app.script.before,
+                name: current.draft.name,
+                onOpen: app.openScript,
+              }}
+              onOpenInEditor={(path) => app.openInEditor({ dir, path })}
               collectionTlsVerify={collection?.tlsVerify ?? true}
             />
             <ResponsePane

@@ -1,5 +1,6 @@
-import { Check, ChevronRight, Copy, Funnel } from "lucide-react"
+import { Check, ChevronRight, Copy, Download, Funnel } from "lucide-react"
 import {
+  useContext,
   useDeferredValue,
   useEffect,
   useMemo,
@@ -14,6 +15,7 @@ import {
   type VisualBody as Parsed,
   type VisualNode,
 } from "../../../src/ui/responseVisual"
+import type { LargeValue } from "../../../src/ui/largeValue"
 import { useCopied } from "../components/useCopied"
 import { BodyActions, type ResponseActions } from "./BodyActions"
 import { BodyFilter, matchCount } from "./BodyFilter"
@@ -22,6 +24,7 @@ import { RowDetails } from "./RowDetails"
 import { topOf } from "./stream"
 import { spaced } from "./units"
 import { useRowsInView } from "./useRowsInView"
+import { VALUE_BUTTONS, ValueActionsContext } from "./valueActions"
 import {
   indentOf,
   pathOf,
@@ -209,6 +212,13 @@ function VisualTree({
       () => setCopiedPath(undefined),
     )
   }
+  const { atValue } = useContext(ValueActionsContext)
+  const hasLarge = rows.some(({ node }) => node.id === selected && node.large)
+  useEffect(() => {
+    if (!hasLarge) return
+    atValue("row")
+    return () => atValue(undefined)
+  }, [hasLarge, atValue])
   const setFilter = (filter?: string) => {
     change({ filter, turned: NONE })
     list.current!.scrollTo(0, 0)
@@ -311,6 +321,41 @@ function VisualTree({
   )
 }
 
+/** The buttons of a long value, while the pointer is on its row. The keys click those of the selected row. */
+function ValueButtons({
+  large,
+  isSelected,
+}: {
+  large: LargeValue
+  isSelected: boolean
+}) {
+  const actions = useContext(ValueActionsContext)
+  const [last, setLast] = useCopied<"copy" | "save">()
+  return VALUE_BUTTONS.map(([what, action, label, done]) => {
+    const Icon = last === what ? Check : what === "copy" ? Copy : Download
+    return (
+      <button
+        key={what}
+        type="button"
+        className="value-action"
+        tabIndex={-1}
+        data-action={isSelected ? action : undefined}
+        aria-label={last === what ? done : label}
+        title={last === what ? done : actions.withKey(label, action)}
+        // The list keeps the focus, because its keys go on there.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={(event) => {
+          // The row would open.
+          event.stopPropagation()
+          void actions[what](large).then((isDone) => isDone && setLast(what))
+        }}
+      >
+        <Icon size={12} />
+      </button>
+    )
+  })
+}
+
 /** A text with what the filter found in it. */
 function Found({ text, needle }: { text: string; needle: string }) {
   if (!needle) return text
@@ -395,6 +440,9 @@ function Row({
                 ? valueClass(node.value, isJson)
                 : "summary",
           )
+        )}
+        {node.large && (
+          <ValueButtons large={node.large} isSelected={isSelected} />
         )}
       </div>
       {isValue && isOpen && (

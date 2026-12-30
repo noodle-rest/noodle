@@ -35,6 +35,8 @@ export type {
   RunPlace,
   RunStep,
   SendResult,
+  TokenParams,
+  TokenStatus,
 } from "../../../src/app/serve"
 export type { FolderFields } from "../../../src/folderFields"
 
@@ -140,6 +142,10 @@ export const startRun = (
 export const previewImport = (params: Params<"previewImport">) =>
   start("previewImport", params)
 
+/** Its ID, for `cancel`, comes before the answer. */
+export const fetchToken = (params: Params<"fetchToken">) =>
+  start("fetchToken", params)
+
 /** Only the window of the system tells it, not a browser. Returns what ends it. */
 export function onFileDrag(handle: (drag: FileDrag) => void) {
   fileDragged = handle
@@ -180,6 +186,12 @@ export async function saveResponse(
     replace: isTauri(),
   })
   return saved.path
+}
+/** Asks where to save one value of a response. Returns its path, or null without a choice. */
+export async function saveValue(value: string, name: string) {
+  const path = await invoke<string | null>("save_file", { name })
+  if (!path) return null
+  return (await call("saveValue", { value, path, replace: isTauri() })).path
 }
 export const quit = () => void invoke("quit")
 export function onQuitRequest(ask: () => void) {

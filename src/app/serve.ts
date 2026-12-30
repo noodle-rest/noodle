@@ -104,7 +104,15 @@ import {
   suggestedResponseFilename,
 } from "../responseBody"
 import { LINKS, type LinkName } from "../links"
+import { mergeFolderOverrides } from "../requests/mergeFolderOverrides"
+import {
+  clearOAuth2Token,
+  currentOAuth2Token,
+  oauth2TokenStatus,
+  resolveOAuth2Token,
+} from "../requests/oauth2"
 import { openSystemBrowser } from "../requests/oauth2Browser"
+import { substitute } from "../requests/substitute"
 import { openResponseFile, saveResponseFile } from "../responseFile"
 import { boundedRunnerEntry, retainRunnerSnapshot } from "../runnerSession"
 import { RunScope } from "../runScope"
@@ -130,6 +138,7 @@ import type {
   CollectionTlsSettings,
   Environment,
   NetworkEvent,
+  OAuth2Auth,
   Request,
   Response,
   ScriptFields,
@@ -138,7 +147,13 @@ import type {
   TimelineBodyRef,
   TimelineEntry,
 } from "../schema"
+import {
+  environmentSecretValues,
+  redactKnownSecrets,
+  requestSensitiveValues,
+} from "../secrets/redact"
 import { validateScriptSyntax, type ScriptPhase } from "../preRequestScript"
+import { SCRIPT_TABS, scriptText } from "../scriptAuthoring"
 import { createScriptSourceResolver } from "../scriptSourceResolver"
 import { effectiveRequestTags } from "../tags"
 import { buildTimelineEntry } from "../timelineEntry"
@@ -160,6 +175,7 @@ import {
   type KeybindOverrides,
 } from "../ui/keybind"
 import { KEYBINDS_FILE_NAME, saveKeybinds } from "../ui/keybindConfig"
+import { describeLargeValue, largeValueBytes } from "../ui/largeValue"
 import { listPathCompletions } from "../ui/path-completion/pathCompletion"
 import type { FolderFieldKind } from "../ui/editMode"
 import { resolveCollectionRegistration } from "../ui/settings/collectionRegistry"
@@ -305,6 +321,23 @@ export interface SendResult {
   cookieProblem?: "unread" | "unsaved" | "unencrypted"
 }
 
+/** Whose OAuth 2 token it is. */
+export interface TokenParams {
+  dir: string
+  /** Of the request, or the path of the folder; empty for the collection. */
+  id: string
+  /** Its auth, also when it is not saved. */
+  auth: Auth
+  environment?: string
+}
+
+export interface TokenStatus {
+  /** Whether a new one needs the browser of the user. */
+  inBrowser: boolean
+  /** Undefined without a stored one. */
+  token?: { expiresAt?: number; sessionOnly: boolean }
+}
+
 /** One cookie, all cookies of a domain, or the whole jar. */
 export type CookieTarget =
   | "all"
@@ -435,6 +468,27 @@ function authsOf({ auth, items }: Collection) {
   }
   add(items)
   return auths
+}
+
+/** Which scripts the collection, as "", and each folder has, for the requests inside. Never their source. */
+function scriptsOf({ scripts, tests, items }: Collection) {
+  const owners: Record<string, { name: string; phases: ScriptPhase[] }> = {}
+  const add = (path: string, name: string, fields: ScriptFields) => {
+    const phases = SCRIPT_TABS.map(({ phase }) => phase).filter((phase) =>
+      scriptText(fields, phase),
+    )
+    if (phases.length) owners[path] = { name, phases }
+  }
+  const addAll = (items: CollectionItem[]) => {
+    for (const { type, data } of items) {
+      if (type !== "folder") continue
+      add(data.path, data.name, data)
+      addAll(data.children)
+    }
+  }
+  add("", "", { scripts, tests })
+  addAll(items)
+  return owners
 }
 
 /** Names only; undefined for a file that cannot be read. */
@@ -979,6 +1033,64 @@ export function createServer(
       copyError: isText ? undefined : binaryCopyError(response, cancelled),
     }
   }
+  /** Writes a file that the user chose, which no longer has the response that was saved there. */
+  async function writeChosen(path: string, bytes: Uint8Array, replace = false) {
+    if (replace) {
+      // The old file stays until the new one is complete.
+      const part = join(dirname(path), `.${randomUUID()}.part`)
+      try {
+        await saveResponseFile(part, bytes)
+        await replaceFile(part, path)
+      } catch (error) {
+        await rm(part, { force: true })
+        throw error
+      }
+    } else await saveResponseFile(path, bytes)
+    for (const body of bodies.values())
+      if (body.saved === path) body.saved = undefined
+  }
+
+  /** Whether secrets can be stored for a collection. Reading them must not add an ID to its file. */
+  async function hasCollectionId(root: string) {
+    if ((await loadSettings(root)).collectionId) return true
+    if (!existsSync(join(root, ".noodle", "collection-id"))) return false
+    // The file lost its ID; the next send would use the old one again.
+    await withRequestLock(root, () => ensureCollectionId(root))
+    return true
+  }
+
+  /** The OAuth 2 auth that is used there, also an inherited one. */
+  async function tokenOwner({ dir, id, auth }: TokenParams) {
+    const root = await requireCollectionRoot(dir)
+    // Without its URL and headers, whose problems say nothing about the token.
+    const owner: Request = {
+      id,
+      name: id,
+      method: "GET",
+      url: "",
+      timeout: 0,
+      headers: {},
+      params: [],
+      auth,
+    }
+    const request = mergeFolderOverrides(
+      owner,
+      await collectionFor(root, id),
+      id,
+    )
+    if (request.auth?.type !== "oauth2")
+      throw new Error("This auth is not OAuth 2.0")
+    return { root, request, auth: request.auth }
+  }
+
+  /** The same with its values. A secret in the environment needs the ID of the collection. */
+  async function tokenAuth(params: TokenParams) {
+    const { root, request } = await tokenOwner(params)
+    const values = await environmentFor(root, params.environment)
+    const { auth } = substitute(request, values ?? { name: "", vars: {} })
+    return { auth: auth as OAuth2Auth, values }
+  }
+
   /** What the last run of each collection sent and got. */
   const runEntries = new Map<string, Map<string, RunEntry>>()
   /** The last import that was previewed, for writing it, and what was read for it. */
@@ -1336,14 +1448,10 @@ export function createServer(
     /** What the jar of a collection has saved. */
     async cookies({ dir }: { dir: string }) {
       const root = await requireCollectionRoot(dir)
-      const { collectionId, cookies } = await loadSettings(root)
-      if (!collectionId && cookies?.enabled !== false) {
-        // Without an ID nothing was saved, and reading must not add one to the file.
-        if (!existsSync(join(root, ".noodle", "collection-id")))
-          return { state: "encrypted" as const, warnings: [], cookies: [] }
-        // The file lost its ID; the next send would use the old jar again.
-        await withRequestLock(root, () => ensureCollectionId(root))
-      }
+      const { cookies } = await loadSettings(root)
+      // Without an ID nothing was saved.
+      if (cookies?.enabled !== false && !(await hasCollectionId(root)))
+        return { state: "encrypted" as const, warnings: [], cookies: [] }
       return cookieList(root, configDir)
     },
 
@@ -1848,6 +1956,7 @@ export function createServer(
             .map(([id, tags]) => [id, [...tags]]),
         ) as Record<string, string[]>,
         auths: authsOf(collection),
+        scripts: scriptsOf(collection),
         hooks: (settings.hooks ?? {}) as CollectionHooks,
         tlsVerify: settings.tls?.verify ?? true,
         lastRequest: await loadLastRequest(root),
@@ -2773,22 +2882,90 @@ export function createServer(
     }) {
       const body = await bodyOf(params)
       const path = resolve(expandUserPath(params.path))
-      if (params.replace) {
-        // The old file stays until the new one is complete.
-        const part = join(dirname(path), `.${randomUUID()}.part`)
-        try {
-          await saveResponseFile(part, body.bytes)
-          await replaceFile(part, path)
-        } catch (error) {
-          await rm(part, { force: true })
-          throw error
-        }
-      } else await saveResponseFile(path, body.bytes)
-      // The file no longer has what another response saved there.
-      for (const other of bodies.values())
-        if (other.saved === path) other.saved = undefined
+      await writeChosen(path, body.bytes, params.replace)
       body.saved = path
       return { path }
+    },
+
+    /** Saves one long value of a response: the bytes behind base64, or else its text. */
+    async saveValue(params: {
+      value: string
+      path: string
+      replace?: boolean
+    }) {
+      const large = describeLargeValue(params.value)
+      if (!large) throw new Error("This value is not a large one")
+      const path = resolve(expandUserPath(params.path))
+      await writeChosen(path, largeValueBytes(large), params.replace)
+      return { path }
+    },
+
+    /** Whether there is a token, without its value. Changes nothing. */
+    async tokenStatus(params: TokenParams): Promise<TokenStatus> {
+      const { root, auth } = await tokenOwner(params)
+      return {
+        inBrowser: /^(authorization_code|implicit)$/.test(auth.grant_type),
+        token: (await hasCollectionId(root))
+          ? await oauth2TokenStatus((await tokenAuth(params)).auth, root)
+          : undefined,
+      }
+    },
+
+    /** Gets a new token, if needed in the browser of the user. `cancel` stops it. */
+    async fetchToken(params: TokenParams, id: number) {
+      const controller = new AbortController()
+      sends.set(id, controller)
+      let secrets: string[] = []
+      try {
+        const { root } = await tokenOwner(params)
+        await withRequestLock(root, () => ensureCollectionId(root))
+        const { auth, values } = await tokenAuth(params)
+        secrets = [
+          ...requestSensitiveValues({ auth, headers: {} }),
+          ...environmentSecretValues(values),
+        ]
+        const settings = await loadSettings(root)
+        const { signal } = controller
+        signal.throwIfAborted()
+        await resolveOAuth2Token(
+          auth,
+          {
+            collectionDir: root,
+            mode: "interactive",
+            signal,
+            proxyPolicy: await proxyPolicyFor(
+              root,
+              settings,
+              false,
+              systemProxy,
+              configDir,
+            ),
+            tlsPolicy: await tlsPolicyFor(root, settings, false),
+          },
+          { force: true },
+        )
+      } catch (error) {
+        // Without its cause, because a provider can repeat a secret.
+        throw new Error(redactKnownSecrets(errorMessage(error), secrets))
+      } finally {
+        sends.delete(id)
+      }
+    },
+
+    /** The value of the token; only for a copy that the user asked for. */
+    async revealToken(params: TokenParams): Promise<string> {
+      const { root } = await tokenOwner(params)
+      const token =
+        (await hasCollectionId(root)) &&
+        (await currentOAuth2Token((await tokenAuth(params)).auth, root))
+      if (!token) throw new Error("There is no OAuth 2 token to copy")
+      return token
+    },
+
+    async clearToken(params: TokenParams) {
+      const { root } = await tokenOwner(params)
+      await withRequestLock(root, () => ensureCollectionId(root))
+      await clearOAuth2Token((await tokenAuth(params)).auth, root)
     },
 
     /** Opens the saved body in the default app of the system. */
@@ -2807,12 +2984,20 @@ export function createServer(
     /** Opens a collection, or without one the folder of the settings, in the external editor. */
     async openInEditor(params: {
       dir?: string
-      /** A folder of the collection, or one of its YAML files. */
+      /** A folder of the collection, one of its YAML files, or one of its scripts as "./name.js". */
       path?: string
     }) {
       const { dir, path } = params
       let folder = dir ? await requireCollectionRoot(dir) : configDir
-      if (dir && path !== undefined) {
+      if (dir && path?.startsWith("./"))
+        folder = await createScriptSourceResolver(folder)
+          .resolveFile(path, { scope: "collection", path })
+          .catch((error) => {
+            throw new Error(`${path} is missing, or cannot be read`, {
+              cause: error,
+            })
+          })
+      else if (dir && path !== undefined) {
         const isFile = path.endsWith(".yml")
         if (isFile) yamlTarget(path)
         else validateId(path)

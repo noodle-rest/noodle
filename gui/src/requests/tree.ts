@@ -1,4 +1,5 @@
-import type { TreeItem } from "../backend/noodle"
+import type { ScriptPhase } from "../../../src/preRequestScript"
+import type { Collection, TreeItem } from "../backend/noodle"
 
 type RequestItem = Extract<TreeItem, { type: "request" }>
 
@@ -28,6 +29,19 @@ export function inheritedAuth<T>(auths: Record<string, T>, id: string) {
   const path = [...ancestors(id).reverse(), ""].find((path) => auths[path])
   return path === undefined ? undefined : { path, ...auths[path]! }
 }
+
+/** Whose scripts run before that of a request, in order; the path of the collection is "". */
+export const scriptsBefore = (
+  scripts: Collection["scripts"],
+  id: string,
+  phase: ScriptPhase,
+) =>
+  ["", ...ancestors(id)]
+    .filter(
+      (path) =>
+        Object.hasOwn(scripts, path) && scripts[path]!.phases.includes(phase),
+    )
+    .map((path) => ({ path, name: scripts[path]!.name }))
 
 /** Its ID, or the path of a folder with a "/" at the end. */
 export const placeOf = (item: TreeItem) =>

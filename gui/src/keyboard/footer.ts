@@ -97,6 +97,10 @@ export function footerHints(state: {
   otherFormat?: string
   /** Whether the response shows as a list of messages or values. */
   list?: boolean
+  /** What Enter does with the long value at the cursor, or "row" for the selected row. */
+  atValue?: "show all" | "hide" | "row"
+  /** What the open tab of a script has: the file with it, and an order. */
+  script?: { file: boolean; order: boolean }
   /** Whether another tab of the response has something to copy. */
   otherTab?: boolean
   overlay: boolean
@@ -170,7 +174,22 @@ const MARKDOWN: Hint[] = [
   { key: keyLabel(FORMAT_KEYS.italic), word: "italic" },
 ]
 
-function settingsHints({ focus }: State): Hint[] {
+const valueHints = ({ atValue }: State): Hint[] =>
+  atValue
+    ? [
+        ...(atValue === "row" ? [] : [{ key: ENTER, word: atValue }]),
+        hint("response_value_copy", "copy value"),
+        hint("response_value_save", "save value"),
+      ]
+    : []
+
+const scriptHints = ({ script }: State): Hint[] => [
+  ...(script?.file ? [hint("script_open_external", "open in editor")] : []),
+  ...(script?.order ? [hint("script_execution_order", "order")] : []),
+]
+
+function settingsHints(state: State): Hint[] {
+  const { focus } = state
   if (focus === "description") return DESCRIPTION
   if (focus === "code") return [fold]
   if (focus === "markdown") return MARKDOWN
@@ -180,7 +199,8 @@ function settingsHints({ focus }: State): Hint[] {
       { key: "Esc", word: "cancel" },
     ]
   if (focus === "search") return [{ key: "Esc", word: "close filter" }]
-  if (focus === "row") return [{ key: ENTER, word: "change" }, close]
+  if (focus === "row")
+    return [{ key: ENTER, word: "change" }, ...scriptHints(state), close]
   if (focus === "cookie")
     return [
       hint("cookie_new", "new"),
@@ -189,7 +209,7 @@ function settingsHints({ focus }: State): Hint[] {
       hint("cookie_delete_domain", "delete"),
       close,
     ]
-  if (focus !== "certificate") return [close]
+  if (focus !== "certificate") return [...scriptHints(state), close]
   return [
     { key: ENTER, word: "edit" },
     { key: "Space", word: "on or off" },
@@ -200,8 +220,9 @@ function settingsHints({ focus }: State): Hint[] {
 
 function runnerHints(
   { tab, hasRun, open }: NonNullable<State["runner"]>,
-  { pane, focus }: State,
+  state: State,
 ): Hint[] {
+  const { pane, focus } = state
   const filter = hint("response_query", "filter")
   if (pane === "url") return []
   if (tab === "Options") {
@@ -216,7 +237,13 @@ function runnerHints(
       filter,
       close,
     ]
-  if (open) return [close, { key: "O", word: "open request" }, filter]
+  if (open)
+    return [
+      ...(pane === "response" ? valueHints(state) : []),
+      close,
+      { key: "O", word: "open request" },
+      filter,
+    ]
   return [{ key: ENTER, word: "open" }, filter, close]
 }
 
@@ -276,6 +303,7 @@ function requestHints(state: State): Hint[] {
       ...(focus === "search"
         ? [{ key: "Esc", word: "close filter" }]
         : [
+            ...valueHints(state),
             ...view,
             ...(state.otherFormat
               ? [hint("editor_format", state.otherFormat)]
@@ -288,9 +316,9 @@ function requestHints(state: State): Hint[] {
     ]
   }
   if (focus === "description") return DESCRIPTION
-  if (focus === "code") return [fold]
+  if (focus === "code") return [fold, ...scriptHints(state)]
   if (focus === "markdown") return MARKDOWN
-  if (focus === "text") return []
+  if (focus === "text") return scriptHints(state)
   const revertAll = state.dirty ? [hint("browse_revert_all", "revert all")] : []
   if (requestTab === "Activity")
     return [
@@ -303,6 +331,7 @@ function requestHints(state: State): Hint[] {
   return [
     ...(focus === "row" && canToggle ? [{ key: "Space", word: "toggle" }] : []),
     ...(focus === "row" ? [hint("browse_delete", "revert")] : []),
+    ...scriptHints(state),
     ...revertAll,
   ]
 }

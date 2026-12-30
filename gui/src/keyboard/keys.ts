@@ -50,10 +50,22 @@ export const ACTIONS = {
   response_save_file: ["Request", "Save the response file", "ctrl+alt+s"],
   response_open_file: ["Request", "Open the saved response", "ctrl+alt+o"],
   response_copy_metadata: ["Request", "Copy response details", "ctrl+alt+d"],
+  response_value_copy: ["Request", "Copy the long value", "ctrl+alt+y"],
+  response_value_save: ["Request", "Save the long value", "ctrl+alt+v"],
   response_query: [
     "Request",
     "Filter the response, the cookies, or a run",
     "/",
+  ],
+  script_open_external: [
+    "Request",
+    "Open the file of the script in an editor",
+    "ctrl+alt+x",
+  ],
+  script_execution_order: [
+    "Request",
+    "Go to the order of the scripts",
+    "ctrl+alt+r",
   ],
   browse_delete: ["Request", "Remove or restore the row", "ctrl+d"],
   browse_toggle_form_type: ["Request", "Form row: text or file", "ctrl+t"],

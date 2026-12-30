@@ -114,6 +114,21 @@ it("shows what the focused place can do", () => {
   )
 })
 
+it("shows what a long value and a script can do", () => {
+  const left = (state: Parameters<typeof words>[0]) => words(state)[0]
+  const response = { pane: "response", responseText: true } as const
+  expect(left({ ...response, atValue: "hide" })).toStartWith(
+    "hide, copy value, save value",
+  )
+  // Enter opens the row of a value, like every other row.
+  expect(left({ ...response, atValue: "row" })).toStartWith("copy value")
+  const script = { file: true, order: true }
+  for (const focus of ["none", "text"] as const)
+    expect(left({ requestTab: "Pre Script", focus, script })).toBe(
+      "open in editor, order",
+    )
+})
+
 it("shows what the settings of the collection can do", () => {
   const settings = "Certificates"
   const left = (state: Parameters<typeof words>[0]) => words(state)[0]

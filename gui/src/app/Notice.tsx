@@ -34,7 +34,12 @@ function Notice({
       role={error ? "alert" : "status"}
     >
       {text}
-      <button className="icon-button" aria-label="Dismiss" onClick={onDismiss}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Dismiss"
+        onClick={onDismiss}
+      >
         <X size={14} />
       </button>
     </div>

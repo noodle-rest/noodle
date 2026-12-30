@@ -104,6 +104,14 @@ export function appActions(app: AppState) {
         )
       : null
 
+  /** A button that is only there where its key works: of the value or the script that is selected. */
+  const buttonOf = (pane: "request" | "response", name: ActionName) =>
+    document.querySelector<HTMLElement>(
+      `[data-pane="${pane}"]:not([inert]) [data-action="${name}"]`,
+    )
+  const valueButton = (name: ActionName) =>
+    activePane === "response" ? buttonOf("response", name) : null
+
   /** The filter of the runner, unless the open result has the focus and one of its own. */
   const filterRun = () => {
     if (!inRunner || app.runner.tab === "Options") return null
@@ -192,6 +200,11 @@ export function appActions(app: AppState) {
     response_save_file: () => !!response?.file?.complete,
     response_open_file: () => !!responseActions.saved,
     response_copy_metadata: () => !!response?.file?.details,
+    response_value_copy: () => !!valueButton("response_value_copy"),
+    response_value_save: () => !!valueButton("response_value_save"),
+    script_open_external: () => !!buttonOf("request", "script_open_external"),
+    script_execution_order: () =>
+      !!buttonOf("request", "script_execution_order"),
     browse_delete: () =>
       (inSettings || activePane === "request") && !!selectedRow(),
     browse_toggle_form_type: () =>
@@ -284,6 +297,13 @@ export function appActions(app: AppState) {
     response_save_file: responseActions.run.save,
     response_open_file: responseActions.run.open,
     response_copy_metadata: responseActions.run.copyDetails,
+    response_value_copy: () => valueButton("response_value_copy")?.click(),
+    response_value_save: () => valueButton("response_value_save")?.click(),
+    script_open_external: () =>
+      buttonOf("request", "script_open_external")?.click(),
+    // The arrows go on from there, and Enter opens a script.
+    script_execution_order: () =>
+      buttonOf("request", "script_execution_order")?.focus(),
     response_query: () => {
       const ofRun = filterRun()
       if (ofRun) return ofRun.focus()

@@ -16,6 +16,8 @@ const LINES = ".lines .cm-content"
 /** Not the button over YAML, whose text is all of the pane. */
 const ROW =
   ".toolbar:not(.over-yaml), .kv, .setting, .cookie[tabindex], .activity button, .inherited button, .pickrow, .run-line, .ran button:enabled, .links button"
+/** In one line, where the arrows go from one to the next. */
+const LINE = ".links button, .script-order button"
 /** The text of the bar at the top: an address, or the name of an environment. */
 const BAR_TEXT = ".cm-content, input"
 const ITEMS: Record<Pane, string> = {
@@ -390,9 +392,9 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
     folder?.focus()
     return true
   }
-  if (step && target.matches(".links button")) {
-    const links = all(root, ".links button")
-    links[links.indexOf(target) + step]?.focus()
+  if (step && target.matches(LINE)) {
+    const line = all(root, LINE)
+    line[line.indexOf(target) + step]?.focus()
     return true
   }
   if (step) {
@@ -411,6 +413,8 @@ export function navigate(event: KeyboardEvent, active: Pane): boolean {
     return true
   }
 
+  if (key === "ArrowDown" && target.matches(".script-order button"))
+    return body ? (body.focus(), true) : enterPane("request")
   // In a text, the arrows move its own cursor.
   if (target.closest(".editor")) return false
   // Nothing to move to: only Enter opens the methods, or selects a row again.

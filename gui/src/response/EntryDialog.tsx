@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useContext, useState } from "react"
 import type { TimelineEntry } from "../../../src/schema"
 import { formatTransferSize } from "../../../src/ui/format"
 import { formatRequestUrl } from "../../../src/ui/timeline/formatTimeline"
@@ -8,6 +8,7 @@ import type { ResponseActions } from "./BodyActions"
 import { ENTRY_TABS, EntryView, type EntryTab } from "./EntryView"
 import { EntryStatus } from "./Status"
 import { spaced } from "./units"
+import { NoticeContext } from "./valueActions"
 
 /** One request of the history, with what came back. */
 export function EntryDialog({
@@ -32,6 +33,7 @@ export function EntryDialog({
 }) {
   const { request, response, error, envName } = entry
   const [tab, setTab] = useState<EntryTab>("Response")
+  const notice = useContext(NoticeContext)
   const turn = (step: number) => () =>
     setTab(
       ENTRY_TABS[
@@ -109,6 +111,7 @@ export function EntryDialog({
         cutOff="This body was cut off when it was saved"
         takesFocus
       />
+      {notice}
     </Dialog>
   )
 }

@@ -10,6 +10,7 @@ import { paneMenu, type DocumentationView } from "../editor/paneMenu"
 import { YamlEditor, type YamlView } from "../editor/YamlEditor"
 import { AuthTab, type Inherits } from "../requests/AuthTab"
 import { ScriptTab } from "../requests/ScriptTab"
+import type { Token } from "../requests/useToken"
 import { DocumentationTab } from "../requests/DocumentationTab"
 import { Activity, type ActivityProps } from "./Activity"
 import type { Folders } from "./useFolders"
@@ -58,6 +59,7 @@ export function FolderPane({
   yaml,
   docs,
   inherits,
+  token,
   onOpenInEditor,
 }: {
   folders: Folders
@@ -69,6 +71,8 @@ export function FolderPane({
   yaml: YamlView
   docs: DocumentationView
   inherits: Inherits
+  /** Of an OAuth 2 auth, also an inherited one. */
+  token?: Token
   onOpenInEditor: (path: string) => void
 }) {
   const { edit, openTab, tabs } = folders
@@ -171,6 +175,7 @@ export function FolderPane({
           auth={draft.auth}
           savedAuth={folder.auth}
           inherits={inherits}
+          token={token}
           variables={variables}
           onChange={(auth) => edit({ auth })}
         />
@@ -188,7 +193,7 @@ export function FolderPane({
           id={draft.path}
           phase={phase!}
           fields={draft}
-          {...{ edit, dir, variables, requestIds }}
+          {...{ edit, dir, variables, requestIds, onOpenInEditor }}
         />
       )}
     </section>

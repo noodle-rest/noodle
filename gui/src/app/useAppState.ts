@@ -6,6 +6,7 @@ import {
   pickFile,
   quit,
   saveResponse,
+  saveValue,
   type FoundFolder,
   type Settings,
   type TabPrefs,
@@ -21,9 +22,22 @@ import type { FocusKind } from "../keyboard/footer"
 import type { FolderFieldKind } from "../../../src/ui/editMode"
 import { appKeys, keyLabel, type ActionName } from "../keyboard/keys"
 import { enterPane, type Pane } from "../keyboard/navigation"
+import type { Auth, ScriptFields } from "../../../src/schema"
+import { isExternalScriptSource } from "../../../src/lang/scriptSource"
+import {
+  SCRIPT_TABS,
+  scriptPhase,
+  scriptText,
+} from "../../../src/scriptAuthoring"
 import { getVisibleRequestTabs } from "../../../src/ui/requestTabContent"
 import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
-import { allRequests, type Target } from "../requests/tree"
+import {
+  allRequests,
+  inheritedAuth,
+  scriptsBefore,
+  type Target,
+} from "../requests/tree"
+import { useToken } from "../requests/useToken"
 import {
   REQUEST_TAB_KINDS,
   REQUEST_TABS,
@@ -35,6 +49,11 @@ import type { ResponseActions } from "../response/BodyActions"
 import { RESPONSE_TABS, type ResponseTab } from "../response/ResponsePane"
 import { tabText } from "../response/tabText"
 import { useJsonPath } from "../response/useJsonPath"
+import {
+  valueFile,
+  type AtValue,
+  type ValueActions,
+} from "../response/valueActions"
 import { applyTheme, systemLight } from "../theme"
 import { isDirty, message, requestYaml, useWorkspace } from "./useWorkspace"
 
@@ -66,6 +85,19 @@ export type Picker =
   | "environments"
   | "themes"
   | "modes"
+
+/**
+ * Copies a text that noodle still has to send. The engine only lets a key press or
+ * click copy, so it gets the promise at once, not the text later.
+ */
+async function copyLater(text: Promise<string>) {
+  const type = "text/plain"
+  const blob = text.then((value) => new Blob([value], { type }))
+  await Promise.all([
+    text,
+    navigator.clipboard.write([new ClipboardItem({ [type]: blob })]),
+  ])
+}
 
 /** A share of the window, within reason. */
 export const defaultSidebar = () =>
@@ -106,6 +138,8 @@ export function useAppState(initial: Settings) {
     setNotice,
   } = workspace
   const { theme, theme_mode, layout, keybinds, keybindError } = settings
+  const collectionName =
+    settings.collections.find(({ path }) => path === dir)?.name ?? dir
   const keys = appKeys(keybinds)
   const labelOf = (name: ActionName) => keys[name][0] && keyLabel(keys[name][0])
   /** The shortcut of an action as text, unless it has none or the settings hide them. */
@@ -358,15 +392,7 @@ export function useAppState(initial: Settings) {
     else {
       if (!file) return
       if (file.copyError) throw new Error(file.copyError)
-      const text = call("responseBytes", { dir, id: selectedId! })
-      // The engine only lets a key press or click copy, so it gets the promise
-      // at once, not the text later.
-      const type = "text/plain"
-      const blob = text.then((base64) => new Blob([base64], { type }))
-      await Promise.all([
-        text,
-        navigator.clipboard.write([new ClipboardItem({ [type]: blob })]),
-      ])
+      await copyLater(call("responseBytes", { dir, id: selectedId! }))
     }
     setLastCopy({ of: copySource, tab: "Body", what: "response_copy_body" })
   }
@@ -433,6 +459,39 @@ export function useAppState(initial: Settings) {
     },
     withKey,
   }
+  /** Whether the cursor of a body or its selected row has a long value. */
+  const [atValue, setAtValue] = useState<AtValue>()
+  const requestName = current?.request.name ?? "response"
+  const valueSteps = {
+    copy: async ({ value }) => {
+      await navigator.clipboard.writeText(value)
+      return true
+    },
+    save: async (value) => {
+      const path = await saveValue(value.value, valueFile(value, requestName))
+      if (path) setNotice({ text: `Saved ${path}` })
+      return !!path
+    },
+  } satisfies Partial<ValueActions>
+  const latestSteps = useRef({ valueSteps, withKey, report })
+  latestSteps.current = { valueSteps, withKey, report }
+  /** The same object always, because a new one would close the values of an editor. */
+  const [valueActions] = useState<ValueActions>(() => {
+    const step =
+      (what: "copy" | "save"): ValueActions["copy"] =>
+      async (value) => {
+        const { valueSteps, report } = latestSteps.current
+        const done = valueSteps[what](value)
+        report(done)
+        return done.catch(() => false)
+      }
+    return {
+      copy: step("copy"),
+      save: step("save"),
+      atValue: setAtValue,
+      withKey: (...label) => latestSteps.current.withKey(...label),
+    }
+  })
   const toggleSidebar = () => {
     setSidebarHidden(!sidebarHidden)
     if (pane === "sidebar") setPane("url")
@@ -669,6 +728,75 @@ export function useAppState(initial: Settings) {
     })
     enterPane("request")
   }
+  /** What has the open tab of the auth or a script: a request, a folder, or the collection. */
+  const owner: {
+    id: string
+    auth?: Auth
+    tab: string
+    fields?: ScriptFields
+  } | null = inEditor
+    ? null
+    : inCollection
+      ? {
+          id: "",
+          auth: preferences.collection?.auth,
+          tab: preferences.tab,
+          fields: preferences.collection,
+        }
+      : folder
+        ? {
+            id: folder.folder.path,
+            auth: folder.draft.auth,
+            tab: folders.tab,
+            fields: folder.draft,
+          }
+        : current
+          ? {
+              id: selectedId!,
+              auth: current.draft.auth ?? { type: "inherit" },
+              tab: REQUEST_TAB_KINDS[requestTab],
+              fields: current.draft,
+            }
+          : null
+  const authType =
+    owner?.auth?.type === "inherit"
+      ? inheritedAuth(collection?.auths ?? {}, owner.id)?.type
+      : owner?.auth?.type
+  const token = useToken(
+    owner?.auth && authType === "oauth2"
+      ? { dir, id: owner.id, auth: owner.auth, environment }
+      : undefined,
+    owner?.tab.toLowerCase() === "auth" && !yaml.isOpen,
+    current?.result,
+    copyLater,
+    report,
+  )
+  const phase =
+    owner && !yaml.isOpen
+      ? (scriptPhase(owner.tab) ??
+        SCRIPT_TABS.find(({ label }) => label === owner.tab)?.phase)
+      : undefined
+  const scriptSource = phase ? scriptText(owner!.fields ?? {}, phase) : ""
+  /** Of the open tab: the file with the script, and whose scripts run before it. */
+  const script = {
+    file: isExternalScriptSource(scriptSource) ? scriptSource : undefined,
+    before:
+      phase && current && !inCollection
+        ? scriptsBefore(collection?.scripts ?? {}, selectedId!, phase).map(
+            ({ path, name }) => ({ path, name: path ? name : collectionName }),
+          )
+        : [],
+  }
+  /** The script of the same phase of a folder, or with "" that of the collection. */
+  const openScript = (path: string) => {
+    const { id, label } = SCRIPT_TABS.find((tab) => tab.phase === phase)!
+    flushSync(() => {
+      if (path) return workspace.selectFolder(path, id)
+      selectCollection()
+      preferences.openTab(label)
+    })
+    enterPane("request")
+  }
   /** Opens a dialog; these two end in another environment. */
   const ask = (dialog: DialogKind) =>
     dialog === "new-environment" || dialog === "duplicate"
@@ -708,8 +836,6 @@ export function useAppState(initial: Settings) {
     [tree],
   )
   const { home } = settings
-  const collectionName =
-    settings.collections.find(({ path }) => path === dir)?.name ?? dir
   const fromHome = (path: string) =>
     path.startsWith(home) && /^[/\\]/.test(path.slice(home.length))
       ? `~${path.slice(home.length)}`
@@ -769,6 +895,11 @@ export function useAppState(initial: Settings) {
     openCollection,
     openJar,
     openAuth,
+    token: owner?.auth && authType === "oauth2" ? token : undefined,
+    script,
+    openScript,
+    atValue,
+    valueActions,
     openInEditor,
     openRunner,
     inResult,

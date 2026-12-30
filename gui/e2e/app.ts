@@ -107,7 +107,7 @@ const STREAMS: Record<string, string> = {
   "/stream/json": "application/json",
 }
 
-/** A server that answers with what it got, or with one of the files; /slow never answers, /moved redirects, /cookies sets two, and /stream/ sets one and stays open for `push`. */
+/** A server that answers with what it got, or with one of the files; /slow never answers, /moved redirects, /token gives an OAuth 2 token to any client but "bad", and to "late" what `push` and `end` give it, /cookies sets two, and /stream/ sets one and stays open for `push`. */
 async function startApi() {
   let stream: ServerResponse | undefined
   const server = createServer(async (request, response) => {
@@ -132,6 +132,15 @@ async function startApi() {
     let body = ""
     for await (const chunk of request) body += chunk
     response.setHeader("content-type", "application/json")
+    if (request.url === "/token") {
+      if (body.includes("client_id=late")) {
+        stream = response.writeHead(401)
+        return stream.flushHeaders()
+      }
+      if (!body.includes("client_id=bad"))
+        return response.end('{"access_token":"tok-1","expires_in":2530}')
+      return response.writeHead(401).end('{"error":"invalid_client"}')
+    }
     response.end(
       JSON.stringify({ method: request.method, path: request.url, body }),
     )

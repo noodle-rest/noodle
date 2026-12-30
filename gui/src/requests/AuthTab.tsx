@@ -16,6 +16,8 @@ import {
 import { RowsEditor } from "../components/RowsEditor"
 import { PathInput } from "../editor/PathInput"
 import { VarInput } from "../editor/VarInput"
+import { TokenActions } from "./TokenActions"
+import type { Token } from "./useToken"
 
 const TYPES: Record<Auth["type"], string> = {
   none: "None",
@@ -61,6 +63,7 @@ export function AuthTab({
   auth,
   savedAuth,
   inherits,
+  token,
   variables,
   onChange,
 }: {
@@ -68,6 +71,8 @@ export function AuthTab({
   savedAuth: Auth
   /** A collection has nothing to inherit. */
   inherits?: Inherits
+  /** Of an OAuth 2 auth, also an inherited one. */
+  token?: Token
   variables?: string[]
   onChange: (auth: Auth) => void
 }) {
@@ -155,6 +160,7 @@ export function AuthTab({
         </div>
       )}
       <div className="toolbar" tabIndex={-1} data-field="auth">
+        {token && <TokenActions token={token} />}
         <Select
           look="quiet"
           up

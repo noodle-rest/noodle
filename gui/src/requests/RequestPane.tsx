@@ -20,6 +20,8 @@ import { BodyTab } from "./BodyTab"
 import { AssertTab, CaptureTab } from "./CheckTabs"
 import { DocumentationTab } from "./DocumentationTab"
 import { ScriptTab } from "./ScriptTab"
+import type { Order } from "./ScriptOrder"
+import type { Token } from "./useToken"
 import { SettingsTab } from "./SettingsTab"
 
 export const REQUEST_TABS = [
@@ -90,6 +92,9 @@ export function RequestPane({
   response,
   requestIds,
   inherits,
+  token,
+  order,
+  onOpenInEditor,
   collectionTlsVerify,
   variables,
   dir,
@@ -110,6 +115,11 @@ export function RequestPane({
   /** Of the whole collection. */
   requestIds: string[]
   inherits: Inherits
+  /** Of an OAuth 2 auth, also an inherited one. */
+  token?: Token
+  /** The scripts of the open phase that run before its own. */
+  order: Order
+  onOpenInEditor: (path: string) => void
   collectionTlsVerify: boolean
   /** Names in the active environment, when they are known. */
   variables?: string[]
@@ -202,6 +212,7 @@ export function RequestPane({
           auth={request.auth ?? { type: "inherit" }}
           savedAuth={saved.auth ?? { type: "inherit" }}
           inherits={inherits}
+          token={token}
           variables={variables}
           onChange={(auth) => edit({ auth })}
         />
@@ -216,6 +227,7 @@ export function RequestPane({
           id={request.id}
           fields={request}
           {...{ phase, edit, dir, variables, requestIds }}
+          {...{ order, onOpenInEditor }}
         />
       ) : (
         <SettingsTab

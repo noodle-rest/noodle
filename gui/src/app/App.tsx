@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo } from "react"
 import { call, type Settings } from "../backend/noodle"
 import { WithKey } from "../components/FormatButton"
 import { VariableValues, type ReadVariable } from "../editor/variableValues"
+import { NoticeContext, ValueActionsContext } from "../response/valueActions"
 import { focusKind, noteFocus, type Pane } from "../keyboard/navigation"
 import { isMac } from "../platform"
 import { appActions } from "./actions"
@@ -90,21 +91,25 @@ export function App({ initial }: { initial: Settings }) {
           valueAt={({ clientX }) => clientX - 4}
         />
 
-        <main
-          aria-label={
-            current?.request.name ??
-            folder?.folder.name ??
-            environments.current?.file.name ??
-            (app.inEditor ? undefined : app.repair.file) ??
-            (app.inRunner ? "Runner" : undefined) ??
-            (app.inCollection ? app.collectionName : undefined)
-          }
-        >
-          <WithKey value={app.withKey}>
-            <Content app={app} />
-          </WithKey>
-          {!app.inSettings && <AppNotice app={app} />}
-        </main>
+        <ValueActionsContext value={app.valueActions}>
+          <main
+            aria-label={
+              current?.request.name ??
+              folder?.folder.name ??
+              environments.current?.file.name ??
+              (app.inEditor ? undefined : app.repair.file) ??
+              (app.inRunner ? "Runner" : undefined) ??
+              (app.inCollection ? app.collectionName : undefined)
+            }
+          >
+            <WithKey value={app.withKey}>
+              <NoticeContext value={<AppNotice app={app} />}>
+                <Content app={app} />
+              </NoticeContext>
+            </WithKey>
+            {!app.inSettings && <AppNotice app={app} />}
+          </main>
+        </ValueActionsContext>
 
         {gui_shortcuts && <StatusBar app={app} actions={actions} />}
         <Overlays app={app} />

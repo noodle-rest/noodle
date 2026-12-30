@@ -1,6 +1,9 @@
 import { EditorView } from "codemirror"
+import { useContext, useMemo } from "react"
 import { clearOfControls, CodeEditor } from "../editor/CodeEditor"
-import { bodyLanguage } from "./formatBody"
+import { bodyLanguage, languageOf } from "./formatBody"
+import { largeValues } from "./largeValues"
+import { ValueActionsContext } from "./valueActions"
 
 const wrapped = [clearOfControls, EditorView.lineWrapping]
 
@@ -23,12 +26,22 @@ export function ResponseBody({
   /** Breaks long lines instead of scrolling to their end. */
   wrap?: boolean
 }) {
+  const actions = useContext(ValueActionsContext)
+  // Also of a body without colors, where a long value is what takes the room.
+  const isJson = languageOf(raw, headers) === "json"
+  const extension = useMemo(
+    () => [
+      wrap ? wrapped : clearOfControls,
+      isJson ? largeValues(actions) : [],
+    ],
+    [wrap, isJson, actions],
+  )
   return (
     <CodeEditor
       label={label}
       value={text}
       language={bodyLanguage(raw, headers)}
-      extension={wrap ? wrapped : clearOfControls}
+      extension={extension}
       follow={follow}
     />
   )
