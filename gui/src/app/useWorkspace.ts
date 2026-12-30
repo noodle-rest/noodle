@@ -351,7 +351,7 @@ export function useWorkspace(
     setNotice(undefined)
     setExpanded((all) => new Set([...all, ...ancestors(path)]))
     remember({ lastRequest: `${path}/` })
-    folders.select(path, tab)
+    return folders.select(path, tab)
   }
 
   /** Opens a file that noodle cannot read, as its text. */

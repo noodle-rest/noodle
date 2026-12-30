@@ -461,7 +461,9 @@ const secretNames = ({ secretVars = {} }: Environment) =>
 
 /** The auth of the collection as "", and of each folder that does not inherit it. Never its values. */
 function authsOf({ auth, items }: Collection) {
-  const auths: Record<string, { type: Auth["type"]; name: string }> = {}
+  // Without a prototype, so that a folder can be named "__proto__".
+  const auths: Record<string, { type: Auth["type"]; name: string }> =
+    Object.create(null)
   if (auth) auths[""] = { type: auth.type, name: "" }
   const add = (items: CollectionItem[]) => {
     for (const item of items) {

@@ -425,6 +425,7 @@ test("shows what changed since the last commit, when the settings ask for it", a
   page,
 }) => {
   // The repository starts above the collection.
+  await app.write("constructor.yml", request("Constructor"))
   const git = (...args: string[]) =>
     execFileSync("git", [
       ...["-C", dirname(app.dir), "-c", "user.name=Test"],
@@ -441,6 +442,10 @@ test("shows what changed since the last commit, when the settings ask for it", a
   ).toHaveText("A")
   const changed = app.row("Ping").getByLabel("Changed since the last commit")
   await expect(changed).toHaveCount(0)
+  // Its file name is also a part of every object.
+  await expect(
+    app.row("Constructor").getByLabel("Changed since the last commit"),
+  ).toHaveCount(0)
 
   await app.open("Ping")
   await app.fillUrl("$base_url/pong")

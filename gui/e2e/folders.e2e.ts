@@ -366,6 +366,17 @@ test("shows where an inherited auth comes from and opens it", async ({
   await page.keyboard.press("Enter")
   await expect(tab(app, "Auth")).toHaveAttribute("aria-pressed", "true")
 
+  // Also in the place of its YAML, and when it was not read before.
+  await page.keyboard.press("Meta+Alt+e")
+  await expect(pane(app).getByLabel("YAML").first()).toBeVisible()
+  await app.open("List users")
+  await request.getByRole("button", { name: "Open folder auth" }).click()
+  await expect(tab(app, "Auth")).toHaveAttribute("aria-pressed", "true")
+  await app.open("List users")
+  await page.reload()
+  await request.getByRole("button", { name: "Open folder auth" }).click()
+  await expect(pane(app).locator(".setting").first()).toBeFocused()
+
   await app.choose("Auth type", "Inherit", pane(app))
   await page.keyboard.press("Meta+s")
   await expect(app.unsaved("users")).toBeHidden()
@@ -373,6 +384,7 @@ test("shows where an inherited auth comes from and opens it", async ({
   const collection = page.getByRole("region", { name: "Collection" })
   await collection.getByRole("button", { name: /^Auth/ }).click()
   await app.choose("Auth type", "Bearer Token", collection)
+  await collection.getByRole("button", { name: "General" }).click()
   await app.open("List users")
   await request.getByRole("button", { name: "Open collection auth" }).click()
   await expect(

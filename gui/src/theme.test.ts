@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test"
+import { VALID_COLORS } from "../../src/env/constants"
 import { THEMES } from "../../src/ui/theme-data"
 import {
   contrastRatio,
@@ -6,6 +7,7 @@ import {
   selectedRow,
 } from "../../tests/unit/_colors"
 import { LIGHT_THEMES } from "./lightThemes"
+import { colorsOf } from "./theme"
 
 it("has every theme in light", () => {
   expect(Object.keys(LIGHT_THEMES).sort()).toEqual(
@@ -13,6 +15,13 @@ it("has every theme in light", () => {
       .filter((name) => name !== "system")
       .sort(),
   )
+})
+
+it("has every color of an environment in dark and light", () => {
+  for (const light of [false, true])
+    expect(Object.keys(colorsOf("dracula", light))).toEqual(
+      expect.arrayContaining([...VALID_COLORS]),
+    )
 })
 
 // The dark ones are in tests/unit/theme.test.ts.

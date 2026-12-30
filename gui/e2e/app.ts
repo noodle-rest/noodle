@@ -11,6 +11,7 @@ import { dirname, join } from "node:path"
 import { test as base, expect, type Page } from "@playwright/test"
 
 const home = process.env.NOODLE_E2E_HOME!
+export const configFile = join(home, ".config/noodle/config.yml")
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC",
@@ -179,10 +180,10 @@ export class App {
     await mkdir(dirname(join(this.dir, file)), { recursive: true })
     await writeFile(join(this.dir, file), text)
   }
-  config = () => readFile(join(home, ".config/noodle/config.yml"), "utf8")
+  config = () => readFile(configFile, "utf8")
   /** Changes the settings of the app, as if they were from the last time. */
   async configure(lines: string) {
-    await appendFile(join(home, ".config/noodle/config.yml"), `${lines}\n`)
+    await appendFile(configFile, `${lines}\n`)
     await this.page.reload()
     await expect(this.row("Ping")).toBeVisible()
   }
@@ -258,7 +259,7 @@ export const test = base.extend<{ app: App }>({
     )
     await mkdir(join(home, ".config/noodle"), { recursive: true })
     await writeFile(
-      join(home, ".config/noodle/config.yml"),
+      configFile,
       `collections:\n  - ${JSON.stringify(app.dir)}\n  - ${JSON.stringify(join(root, "blog"))}\n`,
     )
     const errors: Error[] = []

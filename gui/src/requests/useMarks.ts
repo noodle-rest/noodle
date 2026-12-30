@@ -16,7 +16,10 @@ function useOfEach<T>(
     let current = true
     // The list works without them.
     read().then(
-      (of) => current && setFound({ dir, of }),
+      (of) =>
+        current &&
+        // Without a prototype, in which a request named "constructor" finds something.
+        setFound({ dir, of: Object.assign(Object.create(null), of) }),
       () => {},
     )
     return () => {
