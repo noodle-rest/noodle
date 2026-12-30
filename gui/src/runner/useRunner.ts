@@ -98,10 +98,16 @@ export function useRunner({
   const count = ids.length && ids.length + items.filter((it) => it.hook).length
   const isReady = ids.length > 0 && (!dataPath || !!checked?.rows)
 
-  /** After a move, what was checked stays checked. */
+  /** After a move, what was checked stays checked, and the folder of the filter chosen. */
   const moved = (follow: (id: string) => string) =>
     update(({ options }) => ({
-      options: { ...options, chosen: options.chosen?.map(follow) ?? null },
+      options: {
+        ...options,
+        filter: options.filter.endsWith("/")
+          ? follow(options.filter)
+          : options.filter,
+        chosen: options.chosen?.map(follow) ?? null,
+      },
     }))
 
   /** Two presses come before the next render. */

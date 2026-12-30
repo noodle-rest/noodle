@@ -140,7 +140,9 @@ export function hasBodyTemplate({
       ? formData
           .filter((entry) => entry.enabled && entry.type === "text")
           .map((entry) => entry.value)
-      : [body]
+      : bodyType === "none" || bodyType === "binary"
+        ? []
+        : [body]
   return texts.some((text) =>
     scanBodyTemplate(text).some(
       ({ kind }) => kind === "random" || kind === "time",

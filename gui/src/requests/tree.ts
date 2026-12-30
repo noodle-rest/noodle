@@ -33,6 +33,10 @@ export const movedPlace = (place: string, from: string, to: string) =>
     ? to + place.slice(from.length)
     : place
 
+/** Where a request or folder goes in another folder. */
+export const placeIn = (parent: string, from: string) =>
+  `${parent && `${parent}/`}${/[^/]+\/?$/.exec(from)![0]}`
+
 export interface Target {
   /** The folder where it goes; empty for the root. */
   parent: string

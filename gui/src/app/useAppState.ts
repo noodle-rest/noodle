@@ -194,7 +194,8 @@ export function useAppState(initial: Settings) {
     )
     row?.scrollIntoView({ block: "nearest" })
     // Its row can be a new one, which lost the focus.
-    if (document.activeElement === document.body || pane === "sidebar")
+    const focused = document.activeElement
+    if (focused === document.body || focused?.closest('[data-pane="sidebar"]'))
       row?.focus()
   }
   const openRequestTab = (tab: RequestTab) => {
@@ -596,7 +597,8 @@ export function useAppState(initial: Settings) {
   const canRun = runner.isReady && !preferences.saving && !runBlockers.length
   const startOrStopRun = () => {
     if (runner.running) return runner.stop()
-    if (!canRun) return
+    // A move gives the requests other IDs.
+    if (!canRun || workspace.isMoving()) return
     flushSync(runner.start)
     setPane("request")
   }

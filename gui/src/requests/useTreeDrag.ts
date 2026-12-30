@@ -92,7 +92,8 @@ export function useTreeDrag(tree: {
       else if (
         place.endsWith("/") &&
         !isOpen &&
-        !place.startsWith(from) &&
+        // A folder does not open into itself.
+        !(from.endsWith("/") && place.startsWith(from)) &&
         now - hovered.since > OPEN_AFTER
       ) {
         hovered.since = Infinity
@@ -133,7 +134,17 @@ export function useTreeDrag(tree: {
       },
       { signal },
     )
-    window.addEventListener("pointerup", () => finish(true), { signal })
+    window.addEventListener(
+      "pointerup",
+      (event) => {
+        x = event.clientX
+        y = event.clientY
+        // Where it ends, not where the last frame saw it.
+        if (frame) target = findTarget(performance.now())
+        finish(true)
+      },
+      { signal },
+    )
     window.addEventListener("pointercancel", () => finish(false), { signal })
     window.addEventListener("blur", () => finish(false), { signal })
     window.addEventListener(

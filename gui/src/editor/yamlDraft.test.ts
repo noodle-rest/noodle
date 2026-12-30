@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import { requestYaml, type Open } from "../app/useWorkspace"
+import { folderYaml } from "../folders/useFolders"
+import { parseFolderFields } from "../../../src/folderFields"
 import { lang } from "../../../src/lang"
 
 const FILE = "# mine\nname: A\nmethod: GET\nurl: https://a.test\n"
@@ -91,5 +93,37 @@ describe("requestYaml", () => {
     )
     // Another app changed the file, so the next save has to ask.
     expect(requestYaml.placed(form, "0", file)).toBe(form)
+  })
+
+  it.each([
+    ["meta:\n  name: A\n", true],
+    // The line for its place would break such a text.
+    ["meta: { name: A }\n", false],
+    ["meta:\n  name: |-\n    A\n", false],
+  ])("keeps what was typed in %j after a move", (typed, isPlaced) => {
+    const fileOf = (text: string, version: string) => ({
+      folder: parseFolderFields("a", text),
+      version,
+      text,
+    })
+    const before = fileOf("meta:\n  name: A\n", "1")
+    const file = { ...before, draft: before.folder }
+    const open = {
+      ...file,
+      ...folderYaml.type(file, `${typed}# more\ndescription: Mine\n`),
+    }
+    const moved = folderYaml.placed(
+      open,
+      "1",
+      fileOf("meta:\n  name: A\n  seq: 2\n", "2"),
+    )
+    expect(moved.draft).toMatchObject({
+      name: "A",
+      seq: isPlaced ? 2 : undefined,
+      description: "Mine",
+    })
+    expect(moved.yaml?.problem).toBeUndefined()
+    expect(folderYaml.text(moved)).toContain("# more")
+    expect(parseFolderFields("a", folderYaml.text(moved))).toEqual(moved.draft)
   })
 })

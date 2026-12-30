@@ -71,9 +71,15 @@ export function yamlDraft<
       if (!isDirty(open)) return { ...open, ...file, draft, yaml: undefined }
       const { seq } = draft
       const next = { ...open, ...file, draft: { ...open.draft, seq } }
-      return open.yaml
-        ? { ...next, ...type(next, withSeq(kind, open.yaml.text, seq)) }
-        : next
+      if (!open.yaml) return next
+      const typed = type(next, withSeq(kind, open.yaml.text, seq))
+      // With an unusual layout it can come back wrong. Then what was typed stays,
+      // and saving it gives up the new place, which is easier to get back.
+      const isWrong =
+        !open.yaml.problem &&
+        (!!typed.yaml.problem ||
+          JSON.stringify(typed.draft) !== JSON.stringify(next.draft))
+      return isWrong ? { ...open, ...file } : { ...next, ...typed }
     },
     /** What changes when the editor opens or closes. Fails for a draft that has no YAML. */
     show: (open: Open, inYaml: boolean): Pick<WithYaml, "inYaml" | "yaml"> => {

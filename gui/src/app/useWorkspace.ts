@@ -22,6 +22,7 @@ import {
   ancestors,
   folderPaths,
   movedPlace,
+  placeIn,
   parentPath,
   type Target,
 } from "../requests/tree"
@@ -149,7 +150,7 @@ export function useWorkspace(
   }
 
   // Without a key while something covers the request.
-  const now = { dir, selectedId, opened, key: current && key }
+  const now = { dir, selectedId, opened, expanded, key: current && key }
   const latest = useRef(now)
   latest.current = now
 
@@ -481,6 +482,10 @@ export function useWorkspace(
               ...draft,
               id,
               name: file.request.name,
+              // In another folder, its old place means nothing.
+              ...(parentPath(id) !== parentPath(request.id) && {
+                seq: file.request.seq,
+              }),
               method,
               ...urlPatch(draft, url),
             }
@@ -521,7 +526,24 @@ export function useWorkspace(
       return setNotice({
         text: "Wait until the response is here, or cancel it",
       })
+    const goal = placeIn(target.parent, from)
+    /** Only what is open can be there: noodle refuses to replace a file. */
+    const isTaken = (place: string) =>
+      goal !== from && !isMoved(place) && movedPlace(place, goal, "") !== place
+    const taken = [
+      ...Object.keys(opened).filter((target) => isDirty(opened[target]!)),
+      ...folders.unsaved.map(({ key }) => `${key}/`),
+    ].find(
+      (target) =>
+        target.startsWith(inDir) && isTaken(target.slice(inDir.length)),
+    )
+    if (taken)
+      return setNotice({
+        text: `"${taken.slice(inDir.length)}" still has unsaved changes there`,
+        error: true,
+      })
     moving.current = true
+    const lastBefore = lastOpen.current
     try {
       const {
         to,
@@ -541,8 +563,10 @@ export function useWorkspace(
       const followPath = (path: string) => follow(`${path}/`).slice(0, -1)
       setOpened((all) =>
         Object.fromEntries(
-          Object.entries(all).map(([target, open]) => {
-            if (!target.startsWith(inDir)) return [target, open]
+          Object.entries(all).flatMap(([target, open]) => {
+            if (!target.startsWith(inDir)) return [[target, open]]
+            // Its file was gone before.
+            if (isTaken(target.slice(inDir.length))) return []
             const id = follow(target.slice(inDir.length))
             const change = requests.find(({ file }) => file.request.id === id)
             const next = {
@@ -551,31 +575,28 @@ export function useWorkspace(
               draft: { ...open.draft, id },
             }
             return [
-              keyOf(id),
-              change ? requestYaml.placed(next, change.was, change.file) : next,
+              [
+                keyOf(id),
+                change
+                  ? requestYaml.placed(next, change.was, change.file)
+                  : next,
+              ],
             ]
           }),
         ),
       )
-      folders.moved(followPath, changed, isOpen)
+      folders.moved(followPath, changed, isOpen, (path) => isTaken(`${path}/`))
       runner.moved(follow)
       if (problem) setNotice({ text: problem, error: true })
-      if (!isOpen) return
-      setSelectedId((id) => id && follow(id))
       const open = new Set([
-        ...[...expanded].map(followPath),
+        ...[...(isOpen ? latest.current.expanded : expanded)].map(followPath),
         ...ancestors(to.replace(/\/$/, "")),
       ])
-      setExpanded(open)
       const movedTabs = Object.entries(tabs).filter(([id]) => isMoved(id))
-      setTabs((all) =>
-        Object.fromEntries(
-          Object.entries(all).map(([id, tabs]) => [follow(id), tabs]),
-        ),
-      )
-      remember({
+      const last = isOpen ? lastOpen.current : lastBefore
+      const change = {
         expandedFolders: [...open],
-        ...(lastOpen.current && { lastRequest: follow(lastOpen.current) }),
+        ...(last && { lastRequest: follow(last) }),
         // New ones with the old names start on the first tabs.
         ...(from !== to && {
           tabs: Object.fromEntries([
@@ -584,7 +605,21 @@ export function useWorkspace(
           ]),
           folderTabs: folders.tabsAfter(followPath),
         }),
-      })
+      }
+      // Another collection is open by now, but this one reopens there too.
+      if (!isOpen)
+        return void call("remember", { dir, ...change }).catch(() => {})
+      setSelectedId((id) => id && follow(id))
+      setExpanded(open)
+      setTabs((all) =>
+        Object.fromEntries(
+          Object.entries(all).map(([id, tabs]) => [follow(id), tabs]),
+        ),
+      )
+      remember(change)
+      // What was open there is gone, and the moved one has its place.
+      const { selectedId: shown } = latest.current
+      if (shown && isTaken(shown)) read(shown).catch(() => {})
       return follow
     } catch (error) {
       setNotice({ text: message(error), error: true })

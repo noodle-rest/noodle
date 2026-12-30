@@ -206,17 +206,21 @@ export function useFolderDraft(folder: Folder | null): UseFolderDraftResult {
 
   useEffect(() => {
     if (!folder) return
-    setOriginalMap((prev) => {
-      // Without a draft, it follows what a reload brings in.
-      if (
-        prev.get(folder.path) === folder ||
-        (prev.has(folder.path) && draftMap.has(folder.path))
-      )
-        return prev
-      const next = new Map(prev)
-      next.set(folder.path, folder)
-      return next
-    })
+    const { path } = folder
+    const original = originalMap.get(path)
+    if (original === folder) return
+    const draft = draftMap.get(path)
+    if (original && draft) {
+      // Unsaved changes stay, and so does what is typed while a save runs.
+      if (!folderEqual(draft, original) || folderEqual(folder, original)) return
+      // A draft without changes would hide what a reload brings in.
+      setDraftMap((prev) => {
+        const next = new Map(prev)
+        next.delete(path)
+        return next
+      })
+    }
+    setOriginalMap((prev) => new Map(prev).set(path, folder))
   }, [folder, draftMap])
 
   const key = folder?.path ?? ""
@@ -251,8 +255,7 @@ export function useFolderDraft(folder: Folder | null): UseFolderDraftResult {
         const current = prev.get(key) ?? folder
         const original = originalMap.get(key) ?? folder
         const result = applyDraftOp(current, op, original)
-        // A draft without changes would hide what a reload brings in.
-        if (result === null || folderEqual(result, original)) {
+        if (result === null) {
           const next = new Map(prev)
           next.delete(key)
           return next

@@ -1,4 +1,4 @@
-import { mkdir, writeFile, unlink, rm } from "node:fs/promises"
+import { mkdir, open, writeFile, unlink, rm } from "node:fs/promises"
 import { randomUUID } from "node:crypto"
 import { dirname, join } from "node:path"
 import * as yaml from "../yaml"
@@ -48,6 +48,8 @@ export async function saveRequest(
     overwrite?: boolean
     /** The YAML to write as it is, with its comments. */
     text?: string
+    /** The permissions of a new file. */
+    mode?: number
   },
 ): Promise<void> {
   const id = req.id
@@ -67,10 +69,16 @@ export async function saveRequest(
   const yamlStr = options?.text ?? lang.serializeRequest(req)
 
   try {
-    await writeFile(filePath, yamlStr, {
-      encoding: "utf8",
-      flag: options?.overwrite === false ? "wx" : "w",
-    })
+    if (options?.overwrite === false) {
+      const file = await open(filePath, "wx", options.mode)
+      try {
+        await file.writeFile(yamlStr, "utf8").finally(() => file.close())
+      } catch (e) {
+        // A part of it would stop the next try.
+        await unlink(filePath).catch(() => {})
+        throw e
+      }
+    } else await writeFile(filePath, yamlStr, "utf8")
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     throw new Error(`filestore.saveRequest: ${msg}`, { cause: e })

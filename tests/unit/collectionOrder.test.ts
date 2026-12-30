@@ -23,6 +23,10 @@ describe("placesFor", () => {
     ["a:1 c b:2 d:9", [1, 2, 3, 9]],
     ["b:0 a:0.5 c", [0, 0.5, undefined]],
     ["z:-3 b a", [-3, 1, undefined]],
+    // Two folders can have the same name, which gives them no order.
+    ["a a b", [1, undefined, undefined]],
+    // The number after the largest safe one is the same number.
+    ["z:9007199254740992 b a", [1, 2, undefined]],
   ])("gives %s its order", (text, seqs) => {
     const order = items(text)
     expect(placesFor(order)).toEqual(seqs)
@@ -44,6 +48,17 @@ describe("withSeq", () => {
     expect(withSeq("request", "name: A\r\nmethod: GET\r\n", 1)).toBe(
       "name: A\r\nseq: 1\r\nmethod: GET\r\n",
     )
+  })
+
+  it("keeps the comment of its line", () => {
+    const text = "name: A\nseq: 1 # Before cleanup\nmethod: GET\n"
+    expect(withSeq("request", text, 2)).toBe(text.replace("1", "2"))
+    expect(withSeq("request", text)).toBe(
+      "name: A\n# Before cleanup\nmethod: GET\n",
+    )
+    const folder = "meta:\r\n  name: A\r\n  seq: 1 # Mine\r\n"
+    expect(withSeq("folder", folder, 2)).toBe(folder.replace("1", "2"))
+    expect(withSeq("folder", folder)).toBe("meta:\r\n  name: A\r\n  # Mine\r\n")
   })
 
   it("changes only its line in a folder", () => {

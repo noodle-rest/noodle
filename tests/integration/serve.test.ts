@@ -8,6 +8,7 @@ import {
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -382,6 +383,10 @@ describe("noodle serve", () => {
     await expect(call("openInEditor", { dir: home })).rejects.toThrow()
     for (const path of ["..", "missing", "/tmp", "a/../../b"])
       await expect(call("openInEditor", { dir, path })).rejects.toThrow()
+    await symlink(home, join(dir, "link"), "junction")
+    await expect(call("openInEditor", { dir, path: "link" })).rejects.toThrow(
+      "link is outside of the collection",
+    )
   })
 
   it("sends the changed keys of keybinds.yml", async () => {
@@ -1141,6 +1146,38 @@ describe("noodle serve", () => {
       expect(requests.map(({ file }) => file.request.id)).toEqual(["a/three"])
     },
   )
+
+  it.skipIf(process.platform === "win32")(
+    "leaves one file when the old one cannot be deleted",
+    async () => {
+      await add("a/one")
+      await add("b/two")
+      await chmod(join(dir, "a"), 0o555)
+      const move = () => call("move", { dir, from: "a/one", parent: "b" })
+      await expect(move()).rejects.toThrow()
+      expect(existsSync(requestFile("a/one"))).toBe(true)
+      expect(existsSync(requestFile("b/one"))).toBe(false)
+      await chmod(join(dir, "a"), 0o755)
+      expect(await move()).toMatchObject({ to: "b/one" })
+    },
+  )
+
+  it("finds the files that a folder has under another name", async () => {
+    await add("used/x")
+    await add("used-too/x")
+    await writeFile(join(dir, "used/pre.js"), "")
+    await symlink(join(dir, "used"), join(dir, "alias"), "junction")
+    await add("run", "scripts:\n  pre: ./alias/pre.js\n")
+    await add("near", "scripts:\n  pre: ./used-too/pre.js\n")
+    await add("b/two")
+    await expect(
+      call("move", { dir, from: "used/", parent: "b" }),
+    ).rejects.toThrow("./alias/pre.js")
+    await writeFile(requestFile("run"), "name: run\nmethod: GET\nurl: /\n")
+    expect(
+      await call("move", { dir, from: "used/", parent: "b" }),
+    ).toMatchObject({ to: "b/used/" })
+  })
 
   it("refuses moves that would break or replace something", async () => {
     await add("a/ping", "scripts:\n  pre: ./a/lib/pre.js\n")

@@ -607,8 +607,12 @@ function childPath(parent: string, name: string): string {
   return path
 }
 
-async function saveNew(root: string, request: Request, text?: string) {
-  await saveRequest(root, request, { overwrite: false, text }).catch(
+async function saveNew(
+  root: string,
+  request: Request,
+  file?: { text: string; mode: number },
+) {
+  await saveRequest(root, request, { overwrite: false, ...file }).catch(
     (error) => {
       if (error.cause?.code !== "EEXIST") throw error
       throw new Error(`"${request.id}" already exists`, { cause: error })
@@ -630,6 +634,14 @@ function itemsIn(items: CollectionItem[], path: string): CollectionItem[] {
   throw new Error(`The folder "${path}" is no longer there`)
 }
 
+/** Whether a path is a folder, or in it. */
+function contains(folder: string, path: string): boolean {
+  const inside = relative(folder, path)
+  return (
+    !isAbsolute(inside) && inside !== ".." && !inside.startsWith(`..${sep}`)
+  )
+}
+
 /** Refuses to move a file that something uses by its path: a script, or a certificate of the settings. */
 async function assertUnusedFiles(
   root: string,
@@ -637,6 +649,12 @@ async function assertUnusedFiles(
   folder: string,
 ) {
   const { tls } = await loadSettings(root)
+  const target = join(root, folder)
+  const realTarget = await realpath(target)
+  // A link outside of the folder can lead into it.
+  const isInside = async (path: string) =>
+    contains(target, path) ||
+    contains(realTarget, await realpath(path).catch(() => path))
   for (const file of [
     tls?.caBundle,
     ...(tls?.clientCertificates ?? []).flatMap((it) => [
@@ -644,29 +662,29 @@ async function assertUnusedFiles(
       it.keyFile,
     ]),
   ])
-    if (file && resolveTlsPath(file, root).startsWith(join(root, folder)))
+    if (file && (await isInside(resolveTlsPath(file, root))))
       throw new Error(
         `The settings of the collection use ${file}, which would move too. Change its path first.`,
       )
-  const visit = (owner: string, { scripts, tests }: ScriptFields) => {
+  const visit = async (owner: string, { scripts, tests }: ScriptFields) => {
     for (const source of [scripts?.pre, scripts?.post, tests])
       if (
         source &&
         isExternalScriptSource(source) &&
-        source.startsWith(`./${folder}`)
+        (await isInside(join(root, source)))
       )
         throw new Error(
           `${owner} runs the script ${source}, which would move too. Change its path first.`,
         )
   }
-  const visitAll = (items: CollectionItem[]) => {
+  const visitAll = async (items: CollectionItem[]) => {
     for (const { type, data } of items) {
-      visit(`"${data.name}"`, data)
-      if (type === "folder") visitAll(data.children)
+      await visit(`"${data.name}"`, data)
+      if (type === "folder") await visitAll(data.children)
     }
   }
-  visit(`The collection ${name}`, { scripts, tests } as ScriptFields)
-  visitAll(items)
+  await visit(`The collection ${name}`, { scripts, tests } as ScriptFields)
+  await visitAll(items)
 }
 
 /** Writes only the `seq` of a request or folder, and keeps its comments when it can. */
@@ -2184,11 +2202,18 @@ export function createServer(
           if (isFolder) await rename(join(root, path), join(root, newPath))
           else {
             const { request, text } = await readRequest(root, from)
-            await saveNew(root, { ...request, id: to }, text)
-            // Only its owner may read a file with a password.
+            // Only its owner may read a file with a password, also while it is new.
             const { mode } = await stat(requestPath(root, from))
-            await chmod(requestPath(root, to), mode)
-            await deleteRequest(root, from)
+            await saveNew(root, { ...request, id: to }, { text, mode })
+            try {
+              // A new file does not get all of them.
+              await chmod(requestPath(root, to), mode)
+              await deleteRequest(root, from)
+            } catch (error) {
+              // Never two of them, which would also stop the next try.
+              await deleteRequest(root, to).catch(() => {})
+              throw error
+            }
           }
           for (const id of ids)
             await followMove(root, id, to + id.slice(from.length)).catch(() => {
@@ -2496,7 +2521,10 @@ export function createServer(
       let folder = dir ? await requireCollectionRoot(dir) : configDir
       if (dir && path !== undefined) {
         validateId(path)
-        folder = join(folder, path)
+        const root = folder
+        folder = join(root, path)
+        if (!contains(await realpath(root), await realpath(folder)))
+          throw new Error(`${path} is outside of the collection`)
         // An editor would create what it does not find.
         if (!(await stat(folder)).isDirectory())
           throw new Error(`${path} is not a folder`)

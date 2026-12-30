@@ -1,5 +1,5 @@
 import { join } from "node:path"
-import { stat } from "node:fs/promises"
+import { rm, stat } from "node:fs/promises"
 import { expect, test, type App } from "./app"
 
 /** Presses a row and moves to another one; `at` is the height in it, from 0 to 1. */
@@ -134,6 +134,96 @@ test("drags folders into others, which open under the pointer", async ({
     "List users",
     "Ping",
   ])
+})
+
+test("opens a folder with a longer name than the request over it", async ({
+  app,
+  page,
+}) => {
+  await app.write("ping-more/get.yml", request("Get more"))
+  await page.reload()
+  await drag(app, "Ping", "ping-more", 0.5)
+  await expect(app.row("Get more")).toBeVisible()
+  // It ends outside of the list, also before the next frame.
+  const box = (await app.row("ping-more").boundingBox())!
+  await page.evaluate((x) => {
+    const send = (type: string) =>
+      window.dispatchEvent(
+        new PointerEvent(type, { clientX: x, clientY: 300, pointerId: 1 }),
+      )
+    send("pointermove")
+    send("pointerup")
+  }, box.x + 700)
+  await expect(page.locator(".drag-label")).toBeHidden()
+  await page.mouse.up()
+  await expect(names(app)).toHaveText([
+    "ping-more",
+    "Get more",
+    "users",
+    "Ping",
+  ])
+})
+
+test("keeps unsaved changes whose file is gone when a move wants its place", async ({
+  app,
+  page,
+}) => {
+  await app.write("ping.yml", request("Ping"))
+  await app.write("users/ping.yml", request("Other"))
+  await page.reload()
+  await app.row("users").locator(".arrow").click()
+  await app.open("Other")
+  await app.fillUrl("$base_url/draft")
+  await rm(join(app.dir, "users/ping.yml"))
+  await app.row("Ping").focus()
+  await page.keyboard.press("Alt+ArrowRight")
+  await expect(
+    page.getByText('"users/ping" still has unsaved changes there'),
+  ).toBeVisible()
+  expect(await app.read("ping.yml")).toContain("Ping")
+
+  // Without changes, the moved one shows in its place.
+  await app.open("Other")
+  await app.fillUrl("$base_url/Other")
+  await expect(app.unsaved("Other")).toBeHidden()
+  await app.row("Ping").focus()
+  await page.keyboard.press("Alt+ArrowRight")
+  await expect(page.getByRole("main", { name: "Ping" })).toBeVisible()
+  await expect(app.url()).toHaveText("$base_url/Ping")
+})
+
+test("forgets the old place of a request that Edit moves", async ({
+  app,
+  page,
+}) => {
+  await app.write("ping.yml", `seq: 5\n${request("Ping")}`)
+  await page.reload()
+  await app.open("Ping")
+  await app.request().locator(".kv").last().getByLabel("Name").fill("X-Draft")
+  await page.keyboard.press("Meta+e")
+  const form = app.dialog("Edit request")
+  await app.choose("Folder", "users", form)
+  await form.getByRole("button", { name: "Save" }).click()
+  await expect(form).toBeHidden()
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Ping")).toBeHidden()
+  const file = await app.read("users/ping.yml")
+  expect(file).toContain("X-Draft")
+  expect(file).not.toContain("seq")
+})
+
+test("runs the same folder after it moved", async ({ app, page }) => {
+  await app.write("admins/get.yml", request("Get admin"))
+  await app.write("archive/users/get.yml", request("Get old"))
+  await page.reload()
+  await app.row("users").click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Run folder" }).click()
+  const filter = page.getByLabel("Filter requests")
+  await expect(filter).toHaveText("users/")
+  await drag(app, "users", "admins", 0.5)
+  await expect(page.locator("li.drop-in")).toHaveText(/admins/)
+  await page.mouse.up()
+  await expect(filter).toHaveText("admins/users/")
 })
 
 test("moves with the keyboard, and says why it cannot", async ({

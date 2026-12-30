@@ -220,6 +220,8 @@ export function useFolders({
       follow: (path: string) => string,
       changed: { was: string; file: FolderFile }[],
       isOpen: boolean,
+      /** Whether the moved folder is there now, so that what was open there is out of date. */
+      isTaken: (path: string) => boolean,
     ) => {
       const followKeys = <T>(all: Record<string, T>, prefix = "") =>
         Object.fromEntries(
@@ -230,9 +232,21 @@ export function useFolders({
             value,
           ]),
         )
+      const inDir = keyOf("")
+      const isMoved = (key: string) =>
+        key.startsWith(inDir) &&
+        follow(key.slice(inDir.length)) !== key.slice(inDir.length)
       // A read of the old path would find nothing.
-      reads.current = {}
+      reads.current = Object.fromEntries(
+        Object.entries(reads.current).filter(([key]) => !isMoved(key)),
+      )
       saves.current++
+      // It may still wait for that read, or show what was there before.
+      const open = shown.current?.startsWith(inDir)
+        ? shown.current.slice(inDir.length)
+        : undefined
+      if (open !== undefined && (follow(open) !== open || isTaken(open)))
+        read(follow(open)).catch(() => {})
       if (isOpen) {
         setPath((path) => path && follow(path))
         setTabs((all) => followKeys(all))
@@ -240,9 +254,19 @@ export function useFolders({
       }
       setAll((all) =>
         Object.fromEntries(
-          Object.entries(followKeys(all, keyOf(""))).map(([key, open]) => {
-            if (!key.startsWith(keyOf(""))) return [key, open]
-            const path = key.slice(keyOf("").length)
+          Object.entries(
+            followKeys(
+              Object.fromEntries(
+                Object.entries(all).filter(
+                  ([key]) =>
+                    !key.startsWith(inDir) || !isTaken(key.slice(inDir.length)),
+                ),
+              ),
+              inDir,
+            ),
+          ).map(([key, open]) => {
+            if (!key.startsWith(inDir)) return [key, open]
+            const path = key.slice(inDir.length)
             const change = changed.find(({ file }) => file.folder.path === path)
             const next = {
               ...open,

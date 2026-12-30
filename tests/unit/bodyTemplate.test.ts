@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, setSystemTime, spyOn } from "bun:test"
 import {
   createBodyValueResolver,
+  hasBodyTemplate,
   previewBodyValue,
   scanBodyTemplate,
   substituteBodyTemplate,
@@ -332,6 +333,13 @@ describe("request body templates", () => {
     expect(() =>
       expand(`$random.pick([${"[".repeat(33)}0${"]".repeat(33)}])`),
     ).toThrow("JSON depth exceeds 32")
+  })
+
+  it("finds no templates in a body that is not sent", () => {
+    const body = "$time.iso(0)"
+    expect(hasBodyTemplate(request({ body }))).toBe(true)
+    for (const bodyType of ["none", "binary"] as const)
+      expect(hasBodyTemplate(request({ body, bodyType }))).toBe(false)
   })
 
   it("does not generate during preview and validation", () => {

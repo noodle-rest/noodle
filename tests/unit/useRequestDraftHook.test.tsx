@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test"
-import { useEffect, useState } from "react"
+import { act, useEffect, useState } from "react"
 import { createTestRender } from "../testRender"
 import { useRequestDraft } from "../../src/hooks/useRequestDraft"
 import { useFolderDraft } from "../../src/hooks/useFolderDraft"
@@ -306,6 +306,44 @@ function FolderAuthSaveRaceHarness({
 
   return null
 }
+
+describe("useFolderDraft", () => {
+  it("keeps a name that was typed back while its save runs", async () => {
+    let draft!: ReturnType<typeof useFolderDraft>
+    let setFolder!: (folder: Folder) => void
+    function FolderHarness() {
+      const [current, set] = useState(folder)
+      setFolder = set
+      draft = useFolderDraft(current)
+      return null
+    }
+    const { flush } = await testRender(<FolderHarness />, {
+      width: 20,
+      height: 5,
+    })
+    const saved = { ...folder, name: "Saved" }
+    await act(async () => draft.setName(saved.name))
+    await flush()
+    await act(async () => draft.setName(folder.name))
+    await flush()
+    expect(draft.isDirty).toBe(false)
+    await act(async () => {
+      draft.markSaved(saved)
+      setFolder(saved)
+    })
+    await flush()
+    expect(draft.folderDraft?.name).toBe(folder.name)
+    expect(draft.isDirty).toBe(true)
+
+    // Without changes, it follows what a reload brings in.
+    await act(async () => draft.setName(saved.name))
+    await flush()
+    await act(async () => setFolder({ ...folder, name: "Reloaded" }))
+    await flush()
+    expect(draft.folderDraft?.name).toBe("Reloaded")
+    expect(draft.isDirty).toBe(false)
+  })
+})
 
 describe("useRequestDraft setMethod", () => {
   it("exposes method updates through hook result", async () => {
