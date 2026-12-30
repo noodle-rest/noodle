@@ -218,3 +218,32 @@ test("asks to save before an export", async ({ app, page }) => {
     "Save all changes",
   )
 })
+
+test("starts a new collection with its only environment", async ({
+  app,
+  page,
+}) => {
+  const file = join(dirname(app.dir), "birds.json")
+  const { info, ...birds } = JSON.parse(String(FILES["/openapi.json"]!.body))
+  const servers = [{ url: app.api }]
+  await writeFile(
+    file,
+    JSON.stringify({ ...birds, info: { ...info, title: "Birds" }, servers }),
+  )
+  await command(page, "import coll")
+  const dialog = app.dialog("Import collection")
+  page.once("dialog", (prompt) => prompt.accept(file))
+  await dialog.getByRole("button", { name: "Choose a file" }).click()
+  await expect(dialog).toContainText("List pets")
+  await page.keyboard.press("Meta+s")
+  await expect(page.getByRole("status")).toContainText([
+    "The environment default is active.",
+  ])
+  await expect(
+    page.getByRole("button", { name: "Environment: default" }),
+  ).toBeVisible()
+  await app.row("pets").click()
+  await app.open("List pets")
+  await app.button("Send").click()
+  await expect(app.response()).toContainText("200 OK")
+})

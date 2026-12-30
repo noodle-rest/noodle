@@ -31,6 +31,7 @@ import {
   saveConfig,
   type NoodleConfig,
 } from "../config"
+import { FONT_SIZE } from "../fontSize"
 import { installNoodleSkill } from "../agentSkill"
 import { generateCode, getCodeTarget } from "../codegen"
 import { CODE_LANGUAGES } from "../codegen/targets"
@@ -68,6 +69,7 @@ import {
   filestore,
   flushTimelines,
   loadCollectionFiles,
+  loadLastStatus,
   loadSettings,
   loadTimeline,
   loadTimelineBody,
@@ -82,6 +84,7 @@ import {
   saveTimelineEntry,
 } from "../filestore"
 import { AUTH_INHERITANCE_VERSION } from "../filestore/migrate"
+import { committedText, gitChanges } from "../git"
 import { folderOf, parseFolderFields, type FolderFields } from "../folderFields"
 import { loadIterationData, runResultKey } from "../iterationData"
 import { lang } from "../lang"
@@ -1410,6 +1413,9 @@ export function createServer(
         confirm_undo_all: config.confirm_undo_all,
         format_on_save: config.format_on_save ?? false,
         gui_shortcuts: config.gui_shortcuts ?? true,
+        gui_font_size: config.gui_font_size ?? FONT_SIZE.default,
+        gui_last_status: config.gui_last_status ?? false,
+        gui_git_changes: config.gui_git_changes ?? false,
         ...changedKeybinds(configDir),
         collections: await Promise.all(
           collections.map(async (path) => ({
@@ -1434,6 +1440,9 @@ export function createServer(
           | "confirm_undo_all"
           | "format_on_save"
           | "gui_shortcuts"
+          | "gui_font_size"
+          | "gui_last_status"
+          | "gui_git_changes"
           | "external_editor"
           | "proxy"
         >
@@ -1441,6 +1450,7 @@ export function createServer(
     ) {
       const { theme, layout, confirm_undo_all, format_on_save } = change
       const { theme_mode, gui_shortcuts, external_editor, proxy } = change
+      const { gui_font_size, gui_last_status, gui_git_changes } = change
       await changeApp(
         (config) => ({
           ...config,
@@ -1450,6 +1460,9 @@ export function createServer(
           ...(confirm_undo_all !== undefined && { confirm_undo_all }),
           ...(format_on_save !== undefined && { format_on_save }),
           ...(gui_shortcuts !== undefined && { gui_shortcuts }),
+          ...(gui_font_size !== undefined && { gui_font_size }),
+          ...(gui_last_status !== undefined && { gui_last_status }),
+          ...(gui_git_changes !== undefined && { gui_git_changes }),
           ...(external_editor && { external_editor }),
           ...(proxy && { proxy: withLogin(proxy, config.proxy) }),
         }),
@@ -1904,8 +1917,20 @@ export function createServer(
             )
           : await writeImport(plan)
       previewed = undefined
-      if (destination.kind !== "current") await addToList(path, "Imported to")
-      return { path, counts: formatImportCounts(counts) }
+      let active: string | undefined
+      if (destination.kind !== "current") {
+        await addToList(path, "Imported to")
+        // The first send needs its address, and there is no other choice to make.
+        const [only, ...others] = plan.result.environments
+        if (only && !others.length) {
+          active = only.name
+          await changeSettings(path, (settings) => ({
+            ...settings,
+            environment: active,
+          }))
+        }
+      }
+      return { path, counts: formatImportCounts(counts), active }
     },
 
     /** The name of the file or folder that an export would create. */
@@ -2729,6 +2754,30 @@ export function createServer(
     async timeline({ dir, id }: { dir: string; id: string }) {
       validateId(id)
       return loadTimeline(await requireCollectionRoot(dir), id)
+    },
+
+    /** For each request that was sent, the status of the last time, or 0 without a response. */
+    async lastStatuses({ dir, ids }: { dir: string; ids: string[] }) {
+      const root = await requireCollectionRoot(dir)
+      ids.forEach(validateId)
+      const statuses = await Promise.all(
+        ids.map(async (id) => [id, await loadLastStatus(root, id)] as const),
+      )
+      return Object.fromEntries(
+        statuses.filter((it): it is [string, number] => it[1] !== undefined),
+      )
+    },
+
+    async gitChanges({ dir }: { dir: string }) {
+      return gitChanges(await requireCollectionRoot(dir))
+    },
+
+    /** The YAML of a request in the last commit, or null, and now. */
+    async gitVersions({ dir, id }: { dir: string; id: string }) {
+      const root = await requireCollectionRoot(dir)
+      const file = `${id}.yml`
+      const { text } = await readYaml(root, file)
+      return { before: await committedText(root, file), after: text }
     },
 
     async timelineBody(params: {

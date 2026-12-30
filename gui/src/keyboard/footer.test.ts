@@ -1,5 +1,11 @@
 import { expect, it } from "bun:test"
-import { FOLD_KEY, footerHints, keyPress, SELECT_ALL_KEY } from "./footer"
+import {
+  DEFINE_KEY,
+  FOLD_KEY,
+  footerHints,
+  keyPress,
+  SELECT_ALL_KEY,
+} from "./footer"
 
 /** The words on both sides, for a clean request with no response. */
 const words = (state: Partial<Parameters<typeof footerHints>[0]>) => {
@@ -129,6 +135,17 @@ it("shows what a long value and a script can do", () => {
     )
 })
 
+it("shows what the value, the entry, or the variable at the cursor can do", () => {
+  const left = (state: Parameters<typeof words>[0]) => words(state)[0]
+  const response = { pane: "response", responseText: true } as const
+  expect(left({ ...response, canCheck: true })).toStartWith("check value")
+  const entry = { pane: "response", focus: "row" } as const
+  expect(left({ ...entry, picked: 1 })).toBe("select, open")
+  expect(left({ ...entry, picked: 2 })).toBe("select, compare, open")
+  expect(left({ pane: "url", missing: "team" })).toBe("set team")
+  expect(left({ view: true, changes: true })).toBe("close")
+})
+
 it("shows what the settings of the collection can do", () => {
   const settings = "Certificates"
   const left = (state: Parameters<typeof words>[0]) => words(state)[0]
@@ -170,12 +187,19 @@ it("presses the key of its label", () => {
   expect(keyPress("Space").key).toBe(" ")
   expect(keyPress("Esc").key).toBe("Escape")
   expect(keyPress("↵").key).toBe("Enter")
-  expect(keyPress("O")).toEqual({ key: "o", ctrlKey: false, metaKey: false })
+  expect(keyPress("O")).toEqual({
+    key: "o",
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+  })
   expect(keyPress(FOLD_KEY)).toEqual({
     key: "g",
+    altKey: false,
     ctrlKey: true,
     metaKey: false,
   })
+  expect(keyPress(DEFINE_KEY)).toMatchObject({ key: "Enter", altKey: true })
   const { ctrlKey, metaKey } = keyPress(SELECT_ALL_KEY)
   expect(ctrlKey || metaKey).toBe(true)
 })

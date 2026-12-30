@@ -3,6 +3,7 @@ import { join, resolve } from "node:path"
 import * as yaml from "../yaml"
 import type { AppProxySettings } from "../schema"
 import { parseAppProxyStrict } from "../proxy"
+import { FONT_SIZE } from "../fontSize"
 import { isExternalEditorId, type ExternalEditorId } from "../externalEditor"
 
 export const CONFIG_FILE_NAME = "config.yml"
@@ -16,10 +17,19 @@ export interface NoodleConfig {
   format_on_save?: boolean
   /** Whether the desktop app shows its shortcuts, which it does by default. */
   gui_shortcuts?: boolean
+  /** The size of the text in the desktop app, in pixels. */
+  gui_font_size?: number
+  /** Whether the desktop app shows the last status of each request, and its Git changes. */
+  gui_last_status?: boolean
+  gui_git_changes?: boolean
   collections: string[]
   external_editor?: ExternalEditorId
   proxy?: AppProxySettings
 }
+const isFontSize = (value: unknown): value is number =>
+  Number.isInteger(value) &&
+  (value as number) >= FONT_SIZE.min &&
+  (value as number) <= FONT_SIZE.max
 export const DEFAULT_CONFIG: NoodleConfig = {
   theme: "noodle",
   layout: "stacked",
@@ -86,6 +96,9 @@ export function loadConfig(configDir: string): NoodleConfig {
         : DEFAULT_CONFIG.confirm_undo_all,
     format_on_save: obj.format_on_save === true,
     ...(obj.gui_shortcuts === false && { gui_shortcuts: false }),
+    ...(isFontSize(obj.gui_font_size) && { gui_font_size: obj.gui_font_size }),
+    ...(obj.gui_last_status === true && { gui_last_status: true }),
+    ...(obj.gui_git_changes === true && { gui_git_changes: true }),
     collections: Array.isArray(obj.collections)
       ? obj.collections.filter((v): v is string => typeof v === "string")
       : [],

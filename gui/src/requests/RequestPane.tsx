@@ -13,11 +13,16 @@ import type { SendResult, TabPrefs } from "../backend/noodle"
 import { headersToRows, rowsToHeaders } from "../components/rows"
 import { RowsEditor } from "../components/RowsEditor"
 import { Filled, Tabs } from "../components/Tabs"
-import { paneMenu, type DocumentationView } from "../editor/paneMenu"
+import {
+  paneMenu,
+  type ChangesView,
+  type DocumentationView,
+} from "../editor/paneMenu"
 import { YamlEditor, type YamlView } from "../editor/YamlEditor"
 import { AuthTab, type Inherits } from "./AuthTab"
 import { BodyTab } from "./BodyTab"
 import { AssertTab, CaptureTab } from "./CheckTabs"
+import { Changes } from "./Changes"
 import { DocumentationTab } from "./DocumentationTab"
 import { ScriptTab } from "./ScriptTab"
 import type { Order } from "./ScriptOrder"
@@ -86,6 +91,7 @@ export function RequestPane({
   edit,
   yaml,
   docs,
+  changes,
   tab,
   tabs,
   onTab,
@@ -107,6 +113,7 @@ export function RequestPane({
   edit: Edit
   yaml: YamlView
   docs: DocumentationView
+  changes: ChangesView
   tab: RequestTab
   /** The tabs in view. */
   tabs: RequestTab[]
@@ -146,7 +153,7 @@ export function RequestPane({
         tabs={tabs}
         more={{
           tabs: OPTIONAL_TABS,
-          ...paneMenu(yaml, docs),
+          ...paneMenu(yaml, docs, changes),
         }}
         jumps={REQUEST_JUMPS}
         value={tab}
@@ -169,7 +176,9 @@ export function RequestPane({
           Settings: content.settings && <Filled />,
         }}
       />
-      {yaml.isOpen ? (
+      {changes.isOpen ? (
+        <Changes dir={dir} request={saved} />
+      ) : yaml.isOpen ? (
         <YamlEditor kind="request" {...{ yaml, dir, variables, response }} />
       ) : tab === "Headers" ? (
         <RowsEditor

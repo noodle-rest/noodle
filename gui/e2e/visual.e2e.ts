@@ -361,3 +361,67 @@ test("says over the window of a past response why a value was not saved", async 
   await window.getByRole("button", { name: "Dismiss" }).click()
   await expect(window.getByRole("alert")).toHaveCount(0)
 })
+
+test("checks a value of the response, with the keyboard and the mouse", async ({
+  app,
+  page,
+}) => {
+  await receive(app, "/users.json")
+  const body = app.response().getByLabel("Response body")
+  const button = app
+    .response()
+    .getByRole("button", { name: "Check this value" })
+  // Only once a line is selected, and beside it.
+  await expect(body).toContainText('"total"')
+  await expect(button).toHaveCount(0)
+  await body.getByText('"total"').click()
+  await expect(
+    body.locator(".cm-line").first().locator(".check-value"),
+  ).toHaveCount(0)
+  await expect(
+    body.locator(".cm-line").nth(1).locator(".check-value"),
+  ).toBeVisible()
+  await page.keyboard.press("a")
+  const menu = page.getByRole("menu", { name: "Check this value" })
+  await expect(menu).toContainText("body.total")
+  await expect(
+    menu.getByRole("menuitem", { name: "Check that it equals 3" }),
+  ).toBeFocused()
+  await page.keyboard.press("Enter")
+  const request = app.request()
+  await expect(request.getByRole("button", { name: /^Assert/ })).toContainText(
+    "2",
+  )
+  await expect(request).toContainText("body.total")
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Ping")).toBeHidden()
+  expect(await app.read("ping.yml")).toContain(
+    "expression: body.total\n    operator: equals\n    value: 3",
+  )
+
+  // A value inside a list, in the other view, as a variable.
+  await focusBody(app)
+  await page.keyboard.press("m")
+  await row(app, "total").click()
+  await button.click()
+  await menu.getByRole("menuitem", { name: "Save it in a variable" }).click()
+  await expect(request.getByRole("button", { name: /^Capture/ })).toContainText(
+    "1",
+  )
+  await page.keyboard.press("Meta+s")
+  await expect
+    .poll(() => app.read("ping.yml"))
+    .toMatch(/capture:\n {2}total:\n {4}value: body\.total/)
+
+  // Its path in the filter, which only the source has.
+  await row(app, "total").click()
+  await page.keyboard.press("a")
+  await menu.getByRole("menuitem", { name: "Filter by its path" }).click()
+  const filter = app
+    .response()
+    .getByRole("textbox", { name: "Filter with JSONPath" })
+  await expect(filter).toHaveValue("$.total")
+  await expect(filter).toBeFocused()
+  await expect(app.response()).toContainText("1 match")
+  await expect(button).toHaveCount(0)
+})

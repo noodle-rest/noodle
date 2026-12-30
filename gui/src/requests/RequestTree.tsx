@@ -1,8 +1,10 @@
 import { ChevronDown, CircleAlert, Folder, FolderOpen } from "lucide-react"
 import type { Method } from "../../../src/schema"
+import type { GitChange } from "../../../src/git"
 import type { TreeItem } from "../backend/noodle"
 import { shortMethod } from "../components/Palette"
 import { folderFile, rowsIn } from "../repair/files"
+import { statusClass } from "../response/Status"
 import { allRequests, folderPaths, placeOf } from "./tree"
 import type { TreeDrag } from "./useTreeDrag"
 
@@ -15,9 +17,25 @@ const UNSAVED = (
   />
 )
 
+const CHANGES: Record<GitChange, string> = {
+  changed: "Changed since the last commit",
+  new: "Not in the last commit",
+}
+
 const BROKEN = (label: string) => (
   <span className="bad" role="img" aria-label={label} title={label}>
     <CircleAlert size={14} />
+  </span>
+)
+
+/** How the last send ended; 0 is one without a response. */
+const Last = ({ status }: { status: number }) => (
+  <span
+    className={`last ${status ? statusClass(status) : "s5"}`}
+    role="img"
+    aria-label={status ? `Last status ${status}` : "The last send failed"}
+  >
+    {status || "ERR"}
   </span>
 )
 
@@ -42,6 +60,11 @@ export function RequestTree({
   /** What a request opened in this session has that its file may not. */
   unsavedOf: (id: string) => { method: Method; dirty: boolean } | undefined
   isFolderDirty: (path: string) => boolean
+  /** The status of the last send of a request, when the settings ask for it. */
+  statusOf: (id: string) => number | undefined
+  /** What Git says about each request, when the settings ask for it. */
+  changes?: Record<string, GitChange>
+  onChanges: (id: string) => void
   drag: TreeDrag | null
   onSelect: (id: string) => void
   onFolder: (path: string) => void
@@ -50,7 +73,7 @@ export function RequestTree({
 }) {
   const { selectedId, folderPath, expanded, unsavedOf, isFolderDirty } = tree
   const { onSelect, onFolder, onToggle, onMenu, drag } = tree
-  const { broken, openFile, onFile } = tree
+  const { broken, openFile, onFile, statusOf, changes, onChanges } = tree
   const dragClass = (item: TreeItem) => {
     if (drag?.from === placeOf(item)) return "dragged"
     if (drag?.mark?.place === placeOf(item)) return `drop-${drag.mark.side}`
@@ -61,6 +84,8 @@ export function RequestTree({
         if (item.type === "request") {
           const unsaved = unsavedOf(item.id)
           const method = unsaved?.method ?? item.method
+          const status = statusOf(item.id)
+          const change = changes?.[item.id]
           return (
             <li key={item.id} className={dragClass(item)}>
               <button
@@ -81,6 +106,24 @@ export function RequestTree({
                 </span>
                 <span className="name">{item.name}</span>
                 {unsaved?.dirty && UNSAVED}
+                {status !== undefined && <Last status={status} />}
+                {changes && (
+                  // Always there, so that the statuses stay in one column.
+                  <span
+                    className={change === "new" ? "git new" : "git"}
+                    {...(change && {
+                      role: "img",
+                      "aria-label": CHANGES[change],
+                      title: CHANGES[change],
+                      onClick: (event) => {
+                        event.stopPropagation()
+                        onChanges(item.id)
+                      },
+                    })}
+                  >
+                    {change && (change === "new" ? "A" : "M")}
+                  </span>
+                )}
               </button>
             </li>
           )

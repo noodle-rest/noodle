@@ -1,3 +1,4 @@
+import { GitCompare } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { relativeTime } from "../../../src/format"
@@ -14,6 +15,7 @@ import {
 import { call } from "../backend/noodle"
 import { shortMethod } from "../components/Palette"
 import type { ResponseActions } from "./BodyActions"
+import { CompareDialog } from "./CompareDialog"
 import { EntryDialog } from "./EntryDialog"
 import { entryResults, resultsBadge } from "./Results"
 import { EntryStatus } from "./Status"
@@ -55,6 +57,8 @@ export function Timeline({
   withKey,
   open,
   onOpen: setOpen,
+  picked,
+  onPick,
   onExport,
 }: {
   dir: string
@@ -65,11 +69,21 @@ export function Timeline({
   /** The entry in the window. */
   open: string | null
   onOpen: (entry: string | null) => void
+  /** The entries to compare, at most two. */
+  picked: string[]
+  onPick: (picked: string[]) => void
   onExport: (entry: TimelineEntry) => void
 }) {
   const list = useRef<HTMLUListElement>(null)
+  const [comparing, setComparing] = useState(false)
   // One that still loads must not open when the user comes back later.
-  useEffect(() => () => setOpen(null), [])
+  useEffect(
+    () => () => {
+      setOpen(null)
+      onPick([])
+    },
+    [],
+  )
 
   if (error)
     return (
@@ -85,20 +99,77 @@ export function Timeline({
     const next = entries[at + step]
     return next && (() => setOpen(entryKey(next)))
   }
+  // Older ones can be gone from the history since.
+  const [newer, older] = entries.filter((entry) =>
+    picked.includes(entryKey(entry)),
+  )
+  /** A third one takes the place of the first. */
+  const pick = (key: string) =>
+    onPick(
+      picked.includes(key)
+        ? picked.filter((it) => it !== key)
+        : [...picked, key].slice(-2),
+    )
   return (
-    <div className="scroll history" tabIndex={-1}>
-      <ul className="timeline" ref={list}>
-        {entries.map((entry) => {
-          const key = entryKey(entry)
-          return (
-            <li key={key}>
-              <button aria-haspopup="dialog" onClick={() => setOpen(key)}>
-                <Row entry={entry} environmentColor={environmentColor} />
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+    <>
+      <div className="scroll history" tabIndex={-1}>
+        <ul className="timeline" ref={list}>
+          {entries.map((entry) => {
+            const key = entryKey(entry)
+            const isPicked = picked.includes(key)
+            return (
+              <li key={key} className={isPicked ? "on" : undefined}>
+                <button
+                  aria-haspopup="dialog"
+                  onClick={() => setOpen(key)}
+                  onKeyDown={(event) => {
+                    if (event.key !== " ") return
+                    event.preventDefault()
+                    pick(key)
+                  }}
+                >
+                  <Row entry={entry} environmentColor={environmentColor} />
+                </button>
+                <input
+                  type="checkbox"
+                  className="check"
+                  aria-label="Select to compare"
+                  title="Select to compare"
+                  tabIndex={-1}
+                  checked={isPicked}
+                  onChange={({ currentTarget }) => {
+                    pick(key)
+                    // Where the keys work.
+                    currentTarget
+                      .parentElement!.querySelector("button")!
+                      .focus()
+                  }}
+                />
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+      {older && newer && (
+        <div className="toolbar">
+          <button
+            type="button"
+            className="compare-picked"
+            data-letter="c"
+            title="Compare the selected responses  C"
+            onClick={() => setComparing(true)}
+          >
+            <GitCompare size={14} />
+            Compare 2
+          </button>
+        </div>
+      )}
+      {comparing && older && newer && (
+        <CompareDialog
+          {...{ dir, id, older, newer }}
+          onClose={() => setComparing(false)}
+        />
+      )}
       {entries[at] && (
         <EntryDialog
           dir={dir}
@@ -116,7 +187,7 @@ export function Timeline({
           }}
         />
       )}
-    </div>
+    </>
   )
 }
 

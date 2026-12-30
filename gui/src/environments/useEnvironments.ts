@@ -40,6 +40,23 @@ export function keepTyped(
   })
 }
 
+/** The rows with this variable turned on, at the end when it is new. A secret stays one. */
+export function withVariable(
+  rows: EnvironmentFile["rows"],
+  name: string,
+  change: Partial<EnvironmentFile["rows"][number]> = {},
+) {
+  const set = (row: EnvironmentFile["rows"][number]) => ({
+    ...row,
+    enabled: true,
+    ...change,
+    ...(row.type === "secret" && { type: "secret" as const }),
+  })
+  return rows.some((row) => row.name.trim() === name)
+    ? rows.map((row) => (row.name.trim() === name ? set(row) : row))
+    : [...rows, set({ name, value: "", enabled: true, type: "text" })]
+}
+
 /** The environments of a collection with their unsaved changes. */
 export function useEnvironments({
   dir,
@@ -161,27 +178,54 @@ export function useEnvironments({
       await read(active!).catch(fail)
       // The user may have left it by now.
       if (shown.current !== target) return
-      const add = (rows: EnvironmentFile["rows"]) =>
-        rows.some(({ name }) => name.trim() === variable)
-          ? rows.map((row) =>
-              row.name.trim() === variable ? { ...row, enabled: true } : row,
-            )
-          : [
-              ...rows,
-              {
-                name: variable,
-                value: "",
-                enabled: true,
-                type: "text" as const,
-              },
-            ]
       flushSync(() =>
         setAll((all) => {
           const open = all[target]
           if (!open) return all
-          const draft = { ...open.draft, rows: add(open.draft.rows) }
+          const draft = {
+            ...open.draft,
+            rows: withVariable(open.draft.rows, variable),
+          }
           return { ...all, [target]: { ...open, draft } }
         }),
+      )
+    },
+    /** Saves a value for a variable, without the editor and what is unsaved there. */
+    define: async (
+      name: string,
+      variable: string,
+      change: { value: string; type: "text" | "secret" },
+    ) => {
+      const file = await call("environment", { dir, name })
+      const { warning, ...saved } = await call("saveEnvironment", {
+        dir,
+        name,
+        draft: { ...file, rows: withVariable(file.rows, variable, change) },
+        version: file.version,
+      }).finally(() => saves.current++)
+      setAll((all) => {
+        const open = all[keyOf(name)]
+        // Another app changed it too, which its next save has to say.
+        if (!open || (isDirty(open) && open.file.version !== file.version))
+          return all
+        const next = inOrder(saved, open.file.rows)
+        const row = next.rows.find((row) => row.name === variable)!
+        const draft = isDirty(open)
+          ? {
+              ...open.draft,
+              version: saved.version,
+              rows: withVariable(open.draft.rows, variable, row),
+            }
+          : next
+        return { ...all, [keyOf(name)]: { file: next, draft } }
+      })
+      await reload()
+      const staysSecret =
+        change.type === "text" &&
+        file.rows.some((row) => row.name === variable && row.type === "secret")
+      say(
+        warning ??
+          `Saved ${variable} in ${name}${staysSecret ? ", as the secret that it is" : ""}`,
       )
     },
     close: () => setName(null),

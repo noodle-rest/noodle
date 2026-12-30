@@ -17,7 +17,7 @@
   position: relative;
   height: 20px;
   border-radius: 4px;
-  font-size: 13.5px;
+  font-size: 1.35rem;
 }
 .url :is(.pick, .send, .icon-button)::before {
   content: "";

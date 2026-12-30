@@ -60,7 +60,7 @@ nav:has(.folder:focus-visible) .row[aria-current="true"]:not(:focus-visible) {
   background: var(--secondary);
   color: var(--background);
   border-radius: 5px;
-  font: 600 14px/20px var(--mono);
+  font: 600 1.4rem/2rem var(--mono);
 }
 .jumping [data-pane]::after {
   left: 12px;
@@ -158,9 +158,9 @@ nav:has(.folder:focus-visible) .row[aria-current="true"]:not(:focus-visible) {
   padding: 0 4px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 1.1rem;
   font-variant-numeric: tabular-nums;
-  line-height: 16px;
+  line-height: 1.6rem;
   text-align: center;
 }
 small:has(> .s2) {
@@ -188,7 +188,7 @@ small:has(> .s5) {
 .toolbar > button {
   flex: none;
   height: var(--height);
-  font-size: 12px;
+  font-size: 1.2rem;
   pointer-events: auto;
 }
 .toolbar > :is(button, .field.pick.quiet) {
@@ -265,7 +265,7 @@ small:has(> .s5) {
   padding: 0 4px;
   overflow: hidden;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 1.3rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -278,7 +278,7 @@ small:has(> .s5) {
   height: 24px;
   margin: 0 10px 0 14px;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 1.3rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 24px;
@@ -306,7 +306,7 @@ small:has(> .s5) {
   display: -webkit-box;
   flex: 0 1 auto;
   min-width: 0;
-  max-height: 40px;
+  max-height: calc(3.2rem + 8px);
   margin: 0 auto 0 0;
   padding: 4px 10px;
   overflow: hidden;
@@ -314,8 +314,8 @@ small:has(> .s5) {
   -webkit-line-clamp: 2;
   background: var(--fill);
   border-radius: 6px;
-  font-size: 13px;
-  line-height: 16px;
+  font-size: 1.3rem;
+  line-height: 1.6rem;
   pointer-events: auto;
 }
 .s2 {
@@ -355,7 +355,7 @@ small:has(> .s5) {
   background: var(--fill);
   border-radius: 6px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 1.2rem;
   pointer-events: auto;
 }
 .toolbar > .token.warning {
@@ -401,10 +401,10 @@ small:has(> .s5) {
   padding: 0 8px;
   background: none;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 .script-order > button > b {
-  font-size: 12px;
+  font-size: 1.2rem;
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }

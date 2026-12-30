@@ -23,7 +23,7 @@ main .tip kbd {
 }
 .empty strong {
   color: var(--text);
-  font-size: 15px;
+  font-size: 1.5rem;
   font-weight: 600;
 }
 .inherited {
@@ -143,12 +143,12 @@ nav .error {
 .callout strong {
   color: var(--text);
   font-weight: 500;
-  line-height: 20px;
+  line-height: 2rem;
 }
 .callout span {
   color: var(--muted);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 1.3rem;
+  line-height: 1.8rem;
   white-space: pre-line;
 }
 .callout > .answers {

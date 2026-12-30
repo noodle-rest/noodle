@@ -331,6 +331,27 @@ export async function loadTimeline(
   }
 }
 
+/** The status of the last send that ended, 0 when it got no response, or nothing. */
+export async function loadLastStatus(
+  colDir: string,
+  reqId: string,
+): Promise<number | undefined> {
+  const path = timelinePath(colDir, reqId)
+  const raw = await readFile(path, "utf8").catch(() => "")
+  // Only the first entries are read: the others can be long.
+  for (const text of raw.split(/^(?=- )/m))
+    try {
+      const [entry] = parseTimeline(text)
+      // The file can come from someone else.
+      const status: unknown = entry?.response?.status
+      if (entry?.response)
+        return Number.isInteger(status) ? (status as number) : undefined
+      if (entry?.error && !entry.cancelled) return 0
+    } catch {
+      return
+    }
+}
+
 export async function loadTimelineBody(
   colDir: string,
   reqId: string,

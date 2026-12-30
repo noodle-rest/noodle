@@ -85,6 +85,12 @@ export const ACTIONS = {
   jump_mode: ["Navigation", "Jump to a letter on the screen", "g"],
 } satisfies Partial<Record<KeybindName, [string, string, ...string[]]>>
 
+/** Always the same, also while something is open over the page: the keys of a browser. */
+export const FONT_SIZE_KEYS: Record<string, number> = {
+  "ctrl++": 1,
+  "ctrl+=": 1,
+  "ctrl+-": -1,
+}
 /** Only in a text of Markdown, where they go before the actions with the same key. */
 export const FORMAT_KEYS = { bold: "ctrl+b", italic: "ctrl+i" }
 
@@ -249,7 +255,7 @@ const MAC_LABELS: Record<string, string> = { ctrl: "⌘", alt: "⌥", shift: "�
 /** "ctrl+alt+n" as the platform writes it: "⌥⌘N" or "Ctrl+Alt+N". */
 export function keyLabel(binding: string, mac = isMac): string {
   if (mac && binding in CONTROL_ONLY) return CONTROL_ONLY[binding]!
-  const parts = binding.split("+")
+  const parts = binding.split(/\+(?=.)/)
   const last = parts.pop()!
   const key = KEY_LABELS[last] ?? last[0]!.toUpperCase() + last.slice(1)
   if (!mac)

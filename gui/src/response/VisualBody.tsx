@@ -1,4 +1,11 @@
-import { Check, ChevronRight, Copy, Download, Funnel } from "lucide-react"
+import {
+  Check,
+  ChevronRight,
+  Copy,
+  Download,
+  Funnel,
+  ListChecks,
+} from "lucide-react"
 import {
   useContext,
   useDeferredValue,
@@ -17,6 +24,7 @@ import {
 } from "../../../src/ui/responseVisual"
 import type { LargeValue } from "../../../src/ui/largeValue"
 import { useCopied } from "../components/useCopied"
+import { textScale } from "../theme"
 import { BodyActions, type ResponseActions } from "./BodyActions"
 import { BodyFilter, matchCount } from "./BodyFilter"
 import type { ShownResponse } from "./bodyView"
@@ -24,6 +32,12 @@ import { RowDetails } from "./RowDetails"
 import { topOf } from "./stream"
 import { spaced } from "./units"
 import { useRowsInView } from "./useRowsInView"
+import {
+  CHECK_LABEL,
+  valueOfRow,
+  type OpenChecks,
+  type TellValue,
+} from "./checkValue"
 import { VALUE_BUTTONS, ValueActionsContext } from "./valueActions"
 import {
   indentOf,
@@ -36,7 +50,7 @@ import {
 
 /** The height of a closed row; .node in visual.css. */
 const VISUAL_ROW = 28
-/** The width of a character, and of what is beside the name and the value. */
+/** The width of a character at the default size, and of what is beside the name and the value. */
 const CHAR = 7.9
 const BESIDE = 76
 /** How much of a text goes into a row; more does not fit in the widest window. */
@@ -85,9 +99,12 @@ function sessionOf({ body, headers }: ShownResponse): Session {
 export function VisualBody({
   response,
   actions,
+  onValue,
 }: {
   response: ShownResponse
   actions: ResponseActions
+  /** Gets the value of the selected row of JSON. */
+  onValue?: TellValue
 }) {
   const session = sessionOf(response)
   const { parsed } = session
@@ -99,6 +116,7 @@ export function VisualBody({
         session={session}
         response={response}
         actions={actions}
+        onValue={onValue}
       />
     )
   return (
@@ -114,11 +132,13 @@ function VisualTree({
   session,
   response,
   actions,
+  onValue,
 }: {
   root: VisualNode
   session: Session
   response: ShownResponse
   actions: ResponseActions
+  onValue?: TellValue
 }) {
   const isJson = !response.body.trimStart().startsWith("<")
   const [state, setState] = useState(session.state)
@@ -148,15 +168,16 @@ function VisualTree({
     VISUAL_ROW,
   )
 
+  const char = CHAR * textScale()
   const canOpen = ({ node, depth, nameLength }: VisualRow) => {
     if (node.kind !== "value") return node.children.length > 0
     if (node.large || opened.has(node.id)) return true
     // The name takes at most 40% of the row.
     const name = Math.min(
-      Math.max(node.label.length, nameLength) * CHAR,
+      Math.max(node.label.length, nameLength) * char,
       view.width * 0.4,
     )
-    const value = node.value.length * CHAR
+    const value = node.value.length * char
     return indentOf(depth) + name + value + BESIDE > view.width
   }
   /** The value that was just opened, until all of it is in view. */
@@ -204,6 +225,12 @@ function VisualTree({
     // The names of XML make no JSONPath.
     return isJson && at >= 0 ? pathOf(rows, at) : undefined
   }, [rows, selected, isJson])
+  useEffect(() => {
+    if (!onValue || !isJson) return
+    const at = rows.findIndex(({ node }) => node.id === selected)
+    onValue(at < 0 ? undefined : valueOfRow(rows, at))
+    return () => onValue(undefined)
+  }, [rows, selected, isJson, onValue])
   const [copiedPath, setCopiedPath] = useCopied<string>()
   const copyPath = () => {
     list.current!.focus()
@@ -263,6 +290,7 @@ function VisualTree({
                     list.current!.focus()
                     toggle(row)
                   }}
+                  onCheck={row.node.id === selected ? actions.check : undefined}
                   onHeight={(height) => show(from + index, row.node.id, height)}
                 />
               ))}
@@ -377,6 +405,7 @@ function Row({
   canOpen,
   isOpen,
   onToggle,
+  onCheck,
   onHeight,
 }: {
   row: VisualRow
@@ -386,6 +415,8 @@ function Row({
   canOpen: boolean
   isOpen: boolean
   onToggle: () => void
+  /** Only of the selected row, when a check can use its value. */
+  onCheck?: OpenChecks
   onHeight: (height: number) => void
 }) {
   const isValue = node.kind === "value"
@@ -443,6 +474,25 @@ function Row({
         )}
         {node.large && (
           <ValueButtons large={node.large} isSelected={isSelected} />
+        )}
+        {onCheck && (
+          <button
+            type="button"
+            className="value-action check-value"
+            tabIndex={-1}
+            data-letter="a"
+            aria-label={CHECK_LABEL}
+            title={`${CHECK_LABEL}  A`}
+            aria-haspopup="menu"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => {
+              // The row would open.
+              event.stopPropagation()
+              onCheck(event.currentTarget.getBoundingClientRect())
+            }}
+          >
+            <ListChecks size={12} />
+          </button>
         )}
       </div>
       {isValue && isOpen && (

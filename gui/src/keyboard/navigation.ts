@@ -17,7 +17,7 @@ const LINES = ".lines .cm-content"
 const ROW =
   ".toolbar:not(.over-yaml, .activity + .toolbar), .kv, .setting, .cookie[tabindex], .activity button, .inherited button, .pickrow, .run-line, .ran button:enabled, .links button"
 /** In one line, where the arrows go from one to the next. */
-const LINE = ".links button, .script-order button"
+const LINE = ".links button, .script-order button, .stepper button"
 /** The text of the bar at the top: an address, or the name of an environment. */
 const BAR_TEXT = ".cm-content, input"
 const ITEMS: Record<Pane, string> = {
@@ -241,6 +241,8 @@ function editRow(row: HTMLElement, key: string) {
   const chosen = choices.findIndex((choice) => choice.matches(":checked"))
   if (choices.length) choices[(chosen + 1) % choices.length]!.click()
   // Its buttons format what is selected in the text.
+  else if (row.querySelector(".stepper"))
+    row.querySelector<HTMLElement>(".stepper button")!.focus()
   else if (row.matches(".formats"))
     row.parentElement!.querySelector<HTMLElement>(".cm-content")!.focus()
   else

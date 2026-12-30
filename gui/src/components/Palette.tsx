@@ -24,6 +24,8 @@ export interface PaletteItem {
   icon?: LucideIcon
   /** The item in use now. */
   active?: boolean
+  /** Selected at first, instead of the item in use. */
+  first?: boolean
   run: () => void
 }
 
@@ -64,12 +66,15 @@ export function Palette({
   onClose: () => void
 }) {
   const [query, setQuery] = useState("")
-  const [chosen, setAt] = useState(() =>
-    Math.max(
-      0,
-      items.slice(0, LIMIT).findIndex((item) => item.active),
-    ),
-  )
+  const [chosen, setAt] = useState(() => {
+    const first = items.findIndex((item) => item.first)
+    return first < 0
+      ? Math.max(
+          0,
+          items.slice(0, LIMIT).findIndex((item) => item.active),
+        )
+      : first
+  })
   const dialog = useRef<HTMLDialogElement>(null)
   useExit(dialog)
   const input = useRef<HTMLInputElement>(null)

@@ -56,6 +56,7 @@ export function Content({ app }: { app: AppState }) {
     requestIds,
     yaml,
     docs,
+    changes,
   } = app
   const inheritsAt = (id: string) => ({
     from: inheritedAuth(collection?.auths ?? {}, id),
@@ -134,6 +135,7 @@ export function Content({ app }: { app: AppState }) {
               edit={edit}
               yaml={yaml}
               docs={docs}
+              changes={changes}
               dir={dir}
               environment={environment}
               variables={variables}
@@ -178,6 +180,9 @@ export function Content({ app }: { app: AppState }) {
               onOpenJar={openJar}
               entry={entry}
               onEntry={setEntry}
+              picked={app.picked}
+              onPick={app.setPicked}
+              onValue={app.tellValue}
               onExportEntry={app.exportEntry}
             />
           </Split>

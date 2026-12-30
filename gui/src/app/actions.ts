@@ -8,6 +8,7 @@ import {
   FileCode,
   FilePlus,
   FolderPlus,
+  GitCompare,
   PersonRunning,
   Pencil,
   Trash2,
@@ -404,8 +405,8 @@ export const rootActions = (app: AppState): OpenAction[] => [
 
 /** The actions on the open request, folder, or environment, for the menu and the command palette. */
 export function openActions(app: AppState): OpenAction[] {
-  const { environments, inEditor, current, folders, dirty, busy, yaml, docs } =
-    app
+  const { environments, inEditor, current, folders, dirty, busy } = app
+  const { yaml, docs, changes } = app
   const discard: OpenAction = {
     label: "Discard changes",
     icon: Undo2,
@@ -426,6 +427,9 @@ export function openActions(app: AppState): OpenAction[] {
     run: docs.toggle,
     off: (!current && !app.folder) || yaml.isOpen,
   }
+  const gitChanges: OpenAction[] = changes.isUseful
+    ? [{ label: changes.label, icon: GitCompare, run: changes.toggle }]
+    : []
   const { file } = app.repair
   if (!inEditor && file !== null)
     return [
@@ -489,6 +493,7 @@ export function openActions(app: AppState): OpenAction[] {
           } as const,
           editYaml,
           documentation,
+          ...gitChanges,
         ]),
     {
       label: "Duplicate",

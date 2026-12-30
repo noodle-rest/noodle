@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react"
 import { flushSync } from "react-dom"
 import {
   actionNames,
+  FONT_SIZE_KEYS,
   FORMAT_KEYS,
   pressedKey,
   shiftedDigit,
@@ -72,6 +73,11 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
       Object.values(FORMAT_KEYS).includes(pressed!)
     )
       return
+    const larger = FONT_SIZE_KEYS[pressed!]
+    if (larger) {
+      event.preventDefault()
+      return app.setFontSize(app.settings.gui_font_size + larger)
+    }
     const digit = pressed && shiftedDigit(event)
     if (digit && actionNames.some((name) => keys[name].includes(digit)))
       pressed = digit
@@ -122,6 +128,13 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     const name = matches.find((name) => works[name]) ?? matches[0]
     const arrow = /^alt\+(up|down|left|right)$/.exec(pressed ?? "")?.[1]
     const row = target.closest<HTMLElement>("[data-place]")
+    /** The button of the active pane whose key is always this letter. */
+    const letter =
+      !typing && !open && /^[a-z]$/.test(pressed ?? "")
+        ? document.querySelector<HTMLElement>(
+            `[data-pane="${activePane}"]:not([inert]) [data-letter="${pressed}"]`,
+          )
+        : null
     if (!name) {
       if (open && !inWindow) return
       if (event.key === "Escape" && !typing && (notice?.error || notice?.stays))
@@ -155,6 +168,7 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
         pressed === "o"
       )
         app.openFailure()
+      else if (letter) letter.click()
       else if (arrow && !open && !inEditor && row) {
         const target = arrowTarget(collection!.tree, row.dataset.place!, arrow)
         if (target) void moveItem(row.dataset.place!, target)

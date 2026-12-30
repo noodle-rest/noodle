@@ -1,4 +1,10 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  writeFile,
+} from "node:fs/promises"
 import { createServer, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
 import { dirname, join } from "node:path"
@@ -174,6 +180,12 @@ export class App {
     await writeFile(join(this.dir, file), text)
   }
   config = () => readFile(join(home, ".config/noodle/config.yml"), "utf8")
+  /** Changes the settings of the app, as if they were from the last time. */
+  async configure(lines: string) {
+    await appendFile(join(home, ".config/noodle/config.yml"), `${lines}\n`)
+    await this.page.reload()
+    await expect(this.row("Ping")).toBeVisible()
+  }
 
   /** A row of the sidebar, by its whole name. */
   row = (name: string) =>

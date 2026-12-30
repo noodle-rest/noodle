@@ -30,6 +30,8 @@ export interface Hint {
 
 export const FOLD_KEY = isMac ? "⌃G" : "Ctrl+G"
 export const SELECT_ALL_KEY = keyLabel("ctrl+a")
+/** Alt-Enter in defineMissing(). */
+export const DEFINE_KEY = keyLabel("alt+return")
 const ENTER = isMac ? "↵" : "Enter"
 
 const hint = (action: ActionName, word: string): Hint => ({ action, word })
@@ -42,7 +44,8 @@ const NAMES: Record<string, string> = {
 }
 /** The press of a key that is always the same, by its label. */
 export const keyPress = (label: string) => ({
-  key: NAMES[label] ?? label.at(-1)!.toLowerCase(),
+  key: NAMES[label] ?? NAMES[label.at(-1)!] ?? label.at(-1)!.toLowerCase(),
+  altKey: /⌥|Alt/.test(label),
   ctrlKey: /⌃|Ctrl/.test(label),
   metaKey: label.includes("⌘"),
 })
@@ -87,6 +90,8 @@ export function footerHints(state: {
   requestTab: string
   /** Whether the YAML or the documentation has the place of the tabs. */
   view?: boolean
+  /** Whether that is what Git says, which is only for reading. */
+  changes?: boolean
   bodyType?: string
   /** Whether the response pane shows a text body. */
   responseText: boolean
@@ -105,6 +110,12 @@ export function footerHints(state: {
   list?: boolean
   /** What Enter does with the long value at the cursor, or "row" for the selected row. */
   atValue?: "show all" | "hide" | "row"
+  /** Whether a check can use the value at the cursor of the response. */
+  canCheck?: boolean
+  /** In the Timeline, how many of its entries are selected. */
+  picked?: number
+  /** The variable at the cursor, when it has no value. */
+  missing?: string
   /** What the open tab of a script has: the file with it, and an order. */
   script?: { file: boolean; order: boolean }
   /** Whether the Activity tab has something to export. */
@@ -151,6 +162,9 @@ export function footerHints(state: {
   return {
     left: [
       ...(dirty ? [{ ...hint("request_save", "save"), main: true }] : []),
+      ...(state.missing
+        ? [{ key: DEFINE_KEY, word: `set ${state.missing}` }]
+        : []),
       ...(state.settings && pane === "request"
         ? settingsHints(state)
         : state.runner && pane !== "sidebar"
@@ -291,6 +305,12 @@ function requestHints(state: State): Hint[] {
         ...(focus === "row" ? [open] : []),
         hint("response_copy_body", "copy"),
       ]
+    if (focus === "row" && state.picked !== undefined)
+      return [
+        { key: "Space", word: "select" },
+        ...(state.picked === 2 ? [{ key: "C", word: "compare" }] : []),
+        open,
+      ]
     if (focus === "row" && !state.responseText) return [open]
     const view = otherView ? [hint("response_body_view", otherView)] : []
     const save = [
@@ -311,6 +331,7 @@ function requestHints(state: State): Hint[] {
       ...(focus === "search"
         ? [{ key: "Esc", word: "close filter" }]
         : [
+            ...(state.canCheck ? [{ key: "A", word: "check value" }] : []),
             ...valueHints(state),
             ...view,
             ...(state.otherFormat
@@ -323,6 +344,7 @@ function requestHints(state: State): Hint[] {
       ...save,
     ]
   }
+  if (state.changes) return []
   if (focus === "description") return DESCRIPTION
   if (focus === "code") return [fold, ...scriptHints(state)]
   if (focus === "markdown") return MARKDOWN

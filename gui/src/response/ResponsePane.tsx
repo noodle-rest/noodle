@@ -6,6 +6,7 @@ import type { TimelineEntry } from "../../../src/schema"
 import type { SendResult } from "../backend/noodle"
 import { Tabs } from "../components/Tabs"
 import type { ActionName } from "../keyboard/keys"
+import type { TellValue } from "./checkValue"
 import { Cookies, JarProblem } from "./Cookies"
 import { BodyActions, TabActions, type ResponseActions } from "./BodyActions"
 import { Failure } from "./Failure"
@@ -63,7 +64,10 @@ export function ResponsePane({
   onOpenJar,
   entry,
   onEntry,
+  picked,
+  onPick,
   onExportEntry,
+  onValue,
 }: {
   /** The other pane fills the space of both. */
   hidden: boolean
@@ -89,7 +93,12 @@ export function ResponsePane({
   /** The entry of the Timeline in the window. */
   entry: string | null
   onEntry: (entry: string | null) => void
+  /** Those of it to compare. */
+  picked: string[]
+  onPick: (picked: string[]) => void
   onExportEntry: (entry: TimelineEntry) => void
+  /** Gets the value at the cursor of a JSON body, for its checks. */
+  onValue?: TellValue
 }) {
   const { view, query } = responseActions
   const partial = sending?.response
@@ -137,6 +146,15 @@ export function ResponsePane({
     !result &&
     !failure &&
     (tab !== "Timeline" || history.entries?.length === 0)
+  // A check reads the whole body as one JSON value.
+  const checks =
+    !partial &&
+    !cancelled &&
+    !!response &&
+    !response.bodyTruncated &&
+    !isStream(response.headers)
+      ? onValue
+      : undefined
   const nothingYet = sending ? <Waiting /> : <Tip key={tab} keyFor={keyFor} />
 
   return (
@@ -237,6 +255,8 @@ export function ResponsePane({
           withKey={responseActions.withKey}
           open={entry}
           onOpen={onEntry}
+          picked={picked}
+          onPick={onPick}
           onExport={onExportEntry}
         />
       ) : tab === "Results" ? (
@@ -267,7 +287,11 @@ export function ResponsePane({
           {response.file?.details ? (
             <FileBody dir={dir} id={id} response={response} view={view} />
           ) : view.visual ? (
-            <VisualBody response={response} actions={responseActions} />
+            <VisualBody
+              response={response}
+              actions={responseActions}
+              onValue={checks}
+            />
           ) : view.list ? (
             <StreamList
               response={response}
@@ -280,6 +304,8 @@ export function ResponsePane({
               text={query?.text ?? view.text!}
               raw={query?.text ?? response.body}
               headers={response.headers}
+              onValue={query?.text === undefined ? checks : undefined}
+              onCheck={responseActions.check}
               follow={
                 !!partial &&
                 query?.text === undefined &&

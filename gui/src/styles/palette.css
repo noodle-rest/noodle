@@ -21,7 +21,7 @@
   background: none;
   border: 0;
   outline: none;
-  font-size: 16px;
+  font-size: 1.6rem;
 }
 .palette kbd {
   margin: 0;
@@ -43,7 +43,7 @@
 .palette-group {
   padding: 8px 10px 4px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 .palette-row {
   display: flex;
@@ -57,9 +57,9 @@
   background: var(--selected);
 }
 .palette-row .method {
-  width: 43px;
+  width: 4.3rem;
   flex: none;
-  font-size: 12px;
+  font-size: 1.2rem;
 }
 .palette-label {
   flex: 0 1 auto;
@@ -80,7 +80,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 .palette-detail {
   flex: 1;
@@ -88,7 +88,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 .palette-row.stacked {
   display: grid;
@@ -149,7 +149,7 @@
   padding: 0 16px;
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 .palette-footer span:last-of-type {
   margin-left: auto;

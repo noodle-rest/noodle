@@ -1,5 +1,6 @@
 import { FolderPlus } from "lucide-react"
 import type { PaletteAction, PaletteItem } from "../components/Palette"
+import { recentFirst } from "../requests/recent"
 import { allRequests, parentPath } from "../requests/tree"
 import { optionsOf } from "../components/controls"
 import { applyTheme, THEME_MODES, themeChoices } from "../theme"
@@ -477,7 +478,12 @@ export function appPickers(app: AppState) {
     }),
     requests: () => ({
       placeholder: "Find request",
-      items: allRequests(collection?.tree ?? []).map((request) => ({
+      items: recentFirst(
+        allRequests(collection?.tree ?? []),
+        app.recent,
+        selectedId,
+      ).map(({ request, ...place }) => ({
+        ...place,
         label: request.name,
         // The start is the same in most of them.
         address: request.url.replace(/^(\$\w+|\w+:\/\/[^/?#]+)(?=[/?#])/, ""),

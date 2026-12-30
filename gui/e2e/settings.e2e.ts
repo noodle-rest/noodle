@@ -637,3 +637,34 @@ test("opens the folders in the chosen external editor", async ({
   await run("Open settings in editor")
   await expect.poll(opened).toBe(`zed ${join(home, ".config/noodle")}`)
 })
+
+test("changes the size of the text, and not that of the panes", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  const size = () =>
+    app
+      .url()
+      .evaluate((url) => Number.parseFloat(getComputedStyle(url).fontSize))
+  const width = async () =>
+    (await page.getByRole("complementary").boundingBox())!.width
+  const [before, sidebar] = [await size(), await width()]
+  await openPage(app, "Appearance")
+  const larger = pane(app, "Appearance").getByRole("button", { name: "Larger" })
+  await larger.click()
+  await expect(pane(app, "Appearance")).toContainText("15 px")
+  await expect.poll(app.config).toContain("gui_font_size: 15")
+  // The keys work over the window too, up to the limit.
+  for (let times = 0; times < 4; times++) await page.keyboard.press("Meta+=")
+  await expect(pane(app, "Appearance")).toContainText("18 px")
+  await expect(larger).toBeDisabled()
+  await expect.poll(app.config).toContain("gui_font_size: 18")
+  await page.keyboard.press("Escape")
+  expect(await size()).toBeCloseTo((before * 18) / 14, 0)
+  expect(await width()).toBe(sidebar)
+  await page.reload()
+  await expect(app.row("Ping")).toBeVisible()
+  await page.keyboard.press("Meta+-")
+  await expect.poll(app.config).toContain("gui_font_size: 17")
+})

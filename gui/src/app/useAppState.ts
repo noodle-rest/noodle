@@ -13,12 +13,14 @@ import {
   type Settings,
   type TabPrefs,
 } from "../backend/noodle"
+import { FONT_SIZE } from "../../../src/fontSize"
 import { relativeTime } from "../../../src/format"
 import { activityParams } from "../folders/Activity"
 import type { Origin, Place } from "../response/Results"
 import { useCopied } from "../components/useCopied"
 import { searchEditor } from "../editor/CodeEditor"
-import type { DocumentationView } from "../editor/paneMenu"
+import type { ChangesView, DocumentationView } from "../editor/paneMenu"
+import type { DefineVariable } from "../editor/variableValues"
 import type { YamlView } from "../editor/YamlEditor"
 import { folderYaml } from "../folders/useFolders"
 import { colorOf } from "../environments/colors"
@@ -27,7 +29,13 @@ import type { FocusKind } from "../keyboard/footer"
 import type { FolderFieldKind } from "../../../src/ui/editMode"
 import { appKeys, keyLabel, type ActionName } from "../keyboard/keys"
 import { enterPane, type Pane } from "../keyboard/navigation"
-import type { Auth, ScriptFields, TimelineEntry } from "../../../src/schema"
+import type {
+  Auth,
+  Request,
+  ResponseAssertion,
+  ScriptFields,
+  TimelineEntry,
+} from "../../../src/schema"
 import { isExternalScriptSource } from "../../../src/lang/scriptSource"
 import {
   SCRIPT_TABS,
@@ -44,6 +52,7 @@ import {
   scriptsBefore,
   type Target,
 } from "../requests/tree"
+import { useMarks } from "../requests/useMarks"
 import { useToken } from "../requests/useToken"
 import {
   REQUEST_TAB_KINDS,
@@ -51,6 +60,7 @@ import {
   type RequestTab,
 } from "../requests/RequestPane"
 import { bodyView, isRich } from "../response/bodyView"
+import { freeName, jsonPathOf, type CheckedValue } from "../response/checkValue"
 import { formatBody } from "../response/formatBody"
 import type { ResponseActions } from "../response/BodyActions"
 import { RESPONSE_TABS, type ResponseTab } from "../response/ResponsePane"
@@ -142,6 +152,8 @@ export function useAppState(initial: Settings) {
     current,
     folder,
     folders,
+    opened,
+    keyOf,
     repair,
     openTabs,
     openTab,
@@ -267,6 +279,11 @@ export function useAppState(initial: Settings) {
         ),
       ),
     )
+    setRecentKeys((all) =>
+      all.map((key) =>
+        key.startsWith(inDir) ? inDir + follow(key.slice(inDir.length)) : key,
+      ),
+    )
     const row = document.querySelector<HTMLElement>(
       `[data-place="${CSS.escape(follow(from))}"]`,
     )
@@ -276,7 +293,25 @@ export function useAppState(initial: Settings) {
     if (focused === document.body || focused?.closest('[data-pane="sidebar"]'))
       row?.focus()
   }
+  /** The requests that were open, in every collection, the last one first. */
+  const [recentKeys, setRecentKeys] = useState<string[]>([])
+  const isSending = !!current?.sending
+  useEffect(() => {
+    if (!selectedId) return
+    // Not each one that the arrows go past, unless it is sent.
+    const timer = setTimeout(
+      () => setRecentKeys((all) => [key, ...all.filter((it) => it !== key)]),
+      isSending ? 0 : 1000,
+    )
+    return () => clearTimeout(timer)
+  }, [key, selectedId, isSending])
+  const recent = recentKeys
+    .filter((key) => key.startsWith(`${dir}\n`))
+    .map((key) => key.slice(dir.length + 1))
+  /** The request whose changes since the last commit are in the place of its tabs. */
+  const [changesOf, setChangesOf] = useState<string>()
   const openRequestTab = (tab: RequestTab) => {
+    setChangesOf(undefined)
     reveal(tab)
     openTab(selectedId!, { requestTab: REQUEST_TAB_KINDS[tab] })
   }
@@ -300,6 +335,8 @@ export function useAppState(initial: Settings) {
 
   /** The entry of the Timeline in the window. */
   const [entry, setEntry] = useState<string | null>(null)
+  /** Those of it to compare. */
+  const [picked, setPicked] = useState<string[]>([])
   /** Opens a request from the activity of its folder, or one of its sends. */
   const openActivity = (id: string, entry?: string) => {
     if (entry) openTab(id, { responseTab: "timeline" })
@@ -478,9 +515,71 @@ export function useAppState(initial: Settings) {
     !view.format || view.visual || query?.text !== undefined
       ? undefined
       : () => setRaw((all) => ({ ...all, [key]: view.format === "raw" }))
+  /** The value at the cursor of the body, for its checks. */
+  const checked = useRef<CheckedValue>(undefined)
+  const [canCheck, setCanCheck] = useState(false)
+  // The same function always, because a new one would set up the editor again.
+  const [tellValue] = useState(() => (value?: CheckedValue) => {
+    checked.current = value
+    setCanCheck(!!value)
+  })
+  const [checkMenu, setCheckMenu] = useState<{
+    at: DOMRect
+    value: CheckedValue
+  }>()
+  /** Adds a row to a tab of the request, unless it is there, and selects it. */
+  const showRow = (
+    tab: "Assert" | "Capture",
+    at: number,
+    change?: Partial<Request>,
+  ) => {
+    flushSync(() => {
+      if (current!.inYaml)
+        workspace.updateOpen(requestYaml.show(current!, false))
+      if (change) workspace.edit(change)
+      openRequestTab(tab)
+      setFull(null)
+    })
+    document
+      .querySelectorAll<HTMLElement>('[data-pane="request"] .kv')
+      [at]?.focus()
+  }
+  const addCheck = (check: ResponseAssertion) => {
+    const { assertions = [] } = current!.draft
+    const same = assertions.findIndex(
+      (it) =>
+        it.expression === check.expression &&
+        it.operator === check.operator &&
+        it.value === check.value &&
+        it.enabled !== false,
+    )
+    if (same >= 0) return showRow("Assert", same)
+    showRow("Assert", assertions.length, {
+      assertions: [...assertions, check],
+    })
+  }
+  const addCapture = ({ expression, name }: CheckedValue) => {
+    const { captures = {} } = current!.draft
+    showRow("Capture", Object.keys(captures).length, {
+      captures: {
+        ...captures,
+        [freeName(name, captures)]: { value: expression, enabled: true },
+      },
+    })
+  }
+  /** The filter is only in the source, and opens with the next render of that. */
+  const latestQuery = useRef(query)
+  latestQuery.current = query
+  const filterBy = ({ expression }: CheckedValue) => {
+    if (view.visual) switchView()
+    latestQuery.current?.setPath(jsonPathOf(expression))
+  }
   const responseActions: ResponseActions = {
     view,
     query,
+    check: canCheck
+      ? (at) => checked.current && setCheckMenu({ at, value: checked.current })
+      : undefined,
     tab,
     saved: savedFile,
     copied,
@@ -540,6 +639,20 @@ export function useAppState(initial: Settings) {
       withKey: (...label) => latestSteps.current.withKey(...label),
     }
   })
+  const setFontSize = (size: number) => {
+    const { min, max } = FONT_SIZE
+    const gui_font_size = Math.min(max, Math.max(min, size))
+    if (gui_font_size !== settings.gui_font_size) configure({ gui_font_size })
+  }
+  /** The variable without a value that gets one, and where it is on the screen. */
+  const [defining, setDefining] = useState<{ name: string; at: DOMRect }>()
+  /** The one at the cursor. */
+  const [missing, setMissing] = useState<string>()
+  // The same object always, because a new one would set up every editor again.
+  const [defineMissing] = useState<DefineVariable>(() => ({
+    open: (name, at) => setDefining({ name, at }),
+    atCursor: setMissing,
+  }))
   const toggleSidebar = () => {
     setSidebarHidden(!sidebarHidden)
     if (pane === "sidebar") setPane("url")
@@ -573,12 +686,18 @@ export function useAppState(initial: Settings) {
     }
   }
   const openItem = folder ?? current
+  const inChanges =
+    settings.gui_git_changes && !!current && !folder && changesOf === key
   const toggleYaml = () => {
+    if (inChanges) {
+      flushSync(() => setChangesOf(undefined))
+      if (openItem?.inYaml) return void enterPane("request")
+    }
     if (openItem?.yaml?.problem) setDialog("leave-yaml")
     else if (openItem) showYaml(!openItem.inYaml)
   }
   const yaml: YamlView = {
-    isOpen: !!openItem?.inYaml,
+    isOpen: !!openItem?.inYaml && !inChanges,
     file: folder ? `${folder.folder.path}/folder.yml` : `${selectedId}.yml`,
     text: !openItem?.inYaml
       ? ""
@@ -591,7 +710,7 @@ export function useAppState(initial: Settings) {
         ? folders.updateOpen(folderYaml.type(folder, text))
         : workspace.updateOpen(requestYaml.type(current!, text)),
     toggle: toggleYaml,
-    label: openItem?.inYaml ? "Close YAML" : "Edit YAML",
+    label: openItem?.inYaml && !inChanges ? "Close YAML" : "Edit YAML",
     shortcut: labelOf("request_edit_yaml"),
   }
 
@@ -600,11 +719,18 @@ export function useAppState(initial: Settings) {
   /** The tab that the documentation took the place of. */
   const beforeDocs = useRef<Record<string, RequestTab | FolderFieldKind>>({})
   const docs: DocumentationView = {
-    isOpen: inDocs && !yaml.isOpen,
+    isOpen: inDocs && !yaml.isOpen && !inChanges,
     filled: !!openItem?.draft.description?.trim(),
-    label: inDocs && !yaml.isOpen ? "Close documentation" : "Documentation",
+    label:
+      inDocs && !yaml.isOpen && !inChanges
+        ? "Close documentation"
+        : "Documentation",
     toggle: () => {
       if (!openItem || yaml.isOpen) return
+      if (inChanges) {
+        flushSync(() => setChangesOf(undefined))
+        if (inDocs || openItem.inYaml) return void enterPane("request")
+      }
       const at = folder ? `${dir}\n${folder.folder.path}/` : key
       const { tab } = folders
       flushSync(() => {
@@ -953,6 +1079,44 @@ export function useAppState(initial: Settings) {
     () => allRequests(tree ?? []).map(({ id }) => id),
     [tree],
   )
+  const { statuses, changes: gitChanges } = useMarks({
+    dir,
+    ids: requestIds,
+    loaded: collection,
+    status: settings.gui_last_status,
+    git: settings.gui_git_changes,
+  })
+  /** Of this session, or else of the history, which can be off. */
+  const statusOf = (id: string) => {
+    if (!statuses) return
+    const result = opened[keyOf(id)]?.result
+    if (result?.response) return result.response.status
+    return result?.error && result.status !== "cancelled" ? 0 : statuses[id]
+  }
+  const changes: ChangesView = {
+    isOpen: inChanges,
+    isUseful: inChanges || (!!selectedId && !!gitChanges?.[selectedId]),
+    toggle: () => {
+      flushSync(() => {
+        setChangesOf(inChanges ? undefined : key)
+        if (full === "response") setFull(null)
+      })
+      // After its menu, which gives the focus back to its button.
+      queueMicrotask(() => enterPane("request"))
+    },
+    label: inChanges ? "Close changes" : "Show changes",
+    title: `Changes since the last commit${current && isDirty(current) ? ", without those not saved yet" : ""}`,
+  }
+  /** Opens them for a request that may not be the open one. */
+  const showChanges = (id: string) => {
+    flushSync(() => {
+      workspace.select(id)
+      setChangesOf(keyOf(id))
+      setFull(null)
+    })
+    // One that is read first gets the focus after that.
+    toFocus.current = !enterPane("request")
+  }
   const { home } = settings
   const fromHome = (path: string) =>
     path.startsWith(home) && /^[/\\]/.test(path.slice(home.length))
@@ -977,6 +1141,12 @@ export function useAppState(initial: Settings) {
     sidebarHidden,
     setSidebarHidden,
     toggleSidebar,
+    defining,
+    setDefining,
+    missing,
+    // Without an environment, nothing would use the value.
+    defineMissing: environment ? defineMissing : undefined,
+    setFontSize,
     setPane,
     activePane,
     full,
@@ -1056,6 +1226,21 @@ export function useAppState(initial: Settings) {
     environmentColor,
     entry,
     setEntry,
+    picked,
+    setPicked,
+    recent,
+    // The text with the problem would lose a new row.
+    tellValue: current?.yaml?.problem ? undefined : tellValue,
+    checkMenu,
+    filterBy,
+    setCheckMenu,
+    addCheck,
+    addCapture,
+    report,
+    statusOf,
+    gitChanges,
+    changes,
+    showChanges,
     openActivity,
     dirty,
     busy,

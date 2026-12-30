@@ -1,4 +1,5 @@
 import type { ThemeMode } from "../../src/config"
+import { FONT_SIZE } from "../../src/fontSize"
 import { noodleTheme, THEMES } from "../../src/ui/theme-data"
 import { LIGHT_THEMES } from "./lightThemes"
 
@@ -23,6 +24,16 @@ export function applyTheme(name: string | null, mode: ThemeMode = "dark") {
   for (const [key, value] of Object.entries(colorsOf(name, light)))
     if (key !== "name") root.style.setProperty(`--${key}`, value)
 }
+
+/** Every text has its size in rem, of 10px at the default size; icons and controls keep theirs. */
+export function applyFontSize(size: number) {
+  document.documentElement.style.fontSize = `${(size / FONT_SIZE.default) * 10}px`
+  // An editor measures its lines again only then.
+  window.dispatchEvent(new Event("resize"))
+}
+/** How much larger the text is than at the default size. */
+export const textScale = () =>
+  parseFloat(getComputedStyle(document.documentElement).fontSize) / 10
 
 export const themeChoices = (mode: ThemeMode) => {
   const light = isLight(mode)

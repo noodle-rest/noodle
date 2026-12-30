@@ -101,6 +101,9 @@ export function Sidebar({ app }: { app: AppState }) {
                 )
               }}
               isFolderDirty={folders.isDirty}
+              statusOf={app.statusOf}
+              changes={app.gitChanges}
+              onChanges={app.showChanges}
               onSelect={select}
               onFolder={selectFolder}
               onToggle={toggleFolder}

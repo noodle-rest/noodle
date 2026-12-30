@@ -17,6 +17,7 @@ import {
 } from "./save"
 import { ensureCollectionBootstrapped } from "./bootstrap"
 import {
+  loadLastStatus,
   loadTimeline,
   loadTimelineBody,
   loadRuns,
@@ -46,6 +47,7 @@ export {
   saveFolder,
   deleteFolder,
   ensureCollectionBootstrapped,
+  loadLastStatus,
   loadTimeline,
   loadTimelineBody,
   loadRuns,

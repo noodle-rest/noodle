@@ -166,3 +166,40 @@ test("goes back to what was saved, not to what was typed since", async ({
   await page.keyboard.press("Escape")
   await expect(app.unsaved("local")).toBeHidden()
 })
+
+test("sets a missing variable where a request uses it", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  await app.fillUrl("$base_url/$team")
+  await page.keyboard.press("Alt+Enter")
+  const dialog = app.dialog("Set team")
+  await expect(dialog.getByLabel("Value")).toBeFocused()
+  await page.keyboard.type("core")
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("status")).toContainText(["Saved team in local"])
+  await expect(dialog).toBeHidden()
+  await expect(app.url()).toBeFocused()
+  expect(await app.read(".environments/local.env")).toContain("team=core")
+  await page.keyboard.press("Meta+Enter")
+  await expect(app.response().getByLabel("Response body")).toContainText(
+    "/core",
+  )
+
+  // With the mouse, as a secret, and in another environment.
+  await app.fillUrl("$base_url/$pin")
+  await app.row("Ping").focus()
+  await app.url().locator("[data-missing]").click()
+  await app.dialog("Set pin").getByLabel("Value").fill("1234")
+  await app
+    .dialog("Set pin")
+    .getByRole("button", { name: "Type: Plain" })
+    .click()
+  await app.choose("Save in", "staging", app.dialog("Set pin"))
+  await app.dialog("Set pin").getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("status")).toContainText(["Saved pin in staging"])
+  const file = await app.read(".environments/staging.env")
+  expect(file).toContain("# @secret pin")
+  expect(file).not.toContain("1234")
+})

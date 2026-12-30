@@ -25,10 +25,11 @@ import type { Format } from "./markdownFormats"
 import { readToEnd } from "./readToEnd"
 import {
   completeVariables,
+  defineMissing,
   markVariables,
   templateJson,
 } from "./variableSupport"
-import { VariableValues } from "./variableValues"
+import { DefineVariables, VariableValues } from "./variableValues"
 
 // The token colors of the TUI, from codeEditorStyles.ts, except for strings.
 const colors = syntaxHighlighting(
@@ -167,6 +168,7 @@ export function CodeEditor({
   const changed = useRef(onChange)
   changed.current = onChange
   const readVariable = useContext(VariableValues)
+  const define = useContext(DefineVariables)
   const readOnly = !onChange
 
   useEffect(() => {
@@ -231,10 +233,20 @@ export function CodeEditor({
     view.current!.dispatch({
       effects: support.current.reconfigure([
         markVariables(variables, body),
+        define ? defineMissing(define) : [],
         completeVariables(variables, body, false, undefined, readVariable),
       ]),
     })
-  }, [language, readOnly, label, template, variables, readVariable, extension])
+  }, [
+    language,
+    readOnly,
+    label,
+    template,
+    variables,
+    readVariable,
+    define,
+    extension,
+  ])
 
   useEffect(() => {
     const editor = view.current!

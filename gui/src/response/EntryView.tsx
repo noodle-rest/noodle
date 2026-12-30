@@ -304,7 +304,7 @@ export function EntryView({
 }
 
 /** Large bodies are in files of their own. */
-function useSavedText(
+export function useSavedText(
   dir: string,
   id: string,
   source?: SavedText,

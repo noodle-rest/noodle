@@ -4,6 +4,7 @@ import {
   actionNames,
   actionWithKey,
   appKeys,
+  FONT_SIZE_KEYS,
   keyLabel,
   pressedKey,
   shiftedDigit,
@@ -85,6 +86,18 @@ it("reads key presses and leaves typing alone", () => {
   expect(pressedKey(press("w", "KeyW", "m"), false, true)).toBeNull()
 })
 
+it("changes the font size with the keys of a browser", () => {
+  const change = (...args: Parameters<typeof press>) =>
+    FONT_SIZE_KEYS[pressedKey(press(...args), false, true)!]
+  expect(change("+", "Equal", "ms")).toBe(1)
+  expect(change("=", "Equal", "m")).toBe(1)
+  // A Spanish keyboard, and the numeric one.
+  expect(change("+", "BracketRight", "m")).toBe(1)
+  expect(change("+", "NumpadAdd", "m")).toBe(1)
+  expect(change("-", "Minus", "m")).toBe(-1)
+  expect(change("-", "Minus")).toBeUndefined()
+})
+
 it("knows a digit with Shift by its place on the keyboard", () => {
   expect(shiftedDigit(press("!", "Digit1", "s"))).toBe("shift+1")
   expect(shiftedDigit(press("/", "Digit7", "s"))).toBe("shift+7")
@@ -99,6 +112,8 @@ it("writes keys like the platform", () => {
   expect(keyLabel("ctrl+return", true)).toBe("⌘↵")
   expect(keyLabel("f1", false)).toBe("F1")
   expect(keyLabel("ctrl+w", true)).toBe("⌃W")
+  expect(keyLabel("ctrl++", true)).toBe("⌘+")
+  expect(keyLabel("ctrl+-", false)).toBe("Ctrl+-")
   // ⌥⌘D hides the Dock.
   expect(keyLabel("ctrl+alt+d", true)).toBe("⌃⌥D")
 })

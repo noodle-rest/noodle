@@ -11,7 +11,13 @@ import {
 import { jsonLanguage } from "@codemirror/lang-json"
 import { LanguageSupport } from "@codemirror/language"
 import { EditorState, Prec, type Extension } from "@codemirror/state"
-import { Decoration, EditorView, keymap, tooltips } from "@codemirror/view"
+import {
+  Decoration,
+  EditorView,
+  keymap,
+  tooltips,
+  ViewPlugin,
+} from "@codemirror/view"
 import { scanBodyTemplate } from "../../../src/bodyTemplate"
 import {
   replaceVariableToken,
@@ -29,7 +35,12 @@ import {
   variableMarks,
   variableMatches,
 } from "./variableMatches"
-import { hoverValue, valueNode, type ReadVariable } from "./variableValues"
+import {
+  hoverValue,
+  valueNode,
+  type DefineVariable,
+  type ReadVariable,
+} from "./variableValues"
 
 /** The part of a text that can have variables, at the same places. */
 export type VariablesOf = (text: string) => string
@@ -303,11 +314,61 @@ async function valueDetails(
   return dom
 }
 
-export const variableMark = (className: string, missing?: boolean) =>
+export const variableMark = (
+  className: string,
+  missing?: boolean,
+  /** That of a variable, which can get its value here. */
+  name?: string,
+) =>
   Decoration.mark({
     class: missing ? `${className} missing` : className,
-    ...(missing && { attributes: { "data-tip": "Not defined or not valid" } }),
+    ...(missing && {
+      attributes: {
+        "data-tip": "Not defined or not valid",
+        ...(name && { "data-missing": name }),
+      },
+    }),
   })
+
+const DEFINE_KEY = "Alt-Enter"
+/** Gives a variable without a value one where it is missing: with a click, or its key at the cursor. */
+export const defineMissing = ({
+  open,
+  atCursor,
+}: DefineVariable): Extension => {
+  const markAtCursor = (view: EditorView) => {
+    const { head, empty } = view.state.selection.main
+    const marks =
+      view.contentDOM.querySelectorAll<HTMLElement>("[data-missing]")
+    if (!empty) return
+    return [...marks].find((mark) => {
+      const from = view.posAtDOM(mark)
+      return from <= head && head <= from + mark.dataset.missing!.length + 1
+    })
+  }
+  const define = (mark?: HTMLElement | null) => {
+    if (mark) open(mark.dataset.missing!, mark.getBoundingClientRect())
+    return !!mark
+  }
+  return [
+    Prec.high(
+      keymap.of([
+        { key: DEFINE_KEY, run: (view) => define(markAtCursor(view)) },
+      ]),
+    ),
+    EditorView.domEventHandlers({
+      click: ({ target }, { state }) =>
+        state.selection.main.empty &&
+        define((target as Element).closest<HTMLElement>("[data-missing]")),
+    }),
+    // For the footer.
+    EditorView.updateListener.of(({ view }) => {
+      if (view.hasFocus) atCursor(markAtCursor(view)?.dataset.missing)
+    }),
+    EditorView.domEventHandlers({ blur: () => atCursor(undefined) }),
+    ViewPlugin.define(() => ({ destroy: () => atCursor(undefined) })),
+  ]
+}
 
 /** Shows the variables of a text as badges. */
 export const markVariables = (
@@ -322,6 +383,7 @@ export const markVariables = (
           variableMark(
             generated ? "part-variable generated" : "part-variable",
             missing,
+            generated ? undefined : state.sliceDoc(start + 1, end),
           ).range(start, end),
       ),
     ),

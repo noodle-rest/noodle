@@ -119,6 +119,24 @@ describe("noodle serve import", () => {
     await expect(methods.writeImport({ plan: again.plan })).rejects.toThrow()
   })
 
+  it("activates the environment of a new collection when it is the only one", async () => {
+    const importWith = async (title: string, servers: { url: string }[]) => {
+      const source = join(root, `${title}.json`)
+      const info = { title, version: "1" }
+      await writeFile(source, JSON.stringify({ ...pets, info, servers }))
+      const { plan } = await preview({ source })
+      const { path, active } = await methods.writeImport({ plan })
+      return [active, (await methods.open({ dir: path })).environment]
+    }
+    const one = { url: "https://one.test" }
+    expect(await importWith("One", [one])).toEqual(["default", "default"])
+    const [active, environment] = await importWith("Two", [
+      one,
+      { url: "https://two.test" },
+    ])
+    expect([active, environment ?? undefined]).toEqual([undefined, undefined])
+  })
+
   it("downloads a link once while its target changes", async () => {
     const source = `${link}/pets.json`
     await preview({ source })

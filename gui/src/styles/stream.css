@@ -26,7 +26,7 @@
 .message {
   display: grid;
   /* What follows the text, such as the size, makes its own columns. */
-  grid-template-columns: 52px 80px minmax(0, 1fr);
+  grid-template-columns: 5.2rem 8rem minmax(0, 1fr);
   grid-auto-flow: column;
   align-items: center;
   gap: 12px;
@@ -43,7 +43,7 @@
   background-clip: padding-box !important;
 }
 .message.line {
-  grid-template-columns: minmax(28px, max-content) minmax(0, 1fr);
+  grid-template-columns: minmax(2.8rem, max-content) minmax(0, 1fr);
 }
 /* The colors of CodeEditor.tsx. */
 .message .tok-propertyName {
@@ -75,7 +75,7 @@
 }
 .message > :is(.at, .size) {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 1.3rem;
   font-variant-numeric: tabular-nums;
 }
 .message > :is(.event, code) {
@@ -87,14 +87,14 @@
   font-weight: 500;
 }
 .message > .invalid {
-  font-size: 12px;
+  font-size: 1.2rem;
 }
 /* In line with the text of the row. */
 .details {
-  padding: 4px 8px 10px 164px;
+  padding: 4px 8px 10px calc(13.2rem + 32px);
 }
 .message.line + .details {
-  padding-left: 48px;
+  padding-left: calc(2.8rem + 20px);
 }
 @container (max-width: 560px) {
   .message > .size {
@@ -157,7 +157,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 1.2rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: auto;
@@ -176,7 +176,7 @@
   border: 0;
   outline: none;
   color: var(--text);
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 .toolbar > .filter > button {
   width: 18px;

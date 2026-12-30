@@ -35,6 +35,7 @@ export function Menu({
   above,
   up,
   minWidth = 0,
+  header,
   items,
   onClose,
 }: {
@@ -48,6 +49,8 @@ export function Menu({
   up?: boolean
   /** Of the button that opens it, which can be small. */
   minWidth?: number
+  /** What the items work on. The first one is then selected. */
+  header?: string
   items: MenuItem[]
   onClose: () => void
 }) {
@@ -69,7 +72,8 @@ export function Menu({
     style.left = `${Math.max(EDGE, Math.min(x, innerWidth - offsetWidth - EDGE))}px`
     style.top = `${Math.max(EDGE, Math.min(top, innerHeight - offsetHeight - EDGE))}px`
     const chosen = element.querySelector<HTMLElement>('[aria-selected="true"]')
-    ;(chosen ?? element).focus() // Not the first item, which would look chosen.
+    const first = header ? element.querySelector("button") : null
+    ;(chosen ?? first ?? element).focus() // Else the first item would look chosen.
     // The page takes the focus again only after the menu is gone.
     return () =>
       queueMicrotask(() => {
@@ -130,6 +134,7 @@ export function Menu({
       }}
     >
       <div>
+        {header && <header title={header}>{header}</header>}
         {items.map(({ icon: Icon, ...item }) => (
           <button
             key={item.label}

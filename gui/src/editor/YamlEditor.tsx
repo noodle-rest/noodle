@@ -4,7 +4,8 @@ import { createResponseExpressionCompleter } from "../../../src/response"
 import type { YamlFileKind } from "../../../src/ui/editor/yamlValidation"
 import { call, type SendResult } from "../backend/noodle"
 import { CodeEditor, editCode } from "./CodeEditor"
-import { VariableValues } from "./variableValues"
+import { defineMissing } from "./variableSupport"
+import { DefineVariables, VariableValues } from "./variableValues"
 import { yamlSupport } from "./yamlSupport"
 
 /** The YAML of the open request or folder. */
@@ -37,17 +38,21 @@ export function YamlEditor({
   response?: SendResult["response"]
 }) {
   const readVariable = useContext(VariableValues)
+  const define = useContext(DefineVariables)
   const support = useMemo(
     () =>
       kind
-        ? yamlSupport(kind, {
-            dir,
-            variables,
-            readVariable,
-            expressions: createResponseExpressionCompleter(response),
-          })
+        ? [
+            yamlSupport(kind, {
+              dir,
+              variables,
+              readVariable,
+              expressions: createResponseExpressionCompleter(response),
+            }),
+            define ? defineMissing(define) : [],
+          ]
         : [],
-    [kind, dir, variables, readVariable, response],
+    [kind, dir, variables, readVariable, response, define],
   )
   /** The text that could not be formatted, and why, unless it has a problem. */
   const [refused, setRefused] = useState<{ text: string; reason?: string }>()

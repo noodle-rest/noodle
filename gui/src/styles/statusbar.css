@@ -33,7 +33,7 @@
   gap: 6px;
   padding: 0 8px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 1.3rem;
   line-height: 30px;
 }
 .statusbar button:hover:not(.main) {

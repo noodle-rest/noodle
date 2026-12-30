@@ -2,12 +2,14 @@ import { Dialog } from "../components/Dialog"
 import { Menu } from "../components/Menu"
 import { Palette } from "../components/Palette"
 import { MakeCollection, NewCollection } from "../collections/CollectionDialogs"
+import { DefineVariable } from "../environments/DefineVariable"
 import { EnvironmentDialogs } from "../environments/EnvironmentDialogs"
 import { FolderDialogs } from "../folders/FolderDialogs"
 import { RepairDialogs } from "../repair/RepairDialogs"
 import { CodeGenerator } from "../requests/CodeGenerator"
 import { RequestDialogs } from "../requests/RequestDialogs"
 import { allRequests, folderPaths, parentPath } from "../requests/tree"
+import { CheckMenu } from "../response/CheckMenu"
 import { ExportDialog } from "../transfer/ExportDialog"
 import { ImportDialog } from "../transfer/ImportDialog"
 import { SettingsWindow } from "../settings/SettingsWindow"
@@ -67,6 +69,24 @@ export function Overlays({ app }: { app: AppState }) {
         />
       )}
 
+      {app.defining && (
+        <DefineVariable
+          {...app.defining}
+          environments={collection!.environments}
+          active={environment!}
+          onSave={environments.define}
+          onClose={() => app.setDefining(undefined)}
+        />
+      )}
+      {app.checkMenu && (
+        <CheckMenu
+          {...app.checkMenu}
+          onCheck={app.addCheck}
+          onCapture={() => app.addCapture(app.checkMenu!.value)}
+          onFilter={() => app.filterBy(app.checkMenu!.value)}
+          onClose={() => app.setCheckMenu(undefined)}
+        />
+      )}
       {menuAt && (
         <Menu
           x={menuAt.x}

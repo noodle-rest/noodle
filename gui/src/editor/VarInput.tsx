@@ -18,10 +18,11 @@ import { urlParts } from "./urlParts"
 import type { BodyCompletion } from "../../../src/ui/variable-completion/variableCompletion"
 import {
   completeVariables,
+  defineMissing,
   markVariables,
   variableMark,
 } from "./variableSupport"
-import { hoverValue, VariableValues } from "./variableValues"
+import { DefineVariables, hoverValue, VariableValues } from "./variableValues"
 
 /** Marks a change that did not come from the person typing. */
 const synced = Annotation.define<boolean>()
@@ -59,9 +60,10 @@ const markUrl = (variables?: string[]) =>
         const from = at
         at += text.length
         if (kind === "text") return []
+        const name = text.slice(1)
         const missing =
-          kind === "variable" && variables && !variables.includes(text.slice(1))
-        const mark = variableMark(`part-${kind}`, missing).range(from, at)
+          kind === "variable" && variables && !variables.includes(name)
+        const mark = variableMark(`part-${kind}`, missing, name).range(from, at)
         return kind === "query" ? mark : [mark, sign.range(from, from + 1)]
       }),
     )
@@ -127,6 +129,7 @@ export function VarInput({
   const changed = useRef(onChange)
   changed.current = onChange
   const readVariable = useContext(VariableValues)
+  const define = useContext(DefineVariables)
   const params = useRef(pathParams)
   params.current = pathParams
 
@@ -180,6 +183,7 @@ export function VarInput({
         EditorView.contentAttributes.of({ "aria-invalid": String(invalid) }),
         url ? markUrl(variables) : markVariables(variables, body),
         marks,
+        define ? defineMissing(define) : [],
         completeVariables(
           variables,
           body,
@@ -217,6 +221,7 @@ export function VarInput({
     label,
     placeholder,
     readVariable,
+    define,
     invalid,
   ])
 

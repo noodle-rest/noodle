@@ -220,6 +220,9 @@ export function useWorkspace(
         | "confirm_undo_all"
         | "format_on_save"
         | "gui_shortcuts"
+        | "gui_font_size"
+        | "gui_last_status"
+        | "gui_git_changes"
       >
     >,
   ) => {
@@ -583,10 +586,14 @@ export function useWorkspace(
 
   /** Writes a previewed import. Returns the path of its collection. */
   async function writeImport(plan: number) {
-    const { path, counts } = await call("writeImport", { plan })
+    const { path, counts, active } = await call("writeImport", { plan })
     if (path === dir) await reload()
     else await listed(path)
-    setNotice({ text: `Imported ${counts}` })
+    setNotice({
+      text: active
+        ? `Imported ${counts}. The environment ${active} is active.`
+        : `Imported ${counts}`,
+    })
     return path
   }
 

@@ -469,3 +469,40 @@ test("does not show a body that was not sent", async ({ app }) => {
   await window.getByRole("button", { name: "Request" }).click()
   await expect(window).toContainText("The request has no body.")
 })
+
+test("compares two sends of the history", async ({ app, page }) => {
+  await app.open("Ping")
+  await app.response().getByRole("button", { name: "Timeline" }).click()
+  const items = app.response().getByRole("listitem")
+  const rows = items.getByRole("button")
+  for (const [index, path] of ["one", "second", "third"].entries()) {
+    await app.fillUrl(`$base_url/${path}`)
+    await page.keyboard.press("Meta+Enter")
+    await expect(rows).toHaveCount(index + 1)
+  }
+  await rows.first().focus()
+  await page.keyboard.press("Space")
+  await expect(items.first().getByRole("checkbox")).toBeChecked()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await items.last().getByRole("checkbox").click()
+  await page.keyboard.press("c")
+  const window = app.dialog("Compare responses")
+  // The older one is first, whichever was selected first.
+  await expect(window.locator(".minus")).toContainText("/one")
+  await expect(window.locator(".plus")).toContainText("/third")
+  await expect(window.locator("mark").first()).toBeVisible()
+  await page.keyboard.press("ArrowDown")
+  await expect(
+    window.getByRole("button", { name: "Next change" }),
+  ).toBeDisabled()
+  await page.keyboard.press("ArrowRight")
+  await expect(window).toContainText("content-length:")
+  await page.keyboard.press("Escape")
+  await expect(window).toBeHidden()
+
+  // A third one takes the place of the one that was selected first.
+  await items.nth(1).getByRole("checkbox").click()
+  await expect(items.first().getByRole("checkbox")).not.toBeChecked()
+  await app.response().getByRole("button", { name: "Compare 2" }).click()
+  await expect(window.locator(".plus")).toContainText("/second")
+})

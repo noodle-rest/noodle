@@ -1,4 +1,4 @@
-import { ChevronDown, X } from "lucide-react"
+import { ChevronDown, Minus, Plus, X, type LucideIcon } from "lucide-react"
 import { useId, useState, type ComponentProps, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { Menu } from "./Menu"
@@ -38,6 +38,46 @@ export function Setting({
         )}
       </div>
       {children({ id, "aria-describedby": help && `${id}-help` })}
+    </div>
+  )
+}
+
+/** A number between two buttons. The arrows go from one to the other. */
+export function Stepper({
+  min,
+  max,
+  unit,
+  value,
+  onChange,
+  ...field
+}: {
+  id: string
+  "aria-describedby"?: string
+  min: number
+  max: number
+  unit: string
+  value: number
+  onChange: (value: number) => void
+}) {
+  const step = (label: string, by: number, Icon: LucideIcon) => (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      // A disabled button would lose the focus.
+      aria-disabled={value + by < min || value + by > max}
+      onClick={() => onChange(value + by)}
+    >
+      <Icon size={14} />
+    </button>
+  )
+  return (
+    <div className="stepper" role="group">
+      {step("Smaller", -1, Minus)}
+      <output {...field}>
+        {value} {unit}
+      </output>
+      {step("Larger", 1, Plus)}
     </div>
   )
 }

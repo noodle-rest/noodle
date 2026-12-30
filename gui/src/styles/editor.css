@@ -9,7 +9,7 @@
 }
 .editor .cm-scroller {
   font-family: inherit;
-  line-height: 22px;
+  line-height: 2.2rem;
 }
 .editor .cm-content {
   padding: 4px 0 14px;
@@ -94,7 +94,7 @@
   gap: 4px;
   padding: 6px 36px 6px 12px;
   font:
-    13px/21px "Geist Variable",
+    1.3rem/2.1rem "Geist Variable",
     system-ui,
     sans-serif;
 }
@@ -109,7 +109,7 @@
   border: 0;
   border-radius: 6px;
   color: inherit;
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 :is(.pane, .code) .editor .cm-panel.cm-search .cm-textfield {
   border: 1px solid var(--line-input);
@@ -127,7 +127,7 @@
   gap: 5px;
   margin: 0 4px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 :is(.pane, .code) .editor .cm-panel.cm-search [name="close"] {
   inset: 6px 8px auto auto;
@@ -135,7 +135,7 @@
   height: 28px;
   justify-content: center;
   color: var(--muted);
-  font-size: 18px;
+  font-size: 1.8rem;
 }
 
 /* Markdown that shows formatted. Its signs only show at the cursor. */
@@ -160,15 +160,15 @@
   font-weight: 600;
 }
 .md-h1 {
-  font-size: 20px;
-  line-height: 32px;
+  font-size: 2rem;
+  line-height: 3.2rem;
 }
 .md-h2 {
-  font-size: 17px;
-  line-height: 28px;
+  font-size: 1.7rem;
+  line-height: 2.8rem;
 }
 .md-h3 {
-  font-size: 15px;
+  font-size: 1.5rem;
 }
 .md-bold {
   font-weight: 600;
@@ -185,7 +185,7 @@
 .md-inline-code,
 .markdown :is(.md-code, .md-source) {
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: 1.3rem;
 }
 .md-inline-code {
   padding: 1px 4px;
@@ -272,8 +272,8 @@
   position: relative;
   display: inline-block;
   /* That of a line, which must not get higher. */
-  height: 22px;
-  line-height: 22px;
+  height: 2.2rem;
+  line-height: 2.2rem;
   vertical-align: top;
 }
 .large-value.shown {
@@ -281,14 +281,14 @@
 }
 .large-value > .large {
   display: block;
-  height: 20px;
+  height: 2rem;
   margin: 1px 0;
   padding: 0 7px;
   background: color-mix(in srgb, var(--warning) 13%, transparent);
   border-radius: 5px;
   color: var(--warning);
   font: inherit;
-  line-height: 20px;
+  line-height: 2rem;
 }
 .large-value > .large:hover:enabled {
   background: color-mix(in srgb, var(--warning) 22%, transparent);
@@ -324,6 +324,38 @@
 }
 :is(.large-value, .node):hover > .value-action {
   opacity: 1;
+}
+/* Beside the text of the selected line, or at the edge when that is too long. */
+.check-value {
+  /* Like the buttons of .toolbar, but smaller, and on the color of the line. */
+  --line: color-mix(in srgb, var(--text) 6%, var(--background));
+  width: 20px;
+  height: 20px;
+  background: color-mix(in srgb, var(--text) 9%, var(--line));
+  border-radius: 6px;
+  opacity: 1;
+}
+.check-value:hover:enabled {
+  background: color-mix(in srgb, var(--text) 17%, var(--line));
+}
+.cm-line > .check-value {
+  position: sticky;
+  right: 14px;
+  left: 60px;
+  display: inline-flex;
+  margin: -2px 0 -2px 12px;
+  align-items: center;
+  vertical-align: middle;
+}
+/* The buttons of a long value are there. */
+.large-value ~ .check-value {
+  margin-left: 60px;
+}
+.node > .check-value {
+  --line: color-mix(in srgb, var(--text) 10%, var(--background));
+}
+.node > code:has(~ .check-value) {
+  flex: 0 1 auto;
 }
 .value-action > svg {
   width: 12px;
