@@ -251,6 +251,39 @@ describe("files with a problem", () => {
     expect(list.auth).toEqual({ type: "none" })
   })
 
+  it("keeps a text from before the upgrade without the auth of its folder", async () => {
+    await write("settings.yml", "cookies:\n  enabled: false\n")
+    await methods.removeYaml({ dir, file: "users/folder.yml" })
+    await write("orders/folder.yml", "auth:\n  type: bearer\n  token: secret\n")
+    const file = "orders/refund.yml"
+    const text = BROKEN.replace("PSOT", "POST")
+    const { version, old } = await methods.yamlFile({ dir, file })
+    expect(old).toBe(true)
+    await methods.saveYaml({ dir, file, text, version, old })
+    expect(await read(file)).toBe(text)
+    await methods.open({ dir })
+    const upgraded = await read(file)
+    expect(upgraded).toEndWith("auth:\n  type: none\n")
+    expect((await methods.yamlFile({ dir, file })).old).toBe(false)
+
+    // What was typed meanwhile, over the upgraded file.
+    const saved = await methods.saveYaml({ dir, file, text, old })
+    expect(await read(file)).toBe(upgraded)
+    expect((await methods.yamlFile({ dir, file })).version).toBe(saved.version)
+    const inherits = `${text}auth:\n  type: inherit\n`
+    await methods.saveYaml({ dir, file, text: inherits, old })
+    expect(await read(file)).toBe(inherits)
+    await expect(
+      methods.saveYaml({
+        dir,
+        file,
+        text: '{name: a, method: GET, url: "https://a.test"}',
+        old,
+      }),
+    ).rejects.toThrow('Add "auth" to orders/refund.yml')
+    expect(await read(file)).toBe(inherits)
+  })
+
   it("imports nothing into it", async () => {
     const source = join(root, "api.json")
     await writeFile(

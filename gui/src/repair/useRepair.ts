@@ -7,6 +7,8 @@ interface OpenFile {
   text: string
   draft: string
   version: string
+  /** It was read before the upgrade of its collection. */
+  old: boolean
   /** What is wrong with the draft. */
   problem?: string
 }
@@ -50,17 +52,17 @@ export function useRepair({
   /** Unsaved changes always win over the file. */
   async function read(file: string) {
     const target = keyOf(file)
-    const { text, version, problem } = await call("yamlFile", { dir, file })
+    const { text, ...rest } = await call("yamlFile", { dir, file })
     setAll((all) =>
       all[target] && isDirty(all[target])
         ? all
-        : { ...all, [target]: { text, draft: text, version, problem } },
+        : { ...all, [target]: { text, draft: text, ...rest } },
     )
   }
 
   async function save(overwrite = false) {
     if (!current || (!dirty && !overwrite) || saving.current) return
-    const { draft, version, problem } = current
+    const { draft, version, old, problem } = current
     if (problem) return say(problemNotice(problem), true)
     saving.current = true
     try {
@@ -68,6 +70,7 @@ export function useRepair({
         dir,
         file: file!,
         text: draft,
+        old,
         ...(!overwrite && { version }),
       })
       setAll((all) =>

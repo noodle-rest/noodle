@@ -83,7 +83,10 @@ import {
   saveSettings,
   saveTimelineEntry,
 } from "../filestore"
-import { AUTH_INHERITANCE_VERSION } from "../filestore/migrate"
+import {
+  AUTH_INHERITANCE_VERSION,
+  withExplicitAuth,
+} from "../filestore/migrate"
 import { committedText, gitChanges } from "../git"
 import { folderOf, parseFolderFields, type FolderFields } from "../folderFields"
 import { loadIterationData, runResultKey } from "../iterationData"
@@ -777,12 +780,8 @@ async function readYaml(root: string, file: string) {
   }
 }
 
-/**
- * The file that the upgrade of an old collection waits for. It changes how auth
- * is inherited, and needs all files.
- */
-async function upgradeBlocker(root: string, broken: string[]) {
-  if (!broken.length) return
+/** Whether the collection is one from before auth was inherited. */
+async function isOld(root: string) {
   const settings = await loadSettings(root).catch(() => null)
   // From the text, when the settings are the file with the problem.
   const text = settings
@@ -791,7 +790,15 @@ async function upgradeBlocker(root: string, broken: string[]) {
   const version =
     settings?.schemaVersion ??
     Number(/^schema_version:\s*(\d+)/m.exec(text)?.[1] ?? 1)
-  if (version < AUTH_INHERITANCE_VERSION)
+  return version < AUTH_INHERITANCE_VERSION
+}
+
+/**
+ * The file that the upgrade of an old collection waits for. It changes how auth
+ * is inherited, and needs all files.
+ */
+async function upgradeBlocker(root: string, broken: string[]) {
+  if (broken.length && (await isOld(root)))
     return broken.find((file) => file === "settings.yml") ?? broken[0]
 }
 
@@ -2471,22 +2478,29 @@ export function createServer(
 
     /** A file with a problem: its text, and what is wrong with it. */
     async yamlFile({ dir, file }: { dir: string; file: string }) {
-      return readYaml(await requireCollectionRoot(dir), file)
+      const root = await requireCollectionRoot(dir)
+      return { ...(await readYaml(root, file)), old: await isOld(root) }
     },
 
     async yamlProblem({ file, text }: { file: string; text: string }) {
       return yamlProblem(file, text)
     },
 
-    /** Writes the text as it is, once noodle can read it. Without a version, over whatever is there. */
+    /**
+     * Writes the text as it is, once noodle can read it. Without a version, over
+     * whatever is there. An `old` text is from before the upgrade of its collection:
+     * after it, a request without auth says so, or it would get that of its folder.
+     */
     async saveYaml(params: {
       dir: string
       file: string
       text: string
       version?: string
+      old?: boolean
     }) {
       const root = await requireCollectionRoot(params.dir)
-      const { file, text, version } = params
+      const { file, version } = params
+      let { text } = params
       const problem = yamlProblem(file, text)
       if (problem) throw new Error(problem)
       await withRequestLock(root, async () => {
@@ -2494,6 +2508,15 @@ export function createServer(
           const current = await readYaml(root, file).catch(() => null)
           if (current?.version !== version)
             throw new ServeError(`${file} changed on disk.`, "conflict")
+        }
+        const { kind, id } = yamlTarget(file)
+        if (params.old && kind === "request" && !(await isOld(root))) {
+          const explicit = withExplicitAuth(id, text)
+          if (explicit === null)
+            throw new Error(
+              `Add "auth" to ${file}: the collection was upgraded, and without it the request would get the auth of its folder`,
+            )
+          text = explicit
         }
         const path = await yamlPath(root, file)
         await mkdir(dirname(path), { recursive: true })
