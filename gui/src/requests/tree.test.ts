@@ -138,4 +138,5 @@ it("finds the nearest auth around a request or folder", () => {
   expect(at("other/get")).toEqual({ path: "", name: "collection" })
   expect(at("ping")).toEqual({ path: "", name: "collection" })
   expect(inheritedAuth({}, "users/admin/get")).toBeUndefined()
+  expect(inheritedAuth({}, "constructor/get")).toBeUndefined()
 })
