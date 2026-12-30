@@ -150,7 +150,15 @@ export function useWorkspace(
   }
 
   // Without a key while something covers the request.
-  const now = { dir, selectedId, opened, expanded, key: current && key }
+  const now = {
+    dir,
+    selectedId,
+    opened,
+    expanded,
+    tabs,
+    folders,
+    key: current && key,
+  }
   const latest = useRef(now)
   latest.current = now
 
@@ -542,7 +550,20 @@ export function useWorkspace(
         text: `"${taken.slice(inDir.length)}" still has unsaved changes there`,
         error: true,
       })
+    /** Its file is gone, so changes there would be lost when the moved one takes its place. */
+    const dropTaken = () => {
+      setOpened((all) =>
+        Object.fromEntries(
+          Object.entries(all).filter(
+            ([target]) =>
+              !target.startsWith(inDir) || !isTaken(target.slice(inDir.length)),
+          ),
+        ),
+      )
+      folders.drop((path) => isTaken(`${path}/`))
+    }
     moving.current = true
+    dropTaken()
     const lastBefore = lastOpen.current
     try {
       const {
@@ -561,12 +582,12 @@ export function useWorkspace(
       const isOpen = latest.current.dir === dir
       const follow = (place: string) => movedPlace(place, from, to)
       const followPath = (path: string) => follow(`${path}/`).slice(0, -1)
+      // It can be read again since.
+      dropTaken()
       setOpened((all) =>
         Object.fromEntries(
-          Object.entries(all).flatMap(([target, open]) => {
-            if (!target.startsWith(inDir)) return [[target, open]]
-            // Its file was gone before.
-            if (isTaken(target.slice(inDir.length))) return []
+          Object.entries(all).map(([target, open]) => {
+            if (!target.startsWith(inDir)) return [target, open]
             const id = follow(target.slice(inDir.length))
             const change = requests.find(({ file }) => file.request.id === id)
             const next = {
@@ -575,12 +596,8 @@ export function useWorkspace(
               draft: { ...open.draft, id },
             }
             return [
-              [
-                keyOf(id),
-                change
-                  ? requestYaml.placed(next, change.was, change.file)
-                  : next,
-              ],
+              keyOf(id),
+              change ? requestYaml.placed(next, change.was, change.file) : next,
             ]
           }),
         ),
@@ -588,8 +605,10 @@ export function useWorkspace(
       folders.moved(followPath, changed, isOpen, (path) => isTaken(`${path}/`))
       runner.moved(follow)
       if (problem) setNotice({ text: problem, error: true })
+      // What changed while it moved, unless another collection is open by now.
+      const { expanded, tabs, folders: before } = isOpen ? latest.current : now
       const open = new Set([
-        ...[...(isOpen ? latest.current.expanded : expanded)].map(followPath),
+        ...[...expanded].map(followPath),
         ...ancestors(to.replace(/\/$/, "")),
       ])
       const movedTabs = Object.entries(tabs).filter(([id]) => isMoved(id))
@@ -603,7 +622,7 @@ export function useWorkspace(
             ...movedTabs.map(([id]) => [id, DEFAULT_TABS]),
             ...movedTabs.map(([id, tabs]) => [follow(id), tabs]),
           ]),
-          folderTabs: folders.tabsAfter(followPath),
+          folderTabs: before.tabsAfter(followPath),
         }),
       }
       // Another collection is open by now, but this one reopens there too.
@@ -617,12 +636,15 @@ export function useWorkspace(
         ),
       )
       remember(change)
-      // What was open there is gone, and the moved one has its place.
+      // What was open there is gone, and a read of the old place finds nothing.
       const { selectedId: shown } = latest.current
-      if (shown && isTaken(shown)) read(shown).catch(() => {})
+      if (shown && (isTaken(shown) || isMoved(shown)))
+        read(follow(shown)).catch(() => {})
       return follow
     } catch (error) {
       setNotice({ text: message(error), error: true })
+      // What was dropped can still be there.
+      void refreshRef.current()
     } finally {
       moving.current = false
     }

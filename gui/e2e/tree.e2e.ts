@@ -192,6 +192,65 @@ test("keeps unsaved changes whose file is gone when a move wants its place", asy
   await expect(app.url()).toHaveText("$base_url/Ping")
 })
 
+/** Holds what the app sends to noodle with this method, until it is released. */
+async function hold(page: App["page"], method: string) {
+  const held: (() => void)[] = []
+  let isHeld = false
+  await page.routeWebSocket(/./, (socket) => {
+    const server = socket.connectToServer()
+    socket.onMessage((message) => {
+      if (isHeld && String(message).includes(`\\"method\\":\\"${method}\\"`))
+        held.push(() => server.send(message))
+      else server.send(message)
+    })
+  })
+  await page.reload()
+  return {
+    start: () => (isHeld = true),
+    count: () => held.length,
+    release: () => {
+      isHeld = false
+      for (const send of held.splice(0)) send()
+    },
+  }
+}
+
+test("follows what changes while a move waits", async ({ app, page }) => {
+  await app.write("ping.yml", request("Ping"))
+  await app.write("users/ping.yml", request("Other"))
+  const moves = await hold(page, "move")
+  await app.row("users").locator(".arrow").click()
+  await app.open("Other")
+  await rm(join(app.dir, "users/ping.yml"))
+  moves.start()
+  await app.row("Ping").focus()
+  await page.keyboard.press("Alt+ArrowRight")
+  await expect.poll(moves.count).toBe(1)
+  // Nothing can be typed there, which the moved one would replace.
+  await expect(app.url()).toHaveCount(0)
+  await app.open("Ping")
+  await app.request().getByRole("button", { name: /^Body/ }).click()
+  moves.release()
+  await expect(names(app)).toHaveText(["users", "List users", "Ping"])
+  await expect(app.url()).toHaveText("$base_url/Ping")
+  await expect
+    .poll(() => app.read(".noodle/ui-state.yml"))
+    .toMatch(/users\/ping:\n\s+request: body/)
+})
+
+test("shows a request that moves before it was read", async ({ app, page }) => {
+  const reads = await hold(page, "get")
+  await expect(app.row("Ping")).toBeVisible()
+  reads.start()
+  await app.row("Ping").click()
+  await expect.poll(reads.count).toBe(1)
+  await page.keyboard.press("Alt+ArrowRight")
+  await expect(names(app)).toHaveText(["users", "List users", "Ping"])
+  await expect.poll(reads.count).toBe(2)
+  reads.release()
+  await expect(app.url()).toHaveText("$base_url/ping")
+})
+
 test("forgets the old place of a request that Edit moves", async ({
   app,
   page,

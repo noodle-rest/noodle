@@ -215,6 +215,18 @@ export function useFolders({
         ...moved.map(([path, tab]) => [follow(path), tab]),
       ])
     },
+    /** Before another folder takes these paths, whose folders are gone. */
+    drop: (isTaken: (path: string) => boolean) => {
+      const inDir = keyOf("")
+      setAll((all) =>
+        Object.fromEntries(
+          Object.entries(all).filter(
+            ([key]) =>
+              !key.startsWith(inDir) || !isTaken(key.slice(inDir.length)),
+          ),
+        ),
+      )
+    },
     /** After a move: `follow` gives the new path of a folder. Another collection can be open by now. */
     moved: (
       follow: (path: string) => string,
@@ -254,17 +266,7 @@ export function useFolders({
       }
       setAll((all) =>
         Object.fromEntries(
-          Object.entries(
-            followKeys(
-              Object.fromEntries(
-                Object.entries(all).filter(
-                  ([key]) =>
-                    !key.startsWith(inDir) || !isTaken(key.slice(inDir.length)),
-                ),
-              ),
-              inDir,
-            ),
-          ).map(([key, open]) => {
+          Object.entries(followKeys(all, inDir)).map(([key, open]) => {
             if (!key.startsWith(inDir)) return [key, open]
             const path = key.slice(inDir.length)
             const change = changed.find(({ file }) => file.folder.path === path)
