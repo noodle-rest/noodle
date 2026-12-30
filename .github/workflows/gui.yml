@@ -20,8 +20,8 @@ jobs:
   gui:
     # GitHub often has no free Apple silicon machine; ci.yml still builds for it.
     runs-on: macos-15-intel
-    # The browser tests alone take up to 16 minutes there.
-    timeout-minutes: 35
+    # The browser tests alone take up to 28 minutes there.
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: gui
