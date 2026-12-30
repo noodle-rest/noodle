@@ -1561,8 +1561,9 @@ describe("TimelineDetailOverlay", () => {
           visible
           entry={entries[at]!}
           turn={{
-            newer: at > 0 ? () => setAt(at - 1) : undefined,
-            older: at < 2 ? () => setAt(at + 1) : undefined,
+            by: (step) => setAt(Math.min(2, Math.max(0, at + step))),
+            newer: at > 0,
+            older: at < 2,
           }}
           onClose={() => {}}
         />
@@ -1621,7 +1622,7 @@ describe("TimelineDetailOverlay", () => {
         <TimelineDetailOverlay
           visible
           entry={entries[at]!}
-          turn={{ older: () => setAt(1) }}
+          turn={{ by: () => setAt(1), newer: false, older: true }}
           onLoadBody={async (ref) => {
             loads.push(ref.file)
             return "body"
@@ -1650,6 +1651,30 @@ describe("TimelineDetailOverlay", () => {
     expect(loads).toEqual(["first", "second"])
     cleanup()
     act(() => h.renderer.destroy())
+  })
+
+  it("keeps rows for the body below long details on a short terminal", async () => {
+    const h = await renderOverlay(
+      makeEntry({
+        envName: "environment-".repeat(20),
+        request: {
+          ...makeEntry().request,
+          url: `https://example.com/?${"filter=value&".repeat(40)}`,
+        },
+        error: { message: "failed ".repeat(60) },
+        response: { ...okResponse, body: '{"a":1,"b":2}' },
+      }),
+      () => {},
+    )
+    await act(async () => h.resize(80, 20))
+    await act(async () => h.renderOnce())
+    await act(async () => h.renderOnce())
+    const frame = h.captureCharFrame()
+    expect(frame).toContain("environment-")
+    expect(frame).toContain('"a": 1')
+    expect(frame).toMatch(/Response +Request/)
+    expect(frame).toContain("e export")
+    h.cleanup()
   })
 
   it("has no newer and older for a Runner result", async () => {

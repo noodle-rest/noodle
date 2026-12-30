@@ -269,18 +269,17 @@ export function AppOverlays({
   }
   const detailEntry = runnerDetail?.entry ?? timelineDetailEntry
   const besideTimeline = (shown: TimelineEntry | null, step: number) => {
-    const index = shown
-      ? timelineEntries.findIndex(
-          (entry) => entryKey(entry) === entryKey(shown),
-        )
-      : -1
+    if (!shown) return undefined
+    // Old entries have no ID, and two of them can have the same time.
+    const exact = timelineEntries.indexOf(shown)
+    const index =
+      exact < 0
+        ? timelineEntries.findIndex(
+            (entry) => entryKey(entry) === entryKey(shown),
+          )
+        : exact
     return index < 0 ? undefined : timelineEntries[index + step]
   }
-  const turnTimeline = (step: number) =>
-    besideTimeline(timelineDetailEntry, step) &&
-    // Keys can arrive before React commits the previous one.
-    (() =>
-      setTimelineDetailEntry((shown) => besideTimeline(shown, step) ?? shown))
 
   return (
     <>
@@ -661,7 +660,14 @@ export function AppOverlays({
           turn={
             runnerDetail
               ? undefined
-              : { newer: turnTimeline(-1), older: turnTimeline(1) }
+              : {
+                  by: (step) =>
+                    setTimelineDetailEntry(
+                      (shown) => besideTimeline(shown, step) ?? shown,
+                    ),
+                  newer: !!besideTimeline(timelineDetailEntry, -1),
+                  older: !!besideTimeline(timelineDetailEntry, 1),
+                }
           }
           onClose={() => {
             if (runnerDetail) setRunnerDetail(null)

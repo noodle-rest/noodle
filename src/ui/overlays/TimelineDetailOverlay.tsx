@@ -175,8 +175,11 @@ export function TimelineDetailOverlay({
   iteration?: number
   stage?: "setup" | "main" | "teardown"
   entry: TimelineEntry | null
-  /** Opens the entry beside this one; without a function there is none. */
-  turn?: { newer?: () => void; older?: () => void }
+  /**
+   * Opens the entry beside this one: -1 is newer, 1 is older. The booleans are
+   * for the buttons; a key can arrive before they are up to date.
+   */
+  turn?: { by: (step: -1 | 1) => void; newer: boolean; older: boolean }
   onClose: () => void
   execution?: ResponseExecutionResults
   retention?: RunnerRetention
@@ -490,8 +493,8 @@ export function TimelineDetailOverlay({
   const handleKey = (name: string, shift: boolean) => {
     if (name === "s" && onStop && !stopping) onStop()
     else if (name === "o" && onOpenSources) openSource()
-    else if (name === "n") turn?.newer?.()
-    else if (name === "o") turn?.older?.()
+    else if (name === "n") turn?.by(-1)
+    else if (name === "o") turn?.by(1)
     else if (name === "escape") onClose()
     else if (name === "left" || name === "right") {
       const ids = tabs.map((tab) => tab.id as DetailTab)
@@ -568,7 +571,7 @@ export function TimelineDetailOverlay({
     ...(envName
       ? [
           {
-            text: envName,
+            text: truncateToWidth(envName, 30),
             color:
               envColor && VALID_COLORS.has(envColor)
                 ? (theme as unknown as Record<string, string>)[envColor]!
@@ -636,7 +639,7 @@ export function TimelineDetailOverlay({
             style={summaryText}
             content={t`${fg(methodColor(method, theme))(shortMethod(method) + " ")}${fg(theme.text)(formatRequestUrl(entry))}`}
           />
-          <text wrapMode="word" fg={theme.textMuted}>
+          <text wrapMode="word" fg={theme.textMuted} style={summaryText}>
             {facts.map(({ text, color }, index) => (
               <span key={index} fg={color}>
                 {index ? <span fg={theme.textMuted}> · </span> : null}
@@ -897,13 +900,13 @@ export function TimelineDetailOverlay({
                 shortcut="n"
                 label="newer"
                 disabled={!turn.newer}
-                onAction={() => turn.newer?.()}
+                onAction={() => turn.by(-1)}
               />
               <ActionButton
                 shortcut="o"
                 label="older"
                 disabled={!turn.older}
-                onAction={() => turn.older?.()}
+                onAction={() => turn.by(1)}
               />
             </>
           ) : null}

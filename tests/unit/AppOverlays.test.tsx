@@ -563,6 +563,12 @@ describe("AppOverlays routing", () => {
     // Both keys arrive before the next render.
     expect(await press(0, "o", "o")).toBe(2)
     expect(await press(1, "o", "o")).toBe(2)
+    expect(await press(0, "o", "n")).toBe(0)
+    expect(await press(2, "n", "o")).toBe(2)
+    // Old entries without an ID can share their time.
+    entries[1]!.timestamp = entries[0]!.timestamp
+    expect(await press(1, "o")).toBe(2)
+    expect(await press(1, "n")).toBe(0)
   })
 
   it.each([
