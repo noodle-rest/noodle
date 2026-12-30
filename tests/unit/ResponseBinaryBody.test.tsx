@@ -492,7 +492,6 @@ describe("binary response views", () => {
         >
           <TimelineDetailOverlay
             visible
-            initialTab="response"
             entry={{
               timestamp: 1,
               request: {

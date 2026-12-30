@@ -1,6 +1,8 @@
+import { stringWidth } from "bun"
 import type { TimelineEntry, Method } from "../../schema"
 import { REDACTED } from "../../secrets/redact"
 import { executionStatus, type ExecutionStatus } from "../../executionStatus"
+import { relativeTime } from "../../format"
 import { formatTransferSize } from "../format"
 
 /** Entries from before IDs were saved are found by their time. */
@@ -30,18 +32,88 @@ export function entryResultsStatus(
     : status
 }
 
-// Extra row text, from the most to the least detailed.
-export function entryMetrics(entry: TimelineEntry): string[] {
-  const env = entry.envName ? [`${entry.envName} · `] : []
-  if (!entry.response || entryIsError(entry)) return env
-  const { size, timings, transfer } = entry.response
-  const sizes = `${formatTransferSize(size, transfer)} · `
-  const ttfb = timings ? `TTFB ${Math.round(timings.ttfbMs)}ms · ` : ""
-  return [
-    ...env.map((name) => name + ttfb + sizes),
-    ttfb + sizes,
-    ...(ttfb ? [ttfb] : []),
-  ]
+// Rows show more than the time only while the URLs keep this many columns.
+const DETAILS_URL_WIDTH = 40
+export const MIN_URL_WIDTH = 10
+
+/**
+ * The right side of each row, in columns that all rows share. A narrow list
+ * drops the environment first, then the size, the TTFB, and the time.
+ */
+export function timelineDetails(
+  entries: TimelineEntry[],
+  /** For the URL and this text. */
+  free: number,
+): string[] {
+  const widest = (texts: string[]) =>
+    Math.max(0, ...texts.map((text) => stringWidth(text)))
+  const column = (texts: string[], alignLeft = false) => {
+    const width = widest(texts)
+    // Without any value, the column is not there.
+    if (!width) return texts
+    return texts.map((value) => {
+      const text = value || "-"
+      const space = " ".repeat(width - stringWidth(text))
+      return alignLeft ? text + space : space + text
+    })
+  }
+  const ok = (entry: TimelineEntry) =>
+    entryIsError(entry) ? undefined : entry.response
+  const waits = entries.map((entry) => {
+    const timings = ok(entry)?.timings
+    return timings ? `${Math.round(timings.ttfbMs)}ms` : ""
+  })
+  const env = column(
+    entries.map((entry) => entry.envName ?? ""),
+    true,
+  )
+  const waitWidth = widest(waits)
+  const ttfb = column(
+    waits.map((text) => text && `TTFB ${text.padStart(waitWidth)}`),
+  )
+  const size = column(
+    entries.map((entry) => {
+      const response = ok(entry)
+      return response
+        ? formatTransferSize(response.size, response.transfer)
+        : ""
+    }),
+  )
+  const time = column(
+    entries.map((entry) =>
+      // The details show how long a cancelled send took.
+      entry.cancelled
+        ? "cancelled"
+        : // The status column already says ERR when there is no response.
+          entryStatus(entry) === 0
+          ? ""
+          : entryTiming(entry),
+    ),
+  )
+  const ago = column(entries.map((entry) => relativeTime(entry.timestamp)))
+  const join = (columns: string[][]) =>
+    entries.map((_, index) =>
+      columns
+        .map((texts) => texts[index]!)
+        .filter((text) => text !== "")
+        .join("  "),
+    )
+  const urlWidth = Math.min(
+    DETAILS_URL_WIDTH,
+    widest(entries.map(formatRequestUrl)),
+  )
+  const fits = (texts: string[], url: number) => widest(texts) + url <= free
+  return (
+    [
+      [env, ttfb, size, time, ago],
+      [ttfb, size, time, ago],
+      [ttfb, time, ago],
+    ]
+      .map(join)
+      .find((texts) => fits(texts, urlWidth)) ??
+    [join([time, ago])].find((texts) => fits(texts, MIN_URL_WIDTH)) ??
+    ago
+  )
 }
 
 export function entrySize(entry: TimelineEntry): number | null {

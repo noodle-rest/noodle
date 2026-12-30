@@ -5,14 +5,21 @@ description: Adds pre and post scripts and a JSON Schema test to every user requ
 tags:
   - dataset
 scripts:
-  pre: |-
-    if (!noodle.run.get("collectionReady")) throw Error("collection pre did not run")
-    noodle.run.set("exampleSteps", [...noodle.run.get("exampleSteps"), "users-pre"])
-    noodle.request.headers.set("X-Example", "inherited")
-  post: |-
-    noodle.run.set("exampleSteps", [...noodle.run.get("exampleSteps"), "users-post"])
-    noodle.run.set("lastUserId", noodle.response.json().id)
-tests: |-
+  pre: |2-
+    if (!noodle.run.get("collectionReady"))
+      throw Error("collection pre did not run");
+    noodle.run.set("exampleSteps", [
+      ...noodle.run.get("exampleSteps"),
+      "users-pre",
+    ]);
+    noodle.request.headers.set("X-Example", "inherited");
+  post: |2-
+    noodle.run.set("exampleSteps", [
+      ...noodle.run.get("exampleSteps"),
+      "users-post",
+    ]);
+    noodle.run.set("lastUserId", noodle.response.json().id);
+tests: |2-
   test("user schema", () => {
     expect(noodle.response.json()).toMatchSchema({
       $schema: "http://json-schema.org/draft-07/schema#",
@@ -20,7 +27,7 @@ tests: |-
       required: ["id", "email", "username", "address"],
       definitions: {
         userId: { type: "integer", minimum: 1 },
-        email: { type: "string", format: "email" }
+        email: { type: "string", format: "email" },
       },
       properties: {
         id: { $ref: "#/definitions/userId" },
@@ -29,11 +36,11 @@ tests: |-
         address: {
           type: "object",
           required: ["city"],
-          properties: { city: { type: "string", minLength: 1 } }
-        }
-      }
-    })
-  })
+          properties: { city: { type: "string", minLength: 1 } },
+        },
+      },
+    });
+  });
   test("folder post exposes the response id", () => {
-    expect(noodle.run.get("lastUserId")).toBe(noodle.response.json().id)
-  })
+    expect(noodle.run.get("lastUserId")).toBe(noodle.response.json().id);
+  });

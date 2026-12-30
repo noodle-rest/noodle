@@ -222,7 +222,8 @@ describe("rendered inline test parity", () => {
     )
     await render.renderOnce()
     expect(render.captureCharFrame()).toContain("Results")
-    // Request -> Response -> Results uses the overlay's existing tab navigation.
+    // Response -> Request -> Headers -> Results uses the overlay's existing tab navigation.
+    await act(async () => host.press("right"))
     await act(async () => host.press("right"))
     await act(async () => host.press("right"))
     await render.renderOnce()
@@ -352,6 +353,7 @@ describe("rendered inline test parity", () => {
       await act(async () => host.press("return"))
       await render.renderOnce()
       expect(render.captureCharFrame()).toContain("Results")
+      await act(async () => host.press("right"))
       await act(async () => host.press("right"))
       await act(async () => host.press("right"))
       await render.renderOnce()

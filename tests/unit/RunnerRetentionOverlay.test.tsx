@@ -81,7 +81,7 @@ it("shows omitted results and their failure reason without claiming checks never
     expect(h.captureCharFrame()).toContain(RUNNER_RETENTION_NOTICE)
     expect(h.captureCharFrame()).toContain("Results")
     await act(async () => host.press("right"))
-    await h.renderOnce()
+    await act(async () => host.press("right"))
     await act(async () => host.press("right"))
     await h.renderOnce()
     const frame = h.captureCharFrame()
@@ -237,7 +237,7 @@ it.each([
     try {
       await h.renderOnce()
       await act(async () => host.press("right"))
-      await h.renderOnce()
+      await act(async () => host.press("right"))
       await act(async () => host.press("right"))
       await h.renderOnce()
       let frame = h.captureCharFrame()
@@ -326,7 +326,7 @@ it("settles source selection when execution is derived from a timeline entry", a
   try {
     await h.renderOnce()
     await act(async () => host.press("right"))
-    await h.renderOnce()
+    await act(async () => host.press("right"))
     await act(async () => host.press("right"))
     await h.renderOnce()
     expect(notifications).toBe(1)

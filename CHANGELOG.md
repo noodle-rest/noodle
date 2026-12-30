@@ -20,8 +20,8 @@ All notable changes to Noodle are documented in this file.
 - Get a warning for each part of a Postman, Insomnia, OpenAPI, or Swagger source that Noodle finds and cannot import, such as Digest auth, GraphQL bodies, gRPC requests, saved examples, callbacks, and cookie API keys. Each warning links to the migration guide section that explains how to redo it.
 - Show the number of created requests, folders, environments, warnings, and skipped items after an import. The JSON result adds `format`, `counts`, and a `docsUrl` for each warning.
 - See form fields and the file of a binary body in the Timeline details. They are saved with each new send, without file contents and with secrets hidden; older entries say that the body was not saved.
-- See the environment and the exact time of a send in its Timeline details, and the environment in the list when there is room.
-- Move through the Timeline list with PageUp/PageDown and Home/End. In the details, fold the body with `f`, expand large values with Enter, and use Tab to choose whether the scroll keys move the URL, the headers, or the body.
+- Read a Timeline entry in larger details with a tab each for **Response**, **Request**, **Headers**, **Results**, and **Network**, so that the body gets all the room. The URL, status, exact time, environment, and any error stay above the tabs, and the list shows the environment when there is room. `n` and `o` show the newer or older entry on the same tab. Runner results use the same details.
+- Move through the Timeline list with PageUp/PageDown and Home/End. In the details, fold the body with `f`, expand large values with Enter, and use Tab to scroll a URL or error that is too long.
 - Fill in the `$random` and `$time` values of a body when you interpolate generated code, also without an active environment. Before, the code kept them as templates, which no client understands.
 - Use the Noodle theme in its new colors: a night blue background with violet as the main color, and vivid colors for methods, statuses, and code. It is still the default theme.
 
@@ -48,7 +48,7 @@ All notable changes to Noodle are documented in this file.
 - Keep long URLs and errors inside the Timeline details, so they no longer push out or hide the rest.
 - Keep a large saved body in the Timeline details when you click its tab again, and stop it from staying on "Loading body…".
 - Ignore Ctrl and Alt shortcuts in the Timeline details, where `Ctrl+E` exported the entry and `Ctrl+B` copied the body.
-- Fit Timeline rows to the pane when you resize it, show methods such as `OPTIONS` in full, and select the newest entry after each send, also at the history limit.
+- Align the environment, time to first byte, size, duration, and age of Timeline rows in columns, fit the rows to the pane when you resize it, show methods such as `OPTIONS` in full, and select the newest entry after each send, also at the history limit.
 - Say when a request's history cannot be read or is turned off, instead of "No timeline entries yet".
 - Switch response tabs with the arrow keys before the first send.
 - Read every theme on each of its surfaces, and tell its colors apart. Muted text was too faint in many themes, and some used one color for two meanings, such as `POST` and `DELETE`.

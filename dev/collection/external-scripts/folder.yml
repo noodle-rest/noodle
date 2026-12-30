@@ -1,5 +1,3 @@
-# Open dev/collection/ as the collection root; all ./ paths start there.
-# https://noodlerest.dev/docs/guides/pre-request-scripting/#external-javascript-files
 meta:
   name: External JavaScript
   seq: 5
@@ -11,11 +9,14 @@ tags:
   - external-scripts
   - smoke
 scripts:
-  pre: ./external-scripts/folder-pre.js
-  post: ./external-scripts/folder-post.js
-tests: |-
+  pre: "./external-scripts/folder-pre.js"
+  post: "./external-scripts/folder-post.js"
+tests: |2-
   test("folder and request hooks run in order", () => {
     expect(noodle.run.get("external_steps")).toEqual([
-      "folder-pre", "request-pre", "folder-post", "request-post"
-    ])
-  })
+      "folder-pre",
+      "request-pre",
+      "folder-post",
+      "request-post",
+    ]);
+  });

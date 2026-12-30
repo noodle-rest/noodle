@@ -2,7 +2,7 @@ import type { TimelineEntry as TimelineEntryType } from "../../schema"
 import { MouseButton } from "@opentui/core"
 import { useState } from "react"
 import { stringWidth } from "bun"
-import { relativeTime, shortMethod } from "../../format"
+import { shortMethod } from "../../format"
 import { useTheme } from "../theme"
 import {
   EXECUTION_STATUS_SYMBOLS,
@@ -12,17 +12,22 @@ import {
 import {
   entryMethod,
   entryIsError,
-  entryMetrics,
   entryResultsStatus,
   entryStatus,
-  entryTiming,
   formatRequestUrl,
+  MIN_URL_WIDTH,
 } from "./formatTimeline"
 import { methodColor } from "../formatRequest"
 
-// Rows show TTFB and sizes only while the URL keeps this many columns.
-const METRICS_URL_WIDTH = 40
-const MIN_URL_WIDTH = 10
+/** The columns of a row for its URL and its details. */
+export const rowSpace = (
+  containerWidth: number,
+  methodWidth: number,
+  hasMark: boolean,
+) =>
+  // Padding (2), icon (2), method, and status (4); one column keeps the URL
+  // apart from the details.
+  containerWidth - 2 - 2 - (methodWidth + 1) - 4 - (hasMark ? 2 : 0) - 1
 
 export function TimelineEntry({
   id,
@@ -30,6 +35,7 @@ export function TimelineEntry({
   isSelected,
   containerWidth,
   methodWidth,
+  details,
   onActivate,
 }: {
   id?: string
@@ -37,6 +43,8 @@ export function TimelineEntry({
   isSelected: boolean
   containerWidth: number
   methodWidth: number
+  /** One of `timelineDetails()`. */
+  details: string
   onActivate?: () => void
 }) {
   const theme = useTheme()
@@ -51,31 +59,13 @@ export function TimelineEntry({
 
   const method = entryMethod(entry)
   const urlStr = formatRequestUrl(entry)
-  // Padding (2), icon (2), method, and status (4); one column keeps the URL
-  // apart from the text on the right.
-  const free =
-    containerWidth - 2 - 2 - (methodWidth + 1) - 4 - (resultsStatus ? 2 : 0) - 1
-  const reltime = relativeTime(entry.timestamp)
-  const timing = entryTiming(entry)
-  // Narrow rows drop the duration of a cancelled send, then the timing.
-  const base =
-    // The status column already says ERR when there is no response.
-    status === 0
-      ? reltime
-      : ([
-          `${timing} ${reltime}`,
-          ...(entry.cancelled ? [`cancelled ${reltime}`] : []),
-        ].find((text) => free - text.length >= MIN_URL_WIDTH) ?? reltime)
-  const urlSpace = free - base.length
-  const metrics =
-    entryMetrics(entry).find(
-      (text) =>
-        urlSpace - stringWidth(text) >=
-        Math.min(stringWidth(urlStr), METRICS_URL_WIDTH),
-    ) ?? ""
   const urlMaxLength =
     containerWidth > 0
-      ? Math.max(MIN_URL_WIDTH, urlSpace - stringWidth(metrics))
+      ? Math.max(
+          MIN_URL_WIDTH,
+          rowSpace(containerWidth, methodWidth, resultsStatus !== null) -
+            stringWidth(details),
+        )
       : 999
 
   return (
@@ -150,7 +140,7 @@ export function TimelineEntry({
           wrapMode="none"
           style={{ flexShrink: 0 }}
         >
-          {metrics + base}
+          {details}
         </text>
       </box>
     </box>

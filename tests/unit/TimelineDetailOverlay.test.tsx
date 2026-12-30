@@ -8,7 +8,7 @@ import { MouseButtons } from "@opentui/core/testing"
 import { ThemeProvider } from "../../src/ui/theme"
 import {
   TimelineDetailOverlay,
-  formatHeaderEntries,
+  formatHeaderGroups,
 } from "../../src/ui/overlays/TimelineDetailOverlay"
 import type { TimelineEntry } from "../../src/schema"
 import { getHighlightCount, setupKeymap } from "./_helpers"
@@ -88,10 +88,10 @@ const okResponse = {
 }
 
 describe("TimelineDetailOverlay", () => {
-  it("scrolls a long URL and the headers after the fifth with the keyboard", async () => {
+  it("scrolls a long URL and many headers with the keyboard", async () => {
     const url = `https://example.com/?${"filter=value&".repeat(40)}last=1`
     const headers = Object.fromEntries(
-      Array.from({ length: 9 }, (_, i) => [
+      Array.from({ length: 30 }, (_, i) => [
         `x-header-${i}`,
         { value: "v", enabled: true },
       ]),
@@ -112,20 +112,22 @@ describe("TimelineDetailOverlay", () => {
     await act(async () => h.renderOnce())
     const first = h.captureCharFrame()
     // The long URL leaves room for everything below it.
-    for (const text of ["staging · ", '"a": 1', "copy body", "tab url"])
+    for (const text of ["· staging", "No response", "e export", "tab url"])
       expect(first).toContain(text)
     expect(first).not.toContain("last=1")
     await press("tab")
     expect(await press("end")).toContain("last=1")
-    await press("tab")
+    expect(await press("tab")).toContain("tab url")
+    await press("right")
+    expect(await press("right")).toContain("x-header-0")
     const scrolled = await press("end")
-    expect(scrolled).toContain("x-header-8")
+    expect(scrolled).toContain("x-header-29")
     expect(scrolled).not.toContain("x-header-0")
     h.cleanup()
   })
 
   it("shows the start of a scrolled URL again when the terminal grows", async () => {
-    const url = `https://example.com/?${"filter=value&".repeat(16)}`
+    const url = `https://example.com/?${"filter=value&".repeat(11)}`
     const h = await renderOverlay(
       makeEntry({ request: { ...makeEntry().request, url } }),
       () => {},
@@ -161,12 +163,10 @@ describe("TimelineDetailOverlay", () => {
       const h = await renderOverlay(
         makeEntry({ ok: false, response: okResponse, ...saved }),
         () => {},
-        true,
-        { initialTab: "response" },
       )
       await act(async () => h.renderOnce())
       expect(h.captureCharFrame()).toContain("Results ✗")
-      await act(async () => h.host.press("right"))
+      for (let i = 0; i < 3; i++) await act(async () => h.host.press("right"))
       await act(async () => h.renderOnce())
       expect(h.captureCharFrame()).toContain(
         "A check failed that history does not save",
@@ -185,8 +185,6 @@ describe("TimelineDetailOverlay", () => {
         },
       }),
       () => {},
-      true,
-      { initialTab: "response" },
     )
     await act(async () => h.waitForFrame((frame) => frame.includes("▼")))
     await act(async () => h.host.press("f"))
@@ -210,7 +208,6 @@ describe("TimelineDetailOverlay", () => {
       () => {},
       true,
       {
-        initialTab: "response",
         onLoadBody: async () => {
           loads++
           return "saved sidecar body"
@@ -243,7 +240,7 @@ describe("TimelineDetailOverlay", () => {
       },
     )
     await act(async () => h.renderOnce())
-    expect(h.captureCharFrame()).toContain("(no body)")
+    expect(h.captureCharFrame()).toContain("No response")
     await act(async () => {
       h.host.press("e", { ctrl: true })
       h.host.press("s", { ctrl: true })
@@ -263,7 +260,7 @@ describe("TimelineDetailOverlay", () => {
       makeEntry({ response: { ...okResponse, body } }),
       () => {},
       true,
-      { initialTab: "response", onCopyBody: (text) => copied.push(text) },
+      { onCopyBody: (text) => copied.push(text) },
     )
     const press = async (key: string) => {
       await act(async () => h.host.press(key))
@@ -291,6 +288,7 @@ describe("TimelineDetailOverlay", () => {
         makeEntry({ request: { ...makeEntry().request, ...request } }),
         () => {},
       )
+      await act(async () => h.host.press("right"))
       await act(async () => h.renderOnce())
       const frame = h.captureCharFrame()
       h.cleanup()
@@ -331,8 +329,6 @@ describe("TimelineDetailOverlay", () => {
         },
       }),
       () => {},
-      true,
-      { initialTab: "response" },
     )
     await act(async () => h.renderOnce())
     expect(h.captureCharFrame()).toContain(
@@ -362,12 +358,10 @@ describe("TimelineDetailOverlay", () => {
       const h = await renderOverlay(
         makeEntry({ response: { ...response, ...extra }, network }),
         () => {},
-        true,
-        { initialTab: "response" },
       )
       await act(async () => h.renderOnce())
       if (tab === "network") {
-        await act(async () => h.host.press("right"))
+        await act(async () => h.host.press("left"))
         await act(async () => h.renderOnce())
         // The waterfall draws its bars after the panel is measured.
         await act(async () => h.renderOnce())
@@ -414,9 +408,8 @@ describe("TimelineDetailOverlay", () => {
         },
       })
       entry.request.headers = { "X-Mine": { value: "1", enabled: true } }
-      const h = await renderOverlay(entry, () => {}, true, {
-        initialTab: "request",
-      })
+      const h = await renderOverlay(entry, () => {})
+      for (let i = 0; i < 2; i++) await act(async () => h.host.press("right"))
       await act(async () => h.renderOnce())
       const text = h.captureCharFrame()
       h.cleanup()
@@ -446,8 +439,6 @@ describe("TimelineDetailOverlay", () => {
         error: { message: "Request cancelled" },
       }),
       () => {},
-      true,
-      { initialTab: "response" },
     )
     try {
       await act(async () => h.renderOnce())
@@ -474,6 +465,8 @@ describe("TimelineDetailOverlay", () => {
       },
     })
     h.keymap.setData("app.overlay", "timeline-detail")
+    await act(async () => h.host.press("right"))
+    await act(async () => h.host.press("right"))
     await act(async () => h.host.press("right"))
     await act(async () => h.host.press("right"))
     await h.renderOnce()
@@ -511,6 +504,8 @@ describe("TimelineDetailOverlay", () => {
     )
 
     await renderOnce()
+    await act(async () => host.press("right"))
+    await renderOnce()
     const requestEditor = renderer.root.findDescendantById(
       "timeline-body-editor",
     ) as CodeEditorRenderable
@@ -518,7 +513,7 @@ describe("TimelineDetailOverlay", () => {
     await requestEditor.refreshHighlights()
     expect(getHighlightCount(requestEditor)).toBeGreaterThan(0)
 
-    await act(async () => host.press("right"))
+    await act(async () => host.press("left"))
     await renderOnce()
     const responseEditor = renderer.root.findDescendantById(
       "timeline-body-editor",
@@ -530,7 +525,7 @@ describe("TimelineDetailOverlay", () => {
   })
 
   it("renders response details", async () => {
-    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+    const { renderOnce, captureCharFrame, cleanup } = await renderOverlay(
       makeEntry({
         response: {
           status: 200,
@@ -543,8 +538,6 @@ describe("TimelineDetailOverlay", () => {
       }),
       () => {},
     )
-    await renderOnce()
-    await act(async () => host.press("right"))
     await renderOnce()
     const frame = captureCharFrame()
     expect(frame).toContain("200 OK")
@@ -573,6 +566,7 @@ describe("TimelineDetailOverlay", () => {
         () => {},
       )
     await renderOnce()
+    await act(async () => host.press("right"))
     await act(async () => host.press("right"))
     await act(async () => host.press("right"))
     await renderOnce()
@@ -635,7 +629,8 @@ describe("TimelineDetailOverlay", () => {
       () => {},
     )
     await renderOnce()
-    expect(captureCharFrame()).toMatch(/Request\s+Response\s+Results/)
+    expect(captureCharFrame()).toMatch(/Response\s+Request\s+Headers\s+Results/)
+    await act(async () => host.press("right"))
     await act(async () => host.press("right"))
     await act(async () => host.press("right"))
     await renderOnce()
@@ -683,17 +678,16 @@ describe("TimelineDetailOverlay", () => {
     )
 
     await renderOnce()
-    expect(captureCharFrame()).toMatch(/Request\s+Response\s+Console\s+Results/)
-    await act(async () => host.press("right"))
-    await act(async () => host.press("right"))
-    await renderOnce()
-    expect(captureCharFrame()).toMatch(/INFO\s+ready/)
-    await act(async () => host.press("right"))
+    expect(captureCharFrame()).toMatch(/Results ✓\s+Console\s+Netw/)
+    for (let i = 0; i < 3; i++) await act(async () => host.press("right"))
     await renderOnce()
     expect(captureCharFrame()).toContain("Pre-request")
     await act(async () => host.press("return"))
     await renderOnce()
     expect(captureCharFrame()).not.toContain("INFO ready")
+    await act(async () => host.press("right"))
+    await renderOnce()
+    expect(captureCharFrame()).toMatch(/INFO\s+ready/)
     cleanup()
   })
 
@@ -718,6 +712,7 @@ describe("TimelineDetailOverlay", () => {
         () => {},
       )
     await renderOnce()
+    await act(async () => host.press("right"))
     await act(async () => host.press("right"))
     await act(async () => host.press("right"))
     await renderOnce()
@@ -748,6 +743,7 @@ describe("TimelineDetailOverlay", () => {
     await renderOnce()
     await act(async () => host.press("right"))
     await act(async () => host.press("right"))
+    await act(async () => host.press("right"))
     await renderOnce()
     expect(captureCharFrame()).toContain("20 passed · 0 failed")
     await act(async () => host.press("end"))
@@ -771,6 +767,8 @@ describe("TimelineDetailOverlay", () => {
       () => {},
     )
     await renderOnce()
+    await act(async () => host.press("right"))
+    await act(async () => host.press("right"))
     await act(async () => host.press("right"))
     await act(async () => host.press("right"))
     await renderOnce()
@@ -812,8 +810,6 @@ describe("TimelineDetailOverlay", () => {
       () => {},
     )
     await renderOnce()
-    await act(async () => host.press("right"))
-    await renderOnce()
     await act(async () => host.press("end"))
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20))
@@ -825,7 +821,7 @@ describe("TimelineDetailOverlay", () => {
 
   it("requires an explicit view action for bodies larger than 5MB", async () => {
     const body = "x".repeat(5 * 1024 * 1024 + 1)
-    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+    const { renderOnce, captureCharFrame, cleanup } = await renderOverlay(
       makeEntry({
         response: {
           status: 200,
@@ -839,8 +835,6 @@ describe("TimelineDetailOverlay", () => {
       () => {},
     )
     await renderOnce()
-    await act(async () => host.press("right"))
-    await renderOnce()
     expect(captureCharFrame()).toContain("over the 5.0MB render limit")
     cleanup()
   })
@@ -848,7 +842,7 @@ describe("TimelineDetailOverlay", () => {
   it("measures an inline multibyte body in UTF-8 bytes for the 5MB guard", async () => {
     // 2 Mi characters, but 6 MiB of UTF-8.
     const body = "界".repeat(2 * 1024 * 1024)
-    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+    const { renderOnce, captureCharFrame, cleanup } = await renderOverlay(
       makeEntry({
         response: {
           status: 200,
@@ -862,15 +856,13 @@ describe("TimelineDetailOverlay", () => {
       () => {},
     )
     await renderOnce()
-    await act(async () => host.press("right"))
-    await renderOnce()
     expect(captureCharFrame()).toContain("over the 5.0MB render limit")
     cleanup()
   })
 
   it("judges the guard by the sidecar when a small inline preview also exists", async () => {
     const size = 64 * 1024 * 1024
-    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+    const { renderOnce, captureCharFrame, cleanup } = await renderOverlay(
       makeEntry({
         response: {
           status: 200,
@@ -885,30 +877,25 @@ describe("TimelineDetailOverlay", () => {
       () => {},
     )
     await renderOnce()
-    await act(async () => host.press("right"))
-    await renderOnce()
     expect(captureCharFrame()).toContain("over the 5.0MB render limit")
     cleanup()
   })
 
   for (const body of [123, { a: 1 }, [1, 2]])
     it(`does not throw for a ${Array.isArray(body) ? "list" : typeof body} body from an edited timeline file`, async () => {
-      const { renderOnce, captureCharFrame, host, cleanup } =
-        await renderOverlay(
-          makeEntry({
-            response: {
-              status: 200,
-              statusText: "OK",
-              headers: {},
-              body: body as unknown as string,
-              timeMs: 12,
-              size: 3,
-            },
-          }),
-          () => {},
-        )
-      await renderOnce()
-      await act(async () => host.press("right"))
+      const { renderOnce, captureCharFrame, cleanup } = await renderOverlay(
+        makeEntry({
+          response: {
+            status: 200,
+            statusText: "OK",
+            headers: {},
+            body: body as unknown as string,
+            timeMs: 12,
+            size: 3,
+          },
+        }),
+        () => {},
+      )
       await renderOnce()
       expect(captureCharFrame()).toContain("200")
       cleanup()
@@ -916,7 +903,7 @@ describe("TimelineDetailOverlay", () => {
 
   it("keeps the 5MB guard for a large truncated body held inline", async () => {
     const body = "x".repeat(5 * 1024 * 1024 + 1)
-    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+    const { renderOnce, captureCharFrame, cleanup } = await renderOverlay(
       makeEntry({
         response: {
           status: 200,
@@ -931,15 +918,13 @@ describe("TimelineDetailOverlay", () => {
       () => {},
     )
     await renderOnce()
-    await act(async () => host.press("right"))
-    await renderOnce()
     expect(captureCharFrame()).toContain("over the 5.0MB render limit")
     cleanup()
   })
 
   it("keeps the 5MB guard for a truncated stream body in a sidecar", async () => {
     const size = 64 * 1024 * 1024
-    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+    const { renderOnce, captureCharFrame, cleanup } = await renderOverlay(
       makeEntry({
         response: {
           status: 200,
@@ -953,8 +938,6 @@ describe("TimelineDetailOverlay", () => {
       }),
       () => {},
     )
-    await renderOnce()
-    await act(async () => host.press("right"))
     await renderOnce()
     const text = captureCharFrame()
     expect(text).toContain("showing the first 64.0MB")
@@ -977,8 +960,6 @@ describe("TimelineDetailOverlay", () => {
         },
       }),
       () => {},
-      true,
-      { initialTab: "response" },
     )
     await renderOnce()
 
@@ -1022,8 +1003,6 @@ describe("TimelineDetailOverlay", () => {
       },
     )
     await renderOnce()
-    await act(async () => host.press("right"))
-    await renderOnce()
     await act(async () => {
       host.press("b")
       host.press("e")
@@ -1055,8 +1034,6 @@ describe("TimelineDetailOverlay", () => {
       },
     )
     await renderOnce()
-    await act(async () => host.press("right"))
-    await renderOnce()
     await act(async () => {
       host.press("e")
       await new Promise((resolve) => setTimeout(resolve, 0))
@@ -1066,12 +1043,10 @@ describe("TimelineDetailOverlay", () => {
   })
 
   it("renders error details", async () => {
-    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
+    const { renderOnce, captureCharFrame, cleanup } = await renderOverlay(
       makeEntry({ error: { message: "Connection refused" } }),
       () => {},
     )
-    await renderOnce()
-    await act(async () => host.press("right"))
     await renderOnce()
     const frame = captureCharFrame()
     expect(frame).toContain("Connection refused")
@@ -1079,7 +1054,7 @@ describe("TimelineDetailOverlay", () => {
     cleanup()
   })
 
-  it("opens with Request tab active by default", async () => {
+  it("opens on the response, below the request that was sent", async () => {
     const { renderOnce, captureCharFrame, cleanup } = await renderOverlay(
       makeEntry(),
       () => {},
@@ -1091,7 +1066,7 @@ describe("TimelineDetailOverlay", () => {
     cleanup()
   })
 
-  it("supports a Response initial tab with Results and Network drill-ins", async () => {
+  it("opens on the response with Results and Network drill-ins", async () => {
     let assertionEdits = 0
     let captureEdits = 0
     let closes = 0
@@ -1110,7 +1085,6 @@ describe("TimelineDetailOverlay", () => {
       () => closes++,
       true,
       {
-        initialTab: "response",
         execution: {
           assertions: {
             evaluated: true,
@@ -1157,7 +1131,9 @@ describe("TimelineDetailOverlay", () => {
     const responseFrame = captureCharFrame()
     expect(responseFrame).toContain("201 Created")
     expect(responseFrame).toContain("Authorization token was refreshed")
-    expect(responseFrame).toMatch(/Request\s+Response\s+Results ✓\s+Network/)
+    expect(responseFrame).toMatch(
+      /Response\s+Request\s+Headers\s+Results ✓\s+Network/,
+    )
     const responseLines = responseFrame.split("\n")
     const statusLine = responseLines.findIndex((line) =>
       line.includes("201 Created"),
@@ -1166,7 +1142,7 @@ describe("TimelineDetailOverlay", () => {
       line.includes("9B in 12ms"),
     )
     expect(metadataLine).toBe(statusLine)
-    await act(async () => host.press("right"))
+    for (let i = 0; i < 3; i++) await act(async () => host.press("right"))
     await renderOnce()
     const results = captureCharFrame()
     expect(results).toContain("Assertions")
@@ -1179,7 +1155,7 @@ describe("TimelineDetailOverlay", () => {
     const resultsActionLine = results
       .split("\n")
       .find((line) => line.includes("edit assert"))!
-    expect(resultsActionLine.indexOf("edit assert")).toBeGreaterThan(30)
+    expect(resultsActionLine.indexOf("edit assert")).toBeGreaterThan(20)
     expect(
       results.split("\n").findIndex((line) => line.includes("edit assert")),
     ).toBeGreaterThan(20)
@@ -1221,12 +1197,12 @@ describe("TimelineDetailOverlay", () => {
     await renderOnce()
     const requestFooterRow = captureCharFrame()
       .split("\n")
-      .findIndex((line) => line.includes("copy headers"))
+      .findIndex((line) => line.includes("b copy"))
     await act(async () => host.press("right"))
     await renderOnce()
     const responseFooterRow = captureCharFrame()
       .split("\n")
-      .findIndex((line) => line.includes("copy headers"))
+      .findIndex((line) => line.includes("b copy"))
     expect(requestFooterRow).toBeGreaterThanOrEqual(0)
     expect(responseFooterRow).toBeGreaterThanOrEqual(0)
     expect(responseFooterRow).toBe(requestFooterRow)
@@ -1238,7 +1214,7 @@ describe("TimelineDetailOverlay", () => {
     cleanup()
   })
 
-  it("switches to response tab with right arrow", async () => {
+  it("switches to the request and back with the arrows", async () => {
     const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
       makeEntry({
         response: {
@@ -1254,6 +1230,9 @@ describe("TimelineDetailOverlay", () => {
     )
     await renderOnce()
     await act(async () => host.press("right"))
+    await renderOnce()
+    expect(captureCharFrame()).toContain("(no body)")
+    await act(async () => host.press("left"))
     await renderOnce()
     expect(captureCharFrame()).toContain("response body content")
     cleanup()
@@ -1284,26 +1263,26 @@ describe("TimelineDetailOverlay", () => {
       )
     await renderOnce()
     const rows = captureCharFrame().split("\n")
-    const tabY = rows.findIndex((row) => row.includes("Response"))
+    const tabY = rows.findIndex((row) => row.includes("Request "))
     await act(async () => {
       await mockMouse.click(
-        rows[tabY]!.indexOf("Response"),
+        rows[tabY]!.indexOf("Request "),
         tabY,
         MouseButtons.LEFT,
       )
     })
     await act(async () => renderOnce())
     const updatedRows = captureCharFrame().split("\n")
-    const footerY = updatedRows.findIndex((row) => row.includes("copy body"))
+    const footerY = updatedRows.findIndex((row) => row.includes("b copy"))
     expect(updatedRows[footerY]).not.toContain("·")
     await act(async () => {
       await mockMouse.click(
-        updatedRows[footerY]!.indexOf("copy body"),
+        updatedRows[footerY]!.indexOf("b copy"),
         footerY,
         MouseButtons.LEFT,
       )
     })
-    expect(copied).toEqual(["response body"])
+    expect(copied).toEqual(["request body"])
     cleanup()
     expect(error).not.toHaveBeenCalled()
   })
@@ -1330,36 +1309,11 @@ describe("TimelineDetailOverlay", () => {
     const methodLineIndex = lines.findIndex((l) =>
       l.includes("GET https://gci-leadhub.planok.dev"),
     )
-    const headersLineIndex = lines.findIndex((l) => l.trim() === "Headers")
+    const tabsLineIndex = lines.findIndex((l) => l.includes("Headers"))
     expect(methodLineIndex).toBeGreaterThanOrEqual(0)
     expect(lines[methodLineIndex + 1]).toContain("page=1&limit=50")
     expect(frame).toContain("leads/Get Leads")
-    expect(headersLineIndex).toBeGreaterThan(methodLineIndex)
-    cleanup()
-  })
-
-  it("keeps the body directly below a short request header list", async () => {
-    const { renderOnce, captureCharFrame, cleanup } = await renderOverlay(
-      makeEntry({
-        request: {
-          id: "request-1",
-          name: "Test request",
-          method: "GET",
-          url: "https://example.com",
-          headers: {
-            "X-Request-Id": { value: "abc123", enabled: true },
-          },
-          params: [],
-        },
-      }),
-      () => {},
-    )
-    await renderOnce()
-
-    const lines = captureCharFrame().split("\n")
-    const headerLine = lines.findIndex((line) => line.includes("X-Request-Id"))
-    const bodyLine = lines.findIndex((line) => line.trim() === "Body")
-    expect(bodyLine - headerLine).toBeLessThanOrEqual(15)
+    expect(tabsLineIndex).toBeGreaterThan(methodLineIndex)
     cleanup()
   })
 
@@ -1390,7 +1344,7 @@ describe("TimelineDetailOverlay", () => {
     cleanup()
   })
 
-  it("resets to request when reopened", async () => {
+  it("resets to the response when reopened", async () => {
     const entry = makeEntry({
       response: {
         status: 200,
@@ -1421,13 +1375,13 @@ describe("TimelineDetailOverlay", () => {
     await renderOnce()
     await act(async () => host.press("right"))
     await renderOnce()
-    expect(captureCharFrame()).toContain("response")
+    expect(captureCharFrame()).toContain("(no body)")
 
     await act(async () => setVisible?.(false))
     await renderOnce()
     await act(async () => setVisible?.(true))
     await renderOnce()
-    expect(captureCharFrame()).toContain("Test request")
+    expect(captureCharFrame()).not.toContain("(no body)")
     cleanup()
   })
 
@@ -1460,10 +1414,11 @@ describe("TimelineDetailOverlay", () => {
         size: 2,
       },
     })
-    const { renderOnce, captureCharFrame, cleanup } = await renderOverlay(
+    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
       entry,
       () => {},
     )
+    for (let i = 0; i < 2; i++) await act(async () => host.press("right"))
     await renderOnce()
     const frame = captureCharFrame()
     expect(frame).toContain("Bearer ")
@@ -1492,10 +1447,11 @@ describe("TimelineDetailOverlay", () => {
         },
       },
     })
-    const { renderOnce, captureCharFrame, cleanup } = await renderOverlay(
+    const { renderOnce, captureCharFrame, host, cleanup } = await renderOverlay(
       entry,
       () => {},
     )
+    for (let i = 0; i < 2; i++) await act(async () => host.press("right"))
     await renderOnce()
     const frame = captureCharFrame()
     expect(frame).toContain("X-API-Key")
@@ -1522,8 +1478,6 @@ describe("TimelineDetailOverlay", () => {
       }),
       () => {},
     )
-    await renderOnce()
-    await act(async () => host.press("right"))
     await renderOnce()
 
     await act(async () => {
@@ -1561,8 +1515,6 @@ describe("TimelineDetailOverlay", () => {
         },
       }),
       () => {},
-      true,
-      { initialTab: "response" },
     )
     await renderOnce()
     const editor = renderer.root.findDescendantById(
@@ -1577,14 +1529,159 @@ describe("TimelineDetailOverlay", () => {
     cleanup()
   })
 
-  it("formats header entries correctly", () => {
-    const formatted = formatHeaderEntries([
-      { key: "Content-Type", value: "application/json" },
-      { key: "Authorization", value: "Bearer token" },
-    ])
-    expect(formatted).toBe(
-      "Content-Type: application/json\nAuthorization: Bearer token",
+  it("formats header groups for copying", () => {
+    expect(
+      formatHeaderGroups([
+        {
+          title: "Received",
+          headers: [
+            { key: "Content-Type", value: "application/json" },
+            { key: "Date", value: "today" },
+          ],
+        },
+        { title: "Sent", headers: [{ key: "Accept", value: "*/*" }] },
+      ]),
+    ).toBe(
+      "Received\nContent-Type: application/json\nDate: today\n\nSent\nAccept: */*",
     )
+  })
+
+  it("keeps the open tab when it shows a newer or older entry", async () => {
+    const { keymap, host, cleanup } = setupKeymap()
+    const entries = ["newest", "middle", "oldest"].map((name, i) =>
+      makeEntry({
+        timestamp: 3 - i,
+        request: { ...makeEntry().request, name, body: `sent by ${name}` },
+      }),
+    )
+    function Harness() {
+      const [at, setAt] = useState(1)
+      return (
+        <TimelineDetailOverlay
+          visible
+          entry={entries[at]!}
+          turn={{
+            by: (step) => setAt(Math.min(2, Math.max(0, at + step))),
+            newer: at > 0,
+            older: at < 2,
+          }}
+          onClose={() => {}}
+        />
+      )
+    }
+    const h = await act(async () =>
+      testRender(
+        <KeymapProvider keymap={keymap}>
+          <ThemeProvider activeIndex={0} previewIndex={null}>
+            <Harness />
+          </ThemeProvider>
+        </KeymapProvider>,
+        { width: 80, height: 30 },
+      ),
+    )
+    const frame = async () => {
+      await act(async () => h.renderOnce())
+      return h.captureCharFrame()
+    }
+    const press = async (key: string) => {
+      await act(async () => host.press(key))
+      return frame()
+    }
+    expect(await press("right")).toContain("sent by middle")
+    expect(await press("n")).toContain("sent by newest")
+    // There is no newer one.
+    expect(await press("n")).toContain("sent by newest")
+    const rows = (await frame()).split("\n")
+    const y = rows.findIndex((row) => row.includes("o older"))
+    await act(async () =>
+      h.mockMouse.click(rows[y]!.indexOf("older"), y, MouseButtons.LEFT),
+    )
+    expect(await frame()).toContain("sent by middle")
+    expect(await press("o")).toContain("sent by oldest")
+    cleanup()
+    act(() => h.renderer.destroy())
+  })
+
+  it("asks again before it reads the large body of the next entry", async () => {
+    const { keymap, host, cleanup } = setupKeymap()
+    const size = 9 * 1024 * 1024
+    const entries = ["first", "second"].map((file, i) =>
+      makeEntry({
+        timestamp: 2 - i,
+        response: {
+          ...okResponse,
+          size,
+          bodyRef: { file, encoding: "gzip", size },
+        },
+      }),
+    )
+    const loads: string[] = []
+    function Harness() {
+      const [at, setAt] = useState(0)
+      return (
+        <TimelineDetailOverlay
+          visible
+          entry={entries[at]!}
+          turn={{ by: () => setAt(1), newer: false, older: true }}
+          onLoadBody={async (ref) => {
+            loads.push(ref.file)
+            return "body"
+          }}
+          onClose={() => {}}
+        />
+      )
+    }
+    const h = await act(async () =>
+      testRender(
+        <KeymapProvider keymap={keymap}>
+          <ThemeProvider activeIndex={0} previewIndex={null}>
+            <Harness />
+          </ThemeProvider>
+        </KeymapProvider>,
+        { width: 80, height: 30 },
+      ),
+    )
+    await act(async () => host.press("v"))
+    expect(loads).toEqual(["first"])
+    await act(async () => host.press("o"))
+    await act(async () => h.renderOnce())
+    expect(h.captureCharFrame()).toContain("over the 5.0MB render limit")
+    expect(loads).toEqual(["first"])
+    await act(async () => host.press("v"))
+    expect(loads).toEqual(["first", "second"])
+    cleanup()
+    act(() => h.renderer.destroy())
+  })
+
+  it("keeps rows for the body below long details on a short terminal", async () => {
+    const h = await renderOverlay(
+      makeEntry({
+        envName: "environment-".repeat(20),
+        request: {
+          ...makeEntry().request,
+          url: `https://example.com/?${"filter=value&".repeat(40)}`,
+        },
+        error: { message: "failed ".repeat(60) },
+        response: { ...okResponse, body: '{"a":1,"b":2}' },
+      }),
+      () => {},
+    )
+    await act(async () => h.resize(80, 20))
+    await act(async () => h.renderOnce())
+    await act(async () => h.renderOnce())
+    const frame = h.captureCharFrame()
+    expect(frame).toContain("environment-")
+    expect(frame).toContain('"a": 1')
+    expect(frame).toMatch(/Response +Request/)
+    expect(frame).toContain("e export")
+    h.cleanup()
+  })
+
+  it("has no newer and older for a Runner result", async () => {
+    const h = await renderOverlay(makeEntry(), () => {})
+    await act(async () => h.renderOnce())
+    expect(h.captureCharFrame()).not.toMatch(/newer|older/)
+    h.cleanup()
   })
 
   it("triggers onCopyHeaders and onCopyBody for the active tab and renders footer hints", async () => {
@@ -1626,26 +1723,25 @@ describe("TimelineDetailOverlay", () => {
     await renderOnce()
 
     const frame = captureCharFrame()
-    expect(frame).toContain("h copy headers")
-    expect(frame).toContain("b copy body")
+    expect(frame).toContain("b copy")
     expect(frame).toContain("e export")
-
-    // On Request tab (default)
-    await act(async () => host.press("h"))
-    expect(copiedHeaders).toContain("X-Test: req-val")
-
-    await act(async () => host.press("b"))
-    expect(copiedBody).toBe('{"req":true}')
-
-    // Switch to Response tab
-    await act(async () => host.press("right"))
-    await renderOnce()
-
-    await act(async () => host.press("h"))
-    expect(copiedHeaders).toContain("content-type: application/json")
 
     await act(async () => host.press("b"))
     expect(copiedBody).toBe('{"res":true}')
+
+    await act(async () => host.press("right"))
+    await renderOnce()
+    await act(async () => host.press("b"))
+    expect(copiedBody).toBe('{"req":true}')
+
+    await act(async () => host.press("right"))
+    await renderOnce()
+
+    expect(captureCharFrame()).toContain("h copy")
+    await act(async () => host.press("h"))
+    expect(copiedHeaders).toBe(
+      "Received\ncontent-type: application/json\n\nSent\nX-Test: req-val",
+    )
 
     cleanup()
   })

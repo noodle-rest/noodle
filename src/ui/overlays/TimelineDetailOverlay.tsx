@@ -15,7 +15,6 @@ import {
   type ScrollBoxRenderable,
   type TextRenderable,
 } from "@opentui/core"
-import { stringWidth } from "bun"
 import type { TimelineBodyRef, TimelineEntry } from "../../schema"
 import {
   executionStatus,
@@ -67,20 +66,17 @@ import {
 
 const AUTO_RENDER_LIMIT = 5 * 1024 * 1024
 
-const BASE_TAB_DEFS: TabDef[] = [
-  { id: "request", label: "Request" },
-  { id: "response", label: "Response" },
-]
+// Longer URLs and errors scroll, so the tabs keep their rows.
+const SUMMARY_ROWS = 3
 
-const MODAL_WIDTH = 70
-// Columns inside the padding of the modal.
-const CONTENT_WIDTH = MODAL_WIDTH - 10
-// Longer URLs, errors, and header lists scroll, so the body keeps its rows.
-const SUMMARY_ROWS = 4
-const HEADER_ROWS = 5
-
-type Section = "summary" | "headers" | "body"
-type DetailTab = "request" | "response" | "results" | "network" | "console"
+type SummaryPart = "url" | "error"
+type DetailTab =
+  | "response"
+  | "request"
+  | "headers"
+  | "results"
+  | "console"
+  | "network"
 type BodyTab = Extract<DetailTab, "request" | "response">
 
 function bodyInfo(
@@ -111,19 +107,38 @@ function bodyInfo(
   }
 }
 
-export function formatHeaderEntries(
-  headers: { key: string; value: string }[],
-): string {
-  return headers.map((h) => `${h.key}: ${h.value}`).join("\n")
+interface HeaderGroup {
+  title: string
+  headers: { key: string; value: string }[]
 }
 
-// After a redirect or auth exchange, the sent headers belong to another request.
-function detailRequestHeaders(entry: TimelineEntry) {
-  return buildDetailRequestHeaders(
-    entry.request.auth,
-    entry.request.headers,
-    entry.response?.timings?.legs ? undefined : entry.response?.sentHeaders,
-  )
+export function formatHeaderGroups(groups: HeaderGroup[]): string {
+  return groups
+    .map(({ title, headers }) =>
+      [title, ...headers.map((h) => `${h.key}: ${h.value}`)].join("\n"),
+    )
+    .join("\n\n")
+}
+
+/** What came back and what was sent, without an empty group. */
+function headerGroups({ request, response }: TimelineEntry): HeaderGroup[] {
+  return [
+    {
+      title: "Received",
+      headers: Object.entries(response?.headers ?? {})
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, value]) => ({ key, value })),
+    },
+    {
+      title: "Sent",
+      headers: buildDetailRequestHeaders(
+        request.auth,
+        request.headers,
+        // After a redirect or auth exchange, they belong to another request.
+        response?.timings?.legs ? undefined : response?.sentHeaders,
+      ),
+    },
+  ].filter(({ headers }) => headers.length)
 }
 
 export function TimelineDetailOverlay({
@@ -134,8 +149,8 @@ export function TimelineDetailOverlay({
   entry,
   iteration,
   stage,
+  turn,
   onClose,
-  initialTab = "request",
   execution,
   retention,
   request,
@@ -160,8 +175,12 @@ export function TimelineDetailOverlay({
   iteration?: number
   stage?: "setup" | "main" | "teardown"
   entry: TimelineEntry | null
+  /**
+   * Opens the entry beside this one: -1 is newer, 1 is older. The booleans are
+   * for the buttons; a key can arrive before they are up to date.
+   */
+  turn?: { by: (step: -1 | 1) => void; newer: boolean; older: boolean }
   onClose: () => void
-  initialTab?: Extract<DetailTab, "request" | "response">
   execution?: ResponseExecutionResults
   retention?: RunnerRetention
   request?: ResponseResultDeclarations
@@ -180,24 +199,25 @@ export function TimelineDetailOverlay({
   const theme = useTheme()
   const keymap = useKeymap()
   const [sourceTargets, setSourceTargets] = useState<RunnerSourceTarget[]>([])
-  const [activeTab, setActiveTab] = useState<DetailTab>(initialTab)
+  const [activeTab, setActiveTab] = useState<DetailTab>("response")
   // The last body read from its file; without `body` it could not be read.
   const [saved, setSaved] = useState<{ ref: TimelineBodyRef; body?: string }>()
-  const [showLargeBody, setShowLargeBody] = useState(false)
+  // An entry, not a boolean, so that the next entry never reads its large body.
+  const [largeShownFor, setLargeShownFor] = useState<TimelineEntry | null>(null)
   const [showLargeValues, setShowLargeValues] = useState(false)
-  const [scrolledSection, setScrolledSection] = useState<Section>("body")
-  const [summaryScrolls, setSummaryScrolls] = useState(false)
+  // What the scroll keys move in place of the open tab.
+  const [scrolledPart, setScrolledPart] = useState<SummaryPart | null>(null)
+  const [overflows, setOverflows] = useState({ url: false, error: false })
   const terminal = useTerminalDimensions()
-  // Small terminals need all rows, and shorter sections above the body.
+  const width = Math.min(120, Math.max(70, terminal.width - 20))
+  // Small terminals keep only two rows free above and below, and a shorter summary.
   const height = Math.max(
     Math.round(terminal.height * 0.8),
-    Math.min(terminal.height, 32),
+    Math.min(terminal.height - 4, 32),
   )
-  const compact = height < 30
-  const summaryRows = compact ? 2 : SUMMARY_ROWS
-  const headerRows = compact ? 2 : HEADER_ROWS
-  const summaryRef = useRef<TextRenderable | null>(null)
-  const headerScrollRef = useRef<ScrollBoxRenderable | null>(null)
+  const summaryRows = height < 30 ? 2 : SUMMARY_ROWS
+  const urlRef = useRef<TextRenderable | null>(null)
+  const errorRef = useRef<TextRenderable | null>(null)
   const lineNumberRef = useRef<LineNumberRenderable | null>(null)
   const foldedRef = useRef(false)
   const bodyScrollRef = useRef<ScrollBoxRenderable | null>(null)
@@ -225,7 +245,6 @@ export function TimelineDetailOverlay({
     [syncFoldSigns],
   )
 
-  const hasNetwork = (entry?.network?.length ?? 0) > 0
   const resultExecution = useMemo(
     () =>
       execution ??
@@ -237,17 +256,6 @@ export function TimelineDetailOverlay({
           }
         : undefined),
     [execution, entry],
-  )
-  const hasResults = Boolean(
-    retention?.resultsOmitted ||
-    resultExecution?.tests ||
-    request?.tests !== undefined ||
-    resultExecution?.scripts ||
-    resultExecution?.assertions ||
-    resultExecution?.captures ||
-    request?.scripts ||
-    request?.assertions?.some((assertion) => assertion.enabled !== false) ||
-    Object.values(request?.captures ?? {}).some((capture) => capture.enabled),
   )
   const savedStatus = executionStatus(resultExecution)
   const resultsStatus =
@@ -261,29 +269,31 @@ export function TimelineDetailOverlay({
     !retention &&
     resultsStatus === "error" &&
     savedStatus !== "error"
+  const received = Object.keys(entry?.response?.headers ?? {}).length
+  // Always the same ones, so that a tab stays open from one entry to the next.
   const tabs: TabDef[] = [
-    ...BASE_TAB_DEFS,
+    { id: "response", label: "Response" },
+    { id: "request", label: "Request" },
+    {
+      id: "headers",
+      label: "Headers",
+      indicator: received ? { symbol: String(received) } : undefined,
+    },
+    {
+      id: "results",
+      label: "Results",
+      indicator: resultsStatus
+        ? { symbol: EXECUTION_STATUS_SYMBOLS[resultsStatus] }
+        : undefined,
+    },
     ...(execution && scriptConsoleEntries(execution).length
       ? [{ id: "console", label: "Console" }]
       : []),
-    ...(hasResults || unsavedFailure
-      ? [
-          {
-            id: "results",
-            label: "Results",
-            indicator: resultsStatus
-              ? { symbol: EXECUTION_STATUS_SYMBOLS[resultsStatus] }
-              : undefined,
-          },
-        ]
-      : []),
-    ...(hasNetwork ? [{ id: "network", label: "Network" }] : []),
+    { id: "network", label: "Network" },
   ]
-  const showsDetails = activeTab === "request" || activeTab === "response"
-  const info =
-    entry && (activeTab === "request" || activeTab === "response")
-      ? bodyInfo(entry, activeTab)
-      : null
+  const bodyTab: BodyTab | null =
+    activeTab === "request" || activeTab === "response" ? activeTab : null
+  const info = entry && bodyTab ? bodyInfo(entry, bodyTab) : null
   // An inline body is judged by its own UTF-8 size: legacy truncated previews
   // are small, while live Runner entries can hold a large complete or truncated body.
   // A sidecar's size decides when one exists.
@@ -305,14 +315,14 @@ export function TimelineDetailOverlay({
     info?.ref && saved?.ref === info.ref ? (saved.body ?? null) : null
   const bodyFailed =
     info?.ref !== undefined && saved?.ref === info.ref && loadedBody === null
-  const guarded = isLarge && !showLargeBody
+  const guarded = isLarge && largeShownFor !== entry
   const loading =
     info?.ref !== undefined && loadedBody === null && !bodyFailed && !guarded
 
   const resetView = useCallback(() => {
-    setShowLargeBody(false)
+    setLargeShownFor(null)
     setShowLargeValues(false)
-    setScrolledSection("body")
+    setScrolledPart(null)
   }, [])
 
   const selectTab = (tab: DetailTab) => {
@@ -321,17 +331,9 @@ export function TimelineDetailOverlay({
     resetView()
   }
 
-  const headers = useMemo(() => {
-    if (!entry || !showsDetails) return []
-    return activeTab === "request"
-      ? detailRequestHeaders(entry)
-      : Object.entries(entry.response?.headers ?? {})
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([key, value]) => ({ key, value }))
-  }, [entry, activeTab, showsDetails])
-
+  const headers = useMemo(() => (entry ? headerGroups(entry) : []), [entry])
   const copyHeaders = () => {
-    if (headers.length) onCopyHeaders(formatHeaderEntries(headers))
+    if (headers.length) onCopyHeaders(formatHeaderGroups(headers))
   }
 
   const canCopyBody =
@@ -348,17 +350,20 @@ export function TimelineDetailOverlay({
   }
 
   const exportEntry = () => {
-    if (entry && showsDetails) onExport(entry)
+    if (entry) onExport(entry)
   }
 
   useEffect(() => {
+    if (visible) setActiveTab("response")
+  }, [visible])
+
+  useEffect(() => {
     if (!visible) return
-    setActiveTab(initialTab)
     setSaved(undefined)
     resetView()
     bodyScrollRef.current?.scrollTo(0)
     bodyEditorRef.current?.scrollTo(0)
-  }, [visible, entry, initialTab, resetView])
+  }, [visible, entry, resetView])
 
   const savedRef = info?.ref
   // A new callback on each render must not read the file again.
@@ -422,40 +427,43 @@ export function TimelineDetailOverlay({
   }
 
   useEffect(() => {
-    const text = summaryRef.current
-    if (!text) return
-    // Text measures its wrapped lines after layout.
-    const update = () => {
-      // A larger terminal can show text that was scrolled away.
-      if (text.scrollY > text.maxScrollY) text.scrollY = text.maxScrollY
-      setSummaryScrolls(text.maxScrollY > 0)
+    const watch = (part: SummaryPart, text: TextRenderable | null) => {
+      if (!text) return
+      // Text measures its wrapped lines after layout.
+      const update = () => {
+        // A larger terminal can show text that was scrolled away.
+        if (text.scrollY > text.maxScrollY) text.scrollY = text.maxScrollY
+        const scrolls = text.maxScrollY > 0
+        setOverflows((last) =>
+          last[part] === scrolls ? last : { ...last, [part]: scrolls },
+        )
+      }
+      text.on("line-info-change", update)
+      return () => {
+        text.off("line-info-change", update)
+      }
     }
-    text.on("line-info-change", update)
-    return () => {
-      text.off("line-info-change", update)
-    }
-  }, [visible, entry, activeTab])
+    const stops = [
+      watch("url", urlRef.current),
+      watch("error", errorRef.current),
+    ]
+    return () => stops.forEach((stop) => stop?.())
+  }, [visible, entry])
 
-  // Up and Down scroll one section at a time; Tab picks the next one.
-  const sections: Section[] = [
-    ...(summaryScrolls && (activeTab === "request" || entry?.error)
-      ? (["summary"] as const)
-      : []),
-    ...(headers.length > headerRows ? (["headers"] as const) : []),
-    "body",
+  // Tab picks what the scroll keys move: the open tab, or a long URL or error.
+  const scrollable: (SummaryPart | null)[] = [
+    null,
+    ...(overflows.url ? (["url"] as const) : []),
+    ...(overflows.error && entry?.error ? (["error"] as const) : []),
   ]
-  const section = sections.includes(scrolledSection) ? scrolledSection : "body"
-  const nextSection = (step: number, from: Section = section) =>
-    sections[
-      (sections.indexOf(from) + step + sections.length) % sections.length
+  const part = scrollable.includes(scrolledPart) ? scrolledPart : null
+  const nextPart = (step: number, from = part) =>
+    scrollable[
+      (scrollable.indexOf(from) + step + scrollable.length) % scrollable.length
     ]!
   const scroll = (key: string) => {
-    if (!showsDetails) {
-      scrollByKey(bodyScrollRef.current, key)
-    } else if (section === "headers") {
-      scrollByKey(headerScrollRef.current, key)
-    } else if (section === "summary") {
-      const text = summaryRef.current
+    if (part) {
+      const text = (part === "url" ? urlRef : errorRef).current
       const step = {
         up: -1,
         down: 1,
@@ -466,6 +474,8 @@ export function TimelineDetailOverlay({
       if (step) text.scrollY += step
       else if (key === "home") text.scrollY = 0
       else if (key === "end") text.scrollY = text.maxScrollY
+    } else if (!bodyTab) {
+      scrollByKey(bodyScrollRef.current, key)
     } else {
       const editor = bodyEditorRef.current
       if (key === "up") editor?.scrollBy(-1)
@@ -483,14 +493,16 @@ export function TimelineDetailOverlay({
   const handleKey = (name: string, shift: boolean) => {
     if (name === "s" && onStop && !stopping) onStop()
     else if (name === "o" && onOpenSources) openSource()
+    else if (name === "n") turn?.by(-1)
+    else if (name === "o") turn?.by(1)
     else if (name === "escape") onClose()
     else if (name === "left" || name === "right") {
       const ids = tabs.map((tab) => tab.id as DetailTab)
       const step = name === "left" ? -1 : 1
       selectTab(ids[(ids.indexOf(activeTab) + step + ids.length) % ids.length]!)
     } else if (name === "tab")
-      setScrolledSection((from) => nextSection(shift ? -1 : 1, from))
-    else if (name === "v" && isLarge) setShowLargeBody(true)
+      setScrolledPart((from) => nextPart(shift ? -1 : 1, from))
+    else if (name === "v" && isLarge) setLargeShownFor(entry)
     else if (name === "return" && largeValues.values.length)
       setShowLargeValues((shown) => !shown)
     else if (name === "f") toggleFolds()
@@ -531,53 +543,53 @@ export function TimelineDetailOverlay({
       : bodyFiletype(entry.response?.headers ?? {})
   const { envName } = entry
   const envColor = envName && envColors?.[envName]
-  const sentAt = `${envName ? " · " : ""}${localTime(entry.timestamp)}`
-  const nameWidth = CONTENT_WIDTH - stringWidth((envName ?? "") + sentAt) - 1
+  const sentAt = ` · ${localTime(entry.timestamp)}`
+  // Without the padding, the time, and the buttons on the right.
+  const nameWidth = width - 10 - sentAt.length - (onStop ? 18 : 6)
   const scrollbar = {
     trackOptions: {
       backgroundColor: theme.background,
       foregroundColor: theme.borderActive,
     },
   }
-  const summaryLabel = activeTab === "request" ? "url" : "error"
-  const sectionLabel = (id: Section) => (id === "summary" ? summaryLabel : id)
-  const summaryProps = {
-    ref: summaryRef,
-    wrapMode: "char" as const,
-    style: { maxHeight: summaryRows, flexShrink: 0 },
-  }
-  const heading = (id: "headers" | "body", title: string, hint?: string) => (
-    <>
-      <box
-        style={{
-          flexDirection: "row",
-          justifyContent: "space-between",
-          height: 1,
-          flexShrink: 0,
-        }}
-      >
-        <text
-          fg={
-            sections.length > 1 && section === id ? theme.primary : theme.text
-          }
-        >
-          {title}
-        </text>
-        {hint ? <text fg={theme.textMuted}>{hint}</text> : null}
-      </box>
-      <box
-        border={["bottom"]}
-        borderColor={theme.borderSubtle}
-        style={{ height: 1, flexShrink: 0 }}
-      />
-    </>
-  )
+  const summaryText = { maxHeight: summaryRows, flexShrink: 0 }
+  const statusText = entry.response?.statusText ?? ""
+  // The parts of the line below the URL.
+  const facts: { text: string; color: string }[] = [
+    {
+      text: `${status || (status === 0 ? "ERR" : "---")} ${truncateToWidth(statusText, 30)}`.trim(),
+      color: status === 0 ? theme.error : statusColor(status ?? 0, theme),
+    },
+    ...(entry.response
+      ? [
+          {
+            text: `${formatTransferSize(entry.response.size, entry.response.transfer)} in ${entryTiming(entry)}`,
+            color: theme.textMuted,
+          },
+        ]
+      : []),
+    ...(envName
+      ? [
+          {
+            text: truncateToWidth(envName, 30),
+            color:
+              envColor && VALID_COLORS.has(envColor)
+                ? (theme as unknown as Record<string, string>)[envColor]!
+                : theme.textMuted,
+          },
+        ]
+      : []),
+    ...(stage ? [{ text: `Stage: ${stage}`, color: theme.textMuted }] : []),
+    ...(iteration !== undefined
+      ? [{ text: `Iteration ${iteration + 1}`, color: theme.accent }]
+      : []),
+  ]
 
   return (
     <Overlay
       visible
       hidden={suspended}
-      width={MODAL_WIDTH}
+      width={width}
       height={height}
       gap={1}
       padding={1}
@@ -592,13 +604,67 @@ export function TimelineDetailOverlay({
           minHeight: 0,
         }}
       >
-        {stage ? <text fg={theme.textMuted}>{`Stage: ${stage}`}</text> : null}
-        {iteration !== undefined ? (
+        <box
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            flexShrink: 0,
+            marginBottom: 1,
+          }}
+        >
+          <text fg={theme.text} wrapMode="none">
+            {truncateToWidth(formatRequestDisplayName(entry), nameWidth)}
+            <span fg={theme.textMuted}>{sentAt}</span>
+          </text>
+          <box flexDirection="row" flexShrink={0} gap={1}>
+            {onStop && (
+              <ActionButton
+                id="runner-detail-stop"
+                shortcut="s"
+                label={stopping ? "stopping" : "stop"}
+                disabled={stopping}
+                onAction={onStop}
+              />
+            )}
+            <EscapeClose onClose={onClose} />
+          </box>
+        </box>
+        <box
+          key={entryKey(entry)}
+          style={{ flexDirection: "column", flexShrink: 0, marginBottom: 1 }}
+        >
           <text
-            fg={theme.accent}
-            flexShrink={0}
-          >{`Iteration ${iteration + 1}`}</text>
-        ) : null}
+            ref={urlRef}
+            wrapMode="char"
+            style={summaryText}
+            content={t`${fg(methodColor(method, theme))(shortMethod(method) + " ")}${fg(theme.text)(formatRequestUrl(entry))}`}
+          />
+          <text wrapMode="word" fg={theme.textMuted} style={summaryText}>
+            {facts.map(({ text, color }, index) => (
+              <span key={index} fg={color}>
+                {index ? <span fg={theme.textMuted}> · </span> : null}
+                {text}
+              </span>
+            ))}
+          </text>
+          {entry.error ? (
+            <box
+              border={[...LeftBar.border]}
+              customBorderChars={LeftBar.customBorderChars}
+              borderColor={entry.cancelled ? theme.warning : theme.error}
+              style={{ paddingLeft: 1, flexShrink: 0 }}
+            >
+              <text
+                ref={errorRef}
+                wrapMode="word"
+                style={summaryText}
+                fg={entry.cancelled ? theme.warning : theme.error}
+              >
+                {entry.error.message}
+              </text>
+            </box>
+          ) : null}
+        </box>
         {retention && activeTab !== "results" ? (
           <text fg={theme.warning} flexShrink={0}>
             {RUNNER_RETENTION_NOTICE}
@@ -608,33 +674,20 @@ export function TimelineDetailOverlay({
           tabs={tabs}
           activeId={activeTab}
           onChange={(tab) => selectTab(tab as DetailTab)}
-          rightChildren={
-            <box flexDirection="row" gap={1}>
-              {onStop && (
-                <ActionButton
-                  id="runner-detail-stop"
-                  shortcut="s"
-                  label={stopping ? "stopping" : "stop"}
-                  disabled={stopping}
-                  onAction={onStop}
-                />
-              )}
-              <EscapeClose onClose={onClose} />
-            </box>
-          }
         >
           {activeTab === "console" ? (
             <ScriptConsole
               key={`${entry.request.id}:${iteration ?? ""}`}
               execution={execution}
-              focused={!suspended}
+              focused={!suspended && !part}
               allowOverlay
             />
           ) : activeTab === "network" ? (
             <NetworkTab
-              key="network"
+              key={`network:${entryKey(entry)}`}
               events={entry.network}
               response={entry.response}
+              emptyMessage="The network details of this request were not saved."
               scrollRef={bodyScrollRef}
             />
           ) : activeTab === "results" ? (
@@ -645,13 +698,14 @@ export function TimelineDetailOverlay({
                 </text>
               ) : null}
               <scrollbox
+                key={entryKey(entry)}
                 ref={bodyScrollRef}
                 scrollY
                 verticalScrollbarOptions={scrollbar}
                 style={{ flexGrow: 1, minHeight: 0, flexBasis: 0 }}
               >
                 <ResponseResults
-                  focused={!suspended}
+                  focused={!suspended && !part}
                   showLogs={!execution}
                   execution={resultExecution}
                   retention={retention}
@@ -665,40 +719,29 @@ export function TimelineDetailOverlay({
                   allowOverlayNavigation
                 />
               </scrollbox>
-              {onOpenSources || onEditAssertions || onEditCaptures ? (
-                <box
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "flex-end",
-                    gap: 1,
-                    paddingTop: 1,
-                    flexShrink: 0,
-                  }}
-                >
-                  {onOpenSources ? (
-                    <ActionButton
-                      shortcut="o"
-                      label="open source"
-                      onAction={openSource}
-                    />
-                  ) : null}
-                  {onEditAssertions ? (
-                    <ActionButton
-                      shortcut="a"
-                      label="edit assert"
-                      onAction={onEditAssertions}
-                    />
-                  ) : null}
-                  {onEditCaptures ? (
-                    <ActionButton
-                      shortcut="c"
-                      label="edit capture"
-                      onAction={onEditCaptures}
-                    />
-                  ) : null}
-                </box>
-              ) : null}
             </box>
+          ) : activeTab === "headers" ? (
+            <scrollbox
+              key={`headers:${entryKey(entry)}`}
+              ref={bodyScrollRef}
+              scrollY
+              verticalScrollbarOptions={scrollbar}
+              style={{ flexGrow: 1, minHeight: 0, flexBasis: 0 }}
+            >
+              {headers.length ? (
+                headers.map(({ title, headers }, index) => (
+                  <box
+                    key={title}
+                    style={{ flexDirection: "column", marginTop: index }}
+                  >
+                    <text fg={theme.text}>{title}</text>
+                    <HeaderTable entries={headers} theme={theme} />
+                  </box>
+                ))
+              ) : (
+                <text fg={theme.textMuted}>No headers were saved.</text>
+              )}
+            </scrollbox>
           ) : (
             <box
               key="details"
@@ -709,115 +752,13 @@ export function TimelineDetailOverlay({
                 overflow: "hidden",
               }}
             >
-              {activeTab === "request" ? (
-                <box
-                  key={`request:${entryKey(entry)}`}
-                  style={{
-                    flexDirection: "column",
-                    flexShrink: 0,
-                    marginBottom: 1,
-                  }}
-                >
-                  <text
-                    {...summaryProps}
-                    content={t`${fg(methodColor(method, theme))(shortMethod(method) + " ")}${fg(theme.text)(formatRequestUrl(entry))}`}
-                  />
-                  <box
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <text fg={theme.textMuted} wrapMode="none">
-                      {truncateToWidth(
-                        formatRequestDisplayName(entry),
-                        nameWidth,
-                      )}
-                    </text>
-                    <text fg={theme.textMuted} wrapMode="none">
-                      <span
-                        fg={
-                          envColor && VALID_COLORS.has(envColor)
-                            ? (theme as unknown as Record<string, string>)[
-                                envColor
-                              ]
-                            : theme.textMuted
-                        }
-                      >
-                        {envName ?? ""}
-                      </span>
-                      {sentAt}
-                    </text>
-                  </box>
-                </box>
-              ) : (
-                <box
-                  key={`response:${entryKey(entry)}`}
-                  style={{
-                    flexDirection: "column",
-                    flexShrink: 0,
-                    marginBottom: 1,
-                  }}
-                >
-                  {entry.response
-                    ? (() => {
-                        const rawText = entry.response.statusText ?? ""
-                        const truncatedStatusText =
-                          rawText.length > 13
-                            ? `${rawText.slice(0, 13)}…`
-                            : rawText
-                        return (
-                          <box style={{ flexDirection: "row", flexShrink: 0 }}>
-                            <text
-                              wrapMode="none"
-                              content={t`${fg(statusColor(status!, theme))(String(status))}${fg(theme.text)(truncatedStatusText !== "" ? ` ${truncatedStatusText}` : "")}${fg(theme.textMuted)(` · ${formatTransferSize(entry.response.size, entry.response.transfer)} in ${entryTiming(entry)}`)}`}
-                            />
-                          </box>
-                        )
-                      })()
-                    : null}
-                  {entry.error ? (
-                    <box
-                      border={[...LeftBar.border]}
-                      customBorderChars={LeftBar.customBorderChars}
-                      borderColor={
-                        entry.cancelled ? theme.warning : theme.error
-                      }
-                      style={{ paddingLeft: 1, flexShrink: 0 }}
-                    >
-                      <text
-                        {...summaryProps}
-                        wrapMode="word"
-                        fg={entry.cancelled ? theme.warning : theme.error}
-                      >
-                        {entry.error.message}
-                      </text>
-                    </box>
-                  ) : null}
-                  {warnings.map((warning, index) => (
+              {activeTab === "response"
+                ? warnings.map((warning, index) => (
                     <text key={index} fg={theme.warning} wrapMode="char">
                       {`Warning: ${warning}`}
                     </text>
-                  ))}
-                </box>
-              )}
-              {heading(
-                "headers",
-                "Headers",
-                sections.length > 1
-                  ? `↑/↓ ${sectionLabel(section)} · tab ${sectionLabel(nextSection(1))}`
-                  : undefined,
-              )}
-              <scrollbox
-                ref={headerScrollRef}
-                scrollY
-                height={Math.min(Math.max(headers.length, 1), headerRows)}
-                verticalScrollbarOptions={scrollbar}
-                style={{ flexShrink: 0, marginBottom: 1 }}
-              >
-                <HeaderTable entries={headers} theme={theme} />
-              </scrollbox>
-              {heading("body", "Body", canFold ? "f fold" : undefined)}
+                  ))
+                : null}
               {info?.truncated ? (
                 <text fg={theme.warning}>
                   {`Body preview truncated: showing ${(inlineBytes ?? info.size) < info.size ? `${formatSize(inlineBytes!)} of ${formatSize(info.size)}` : `the first ${formatSize(inlineBytes ?? info.size)}`}. The rest was not retained; send the request again to see all of it.`}
@@ -841,23 +782,11 @@ export function TimelineDetailOverlay({
                   <text
                     fg={theme.warning}
                   >{`Body is ${formatSize(info!.size)}, over the ${formatSize(AUTO_RENDER_LIMIT)} render limit, so none of it is shown.`}</text>
-                  <box style={{ flexDirection: "row", gap: 1 }}>
-                    <ActionButton
-                      shortcut="v"
-                      label="view raw"
-                      onAction={() => setShowLargeBody(true)}
-                    />
-                    <ActionButton
-                      shortcut="b"
-                      label="copy"
-                      onAction={copyBody}
-                    />
-                    <ActionButton
-                      shortcut="e"
-                      label="export"
-                      onAction={exportEntry}
-                    />
-                  </box>
+                  <ActionButton
+                    shortcut="v"
+                    label="view raw"
+                    onAction={() => setLargeShownFor(entry)}
+                  />
                 </box>
               ) : renderedBody ? (
                 <box
@@ -955,38 +884,81 @@ export function TimelineDetailOverlay({
             </box>
           )}
         </Tabs>
-        {(activeTab === "request" || activeTab === "response") && (
-          <box
-            id="timeline-detail-footer"
-            style={{
-              flexDirection: "row",
-              justifyContent: "flex-end",
-              marginTop: 1,
-              gap: 1,
-            }}
-          >
-            {onOpenSources ? (
+        <box
+          id="timeline-detail-footer"
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            flexShrink: 0,
+            marginTop: 1,
+            columnGap: 1,
+          }}
+        >
+          {turn ? (
+            <>
+              <ActionButton
+                shortcut="n"
+                label="newer"
+                disabled={!turn.newer}
+                onAction={() => turn.by(-1)}
+              />
               <ActionButton
                 shortcut="o"
-                label="open source"
-                onAction={openSource}
+                label="older"
+                disabled={!turn.older}
+                onAction={() => turn.by(1)}
               />
-            ) : null}
+            </>
+          ) : null}
+          {scrollable.length > 1 ? (
             <ActionButton
-              shortcut="h"
-              label="copy headers"
-              disabled={headers.length === 0}
-              onAction={copyHeaders}
+              shortcut="tab"
+              label={nextPart(1) ?? (bodyTab ? "body" : activeTab)}
+              onAction={() => setScrolledPart(nextPart(1))}
             />
+          ) : null}
+          <box style={{ flexGrow: 1 }} />
+          {onOpenSources ? (
+            <ActionButton
+              shortcut="o"
+              label="open source"
+              onAction={openSource}
+            />
+          ) : null}
+          {activeTab === "results" && onEditAssertions ? (
+            <ActionButton
+              shortcut="a"
+              label="edit assert"
+              onAction={onEditAssertions}
+            />
+          ) : null}
+          {activeTab === "results" && onEditCaptures ? (
+            <ActionButton
+              shortcut="c"
+              label="edit capture"
+              onAction={onEditCaptures}
+            />
+          ) : null}
+          {canFold ? (
+            <ActionButton shortcut="f" label="fold" onAction={toggleFolds} />
+          ) : null}
+          {bodyTab ? (
             <ActionButton
               shortcut="b"
-              label="copy body"
+              label="copy"
               disabled={!canCopyBody}
               onAction={copyBody}
             />
-            <ActionButton shortcut="e" label="export" onAction={exportEntry} />
-          </box>
-        )}
+          ) : activeTab === "headers" ? (
+            <ActionButton
+              shortcut="h"
+              label="copy"
+              disabled={!headers.length}
+              onAction={copyHeaders}
+            />
+          ) : null}
+          <ActionButton shortcut="e" label="export" onAction={exportEntry} />
+        </box>
       </box>
     </Overlay>
   )

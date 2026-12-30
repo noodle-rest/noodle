@@ -114,17 +114,68 @@ describe("TimelineTab", () => {
       return lines
     }
     const wide = await rows(120)
-    expect(wide[0]).toContain("TTFB 85ms · 1.1KB→4.2KB · 130ms")
-    expect(wide[1]).toContain("4.2KB · 130ms")
+    expect(wide[0]).toContain("TTFB 85ms  1.1KB→4.2KB  130ms")
+    expect(wide[1]).toContain("4.2KB  130ms")
     expect(wide[1]).not.toMatch(/TTFB|→/)
     expect(wide[2]).toContain("ERR")
     expect(wide[2]).not.toMatch(/TTFB|KB/)
     const medium = await rows(80)
-    expect(medium[0]).toContain("TTFB 85ms · 130ms")
+    expect(medium[0]).toContain("TTFB 85ms  130ms")
     expect(medium[0]).not.toContain("KB")
     const narrow = await rows(60)
     expect(narrow[0]).toContain("130ms")
     expect(narrow[0]).not.toMatch(/TTFB|KB/)
+  })
+
+  it("aligns the right side of all rows in columns", async () => {
+    const send = (
+      id: string,
+      envName: string | undefined,
+      timeMs: number,
+      ttfbMs?: number,
+    ): TimelineEntry => ({
+      ...makeEntry(id),
+      timestamp: Date.now() - timeMs * 60_000,
+      envName,
+      response: {
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        timeMs,
+        size: timeMs * 10,
+        ...(ttfbMs && { timings: { ttfbMs, downloadMs: 1 } }),
+      },
+    })
+    const { captureCharFrame, cleanup } = await renderTimeline(
+      [
+        send("1", "development", 13, 12),
+        send("2", "qa", 3, 2),
+        { ...send("3", undefined, 5), cancelled: true },
+        {
+          ...makeEntry("4"),
+          timestamp: Date.now() - 120_000,
+          envName: "qa",
+          error: { message: "fetch failed" },
+        },
+      ],
+      true,
+      () => {},
+      120,
+    )
+    const rows = captureCharFrame()
+      .split("\n")
+      .slice(0, 4)
+      .map((row) => row.slice(row.indexOf("…") + 1).trimEnd())
+    const width = Math.max(...rows.map((row) => row.length))
+    expect(rows.map((row) => row.padStart(width))).toEqual(
+      [
+        " development  TTFB 12ms  130B       13ms  13m",
+        " qa           TTFB  2ms   30B        3ms   3m",
+        " -                    -   50B  cancelled   5m",
+        " qa                   -     -          -   2m",
+      ].map((row) => row.padStart(width)),
+    )
+    cleanup()
   })
 
   it("measures wide-character URLs in columns", async () => {
@@ -350,7 +401,7 @@ describe("TimelineTab", () => {
       await act(async () => h.renderOnce())
       return h.captureCharFrame().split("\n")[0]!.trimEnd()
     }
-    expect(await row()).toMatch(/OPTIONS 200 ✗ https.*… staging · 17B · 130ms/)
+    expect(await row()).toMatch(/OPTIONS 200 ✗ https.*… staging  17B  130ms/)
     await act(async () => resize(45))
     const narrow = await row()
     expect(narrow.length).toBeLessThanOrEqual(45)

@@ -40,6 +40,7 @@ import type {
 } from "../schema"
 import type { FinderItem } from "./requestFinder"
 import { TimelineDetailOverlay } from "./overlays/TimelineDetailOverlay"
+import { entryKey } from "./timeline/formatTimeline"
 import { CodeGeneratorOverlay } from "./overlays/CodeGeneratorOverlay"
 import { displayKey, type Keybinds } from "./keybind"
 import type { Focus } from "./focus"
@@ -137,6 +138,7 @@ interface AppOverlaysProps {
   onCopyTimelineHeaders: (headersText: string) => void
   onCopyTimelineBody: (body: string) => void
   onExportTimelineEntry: (entry: TimelineEntry) => void
+  timelineEntries: TimelineEntry[]
 }
 
 export function AppOverlays({
@@ -202,6 +204,7 @@ export function AppOverlays({
   onCopyTimelineHeaders,
   onCopyTimelineBody,
   onExportTimelineEntry,
+  timelineEntries,
 }: AppOverlaysProps) {
   const {
     activeOverlay,
@@ -265,6 +268,18 @@ export function AppOverlays({
     }
   }
   const detailEntry = runnerDetail?.entry ?? timelineDetailEntry
+  const besideTimeline = (shown: TimelineEntry | null, step: number) => {
+    if (!shown) return undefined
+    // Old entries have no ID, and two of them can have the same time.
+    const exact = timelineEntries.indexOf(shown)
+    const index =
+      exact < 0
+        ? timelineEntries.findIndex(
+            (entry) => entryKey(entry) === entryKey(shown),
+          )
+        : exact
+    return index < 0 ? undefined : timelineEntries[index + step]
+  }
 
   return (
     <>
@@ -642,6 +657,18 @@ export function AppOverlays({
           entry={detailEntry}
           iteration={runnerDetail?.iteration}
           stage={runnerDetail?.stage}
+          turn={
+            runnerDetail
+              ? undefined
+              : {
+                  by: (step) =>
+                    setTimelineDetailEntry(
+                      (shown) => besideTimeline(shown, step) ?? shown,
+                    ),
+                  newer: !!besideTimeline(timelineDetailEntry, -1),
+                  older: !!besideTimeline(timelineDetailEntry, 1),
+                }
+          }
           onClose={() => {
             if (runnerDetail) setRunnerDetail(null)
             else setTimelineDetailEntry(null)
