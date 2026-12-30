@@ -266,7 +266,11 @@ test("completes the path of a script", async ({ app }) => {
 })
 
 test("edits the YAML of a folder, also without a file", async ({ app }) => {
-  await app.row("users").click()
+  await app.open("users")
+  // The key does nothing until the folder is loaded.
+  await expect(app.page.getByRole("textbox", { name: "Name" })).toHaveValue(
+    "users",
+  )
   await app.page.keyboard.press("Meta+Alt+e")
   await expect(app.page.getByText("users/folder.yml")).toBeVisible()
   await expect(editor(app)).toBeFocused()
