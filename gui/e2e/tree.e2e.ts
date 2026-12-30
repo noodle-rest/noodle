@@ -238,6 +238,36 @@ test("follows what changes while a move waits", async ({ app, page }) => {
     .toMatch(/users\/ping:\n\s+request: body/)
 })
 
+test("keeps the response in a place where nothing can move", async ({
+  app,
+  page,
+}) => {
+  await app.write("users/ping.yml", request("Other"))
+  await page.reload()
+  await app.row("users").locator(".arrow").click()
+  await app.open("Other")
+  await app.button("Send").click()
+  const status = app.response().getByRole("status")
+  await expect(status).toContainText("200 OK")
+  await app.row("Ping").focus()
+  await page.keyboard.press("Alt+ArrowRight")
+  await expect(page.getByText('"users/ping" already exists')).toBeVisible()
+  await expect(app.url()).toHaveText("$base_url/Other")
+  await expect(status).toContainText("200 OK")
+
+  // It would have no place for its response.
+  await app.fillUrl("$base_url/slow")
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("Other")).toBeHidden()
+  await app.button("Send").click()
+  await expect(app.button("Cancel")).toBeVisible()
+  await app.row("Ping").focus()
+  await page.keyboard.press("Alt+ArrowRight")
+  await expect(page.getByText("Wait until the response is here")).toBeVisible()
+  await app.button("Cancel").click()
+  await expect(app.button("Send")).toBeVisible()
+})
+
 test("shows a request that moves before it was read", async ({ app, page }) => {
   const reads = await hold(page, "get")
   await expect(app.row("Ping")).toBeVisible()

@@ -12,6 +12,7 @@ import {
 } from "../backend/noodle"
 import { problemNotice, yamlDraft, type WithYaml } from "../editor/yamlDraft"
 import { noteSaving } from "../keyboard/navigation"
+import { pickKeys } from "../requests/tree"
 
 export interface OpenFolder extends FolderFile, WithYaml {
   draft: FolderFields
@@ -215,17 +216,13 @@ export function useFolders({
         ...moved.map(([path, tab]) => [follow(path), tab]),
       ])
     },
-    /** Before another folder takes these paths, whose folders are gone. */
+    /** Before another folder takes these paths. Returns how to undo it. */
     drop: (isTaken: (path: string) => boolean) => {
       const inDir = keyOf("")
-      setAll((all) =>
-        Object.fromEntries(
-          Object.entries(all).filter(
-            ([key]) =>
-              !key.startsWith(inDir) || !isTaken(key.slice(inDir.length)),
-          ),
-        ),
-      )
+      const isDropped = (key: string) =>
+        key.startsWith(inDir) && isTaken(key.slice(inDir.length))
+      setAll((all) => pickKeys(all, (key) => !isDropped(key)))
+      return () => setAll((now) => ({ ...pickKeys(all, isDropped), ...now }))
     },
     /** After a move: `follow` gives the new path of a folder. Another collection can be open by now. */
     moved: (

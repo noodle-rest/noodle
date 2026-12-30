@@ -33,6 +33,12 @@ export const movedPlace = (place: string, from: string, to: string) =>
     ? to + place.slice(from.length)
     : place
 
+export const pickKeys = <T>(
+  all: Record<string, T>,
+  isPicked: (key: string) => boolean,
+): Record<string, T> =>
+  Object.fromEntries(Object.entries(all).filter(([key]) => isPicked(key)))
+
 /** Where a request or folder goes in another folder. */
 export const placeIn = (parent: string, from: string) =>
   `${parent && `${parent}/`}${/[^/]+\/?$/.exec(from)![0]}`

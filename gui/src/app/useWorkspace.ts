@@ -24,6 +24,7 @@ import {
   movedPlace,
   placeIn,
   parentPath,
+  pickKeys,
   type Target,
 } from "../requests/tree"
 import { urlPatch } from "../requests/UrlField"
@@ -523,21 +524,21 @@ export function useWorkspace(
     // A held key repeats, and the tree is still the old one.
     if (moving.current) return
     const isMoved = (place: string) => movedPlace(place, from, "") !== place
+    const goal = placeIn(target.parent, from)
+    /** Only what is open can be there: noodle refuses to replace a file. */
+    const isTaken = (place: string) =>
+      goal !== from && !isMoved(place) && movedPlace(place, goal, "") !== place
     const inDir = keyOf("")
     const isSending = Object.entries(opened).some(
       ([target, { sending }]) =>
         sending &&
         target.startsWith(inDir) &&
-        isMoved(target.slice(inDir.length)),
+        [isMoved, isTaken].some((is) => is(target.slice(inDir.length))),
     )
     if (isSending)
       return setNotice({
         text: "Wait until the response is here, or cancel it",
       })
-    const goal = placeIn(target.parent, from)
-    /** Only what is open can be there: noodle refuses to replace a file. */
-    const isTaken = (place: string) =>
-      goal !== from && !isMoved(place) && movedPlace(place, goal, "") !== place
     const taken = [
       ...Object.keys(opened).filter((target) => isDirty(opened[target]!)),
       ...folders.unsaved.map(({ key }) => `${key}/`),
@@ -550,20 +551,19 @@ export function useWorkspace(
         text: `"${taken.slice(inDir.length)}" still has unsaved changes there`,
         error: true,
       })
-    /** Its file is gone, so changes there would be lost when the moved one takes its place. */
+    /** Changes there would be lost when the moved one takes its place. Returns how to undo it. */
     const dropTaken = () => {
-      setOpened((all) =>
-        Object.fromEntries(
-          Object.entries(all).filter(
-            ([target]) =>
-              !target.startsWith(inDir) || !isTaken(target.slice(inDir.length)),
-          ),
-        ),
-      )
-      folders.drop((path) => isTaken(`${path}/`))
+      const isDropped = (target: string) =>
+        target.startsWith(inDir) && isTaken(target.slice(inDir.length))
+      setOpened((all) => pickKeys(all, (target) => !isDropped(target)))
+      const restoreFolders = folders.drop((path) => isTaken(`${path}/`))
+      return () => {
+        setOpened((all) => ({ ...pickKeys(opened, isDropped), ...all }))
+        restoreFolders()
+      }
     }
     moving.current = true
-    dropTaken()
+    const restore = dropTaken()
     const lastBefore = lastOpen.current
     try {
       const {
@@ -643,8 +643,8 @@ export function useWorkspace(
       return follow
     } catch (error) {
       setNotice({ text: message(error), error: true })
-      // What was dropped can still be there.
-      void refreshRef.current()
+      // What was dropped is still there, with its response.
+      restore()
     } finally {
       moving.current = false
     }
