@@ -40,6 +40,7 @@ import type {
 } from "../schema"
 import type { FinderItem } from "./requestFinder"
 import { TimelineDetailOverlay } from "./overlays/TimelineDetailOverlay"
+import { entryKey } from "./timeline/formatTimeline"
 import { CodeGeneratorOverlay } from "./overlays/CodeGeneratorOverlay"
 import { displayKey, type Keybinds } from "./keybind"
 import type { Focus } from "./focus"
@@ -137,6 +138,7 @@ interface AppOverlaysProps {
   onCopyTimelineHeaders: (headersText: string) => void
   onCopyTimelineBody: (body: string) => void
   onExportTimelineEntry: (entry: TimelineEntry) => void
+  timelineEntries: TimelineEntry[]
 }
 
 export function AppOverlays({
@@ -202,6 +204,7 @@ export function AppOverlays({
   onCopyTimelineHeaders,
   onCopyTimelineBody,
   onExportTimelineEntry,
+  timelineEntries,
 }: AppOverlaysProps) {
   const {
     activeOverlay,
@@ -265,6 +268,19 @@ export function AppOverlays({
     }
   }
   const detailEntry = runnerDetail?.entry ?? timelineDetailEntry
+  const besideTimeline = (shown: TimelineEntry | null, step: number) => {
+    const index = shown
+      ? timelineEntries.findIndex(
+          (entry) => entryKey(entry) === entryKey(shown),
+        )
+      : -1
+    return index < 0 ? undefined : timelineEntries[index + step]
+  }
+  const turnTimeline = (step: number) =>
+    besideTimeline(timelineDetailEntry, step) &&
+    // Keys can arrive before React commits the previous one.
+    (() =>
+      setTimelineDetailEntry((shown) => besideTimeline(shown, step) ?? shown))
 
   return (
     <>
@@ -642,6 +658,11 @@ export function AppOverlays({
           entry={detailEntry}
           iteration={runnerDetail?.iteration}
           stage={runnerDetail?.stage}
+          turn={
+            runnerDetail
+              ? undefined
+              : { newer: turnTimeline(-1), older: turnTimeline(1) }
+          }
           onClose={() => {
             if (runnerDetail) setRunnerDetail(null)
             else setTimelineDetailEntry(null)

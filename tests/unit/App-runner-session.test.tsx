@@ -226,6 +226,7 @@ it("retains results through App collection switches and navigates source owners 
     await act(async () => host.press("return"))
     await act(async () => host.press("right"))
     await act(async () => host.press("right"))
+    await act(async () => host.press("right"))
     await act(async () => host.press("o"))
     expect(main.selectedId).toBe("folder/request")
     expect(main.eb.activeTab).toBe("postScript")

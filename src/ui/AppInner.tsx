@@ -2653,6 +2653,7 @@ export function AppInner({
           onCopyTimelineHeaders={onCopyTimelineHeaders}
           onCopyTimelineBody={onCopyTimelineBody}
           onExportTimelineEntry={onExportTimelineEntry}
+          timelineEntries={timeline.entries}
         />
       </box>
       <StatusBar

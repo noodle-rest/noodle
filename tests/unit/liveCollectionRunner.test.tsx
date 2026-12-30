@@ -404,21 +404,17 @@ describe("live Collection Runner", () => {
           await h.render.renderOnce()
         })
         expect(h.opened()?.requestId).toBe("first")
-        await act(async () => h.host.press("right"))
+        expect(h.render.captureCharFrame()).toContain('"ready": true')
+        for (let i = 0; i < 3; i++) await act(async () => h.host.press("right"))
         await act(async () => {
           await h.render.renderOnce()
         })
-        expect(h.render.captureCharFrame()).toContain('"ready": true')
+        expect(h.render.captureCharFrame()).toContain("ready check")
         await act(async () => h.host.press("right"))
         await act(async () => {
           await h.render.renderOnce()
         })
         expect(h.render.captureCharFrame()).toContain("completed log")
-        await act(async () => h.host.press("right"))
-        await act(async () => {
-          await h.render.renderOnce()
-        })
-        expect(h.render.captureCharFrame()).toContain("ready check")
       }
       if (input === "mouse") {
         const button =

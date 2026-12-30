@@ -16,6 +16,7 @@ import {
 import { useModalKeyboardShield } from "../../src/ui/useModalKeyboardShield"
 import { MouseButtons } from "@opentui/core/testing"
 import type { RunnerSourceTarget } from "../../src/ui/runnerSource"
+import type { TimelineEntry } from "../../src/schema"
 import {
   CodeEditorRenderable,
   CodeEditorScrollBarRenderable,
@@ -91,6 +92,7 @@ function baseProps() {
     onCopyTimelineHeaders: noop,
     onCopyTimelineBody: noop,
     onExportTimelineEntry: () => {},
+    timelineEntries: [],
     onEditRunnerRequestTab: noop,
   } as unknown as Omit<Parameters<typeof AppOverlays>[0], "overlays">
 }
@@ -204,7 +206,9 @@ describe("AppOverlays routing", () => {
     )
     await act(async () => host.press("right"))
     await act(async () => host.press("right"))
+    await act(async () => host.press("right"))
     await act(async () => host.press("return"))
+    await act(async () => h.renderOnce())
     await waitForHookState(h, () =>
       h.captureCharFrame().includes("collection: settings.yml"),
     )
@@ -526,6 +530,41 @@ describe("AppOverlays routing", () => {
     cleanup()
   })
 
+  it("opens the entry beside the shown one", async () => {
+    const entries: TimelineEntry[] = [3, 2, 1].map((timestamp) => ({
+      timestamp,
+      request: {
+        id: "health",
+        name: "Health",
+        method: "GET" as const,
+        url: `https://example.com/${timestamp}`,
+        headers: {},
+        params: [],
+      },
+    }))
+    const press = async (start: number, ...keys: string[]) => {
+      let shown: TimelineEntry | null = entries[start]!
+      const { host, cleanup } = await renderOverlays(
+        {
+          activeOverlay: "timeline-detail",
+          timelineDetailEntry: shown,
+          setTimelineDetailEntry: (next) => {
+            shown = typeof next === "function" ? next(shown) : next
+          },
+        },
+        { timelineEntries: entries },
+      )
+      await act(async () => keys.forEach((key) => host.press(key)))
+      cleanup()
+      return entries.indexOf(shown!)
+    }
+    expect(await press(1, "n")).toBe(0)
+    expect(await press(1, "o")).toBe(2)
+    // Both keys arrive before the next render.
+    expect(await press(0, "o", "o")).toBe(2)
+    expect(await press(1, "o", "o")).toBe(2)
+  })
+
   it.each([
     ["a", "assertions"],
     ["c", "captures"],
@@ -578,6 +617,7 @@ describe("AppOverlays routing", () => {
       )
 
       expect(frame).toContain("GET https://example.com/health")
+      await act(async () => host.press("right"))
       await act(async () => host.press("right"))
       await act(async () => host.press("right"))
       await renderOnce()
