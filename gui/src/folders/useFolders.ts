@@ -96,8 +96,13 @@ export function useFolders({
     })
   }
 
-  function select(path: string) {
+  /** With its last tab, or another one that is always in view. */
+  function select(path: string, tab?: FolderFieldKind) {
     setPath(path)
+    if (tab) {
+      setTabs((all) => ({ ...all, [path]: tab }))
+      rememberTabs({ [path]: tab })
+    }
     setError("")
     read(path).catch(
       (error: Error) =>

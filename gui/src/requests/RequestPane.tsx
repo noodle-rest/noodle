@@ -15,7 +15,7 @@ import { RowsEditor } from "../components/RowsEditor"
 import { Filled, Tabs } from "../components/Tabs"
 import { paneMenu, type DocumentationView } from "../editor/paneMenu"
 import { YamlEditor, type YamlView } from "../editor/YamlEditor"
-import { AuthTab } from "./AuthTab"
+import { AuthTab, type Inherits } from "./AuthTab"
 import { BodyTab } from "./BodyTab"
 import { AssertTab, CaptureTab } from "./CheckTabs"
 import { DocumentationTab } from "./DocumentationTab"
@@ -89,6 +89,7 @@ export function RequestPane({
   onTab,
   response,
   requestIds,
+  inherits,
   collectionTlsVerify,
   variables,
   dir,
@@ -108,6 +109,7 @@ export function RequestPane({
   response?: SendResult["response"]
   /** Of the whole collection. */
   requestIds: string[]
+  inherits: Inherits
   collectionTlsVerify: boolean
   /** Names in the active environment, when they are known. */
   variables?: string[]
@@ -199,7 +201,7 @@ export function RequestPane({
         <AuthTab
           auth={request.auth ?? { type: "inherit" }}
           savedAuth={saved.auth ?? { type: "inherit" }}
-          inherits="Uses the auth of its folder or collection."
+          inherits={inherits}
           variables={variables}
           onChange={(auth) => edit({ auth })}
         />

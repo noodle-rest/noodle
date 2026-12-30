@@ -8,7 +8,7 @@ import { Setting, TagsField } from "../components/controls"
 import { Filled, Tabs } from "../components/Tabs"
 import { paneMenu, type DocumentationView } from "../editor/paneMenu"
 import { YamlEditor, type YamlView } from "../editor/YamlEditor"
-import { AuthTab } from "../requests/AuthTab"
+import { AuthTab, type Inherits } from "../requests/AuthTab"
 import { ScriptTab } from "../requests/ScriptTab"
 import { DocumentationTab } from "../requests/DocumentationTab"
 import { Activity, type ActivityProps } from "./Activity"
@@ -57,6 +57,7 @@ export function FolderPane({
   activity,
   yaml,
   docs,
+  inherits,
   onOpenInEditor,
 }: {
   folders: Folders
@@ -67,6 +68,7 @@ export function FolderPane({
   activity: ActivityProps
   yaml: YamlView
   docs: DocumentationView
+  inherits: Inherits
   onOpenInEditor: (path: string) => void
 }) {
   const { edit, openTab, tabs } = folders
@@ -168,7 +170,7 @@ export function FolderPane({
         <AuthTab
           auth={draft.auth}
           savedAuth={folder.auth}
-          inherits="Uses the auth of its parent folder or collection."
+          inherits={inherits}
           variables={variables}
           onChange={(auth) => edit({ auth })}
         />

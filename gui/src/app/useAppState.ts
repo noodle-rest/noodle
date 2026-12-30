@@ -616,6 +616,15 @@ export function useAppState(initial: Settings) {
       })
       enterPane("request")
     })
+  /** The auth of a folder, or with "" that of the collection. */
+  const openAuth = (path: string) => {
+    flushSync(() => {
+      if (path) return workspace.selectFolder(path, "auth")
+      selectCollection()
+      preferences.openTab("Auth")
+    })
+    enterPane("request")
+  }
   /** Opens a dialog; these two end in another environment. */
   const ask = (dialog: DialogKind) =>
     dialog === "new-environment" || dialog === "duplicate"
@@ -713,6 +722,7 @@ export function useAppState(initial: Settings) {
     closeEditor,
     openCollection,
     openJar,
+    openAuth,
     openInEditor,
     openRunner,
     inResult,

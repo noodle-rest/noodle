@@ -188,6 +188,32 @@ describe("noodle serve", () => {
     })
   })
 
+  it("tells which folders and collection have an auth, but never its values", async () => {
+    await mkdir(join(dir, "team/open"), { recursive: true })
+    await writeFile(
+      join(dir, "team/folder.yml"),
+      "meta:\n  name: Team\nauth:\n  type: bearer\n  token: private-token\n",
+    )
+    await writeFile(
+      join(dir, "team/open/folder.yml"),
+      "meta:\n  name: Open\nauth:\n  type: none\n",
+    )
+    const before = await call("open", { dir })
+    expect(before.auths).toEqual({
+      team: { type: "bearer", name: "Team" },
+      "team/open": { type: "none", name: "Open" },
+    })
+    expect(JSON.stringify(before)).not.toContain("private-token")
+    await call("changeCollection", {
+      dir,
+      change: { auth: { type: "basic", user: "ada", pass: "x" } },
+    })
+    expect((await call("open", { dir })).auths[""]).toEqual({
+      type: "basic",
+      name: "",
+    })
+  })
+
   it("remembers the tabs of a request and keeps those of the others", async () => {
     const ping = { requestTab: "assertions", responseTab: "timeline" } as const
     const get = { requestTab: "body", responseTab: "body" } as const

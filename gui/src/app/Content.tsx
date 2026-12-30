@@ -4,6 +4,7 @@ import type { TabPrefs } from "../backend/noodle"
 import { EnvironmentEditor } from "../environments/EnvironmentEditor"
 import { FolderPane } from "../folders/FolderPane"
 import { RequestPane } from "../requests/RequestPane"
+import { inheritedAuth } from "../requests/tree"
 import { UrlField } from "../requests/UrlField"
 import { ResponsePane } from "../response/ResponsePane"
 import { RunnerPane } from "../runner/RunnerPane"
@@ -54,6 +55,10 @@ export function Content({ app }: { app: AppState }) {
     yaml,
     docs,
   } = app
+  const inheritsAt = (id: string) => ({
+    from: inheritedAuth(collection?.auths ?? {}, id),
+    onOpen: app.openAuth,
+  })
   return (
     <>
       {" "}
@@ -67,6 +72,7 @@ export function Content({ app }: { app: AppState }) {
         <FolderPane
           key={folder.folder.path}
           {...{ folders, dir, variables, requestIds, yaml, docs }}
+          inherits={inheritsAt(folder.folder.path)}
           onOpenInEditor={(path) => app.openInEditor({ dir, path })}
           activity={{
             dir,
@@ -126,6 +132,7 @@ export function Content({ app }: { app: AppState }) {
               onTab={openRequestTab}
               response={current.result?.response}
               requestIds={requestIds}
+              inherits={inheritsAt(selectedId!)}
               collectionTlsVerify={collection?.tlsVerify ?? true}
             />
             <ResponsePane

@@ -15,7 +15,7 @@ const TEXT =
 const LINES = ".lines .cm-content"
 /** Not the button over YAML, whose text is all of the pane. */
 const ROW =
-  ".toolbar:not(.over-yaml), .kv, .setting, .cookie[tabindex], .activity button, .pickrow, .run-line, .ran button:enabled, .links button"
+  ".toolbar:not(.over-yaml), .kv, .setting, .cookie[tabindex], .activity button, .inherited button, .pickrow, .run-line, .ran button:enabled, .links button"
 /** The text of the bar at the top: an address, or the name of an environment. */
 const BAR_TEXT = ".cm-content, input"
 const ITEMS: Record<Pane, string> = {

@@ -29,6 +29,34 @@ const TYPES: Record<Auth["type"], string> = {
   oauth2: "OAuth 2.0",
 }
 
+/** Where an inherited auth comes from, and how to open it. */
+export interface Inherits {
+  /** None when neither a folder nor the collection has one. */
+  from?: { path: string; type: Auth["type"]; name: string }
+  onOpen: (path: string) => void
+}
+
+function Inherited({ from, onOpen }: Inherits) {
+  if (!from)
+    return (
+      <p className="empty dim inherited">
+        No auth in its folders or the collection
+      </p>
+    )
+  const place = from.path ? "folder" : "collection"
+  return (
+    <div className="empty inherited">
+      <span>
+        {from.type === "none" ? "No auth" : `Uses ${TYPES[from.type]}`}, from
+        the {place} {from.name && <b>{from.name}</b>}
+      </span>
+      <button className="btn" onClick={() => onOpen(from.path)}>
+        Open {place} auth
+      </button>
+    </div>
+  )
+}
+
 export function AuthTab({
   auth,
   savedAuth,
@@ -38,17 +66,15 @@ export function AuthTab({
 }: {
   auth: Auth
   savedAuth: Auth
-  /** Where an inherited auth comes from. A collection has nothing to inherit. */
-  inherits?: string
+  /** A collection has nothing to inherit. */
+  inherits?: Inherits
   variables?: string[]
   onChange: (auth: Auth) => void
 }) {
   return (
     <>
-      {auth.type === "none" || auth.type === "inherit" ? (
-        <p className="empty dim">
-          {auth.type === "none" ? "No auth" : inherits}
-        </p>
+      {auth.type === "inherit" ? null : auth.type === "none" ? (
+        <p className="empty dim">No auth</p>
       ) : (
         <div className="settings table">
           {getAuthRows(auth).map((row) => {
@@ -142,6 +168,8 @@ export function AuthTab({
           }
         />
       </div>
+      {/* After the type, which the keyboard reaches first. */}
+      {auth.type === "inherit" && inherits && <Inherited {...inherits} />}
     </>
   )
 }

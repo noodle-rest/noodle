@@ -26,6 +26,16 @@ main .tip kbd {
   font-size: 15px;
   font-weight: 600;
 }
+.inherited {
+  gap: 12px;
+}
+.toolbar:has(+ .inherited) {
+  order: 1;
+}
+.empty b {
+  color: var(--text);
+  font-weight: 500;
+}
 .empty.failure {
   max-width: 560px;
 }
@@ -35,10 +45,6 @@ main .tip kbd {
   border-radius: 5px;
   color: color-mix(in srgb, var(--error) 85%, var(--text));
   font-weight: 400;
-}
-.failure b {
-  color: var(--text);
-  font-weight: 500;
 }
 .failure .btn {
   gap: 8px;

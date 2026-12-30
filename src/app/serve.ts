@@ -118,6 +118,7 @@ import {
 import type {
   Collection,
   CollectionItem,
+  Auth,
   ClientCertificateProfile,
   CollectionSettings,
   CollectionTlsSettings,
@@ -407,6 +408,23 @@ const secretNames = ({ secretVars = {} }: Environment) =>
   Object.keys(secretVars).filter((name) => secretVars[name] !== "disabled")
 
 /** Names only; undefined for a file that cannot be read. */
+/** The auth of the collection as "", and of each folder that does not inherit it. Never its values. */
+function authsOf({ auth, items }: Collection) {
+  const auths: Record<string, { type: Auth["type"]; name: string }> = {}
+  if (auth) auths[""] = { type: auth.type, name: "" }
+  const add = (items: CollectionItem[]) => {
+    for (const item of items) {
+      if (item.type !== "folder") continue
+      const { path, name, overrides, children } = item.data
+      if (overrides?.auth && overrides.auth.type !== "inherit")
+        auths[path] = { type: overrides.auth.type, name }
+      add(children)
+    }
+  }
+  add(items)
+  return auths
+}
+
 async function variableNames(root: string, name: string) {
   const loaded = await loadWithoutVault(root, name).catch(() => undefined)
   return loaded && [...Object.keys(loaded.vars), ...secretNames(loaded)]
@@ -1620,6 +1638,7 @@ export function createServer(
             .filter(([, tags]) => tags.size)
             .map(([id, tags]) => [id, [...tags]]),
         ) as Record<string, string[]>,
+        auths: authsOf(collection),
         hooks: (settings.hooks ?? {}) as CollectionHooks,
         tlsVerify: settings.tls?.verify ?? true,
         lastRequest: await loadLastRequest(root),
