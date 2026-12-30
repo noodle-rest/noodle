@@ -5,4 +5,5 @@
 unset $(git rev-parse --local-env-vars)
 
 bun run typecheck
-bun run test
+# CI runs the tests.
+# bun run test
