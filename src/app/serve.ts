@@ -993,6 +993,7 @@ export function createServer(
 ) {
   const systemProxy = takeSystemProxyFromEnv()
   const sends = new Map<number, AbortController>()
+  let installing: ReturnType<typeof installNoodleSkill> | undefined
   /** That of the app: an import never uses the proxy of the open collection. */
   const appProxyPolicy = async () => {
     const { proxy } = loadConfig(configDir)
@@ -3022,7 +3023,11 @@ export function createServer(
     },
 
     /** The skill for agents, as `noodle agent install` installs it. */
-    installSkill: () => installNoodleSkill(),
+    installSkill: () =>
+      // Two at once would move each other's files away.
+      (installing ??= installNoodleSkill().finally(
+        () => (installing = undefined),
+      )),
 
     /** Takes only a name, so that nothing in the window can open another address. */
     async openLink({ name }: { name: LinkName }) {

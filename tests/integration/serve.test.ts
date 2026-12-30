@@ -1303,7 +1303,12 @@ describe("noodle serve", () => {
     expect(await call("installSkill")).toMatchObject({ action: "installed" })
     const skill = join(home, ".agents/skills/noodle-use/SKILL.md")
     expect(existsSync(skill)).toBe(true)
-    expect(await call("installSkill")).toMatchObject({ action: "updated" })
+    // Two at once share one installation.
+    const both = [call("installSkill"), call("installSkill")]
+    expect(await Promise.all(both)).toMatchObject([
+      { action: "updated" },
+      { action: "updated" },
+    ])
     await rm(join(home, ".agents"), { recursive: true })
     await mkdir(join(home, ".agents/skills/noodle-use"), { recursive: true })
     await writeFile(skill, "mine")

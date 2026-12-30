@@ -52,6 +52,8 @@ All notable changes to Noodle are documented in this file.
 - Say when a request's history cannot be read or is turned off, instead of "No timeline entries yet".
 - Switch response tabs with the arrow keys before the first send.
 - Read every theme on each of its surfaces, and tell its colors apart. Muted text was too faint in many themes, and some used one color for two meanings, such as `POST` and `DELETE`.
+- Keep the `noodle-use` skill readable when the skills folder of an agent, such as `~/.claude/skills`, is a link to `~/.agents/skills`. The installation reported success but left a link to itself; install the skill again to repair it.
+- Ask for `noodle agent install --force` before replacing your own link named `noodle-use` that leads to another folder, as for files and folders.
 
 ### 📚 Documentation
 

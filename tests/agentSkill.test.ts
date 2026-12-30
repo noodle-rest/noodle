@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { dirname, isAbsolute, join, relative, sep } from "node:path"
 import {
   getNoodleSkillPaths,
   installNoodleSkill,
@@ -138,25 +138,66 @@ describe("Noodle agent skill installer", () => {
     }
   })
 
-  it("detects and safely replaces a legacy tool-specific symlink", async () => {
-    const outside = join(home, "outside")
+  const link = async (to: string, path: string) => {
+    await mkdir(dirname(path), { recursive: true })
+    await symlink(to, path, process.platform === "win32" ? "junction" : "dir")
+  }
+
+  it("renews a link to its own copy, also when that is gone", async () => {
+    const { canonical } = getNoodleSkillPaths(home)
     const target = join(home, ".claude", "skills", "noodle-use")
-    await mkdir(outside, { recursive: true })
-    await mkdir(dirname(target), { recursive: true })
-    await writeFile(join(outside, "keep.md"), "keep")
-    await symlink(
-      resolve(outside),
-      target,
-      process.platform === "win32" ? "junction" : "dir",
-    )
+    await link(canonical, target)
 
     expect(await isNoodleSkillInstalled(home)).toBe(true)
     const result = await installNoodleSkill(home)
 
-    expect(result.action).toBe("updated")
-    expect(isAbsolute(await readlink(target))).toBe(true)
+    expect(result).toMatchObject({ action: "updated", linked: [target] })
+    expect(await realpath(target)).toBe(await realpath(canonical))
+  })
+
+  it("renews a link to its copy in a home folder that is gone", async () => {
+    const target = join(home, ".claude", "skills", "noodle-use")
+    await link(getNoodleSkillPaths(join(home, "old")).canonical, target)
+    const result = await installNoodleSkill(home)
+    expect(await realpath(target)).toBe(await realpath(result.path))
+
+    // Any other link to nothing may lead to a drive that is not there now.
+    await rm(target)
+    await link(join(home, "drive", "noodle-use"), target)
+    await expect(installNoodleSkill(home)).rejects.toThrow("--force")
+  })
+
+  it("replaces a link to another folder only with force", async () => {
+    const outside = join(home, "outside")
+    const target = join(home, ".claude", "skills", "noodle-use")
+    await mkdir(outside, { recursive: true })
+    await writeFile(join(outside, "keep.md"), "keep")
+    await link(outside, target)
+
+    await expect(installNoodleSkill(home)).rejects.toThrow(
+      `Refusing to replace unmanaged skill paths:\n- ${target}\n`,
+    )
+    expect(await realpath(target)).toBe(await realpath(outside))
+
+    const result = await installNoodleSkill(home, true)
     expect(await realpath(target)).toBe(await realpath(result.path))
     expect(await readFile(join(outside, "keep.md"), "utf8")).toBe("keep")
+  })
+
+  it("keeps the skill when a tool shares its skills folder", async () => {
+    const { canonical } = getNoodleSkillPaths(home)
+    await mkdir(dirname(canonical), { recursive: true })
+    await link(dirname(canonical), join(home, ".claude", "skills"))
+    const shared = join(home, ".claude", "skills", "noodle-use", "SKILL.md")
+
+    expect((await installNoodleSkill(home)).linked).toEqual([])
+    expect(await readFile(shared, "utf8")).toBe(NOODLE_SKILL_FILES["SKILL.md"])
+
+    // Repairs what earlier versions left there: a link to itself.
+    await rm(canonical, { recursive: true })
+    await link(canonical, canonical)
+    await installNoodleSkill(home)
+    expect(await readFile(shared, "utf8")).toBe(NOODLE_SKILL_FILES["SKILL.md"])
   })
 
   it("does not create tool links when no tool installation is present", async () => {
