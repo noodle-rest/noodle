@@ -198,8 +198,18 @@ describe("noodle serve", () => {
       join(dir, "team/open/folder.yml"),
       "meta:\n  name: Open\nauth:\n  type: none\n",
     )
-    const before = await call("open", { dir })
-    expect(before.auths).toEqual({
+    await mkdir(join(dir, "__proto__"))
+    await writeFile(
+      join(dir, "__proto__/folder.yml"),
+      "meta:\n  name: Odd\nauth:\n  type: none\n",
+    )
+    const before = JSON.parse(JSON.stringify(await call("open", { dir })))
+    expect(Object.keys(before.auths).sort()).toEqual([
+      "__proto__",
+      "team",
+      "team/open",
+    ])
+    expect(before.auths).toMatchObject({
       team: { type: "bearer", name: "Team" },
       "team/open": { type: "none", name: "Open" },
     })

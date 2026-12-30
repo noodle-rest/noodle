@@ -384,6 +384,7 @@ test("shows where an inherited auth comes from and opens it", async ({
   const collection = page.getByRole("region", { name: "Collection" })
   await collection.getByRole("button", { name: /^Auth/ }).click()
   await app.choose("Auth type", "Bearer Token", collection)
+  await collection.getByRole("button", { name: "General" }).click()
   await app.open("List users")
   await request.getByRole("button", { name: "Open collection auth" }).click()
   await expect(
