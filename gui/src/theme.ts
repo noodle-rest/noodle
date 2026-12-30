@@ -8,12 +8,25 @@ export const systemLight = () => matchMedia("(prefers-color-scheme: light)")
 const isLight = (mode: ThemeMode) =>
   mode === "light" || (mode === "system" && systemLight().matches)
 
+/** What an environment can also have as its color. The dark themes have their own. */
+const LIGHT_TINTS = {
+  backgroundPanel: "var(--background)",
+  backgroundElement: "color-mix(in srgb, var(--text) 8%, var(--background))",
+  border: "color-mix(in srgb, var(--text) 16%, var(--background))",
+  borderSubtle: "color-mix(in srgb, var(--text) 26%, var(--background))",
+  borderActive: "var(--primary)",
+}
+
 // shortcut: "system" uses the Noodle colors; follow the OS appearance when themes
 // are shared live.
-function colorsOf(name: string | null, light: boolean) {
+export function colorsOf(name: string | null, light: boolean) {
   const theme =
     THEMES.find((candidate) => candidate.name === name) ?? noodleTheme
-  return light ? (LIGHT_THEMES[theme.name] ?? LIGHT_THEMES.noodle!) : theme
+  if (!light) return theme
+  return {
+    ...LIGHT_TINTS,
+    ...(LIGHT_THEMES[theme.name] ?? LIGHT_THEMES.noodle!),
+  }
 }
 
 export function applyTheme(name: string | null, mode: ThemeMode = "dark") {
