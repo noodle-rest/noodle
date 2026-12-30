@@ -4,7 +4,7 @@ import { applyTheme, themeChoices } from "../theme"
 import { SWITCH_LABELS } from "../response/bodyView"
 import { ACTIONS } from "../keyboard/keys"
 import { rowBehind } from "../keyboard/navigation"
-import { appActions, openActions } from "./actions"
+import { appActions, openActions, treeActions } from "./actions"
 import { formatMarkdown, searchEditor } from "../editor/CodeEditor"
 import { FORMAT_BUTTONS } from "../requests/DocumentationTab"
 import type { AppState, Picker } from "./useAppState"
@@ -40,6 +40,7 @@ export function appPickers(app: AppState) {
     preferences,
     openCollection,
     openJar,
+    openInEditor,
     openEditor,
     closeEditor,
     leave,
@@ -336,6 +337,10 @@ export function appPickers(app: AppState) {
                 shortcut: keyFor("cookie_jar_open"),
                 run: openJar,
               },
+              {
+                label: "Open collection in editor",
+                run: () => openInEditor({ dir }),
+              },
             ]
           : []),
         {
@@ -348,6 +353,10 @@ export function appPickers(app: AppState) {
           label: "Settings",
           shortcut: keyFor("settings_open"),
           run: () => preferences.open(),
+        },
+        {
+          label: "Open settings in editor",
+          run: () => openInEditor({}),
         },
         {
           label: "Change theme",
@@ -364,6 +373,9 @@ export function appPickers(app: AppState) {
           shortcut: keyFor("sidebar_toggle"),
           run: toggleSidebar,
         },
+        ...(inEditor ? [] : treeActions(app))
+          .filter(({ off }) => !off)
+          .map(({ label, run }) => ({ label, run: run! })),
         ...(full || canExpand
           ? [
               {

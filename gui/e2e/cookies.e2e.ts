@@ -196,6 +196,7 @@ test("shows the cookies of a response, and what is wrong with the jar", async ({
   await page.reload()
   await app.open("Down")
   await app.button("Send").click()
+  await expect(app.response().locator(".tabs small")).toHaveText(["1", "!"])
   await app
     .response()
     .getByRole("button", { name: /^Cookies/ })
@@ -235,6 +236,8 @@ test("opens a cookie of a response", async ({ app, page }) => {
   await expect(form).toBeHidden()
   await app.open("Ping")
   await app.button("Send").click()
+  // The numbers of the tabs move them, and so a click that comes too early.
+  await expect(app.response().locator(".tabs small")).toHaveCount(3)
   await app
     .response()
     .getByRole("button", { name: /^Cookies/ })

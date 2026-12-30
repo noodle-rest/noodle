@@ -21,7 +21,11 @@ import {
   allRequests,
   ancestors,
   folderPaths,
+  movedPlace,
+  placeIn,
   parentPath,
+  pickKeys,
+  type Target,
 } from "../requests/tree"
 import { urlPatch } from "../requests/UrlField"
 import { receive, type Sending } from "../response/sending"
@@ -43,7 +47,7 @@ const DEFAULT_TABS: TabPrefs = { requestTab: "headers", responseTab: "body" }
 export const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error)
 
-export const requestYaml = yamlDraft<Request, Open>({
+export const requestYaml = yamlDraft<Request, OpenRequest, Open>({
   kind: "request",
   saved: ({ request }) => request,
   parse: (text, { id }) => lang.parseRequest(id, text),
@@ -147,7 +151,15 @@ export function useWorkspace(
   }
 
   // Without a key while something covers the request.
-  const now = { dir, selectedId, opened, key: current && key }
+  const now = {
+    dir,
+    selectedId,
+    opened,
+    expanded,
+    tabs,
+    folders,
+    key: current && key,
+  }
   const latest = useRef(now)
   latest.current = now
 
@@ -379,8 +391,10 @@ export function useWorkspace(
   }
 
   const waitForRun = "Wait until the run ends, or stop it"
+  const moving = useRef(false)
   async function send() {
-    if (!current || current.sending) return
+    // Until then, it still has its old ID, and so the auth of its old folder.
+    if (!current || current.sending || moving.current) return
     if (runner.running) return setNotice({ text: waitForRun })
     if (current.yaml?.problem)
       return setNotice({
@@ -477,6 +491,10 @@ export function useWorkspace(
               ...draft,
               id,
               name: file.request.name,
+              // In another folder, its old place means nothing.
+              ...(parentPath(id) !== parentPath(request.id) && {
+                seq: file.request.seq,
+              }),
               method,
               ...urlPatch(draft, url),
             }
@@ -496,6 +514,140 @@ export function useWorkspace(
     const { path } = await call("createFolder", { dir, parent, name })
     await reload()
     setExpanded((all) => new Set([...all, ...ancestors(path), path]))
+  }
+
+  /**
+   * Moves a request, or a folder with a "/" at the end of its path. Returns how
+   * to find its new place, and that of what is inside.
+   */
+  async function move(from: string, target: Target) {
+    // A held key repeats, and the tree is still the old one.
+    if (moving.current) return
+    const isMoved = (place: string) => movedPlace(place, from, "") !== place
+    const goal = placeIn(target.parent, from)
+    /** Only what is open can be there: noodle refuses to replace a file. */
+    const isTaken = (place: string) =>
+      goal !== from && !isMoved(place) && movedPlace(place, goal, "") !== place
+    const inDir = keyOf("")
+    const isSending = Object.entries(opened).some(
+      ([target, { sending }]) =>
+        sending &&
+        target.startsWith(inDir) &&
+        [isMoved, isTaken].some((is) => is(target.slice(inDir.length))),
+    )
+    if (isSending)
+      return setNotice({
+        text: "Wait until the response is here, or cancel it",
+      })
+    const taken = [
+      ...Object.keys(opened).filter((target) => isDirty(opened[target]!)),
+      ...folders.unsaved.map(({ key }) => `${key}/`),
+    ].find(
+      (target) =>
+        target.startsWith(inDir) && isTaken(target.slice(inDir.length)),
+    )
+    if (taken)
+      return setNotice({
+        text: `"${taken.slice(inDir.length)}" still has unsaved changes there`,
+        error: true,
+      })
+    /** Changes there would be lost when the moved one takes its place. Returns how to undo it. */
+    const dropTaken = () => {
+      const isDropped = (target: string) =>
+        target.startsWith(inDir) && isTaken(target.slice(inDir.length))
+      setOpened((all) => pickKeys(all, (target) => !isDropped(target)))
+      const restoreFolders = folders.drop((path) => isTaken(`${path}/`))
+      return () => {
+        setOpened((all) => ({ ...pickKeys(opened, isDropped), ...all }))
+        restoreFolders()
+      }
+    }
+    moving.current = true
+    const restore = dropTaken()
+    const lastBefore = lastOpen.current
+    try {
+      const {
+        to,
+        warning,
+        requests,
+        folders: changed,
+      } = await call("move", {
+        dir,
+        from,
+        ...target,
+      })
+      saves.current++
+      // Also after a failure, what is open needs its new place.
+      const problem = await reload().then(() => warning, message)
+      const isOpen = latest.current.dir === dir
+      const follow = (place: string) => movedPlace(place, from, to)
+      const followPath = (path: string) => follow(`${path}/`).slice(0, -1)
+      // It can be read again since.
+      dropTaken()
+      setOpened((all) =>
+        Object.fromEntries(
+          Object.entries(all).map(([target, open]) => {
+            if (!target.startsWith(inDir)) return [target, open]
+            const id = follow(target.slice(inDir.length))
+            const change = requests.find(({ file }) => file.request.id === id)
+            const next = {
+              ...open,
+              request: { ...open.request, id },
+              draft: { ...open.draft, id },
+            }
+            return [
+              keyOf(id),
+              change ? requestYaml.placed(next, change.was, change.file) : next,
+            ]
+          }),
+        ),
+      )
+      folders.moved(followPath, changed, isOpen, (path) => isTaken(`${path}/`))
+      runner.moved(follow)
+      if (problem) setNotice({ text: problem, error: true })
+      // What changed while it moved, unless another collection is open by now.
+      const { expanded, tabs, folders: before } = isOpen ? latest.current : now
+      const open = new Set([
+        ...[...expanded].map(followPath),
+        ...ancestors(to.replace(/\/$/, "")),
+      ])
+      const movedTabs = Object.entries(tabs).filter(([id]) => isMoved(id))
+      const last = isOpen ? lastOpen.current : lastBefore
+      const change = {
+        expandedFolders: [...open],
+        ...(last && { lastRequest: follow(last) }),
+        // New ones with the old names start on the first tabs.
+        ...(from !== to && {
+          tabs: Object.fromEntries([
+            ...movedTabs.map(([id]) => [id, DEFAULT_TABS]),
+            ...movedTabs.map(([id, tabs]) => [follow(id), tabs]),
+          ]),
+          folderTabs: before.tabsAfter(followPath),
+        }),
+      }
+      // Another collection is open by now, but this one reopens there too.
+      if (!isOpen)
+        return void call("remember", { dir, ...change }).catch(() => {})
+      setSelectedId((id) => id && follow(id))
+      setExpanded(open)
+      setTabs((all) =>
+        Object.fromEntries(
+          Object.entries(all).map(([id, tabs]) => [follow(id), tabs]),
+        ),
+      )
+      remember(change)
+      // What was open there is gone, and a read of the old place finds nothing.
+      const { selectedId: shown } = latest.current
+      if (shown && (isTaken(shown) || isMoved(shown)))
+        read(follow(shown)).catch(() => {})
+      return follow
+    } catch (error) {
+      setNotice({ text: message(error), error: true })
+      // What was dropped is still there, with its response.
+      restore()
+    } finally {
+      moving.current = false
+    }
   }
 
   /** The open request goes back to its file. */
@@ -555,6 +707,13 @@ export function useWorkspace(
     remember({ expandedFolders: [...next] })
   }
 
+  /** Expands every folder, or collapses them all. */
+  const expandAll = (open: boolean) => {
+    const next = open ? folderPaths(collection?.tree ?? []) : []
+    setExpanded(new Set(next))
+    remember({ expandedFolders: next })
+  }
+
   // ── Unsaved changes ─────────────────────────────────────────────────
   const unsavedRequests = Object.entries(opened).filter(([, open]) =>
     isDirty(open),
@@ -610,6 +769,7 @@ export function useWorkspace(
     waitForRun,
     expanded,
     toggleFolder,
+    expandAll,
     createFolder,
     folders,
     folder,
@@ -638,6 +798,9 @@ export function useWorkspace(
     create,
     writeImport,
     editRequest,
+    move,
+    /** A save now would look for the old file. */
+    isMoving: () => moving.current,
     discard,
     remove,
     unsaved,

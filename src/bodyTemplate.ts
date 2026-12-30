@@ -1,4 +1,4 @@
-import type { JsonValue } from "./schema"
+import type { JsonValue, Request } from "./schema"
 import { scanVariableReferences, type VariableToken } from "./variableReference"
 import { JSON_VALUE_LIMITS, validateJsonValue } from "./scriptJson"
 import {
@@ -129,6 +129,27 @@ export function scanBodyTemplate(
   return tokens
 }
 
+/** Whether sending the request generates values, for which it needs no environment. */
+export function hasBodyTemplate({
+  body = "",
+  bodyType,
+  formData = [],
+}: Request): boolean {
+  const texts =
+    bodyType === "multipart" || bodyType === "urlencoded"
+      ? formData
+          .filter((entry) => entry.enabled && entry.type === "text")
+          .map((entry) => entry.value)
+      : bodyType === "none" || bodyType === "binary"
+        ? []
+        : [body]
+  return texts.some((text) =>
+    scanBodyTemplate(text).some(
+      ({ kind }) => kind === "random" || kind === "time",
+    ),
+  )
+}
+
 export function bodyTemplateError(
   source: string,
   token: BodyCallToken,
@@ -252,6 +273,8 @@ export function substituteBodyTemplate(
   json: boolean,
   resolveVariable: (name: string) => string,
   resolveValue?: BodyValueResolver,
+  /** Not when a variable can stay without its value. */
+  checkJson = true,
 ): string {
   let result = ""
   let cursor = 0
@@ -271,7 +294,7 @@ export function substituteBodyTemplate(
     cursor = token.end
   }
   result += source.slice(cursor)
-  if (generated && json) {
+  if (generated && json && checkJson) {
     try {
       JSON.parse(result)
     } catch {

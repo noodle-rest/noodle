@@ -111,8 +111,12 @@ export function StreamList({
     if (follows) setSeen(messages.length)
     setFollows(false)
   }
+  /** Where the list went by itself to show an open message, which can be its end. */
+  const revealed = useRef<number>(undefined)
   const onScroll = () => {
     const { scrollTop, scrollHeight, clientHeight } = list.current!
+    if (scrollTop === revealed.current) return measure()
+    revealed.current = undefined
     if (scrollTop + clientHeight > scrollHeight - ROW / 2) setFollows(true)
     // New rows also move the end away, but not the view.
     else if (scrollTop < view.top) stay()
@@ -129,6 +133,7 @@ export function StreamList({
     if (unread.current !== message || !height) return
     unread.current = undefined
     reveal(row, height)
+    revealed.current = list.current!.scrollTop
   }
   const toggle = (message: number) => {
     setSelected(message)

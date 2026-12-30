@@ -86,12 +86,25 @@ export function NumberField({
   )
 }
 
+/** Some colors of a theme. */
+export function Swatches({ colors }: { colors: string[] }) {
+  return (
+    <span className="swatches" aria-hidden>
+      {colors.map((color, index) => (
+        <i key={index} style={{ background: color }} />
+      ))}
+    </span>
+  )
+}
+
 export interface Option<T extends string> {
   id: T
   label: string
   className?: string
   /** A color shown before the label. */
   dot?: string
+  /** After the label. */
+  badge?: ReactNode
 }
 
 export const optionsOf = <T extends string>(labels: Record<T, string>) =>
@@ -105,6 +118,7 @@ export function Select<T extends string>({
   defaultValue = options[0]!.id,
   name,
   onChange,
+  onPreview,
   up,
   ...props
 }: {
@@ -125,6 +139,8 @@ export function Select<T extends string>({
   defaultValue?: T
   name?: string
   onChange?: (value: T) => void
+  /** The option that the mouse or a key is on, and none when the list closes. */
+  onPreview?: (value?: T) => void
   /** The list opens above, where there is space. */
   up?: boolean
 }) {
@@ -162,6 +178,7 @@ export function Select<T extends string>({
         <span className={`name ${option?.className ?? ""}`}>
           {option?.label ?? chosen}
         </span>
+        {option?.badge}
         <ChevronDown size={14} />
       </button>
       {name && <input type="hidden" name={name} value={chosen} />}
@@ -176,17 +193,22 @@ export function Select<T extends string>({
             above={at.top - 4}
             up={up}
             minWidth={at.width}
-            items={options.map(({ id, label, className, dot }) => ({
+            items={options.map(({ id, label, className, dot, badge }) => ({
               label,
               className,
               dot,
+              badge,
+              onFocus: () => onPreview?.(id),
               chosen: id === chosen,
               run: () => {
                 setOwn(id)
                 onChange?.(id)
               },
             }))}
-            onClose={() => setAt(undefined)}
+            onClose={() => {
+              setAt(undefined)
+              onPreview?.()
+            }}
           />,
           document.body,
         )}

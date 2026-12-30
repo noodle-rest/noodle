@@ -19,6 +19,8 @@ export interface MenuItem {
   line?: boolean
   /** Set on every item of a list to choose from. */
   chosen?: boolean
+  /** The mouse or a key is on it. */
+  onFocus?: () => void
   run: () => void
 }
 
@@ -136,14 +138,20 @@ export function Menu({
             className={item.line ? "line" : undefined}
             aria-selected={item.chosen}
             disabled={item.off}
-            onPointerMove={(event) =>
-              event.currentTarget.focus({ preventScroll: true })
-            }
+            onFocus={item.onFocus}
+            onPointerMove={(event) => {
+              // A key can scroll a row under a pointer that did not move.
+              if (event.movementX || event.movementY)
+                event.currentTarget.focus({ preventScroll: true })
+            }}
             onClick={() => {
               onClose()
               item.run()
             }}
           >
+            {isList && (
+              <span className="mark">{item.chosen && <Check size={14} />}</span>
+            )}
             {item.dot && (
               <span className="dot" style={{ background: item.dot }} />
             )}
@@ -155,7 +163,6 @@ export function Menu({
             </span>
             {item.badge}
             {item.shortcut && <kbd>{item.shortcut}</kbd>}
-            {item.chosen && <Check size={14} />}
           </button>
         ))}
       </div>

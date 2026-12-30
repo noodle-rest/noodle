@@ -64,6 +64,29 @@ export interface FolderRowCount {
 // Request Settings rows before the tags, which are shown first.
 export const SETTINGS_FIXED_ROW_COUNT = 5
 
+// Rows of the General tab of a folder before the tags, which are shown
+// between them, so that a change of the tags moves no other row.
+export const FOLDER_LOCATION_ROW = 1
+export const FOLDER_FIXED_ROW_COUNT = 2
+
+/** What a row of the General tab is; the tag after the last one adds a tag. */
+export function folderMetaRow(
+  row: number,
+  tags: string[] = [],
+): "name" | "location" | { tag: number } {
+  if (row <= 0) return "name"
+  if (row === FOLDER_LOCATION_ROW) return "location"
+  return { tag: Math.min(row - FOLDER_FIXED_ROW_COUNT, tags.length) }
+}
+
+function moveFolderMetaRow(row: number, delta: 1 | -1, count: number): number {
+  const last = count - 1
+  const position =
+    row === 0 ? 0 : row === FOLDER_LOCATION_ROW ? last : Math.min(row, last) - 1
+  const next = Math.max(0, Math.min(position + delta, last))
+  return next === 0 ? 0 : next === last ? FOLDER_LOCATION_ROW : next + 1
+}
+
 export function isEditingDocumentation({ mode, cursor }: EditState): boolean {
   return mode === "editing" && cursor.field === "documentation"
 }
@@ -589,6 +612,16 @@ export function moveFolderRowCursor(
 
   const row = prev.cursor.row
   const next = row + delta
+
+  if (field === "meta" && count > FOLDER_FIXED_ROW_COUNT)
+    return {
+      ...prev,
+      cursor: {
+        field,
+        row: moveFolderMetaRow(row, delta, count),
+        addingRow: false,
+      },
+    }
 
   if (field === "meta" || field === "auth") {
     if (next < 0)

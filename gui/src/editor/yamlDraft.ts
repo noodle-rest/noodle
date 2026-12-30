@@ -1,3 +1,4 @@
+import { withSeq } from "../../../src/collectionOrder"
 import {
   formatYamlValidationNotice,
   type YamlFileKind,
@@ -17,14 +18,18 @@ export interface WithYaml {
 }
 
 /** How the YAML of requests, or of folders, belongs to their drafts. */
-export function yamlDraft<Draft, Open extends WithYaml & { draft: Draft }>({
+export function yamlDraft<
+  Draft extends { seq?: number },
+  File extends { text: string; version: string },
+  Open extends File & WithYaml & { draft: Draft },
+>({
   kind,
   saved,
   parse,
   serialize,
 }: {
   kind: YamlFileKind
-  saved: (open: Open) => Draft
+  saved: (file: File) => Draft
   /** The draft gives what is not in the text, such as the ID. */
   parse: (text: string, draft: Draft) => Draft
   serialize: (draft: Draft) => string
@@ -55,6 +60,27 @@ export function yamlDraft<Draft, Open extends WithYaml & { draft: Draft }>({
     text,
     /** What changes with the typed text. */
     type,
+    /**
+     * What changes when noodle gave the file another `seq`, which leaves the
+     * other changes unsaved. `was` is the version that noodle changed.
+     */
+    placed: (open: Open, was: string, file: File): Open => {
+      // Another app changed it before, which its next save has to find.
+      if (open.version !== was) return open
+      const draft = saved(file)
+      if (!isDirty(open)) return { ...open, ...file, draft, yaml: undefined }
+      const { seq } = draft
+      const next = { ...open, ...file, draft: { ...open.draft, seq } }
+      if (!open.yaml) return next
+      const typed = type(next, withSeq(kind, open.yaml.text, seq))
+      // With an unusual layout it can come back wrong. Then what was typed stays,
+      // and saving it gives up the new place, which is easier to get back.
+      const isWrong =
+        !open.yaml.problem &&
+        (!!typed.yaml.problem ||
+          JSON.stringify(typed.draft) !== JSON.stringify(next.draft))
+      return isWrong ? { ...open, ...file } : { ...next, ...typed }
+    },
     /** What changes when the editor opens or closes. Fails for a draft that has no YAML. */
     show: (open: Open, inYaml: boolean): Pick<WithYaml, "inYaml" | "yaml"> => {
       // The form can have what the file cannot, such as an unfinished check.

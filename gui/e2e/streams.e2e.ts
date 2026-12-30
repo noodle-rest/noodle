@@ -176,6 +176,36 @@ test("follows the events until the user goes up, and counts the new ones", async
   await expect(row(5159)).toBeInViewport()
 })
 
+test("keeps the last event in view when its scroll is seen at once", async ({
+  app,
+  page,
+}) => {
+  // On a slow computer, this comes before the list is drawn again.
+  await page.addInitScript(() => {
+    const { scrollTo } = Element.prototype
+    Element.prototype.scrollTo = function (...args: unknown[]) {
+      scrollTo.apply(this, args as [number, number])
+      queueMicrotask(() => this.dispatchEvent(new Event("scroll")))
+    }
+  })
+  await page.reload()
+  await start(app, "events")
+  const row = (n: number) =>
+    app.response().getByText(`{"n":${n}}`, { exact: true })
+  app.push(events(1, 100))
+  await row(100).click()
+  await expect(app.response().getByLabel("Message")).toBeInViewport({
+    ratio: 1,
+  })
+  app.push(events(101, 50))
+  await expect(
+    app.response().getByRole("button", { name: /new events/ }),
+  ).toBeVisible()
+  await expect(row(100)).toBeInViewport()
+  await page.keyboard.press("End")
+  await expect(row(150)).toBeInViewport()
+})
+
 test("filters the events of a stream", async ({ app, page }) => {
   await start(app, "events")
   app.push(event(1) + event(2, "status") + event(3))

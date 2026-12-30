@@ -1,6 +1,7 @@
 import { MouseButton, TextAttributes } from "@opentui/core"
-import { useState } from "react"
+import { Fragment, useState } from "react"
 import pkg from "../../../package.json" with { type: "json" }
+import { LINKS } from "../../links"
 import { openSystemBrowser } from "../../requests/oauth2Browser"
 import { showToast } from "../Toast"
 import { useTheme } from "../theme"
@@ -111,29 +112,12 @@ export function AboutOverlay({
           Free, open-source REST client that runs entirely in your terminal.
         </text>
         <box style={{ flexDirection: "row", alignItems: "center" }}>
-          <AboutLink
-            label="GitHub"
-            href="https://github.com/noodle-rest/noodle"
-            onOpen={openLink}
-          />
-          <text fg={theme.textMuted}> · </text>
-          <AboutLink
-            label="Releases"
-            href="https://github.com/noodle-rest/noodle/releases"
-            onOpen={openLink}
-          />
-          <text fg={theme.textMuted}> · </text>
-          <AboutLink
-            label="Website"
-            href="https://noodlerest.dev/"
-            onOpen={openLink}
-          />
-          <text fg={theme.textMuted}> · </text>
-          <AboutLink
-            label="Docs"
-            href="https://noodlerest.dev/docs/"
-            onOpen={openLink}
-          />
+          {Object.entries(LINKS).map(([label, href], index) => (
+            <Fragment key={label}>
+              {index > 0 && <text fg={theme.textMuted}> · </text>}
+              <AboutLink label={label} href={href} onOpen={openLink} />
+            </Fragment>
+          ))}
         </box>
       </box>
     </Overlay>

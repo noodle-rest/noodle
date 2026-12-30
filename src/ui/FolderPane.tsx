@@ -6,7 +6,11 @@ import { useKeymap } from "@opentui/keymap/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { DEFAULT_TIMELINE_MAX_ENTRIES } from "../filestore"
 import type { Folder, Environment, Auth } from "../schema"
-import type { EditState, FieldKind, FolderFieldKind } from "./editMode"
+import {
+  type EditState,
+  type FieldKind,
+  type FolderFieldKind,
+} from "./editMode"
 import { Tabs } from "./Tabs"
 import { FolderMetaTab } from "./FolderMetaTab"
 import {
@@ -375,6 +379,8 @@ export function FolderPane({
                 {activeTab === "meta" && (
                   <FolderMetaTab
                     name={folder.name}
+                    tags={folder.tags}
+                    path={folder.path}
                     editState={editState}
                     editValue={editValue}
                     setEditValue={setEditValue}

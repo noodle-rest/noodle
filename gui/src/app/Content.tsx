@@ -67,6 +67,7 @@ export function Content({ app }: { app: AppState }) {
         <FolderPane
           key={folder.folder.path}
           {...{ folders, dir, variables, requestIds, yaml, docs }}
+          onOpenInEditor={(path) => app.openInEditor({ dir, path })}
           activity={{
             dir,
             environment,

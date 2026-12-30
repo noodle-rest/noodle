@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useKeymap } from "@opentui/keymap/react"
 import { type ScrollBoxRenderable } from "@opentui/core"
 import type { Collection, Environment, Request } from "../../schema"
+import { hasBodyTemplate } from "../../bodyTemplate"
 import { generateCode, getCodeTarget } from "../../codegen"
 import { CODE_LANGUAGES } from "../../codegen/targets"
 import { copyToClipboard } from "../clipboard"
@@ -54,6 +55,8 @@ export function CodeGeneratorOverlay({
   const [focus, setFocus] = useState<"language" | "library">("language")
   const [interpolate, setInterpolate] = useState(false)
 
+  const canInterpolate = !!env || hasBodyTemplate(request)
+
   const clientItems = buildClientItems(languageKey)
   const hasClients = clientItems.length > 0
 
@@ -96,8 +99,8 @@ export function CodeGeneratorOverlay({
   const lineNumberWidth = String(Math.max(1, highlightedCode.length)).length
 
   const toggleInterpolate = useCallback(() => {
-    if (env) setInterpolate((prev) => !prev)
-  }, [env])
+    if (canInterpolate) setInterpolate((prev) => !prev)
+  }, [canInterpolate])
 
   const copyCode = useCallback(() => {
     if (!result.generated) return
@@ -262,8 +265,8 @@ export function CodeGeneratorOverlay({
         >
           <ActionButton
             shortcut="i"
-            label={`interpolate${!env ? " (no env)" : ""}`}
-            disabled={!env}
+            label={`interpolate${!canInterpolate ? " (no env)" : ""}`}
+            disabled={!canInterpolate}
             onAction={toggleInterpolate}
           />
           <ActionButton

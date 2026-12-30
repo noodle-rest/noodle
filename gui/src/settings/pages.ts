@@ -5,6 +5,8 @@ export const APP_PAGES = {
   proxy: "Proxy",
   collections: "Collections",
   keyboard: "Keyboard",
+  /** At the bottom, apart from the settings. */
+  about: "About",
 }
 export type AppPage = keyof typeof APP_PAGES
 

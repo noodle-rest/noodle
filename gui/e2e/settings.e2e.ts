@@ -62,15 +62,36 @@ test("opens over the request, and closes with the keyboard", async ({
   await expect(app.row("Ping")).not.toBeFocused()
 })
 
-test("keeps the window open while a list or the themes close", async ({
+test("previews themes in a list, which closes without the window", async ({
   app,
   page,
 }) => {
   await openPage(app, "Appearance")
-  await page.getByRole("button", { name: "Theme" }).click()
-  await expect(page.getByRole("dialog")).toHaveCount(2)
+  const background = () =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  const before = await background()
+  const theme = page.getByRole("combobox", { name: "Theme" })
+  const list = page.getByRole("listbox")
+  await theme.click()
+  await list.getByRole("option", { name: "dracula" }).hover()
+  await expect.poll(background).not.toBe(before)
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("dialog")).toHaveCount(1)
+  await expect(list).toHaveCount(0)
+  await expect(appWindow(app)).toBeVisible()
+  await expect.poll(background).toBe(before)
+  expect(await app.config()).not.toContain("dracula")
+
+  await expect(theme).toBeFocused()
+  await page.keyboard.press("Enter")
+  // The list scrolls under the mouse, which does not take the choice back.
+  await page.keyboard.press("End")
+  await page.keyboard.press("d")
+  await expect(list.getByRole("option", { name: "dracula" })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect.poll(app.config).toContain("theme: dracula")
+  await expect(theme).toHaveText("dracula")
+  await expect.poll(background).not.toBe(before)
+
   await page.getByText("Side by side").click()
   await expect.poll(app.config).toContain("layout: side-by-side")
   await page.getByText("Stacked").click()
@@ -507,4 +528,71 @@ test("opens the settings of the app without the folder of the collection", async
     .last()
     .click()
   await expect.poll(app.config).not.toContain(`${app.dir}"`)
+})
+
+test("shows the version and opens the links of About", async ({
+  app,
+  page,
+}) => {
+  await page.keyboard.press("F4")
+  const rows = appWindow(app).getByRole("navigation").getByRole("button")
+  const bottom = async () => {
+    const nav = (await appWindow(app).getByRole("navigation").boundingBox())!
+    const last = (await rows.last().boundingBox())!
+    return nav.y + nav.height - (last.y + last.height)
+  }
+  await expect(rows.last()).toHaveText("About")
+  expect(await bottom()).toBeLessThan(20)
+  await rows.nth(-2).click()
+  await page.keyboard.press("ArrowDown")
+  await expect(pane(app, "About")).toContainText(/Version \d+\.\d+\.\d+/)
+
+  const opened = join(process.env.NOODLE_E2E_HOME!, "opened.txt")
+  const address = () => readFile(opened, "utf8").catch(() => "")
+  const link = (name: string) =>
+    pane(app, "About").getByRole("button", { name, exact: true })
+  await link("Docs").click()
+  await expect.poll(address).toMatch(/ https:\/\/noodlerest\.dev\/docs\/$/)
+
+  await rows.last().focus()
+  await page.keyboard.press("Tab")
+  await expect(link("GitHub")).toBeFocused()
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("ArrowRight")
+  await expect(link("Website")).toBeFocused()
+  await page.keyboard.press("ArrowLeft")
+  await expect(link("Releases")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect
+    .poll(address)
+    .toMatch(/ https:\/\/github\.com\/noodle-rest\/noodle\/releases$/)
+})
+
+test("opens the folders in the chosen external editor", async ({
+  app,
+  page,
+}) => {
+  const home = process.env.NOODLE_E2E_HOME!
+  const opened = () =>
+    readFile(join(home, "opened.txt"), "utf8").catch(() => "")
+  const run = async (command: string) => {
+    await page.keyboard.press("Meta+p")
+    await page.getByRole("combobox", { name: "Search commands" }).fill(command)
+    await page.keyboard.press("Enter")
+  }
+  const choose = async (editor: string) => {
+    await openPage(app, "Behavior")
+    const list = page.getByRole("combobox", { name: "External editor" })
+    await list.click()
+    await page.getByRole("option", { name: editor }).click()
+    await expect(list).toContainText(editor)
+    await page.keyboard.press("F4")
+    await expect(appWindow(app)).toHaveCount(0)
+  }
+  await choose("Visual Studio Code")
+  await run("Open collection in editor")
+  await expect.poll(opened).toBe(`code ${app.dir}`)
+  await choose("Zed")
+  await run("Open settings in editor")
+  await expect.poll(opened).toBe(`zed ${join(home, ".config/noodle")}`)
 })

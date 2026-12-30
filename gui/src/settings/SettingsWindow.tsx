@@ -1,7 +1,7 @@
 import {
-  ChevronDown,
   Folders,
   Globe,
+  Info,
   Keyboard,
   Palette,
   SlidersHorizontal,
@@ -16,15 +16,23 @@ import {
   optionsOf,
   Select,
   Setting,
+  Swatches,
   Switch,
 } from "../components/controls"
 import { useExit } from "../components/useExit"
 import { enterPane } from "../keyboard/navigation"
+import { applyTheme, themeChoices } from "../theme"
+import { AboutPage } from "./AboutPage"
 import { CollectionsPage } from "./CollectionsPage"
 import { KeyboardPage } from "./KeyboardPage"
 import { APP_PAGES, type AppPage } from "./pages"
 import { ProxyPage } from "./ProxyPage"
 
+const THEMES = themeChoices.map(({ name, swatches }) => ({
+  id: name,
+  label: name,
+  badge: <Swatches colors={swatches} />,
+}))
 const LAYOUTS = optionsOf({
   stacked: "Stacked",
   "side-by-side": "Side by side",
@@ -35,6 +43,7 @@ const ICONS = {
   proxy: Globe,
   collections: Folders,
   keyboard: Keyboard,
+  about: Info,
 }
 
 /** The settings of the app, over whatever is open. Its panes have the keys of those of the app. */
@@ -144,24 +153,24 @@ function Page({ app }: { app: AppState }) {
           changed={settings.keybinds}
         />
       )
+    case "about":
+      return <AboutPage version={settings.version} fail={preferences.fail} />
   }
 }
 
 function Appearance({ app }: { app: AppState }) {
-  const { settings, configure, setPicker } = app
+  const { settings, configure } = app
   return (
     <div className="card">
       <Setting label="Theme" help="Also changes the terminal app">
         {(props) => (
-          <button
+          <Select
             {...props}
-            className="field pick"
-            aria-haspopup="dialog"
-            onClick={() => setPicker("themes")}
-          >
-            <span className="name">{settings.theme}</span>
-            <ChevronDown size={14} />
-          </button>
+            options={THEMES}
+            value={settings.theme}
+            onChange={(theme) => configure({ theme })}
+            onPreview={(theme) => applyTheme(theme ?? settings.theme)}
+          />
         )}
       </Setting>
       <Setting label="Layout" help="Where the response goes">
@@ -221,7 +230,7 @@ function Behavior({ app }: { app: AppState }) {
       </Setting>
       <Setting
         label="External editor"
-        help="Opens the folders of collections and settings from the terminal app"
+        help="Opens the folders of collections and settings from the command palette"
       >
         {(props) => (
           <Select

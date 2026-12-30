@@ -21,7 +21,7 @@ import { appKeys, keyLabel, type ActionName } from "../keyboard/keys"
 import { enterPane, type Pane } from "../keyboard/navigation"
 import { getVisibleRequestTabs } from "../../../src/ui/requestTabContent"
 import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
-import { allRequests } from "../requests/tree"
+import { allRequests, type Target } from "../requests/tree"
 import {
   REQUEST_TAB_KINDS,
   REQUEST_TABS,
@@ -116,7 +116,14 @@ export function useAppState(initial: Settings) {
       ? { text: keybindError, error: true }
       : undefined)
   const [picker, setPicker] = useState<Picker | null>(null)
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
+  /** `inRoot` is the menu of the whole list, not of what is open. */
+  const [menuAt, setMenuAt] = useState<{
+    x: number
+    y: number
+    inRoot?: boolean
+  } | null>(null)
+  /** Whether the dialog creates in the root, and not beside what is open. */
+  const [inRoot, setInRoot] = useState(false)
   const [sidebar, setSidebar] = useState(defaultSidebar)
   const [sidebarHidden, setSidebarHidden] = useState(false)
   const [pane, setPane] = useState<Pane>("sidebar")
@@ -164,6 +171,32 @@ export function useAppState(initial: Settings) {
   ) => {
     const renamed = await workspace.editRequest(...form)
     setRevealed((all) => ({ ...all, [renamed]: all[key] ?? [] }))
+  }
+  /** Moves a request or folder, whose opened tabs stay, and keeps the focus on its row. */
+  const moveItem = async (from: string, target: Target) => {
+    const follow = await workspace.move(from, target)
+    if (!follow) return
+    const inDir = `${dir}\n`
+    flushSync(() =>
+      setRevealed((all) =>
+        Object.fromEntries(
+          Object.entries(all).map(([key, tabs]) => [
+            key.startsWith(inDir)
+              ? inDir + follow(key.slice(inDir.length))
+              : key,
+            tabs,
+          ]),
+        ),
+      ),
+    )
+    const row = document.querySelector<HTMLElement>(
+      `[data-place="${CSS.escape(follow(from))}"]`,
+    )
+    row?.scrollIntoView({ block: "nearest" })
+    // Its row can be a new one, which lost the focus.
+    const focused = document.activeElement
+    if (focused === document.body || focused?.closest('[data-pane="sidebar"]'))
+      row?.focus()
   }
   const openRequestTab = (tab: RequestTab) => {
     reveal(tab)
@@ -301,6 +334,9 @@ export function useAppState(initial: Settings) {
     void action.catch((error) =>
       setNotice({ text: message(error), error: true }),
     )
+  /** The open collection, one of its folders, or the folder of the settings. */
+  const openInEditor = (folder: { dir?: string; path?: string }) =>
+    report(call("openInEditor", folder))
   const copyBody = async () => {
     if (!response) return
     // Like in the terminal app, a filtered text copies what it shows.
@@ -561,7 +597,8 @@ export function useAppState(initial: Settings) {
   const canRun = runner.isReady && !preferences.saving && !runBlockers.length
   const startOrStopRun = () => {
     if (runner.running) return runner.stop()
-    if (!canRun) return
+    // A move gives the requests other IDs.
+    if (!canRun || workspace.isMoving()) return
     flushSync(runner.start)
     setPane("request")
   }
@@ -579,15 +616,24 @@ export function useAppState(initial: Settings) {
       ? leave(() => setDialog(dialog))
       : setDialog(dialog)
   const saveOpen = () =>
-    inSettings || inCollection
-      ? preferences.commitAll()
-      : inEditor
-        ? saveOrAsk(environments, setDialog)
-        : folder
-          ? folders.save()
-          : save()
+    workspace.isMoving()
+      ? undefined
+      : inSettings || inCollection
+        ? preferences.commitAll()
+        : inEditor
+          ? saveOrAsk(environments, setDialog)
+          : folder
+            ? folders.save()
+            : save()
   /** Not another one that opened since, to quit for example. */
-  const close = () => setDialog((open) => (open === dialog ? null : open))
+  const close = () => {
+    setInRoot(false)
+    setDialog((open) => (open === dialog ? null : open))
+  }
+  const createInRoot = (dialog: "new-request" | "new-folder") => {
+    setInRoot(true)
+    setDialog(dialog)
+  }
 
   const environmentColor = (name?: string) =>
     colorOf(collection?.environments.find((item) => item.name === name)?.color)
@@ -611,6 +657,7 @@ export function useAppState(initial: Settings) {
   return {
     ...workspace,
     editRequest,
+    moveItem,
     dialog,
     setDialog,
     close,
@@ -618,6 +665,8 @@ export function useAppState(initial: Settings) {
     setPicker,
     menuAt,
     setMenuAt,
+    inRoot,
+    createInRoot,
     sidebar,
     setSidebar,
     sidebarHidden,
@@ -658,6 +707,7 @@ export function useAppState(initial: Settings) {
     closeEditor,
     openCollection,
     openJar,
+    openInEditor,
     openRunner,
     inResult,
     closeResult,

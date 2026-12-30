@@ -9,6 +9,7 @@ import {
 } from "../keyboard/keys"
 import { isTyping, jumpTo, navigate, TYPE } from "../keyboard/navigation"
 import { isMac } from "../platform"
+import { arrowTarget } from "../requests/tree"
 import type { AppActions } from "./actions"
 import type { AppState } from "./useAppState"
 
@@ -49,6 +50,8 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     goBack,
     inCollection,
     runner,
+    collection,
+    moveItem,
   } = app
   const keyDown = (event: KeyboardEvent) => {
     // AltGr types letters, such as the Polish ń, and also reports Ctrl and Alt.
@@ -56,6 +59,8 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     const target = event.target as Element
     // The settings ask for a new key.
     if (target.closest("[data-captures]")) return
+    // Escape ends the drag; its own listener gets the key.
+    if (document.querySelector("nav.dragging")) return
     const typing = isTyping(target)
     // A letter does nothing in a field that is only for reading.
     let pressed = pressedKey(
@@ -115,6 +120,8 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     )
     // A key of the selected row goes first: Ctrl+T also opens the themes.
     const name = matches.find((name) => works[name]) ?? matches[0]
+    const arrow = /^alt\+(up|down|left|right)$/.exec(pressed ?? "")?.[1]
+    const row = target.closest<HTMLElement>("[data-place]")
     if (!name) {
       if (open && !inWindow) return
       if (event.key === "Escape" && !typing && notice?.error)
@@ -139,7 +146,10 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
       else if (inRunner && !typing && !open && pressed === "ctrl+a")
         // It would select the text of the page.
         document.querySelector<HTMLElement>(".choose .all .check")?.click()
-      else if (!navigate(event, inWindow ? windowPane(target) : activePane))
+      else if (arrow && !open && !inEditor && row) {
+        const target = arrowTarget(collection!.tree, row.dataset.place!, arrow)
+        if (target) void moveItem(row.dataset.place!, target)
+      } else if (!navigate(event, inWindow ? windowPane(target) : activePane))
         return
       // Editors must not handle the key too.
       event.preventDefault()

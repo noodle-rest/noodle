@@ -42,13 +42,19 @@
   flex: 1;
   text-align: left;
 }
-.menu .name + kbd {
+.menu .name + :is(kbd, .swatches) {
   margin-left: 32px;
 }
 .menu svg {
   color: var(--muted);
 }
-.menu .name ~ svg {
+/* Every row has its place, so that the names start in one column. */
+.menu .mark {
+  display: flex;
+  width: 14px;
+  flex: none;
+}
+.menu .mark svg {
   color: var(--primary);
 }
 /* The list of completions looks like a menu. */

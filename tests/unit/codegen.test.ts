@@ -581,6 +581,59 @@ describe("generateCode", () => {
     expect(result.code).toContain("real-token")
   })
 
+  describe("with body templates", () => {
+    const env: Environment = {
+      name: "dev",
+      vars: { NAME: "Ada" },
+      secretVars: { KEY: "keychain" },
+    }
+    const post = (change: Partial<Request>, interpolate = true) =>
+      buildHar(
+        makeRequest({ method: "POST", ...change }),
+        interpolate ? env : undefined,
+        interpolate,
+      ).har.postData!
+
+    it("generates the values like a send", () => {
+      const body =
+        '{"id": $random.pick([7]), "at": "on $time.iso(0)", "name": "$NAME", "key": $KEY}'
+      expect(post({ bodyType: "json", body }).text).toBe(
+        '{"id": 7, "at": "on 1970-01-01T00:00:00.000Z", "name": "Ada", "key": $KEY}',
+      )
+      expect(post({ bodyType: "xml", body: "<a>$time.iso(0)</a>" }).text).toBe(
+        "<a>1970-01-01T00:00:00.000Z</a>",
+      )
+      expect(
+        post({
+          bodyType: "urlencoded",
+          formData: [
+            {
+              name: "id",
+              value: "$random.pick([7])",
+              enabled: true,
+              type: "text",
+            },
+          ],
+        }).params,
+      ).toEqual([{ name: "id", value: "7" }])
+    })
+
+    it("needs no environment, and keeps the templates without interpolate", () => {
+      const body = '{"id": $random.pick(["$$a"]), "name": "$NAME"}'
+      const request = makeRequest({ method: "POST", bodyType: "json", body })
+      expect(buildHar(request, undefined, true).har.postData!.text).toBe(
+        '{"id": "$$a", "name": "$NAME"}',
+      )
+      expect(post({ bodyType: "json", body }, false).text).toBe(body)
+    })
+
+    it("says what is wrong with a template", () => {
+      expect(() =>
+        post({ bodyType: "json", body: '{"id": $random.nope}' }),
+      ).toThrow("random.nope: unknown body generator at line 1, column 8")
+    })
+  })
+
   it("preserves unresolvable vars when interpolate is true", () => {
     const env: Environment = {
       name: "dev",

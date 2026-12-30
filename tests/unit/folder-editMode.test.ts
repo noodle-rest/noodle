@@ -5,6 +5,7 @@ import {
   exitEditBrowse,
   moveFolderFieldCursor,
   moveFolderRowCursor,
+  folderMetaRow,
   beginEditing,
   commitEditing,
   cancelEditing,
@@ -222,6 +223,26 @@ describe("moveFolderRowCursor", () => {
     const browsing = folderBrowsing("meta", 0)
     const step = moveFolderRowCursor(browsing, 1, counts)
     expect(step.cursor.row).toBe(0)
+  })
+
+  it("moves over the name, the tags and the location of a folder", () => {
+    // Two tags, and the one that adds a tag.
+    const counts: FolderRowCount = { meta: 5, headers: 0, auth: 0 }
+    const walk = (row: number, delta: 1 | -1) => {
+      const rows: number[] = []
+      let state = folderBrowsing("meta", row)
+      for (let step = 0; step < 5; step++) {
+        state = moveFolderRowCursor(state, delta, counts)
+        rows.push(state.cursor.row)
+      }
+      return rows
+    }
+    expect(walk(0, 1)).toEqual([2, 3, 4, 1, 1])
+    expect(walk(1, -1)).toEqual([4, 3, 2, 0, 0])
+    // A tag that is gone counts as the one that adds a tag.
+    expect(walk(9, -1)[0]).toBe(3)
+    expect(walk(9, 1)[0]).toBe(1)
+    expect(folderMetaRow(9, ["a", "b"])).toEqual({ tag: 2 })
   })
 
   it("auth rows clamp", () => {

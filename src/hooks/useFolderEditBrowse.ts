@@ -13,6 +13,8 @@ import {
   toggleSubfield,
   cycleFolderField,
   isOptionalTab,
+  folderMetaRow,
+  FOLDER_FIXED_ROW_COUNT,
   type EditState,
   type FolderRowCount,
   type FolderFieldKind,
@@ -65,13 +67,16 @@ export interface UseFolderEditBrowseOptions {
   initialTab?: FieldKind
   onTabChange?: (tab: FieldKind) => void
   optionalTabMenuEnabled?: boolean
+  onTagEdit?: (index: number, value: string) => void
+  onOpenLocation?: (path: string) => void
 }
 
 function folderRowCount(folder: Folder | null): FolderRowCount {
   if (!folder) return { meta: 1, headers: 0, auth: 1 }
   const authRows = authRowCount(folder.overrides?.auth)
   return {
-    meta: 1,
+    // One more adds a tag.
+    meta: FOLDER_FIXED_ROW_COUNT + (folder.tags?.length ?? 0) + 1,
     headers: Object.keys(folder.overrides?.headers ?? {}).length,
     auth: authRows,
     preScript: folder.scripts?.pre ? 1 : 0,
@@ -191,6 +196,22 @@ export function useFolderEditBrowse(
   const onTabChangeRef = useRef(options?.onTabChange)
   onTabChangeRef.current = options?.onTabChange
 
+  const onTagEditRef = useRef(options?.onTagEdit)
+  onTagEditRef.current = options?.onTagEdit
+  const onOpenLocationRef = useRef(options?.onOpenLocation)
+  onOpenLocationRef.current = options?.onOpenLocation
+
+  /** Opens the tag editor or the folder; only the name is typed in its row. */
+  const openMetaRow = useCallback((field: FieldKind, row: number) => {
+    const folder = draftRef.current
+    if (field !== "meta" || !folder) return false
+    const target = folderMetaRow(row, folder.tags)
+    if (target === "name") return false
+    if (target === "location") onOpenLocationRef.current?.(folder.path)
+    else onTagEditRef.current?.(target.tag, folder.tags?.[target.tag] ?? "")
+    return true
+  }, [])
+
   // Only user actions report a tab, so a folder switch cannot save one.
   const selectTab = useCallback((tab: FieldKind) => {
     setInactiveTab({ path: draftRef.current?.path, tab })
@@ -283,17 +304,17 @@ export function useFolderEditBrowse(
       const kv = folderCurrentKeyValueFor(currentFolder, field, row, addingRow)
       setEditKey(kv.key)
       setEditValue(kv.value)
+      const opened = openMetaRow(field, row)
       setEditState((prev) => {
-        const browsed =
-          prev.mode === "inactive"
+        const browsed: EditState = {
+          ...(prev.mode === "inactive"
             ? enterFolderEditBrowse(prev, folderRowCount(currentFolder), field)
-            : cancelEditing(prev)
-        const next = beginEditing({
-          ...browsed,
+            : cancelEditing(prev)),
           mode: "browsing",
           editingRow: -1,
           cursor: { field, row, addingRow },
-        })
+        }
+        const next = opened ? browsed : beginEditing(browsed)
         return subfield
           ? { ...next, cursor: { ...next.cursor, subfield } }
           : next
@@ -455,6 +476,7 @@ export function useFolderEditBrowse(
       setEditState((prev) => beginEditing(prev))
       return
     }
+    if (openMetaRow(field, row)) return
     const { addingRow } = state.cursor
     const kv = folderCurrentKeyValueFor(
       currentFolder,
@@ -529,6 +551,13 @@ export function useFolderEditBrowse(
     }
     if (field === "auth") {
       draftMutators.setAuthType("none")
+      return
+    }
+    if (field === "meta") {
+      const tags = draftRef.current?.tags ?? []
+      const target = folderMetaRow(row, tags)
+      if (typeof target === "object" && target.tag < tags.length)
+        draftMutators.setTags(tags.filter((_, index) => index !== target.tag))
       return
     }
     if (field === "headers") {

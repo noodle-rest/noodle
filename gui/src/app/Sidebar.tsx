@@ -1,5 +1,6 @@
 import { EnvironmentList } from "../environments/EnvironmentList"
 import { RequestTree } from "../requests/RequestTree"
+import { useTreeDrag } from "../requests/useTreeDrag"
 import type { AppState } from "./useAppState"
 import { isDirty } from "./useWorkspace"
 
@@ -23,16 +24,31 @@ export function Sidebar({ app }: { app: AppState }) {
     sidebarHidden,
     ask,
   } = app
+  const items = collection?.tree ?? []
+  const { drag, label, onPointerDown } = useTreeDrag({
+    items,
+    expanded,
+    onToggle: toggleFolder,
+    onMove: app.moveItem,
+  })
   return (
     <aside
       data-pane="sidebar"
       data-jump="s"
       tabIndex={-1}
       inert={sidebarHidden}
+      onContextMenu={(event) => {
+        // A row has a menu of its own.
+        if (event.defaultPrevented || inEditor || !collection) return
+        event.preventDefault()
+        setMenuAt({ x: event.clientX, y: event.clientY, inRoot: true })
+      }}
     >
       <nav
         aria-label={inEditor ? "Environments" : "Requests"}
         data-wraps={inEditor || undefined}
+        className={drag ? "dragging" : undefined}
+        onPointerDown={onPointerDown}
         onClick={({ target }) =>
           // Safari's engine does not do this, and the arrows start here.
           (target as Element).closest<HTMLElement>(".row")?.focus()
@@ -70,11 +86,12 @@ export function Sidebar({ app }: { app: AppState }) {
           />
         ) : (
           <>
-            {collection && !collection.tree.length && (
+            {collection && !items.length && (
               <p className="hint">No requests here yet.</p>
             )}
             <RequestTree
-              items={collection?.tree ?? []}
+              items={items}
+              drag={drag}
               selectedId={selectedId}
               folderPath={folders.path}
               expanded={expanded}
@@ -93,6 +110,11 @@ export function Sidebar({ app }: { app: AppState }) {
           </>
         )}
       </nav>
+      {drag && (
+        <div className="drag-label" ref={label} aria-hidden>
+          {drag.name}
+        </div>
+      )}
     </aside>
   )
 }

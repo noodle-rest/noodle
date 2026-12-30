@@ -265,7 +265,7 @@ auth:
   token: $api_token
 ```
 
-`meta.seq`: lower = first in sidebar. Use increments of 1 for clarity.
+`meta.seq`: lower = first in sidebar. Use increments of 1 for clarity. Requests take a top-level `seq` in the same way; folders always come before requests.
 
 ### Step 3: Ensure the env has the auth variable
 

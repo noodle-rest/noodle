@@ -7,6 +7,8 @@ All notable changes to Noodle are documented in this file.
 ### 🚀 Features
 
 - Document requests and folders with a Markdown `description`. Write it in the **Documentation** tab of a request or folder, or in the **Documentation** category of the collection settings, which show the Markdown formatted; an empty tab of a request or folder stays behind the `+` menu, and `g` then `w` opens a visible one. You can also write it in the YAML file; variables in it stay as text and it is never sent. Imports from OpenAPI, Swagger, Postman, and Insomnia keep request, folder, and collection descriptions; an import into an existing collection leaves that collection's own description unchanged. Exports to OpenAPI and Postman include them, but when folders share a name, OpenAPI keeps only the first description. **Noodle 1.1.3 and earlier reject files with a `description`, so everyone who shares a collection needs 1.2.0 before you add one.**
+- Put the requests of a folder in your own order with `seq` in the request file, like `meta.seq` in `folder.yml`. Lower numbers come first, requests without one follow by file name, and collection runs use the same order. **Noodle 1.1.3 and earlier reject files with a `seq`.**
+- Edit the tags of a folder in its **General** tab, which every request inside inherits, and see its directory there. Enter or a click on the location opens it in the external editor.
 - See in a folder's **Activity** tab how each request does in the active environment: its typical (median) and slowest time, a bar to compare it with the others, and when it was last sent. The 5 newest failures are listed below with a short reason, followed by the requests that were never sent in that environment. The tab follows every environment change and shows whether each failure came from a manual send, the Runner, or the CLI.
 - Show the same activity in the terminal with `noodle collection activity <path> [<target>...]`, for a whole collection, folders, or single requests. It sends nothing and changes no files. Add `--env` for another environment and `--json` for scripts and agents.
 - Count Runner runs, `noodle collection run`, and `noodle request run` in **Activity**. Each run counts as one result per request, with all its data rows, such as "3 of 200 failed: 500 Internal Server Error". Noodle saves only the time, source, environment, counts, durations, and the first failure reason in `.timeline/.runs/`, apart from the Timeline and with its own `timeline_max_entries`. Nothing is saved when `CI` is set or `timeline_max_entries` is `0`.
@@ -20,6 +22,7 @@ All notable changes to Noodle are documented in this file.
 - See form fields and the file of a binary body in the Timeline details. They are saved with each new send, without file contents and with secrets hidden; older entries say that the body was not saved.
 - See the environment and the exact time of a send in its Timeline details, and the environment in the list when there is room.
 - Move through the Timeline list with PageUp/PageDown and Home/End. In the details, fold the body with `f`, expand large values with Enter, and use Tab to choose whether the scroll keys move the URL, the headers, or the body.
+- Fill in the `$random` and `$time` values of a body when you interpolate generated code, also without an active environment. Before, the code kept them as templates, which no client understands.
 
 ### 🐞 Fixes
 
@@ -32,6 +35,7 @@ All notable changes to Noodle are documented in this file.
 - Switch the environment with `Ctrl+U` while the folder pane is focused.
 - Move through the **Activity** tab with Up/Down, PageUp/PageDown, and Home/End.
 - Mark the number of results in the **Activity** tab with a `+`, such as `50+`, when a request has reached the history limit, since older results are no longer counted. Columns no longer run together in narrow panes.
+- Keep what changed on disk in a `folder.yml` when the collection reloads and you edit that folder afterwards. Noodle could overwrite the change, or not save your edit.
 - Keep requests that were added or renamed while a folder had unsaved changes when you save that folder, instead of dropping them from the sidebar until the next reload.
 - Mark a request as changed when you only toggle **Send Cookies**, so the change can be saved.
 - Keep the field you are editing in a request or folder when `F5` opens the Runner, instead of discarding it.

@@ -2,6 +2,7 @@ import { Check, Search } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import type { ActionName } from "../keyboard/keys"
+import { Swatches } from "./controls"
 import { filterItems, matchParts } from "./filterItems"
 import { useExit } from "./useExit"
 
@@ -201,13 +202,7 @@ export function Palette({
                 <span className="palette-detail">
                   <bdi>{found(item.detail)}</bdi>
                 </span>
-                {item.swatches && (
-                  <span className="swatches" aria-hidden>
-                    {item.swatches.map((color, i) => (
-                      <i key={i} style={{ background: color }} />
-                    ))}
-                  </span>
-                )}
+                {item.swatches && <Swatches colors={item.swatches} />}
                 {item.shortcut && <kbd>{item.shortcut}</kbd>}
               </div>
             </div>

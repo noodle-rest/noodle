@@ -1,5 +1,7 @@
 import {
   BookText,
+  ChevronsDownUp,
+  ChevronsUpDown,
   CodeXml,
   Copy,
   FileCode,
@@ -21,6 +23,7 @@ import {
 import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
 import type { ActionName } from "../keyboard/keys"
 import { selectedRow } from "../keyboard/navigation"
+import { folderPaths } from "../requests/tree"
 import type { AppState, DialogKind } from "./useAppState"
 
 /** What each shortcut does, for the keyboard and the footer. */
@@ -324,8 +327,51 @@ interface OpenAction {
   dialog?: DialogKind
   run?: () => void
   off?: boolean
+  /** Parts it from those below. */
+  line?: boolean
   action?: ActionName
 }
+
+/** Opens or closes all folders, for the menu of the sidebar and the command palette. */
+export function treeActions({
+  collection,
+  expanded,
+  expandAll,
+}: AppState): OpenAction[] {
+  const paths = folderPaths(collection?.tree ?? [])
+  return [
+    {
+      label: "Expand all folders",
+      icon: ChevronsUpDown,
+      run: () => expandAll(true),
+      off: paths.every((path) => expanded.has(path)),
+    },
+    {
+      label: "Collapse all folders",
+      icon: ChevronsDownUp,
+      run: () => expandAll(false),
+      off: !paths.some((path) => expanded.has(path)),
+    },
+  ]
+}
+
+/** The menu of the sidebar beside its rows, which works on the whole collection. */
+export const rootActions = (app: AppState): OpenAction[] => [
+  {
+    label: "New request",
+    icon: FilePlus,
+    run: () => app.createInRoot("new-request"),
+    action: "request_new",
+  },
+  {
+    label: "New folder",
+    icon: FolderPlus,
+    run: () => app.createInRoot("new-folder"),
+    action: "folder_new",
+    line: true,
+  },
+  ...treeActions(app),
+]
 
 /** The actions on the open request, folder, or environment, for the menu and the command palette. */
 export function openActions(app: AppState): OpenAction[] {

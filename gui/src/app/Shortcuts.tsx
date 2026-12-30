@@ -14,6 +14,12 @@ const MOVES = [
   ["Next or previous pane", "Tab", "⇧Tab"],
   ["Move in a list", "↑", "↓"],
   ["Change tab, or open a folder", "←", "→"],
+  ["Move a request or folder", keyLabel("alt+up"), keyLabel("alt+down")],
+  [
+    "Move it out of or into a folder",
+    keyLabel("alt+left"),
+    keyLabel("alt+right"),
+  ],
   ["Edit the row, or keep the edit", "↵"],
   ["Turn the row on or off", "Space"],
   ["Select all requests of a run", SELECT_ALL_KEY],

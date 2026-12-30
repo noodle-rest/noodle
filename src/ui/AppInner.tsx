@@ -26,7 +26,7 @@ import {
   ScriptAuthoringContext,
   type ActiveScriptSource,
 } from "./editor/ScriptEditor"
-import { openScriptInEditor } from "./commandActions"
+import { openFolderInEditor, openScriptInEditor } from "./commandActions"
 import {
   useCallback,
   useEffect,
@@ -35,7 +35,7 @@ import {
   useRef,
   useState,
 } from "react"
-import { basename, dirname } from "node:path"
+import { basename, dirname, join } from "node:path"
 import type { Dispatch, SetStateAction } from "react"
 import type { ScrollBoxRenderable } from "@opentui/core"
 import { useKeymap } from "@opentui/keymap/react"
@@ -534,6 +534,9 @@ export function AppInner({
   const focusedFolderNameRef = useRef(focusedFolderName)
   focusedFolderNameRef.current = focusedFolderName
 
+  const openTagEditorRef = useRef<
+    (kind: "request" | "folder", index: number, value: string) => void
+  >(() => {})
   // ── Folder draft + edit-browse ────────────────────────────────────
   const folderDraft = useFolderDraft(focusedFolder)
   const folderEb = useFolderEditBrowse(folderDraft.folderDraft, folderDraft, {
@@ -542,6 +545,10 @@ export function AppInner({
       if (focusedFolder) setFolderTab(focusedFolder.path, tab)
     },
     optionalTabMenuEnabled: isCollection,
+    onTagEdit: (index, value) =>
+      openTagEditorRef.current("folder", index, value),
+    onOpenLocation: (path) =>
+      openFolderInEditor(externalEditor, join(collectionDir, path)),
   })
   const folderEbRef = useRef(folderEb)
   folderEbRef.current = folderEb
@@ -707,13 +714,11 @@ export function AppInner({
     [selectedRequest?.id, showResponseTab],
   )
 
-  const openTagEditorRef = useRef<(index: number, value: string) => void>(
-    () => {},
-  )
   const eb = useEditBrowse(draft.draft, draft, {
     initialTab: initialRequestTab,
     onTabChange: onRequestTabChange,
-    onTagEdit: (index, value) => openTagEditorRef.current(index, value),
+    onTagEdit: (index, value) =>
+      openTagEditorRef.current("request", index, value),
     optionalTabMenuEnabled: isCollection,
   })
 
@@ -1267,8 +1272,19 @@ export function AppInner({
   useLayoutEffect(() => {
     responseFileActionsRef.current = responseFileActions
   }, [responseFileActions])
-  openTagEditorRef.current = (index, value) =>
-    overlays.setTagEditPending({ kind: "request", index, value })
+  openTagEditorRef.current = (kind, index, value) =>
+    overlays.setTagEditPending({ kind, index, value })
+
+  const tagOwner = (kind: "request" | "folder") =>
+    kind === "folder"
+      ? {
+          tags: folderDraftRef.current.folderDraft?.tags ?? [],
+          setTags: folderDraftRef.current.setTags,
+        }
+      : {
+          tags: draftRef.current.draft?.tags ?? [],
+          setTags: draftRef.current.setTags,
+        }
 
   const tagSuggestions = useMemo(() => {
     const groups =
@@ -1276,11 +1292,13 @@ export function AppInner({
         ? [...runner.requestTags.values()]
         : [
             ...effectiveRequestTags(items).values(),
-            ...(draft.draft?.tags ? [draft.draft.tags] : []),
+            draft.draft?.tags ?? [],
+            folderDraft.folderDraft?.tags ?? [],
           ]
     return groups.flatMap((tags) => [...tags])
   }, [
     draft.draft?.tags,
+    folderDraft.folderDraft?.tags,
     items,
     overlays.tagEditPending?.kind,
     runner.requestTags,
@@ -2138,13 +2156,12 @@ export function AppInner({
         overlays.setTagEditPending(null)
         return
       }
-      const current = draftRef.current.draft
-      if (!current) return
-      const tags = [...(current.tags ?? [])]
+      const { tags: current, setTags } = tagOwner(pending.kind)
+      const tags = [...current]
       if (pending.index < tags.length) tags[pending.index] = tag
       else if (pending.index === tags.length) tags.push(tag)
       else return
-      draftRef.current.setTags(tags)
+      setTags(tags)
       overlays.setTagEditPending(null)
     },
     onTagClear: () => {
@@ -2155,11 +2172,9 @@ export function AppInner({
         overlays.setTagEditPending(null)
         return
       }
-      const current = draftRef.current.draft
-      if (!current || pending.index >= (current.tags?.length ?? 0)) return
-      const tags = [...(current.tags ?? [])]
-      tags.splice(pending.index, 1)
-      draftRef.current.setTags(tags)
+      const { tags, setTags } = tagOwner(pending.kind)
+      if (pending.index >= tags.length) return
+      setTags(tags.filter((_, index) => index !== pending.index))
       overlays.setTagEditPending(null)
     },
     onFolderDeleteConfirm: handleFolderDeleteConfirm,

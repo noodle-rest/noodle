@@ -20,6 +20,19 @@ const write = (change: (vault: Record<string, string>) => unknown) => {
 const keyOf = ({ service, name }: { service: string; name: string }) =>
   `${service} ${name}`
 
+// A link would open in the browser of the user, and a folder in an editor; what
+// opens goes to a file instead. The same two editors are on every computer.
+const { spawn, which } = Bun
+const EDITORS = ["zed", "code"]
+Bun.which = (command, options) =>
+  EDITORS.includes(command) ? command : which(command, options)
+Bun.spawn = ((command: string[], ...rest: []) => {
+  if (!/^(open|xdg-open|explorer\.exe|zed|code)$/.test(command[0]!))
+    return spawn(command, ...rest)
+  writeFileSync(join(process.env.HOME!, "opened.txt"), command.join(" "))
+  return { exited: Promise.resolve(0) }
+}) as typeof Bun.spawn
+
 setSecretBackendForTests({
   get: async (secret) => read()[keyOf(secret)] ?? null,
   set: async (secret) =>

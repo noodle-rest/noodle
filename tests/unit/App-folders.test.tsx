@@ -28,6 +28,7 @@ import { RendererProvider } from "../../src/ui/RendererContext"
 import { ThemeProvider } from "../../src/ui/theme"
 import * as toast from "../../src/ui/Toast"
 import * as environmentEditorModule from "../../src/hooks/useEnvironmentEditor"
+import * as externalEditorModule from "../../src/externalEditor"
 import * as runnerModule from "../../src/hooks/useCollectionRunner"
 import * as actionsModule from "../../src/ui/useCollectionFileActions"
 import { createTestRender, waitForHookState } from "../testRender"
@@ -43,10 +44,12 @@ function Harness({
   dir,
   mode = "collection",
   envNames = [],
+  externalEditor,
 }: {
   dir: string
   envNames?: string[]
   mode?: "collection" | "browse"
+  externalEditor?: externalEditorModule.ExternalEditor
 }) {
   const renderer = useRenderer()
   const [keymap] = useState(() => createNoodleKeymap(renderer))
@@ -78,6 +81,7 @@ function Harness({
             confirmUndoAll={false}
             onConfirmUndoAllChange={noop}
             externalEditors={[]}
+            externalEditor={externalEditor}
             onExternalEditorChange={noop}
             onLayoutChange={yes}
             onEnvChange={noop}
@@ -257,6 +261,129 @@ describe("folder tabs and request history in the TUI", () => {
     expect(state()).toContain("users: activity")
     expect(state()).not.toContain("orders:")
   })
+
+  it("edits the tags of a folder and opens it in the editor", async () => {
+    const launch = spyOn(
+      externalEditorModule,
+      "launchExternalEditor",
+    ).mockResolvedValue()
+    spies.push(launch)
+    await start("collection", {
+      externalEditor: { id: "zed", label: "Zed", command: ["zed"] },
+    })
+    await selectFolder("users")
+    await focusFolder()
+    await openTab("meta")
+    const press = (key: "down" | "up") =>
+      act(async () => h.mockInput.pressArrow(key))
+    const enter = () => act(async () => h.mockInput.pressEnter())
+    const tags = () => view.folderDraft.folderDraft?.tags
+    const add = async (tag: string) => {
+      await enter()
+      await h.waitForFrame((frame) => frame.includes("Add Tag"))
+      await act(async () => h.mockInput.typeText(tag))
+      await enter()
+      await waitForHookState(h, () => tags()?.at(-1) === tag)
+    }
+    await press("down")
+    await add("smoke")
+    await press("down")
+    await add("slow")
+    expect(await h.waitForFrame((frame) => frame.includes("#slow"))).toMatch(
+      /Tags: +#smoke +#slow +\+ Add tag/,
+    )
+    expect(h.captureCharFrame()).toContain(
+      "The folder on disk. Enter opens it in the external editor",
+    )
+    expect(view.folderDraft.dirtyPaths).toEqual(new Set(["users"]))
+
+    // Its own key removes the selected tag.
+    await press("up")
+    await act(async () => h.mockInput.pressKey("d", { ctrl: true }))
+    await waitForHookState(h, () => tags()?.join() === "slow")
+    await act(async () => h.mockInput.pressKey("s", { ctrl: true }))
+    await waitForHookState(h, () => view.folderDraft.dirtyPaths.size === 0)
+    expect(readFileSync(join(dir, "users", "folder.yml"), "utf8")).toContain(
+      "tags:\n  - slow\n",
+    )
+
+    for (let row = 0; row < 3; row++) await press("down")
+    await enter()
+    expect(launch.mock.calls.map(([, target]) => target)).toEqual([
+      join(dir, "users"),
+    ])
+    // The location stays selected when the tags come back.
+    await act(async () => view.folderDraft.setTags([]))
+    await act(async () => h.mockInput.pressKey("r", { ctrl: true }))
+    await waitForHookState(h, () => tags()?.join() === "slow")
+    await enter()
+    expect(launch).toHaveBeenCalledTimes(2)
+
+    // A click does the same, and one on a tag edits it.
+    const at = async (text: string) => {
+      const lines = (await h.waitForFrame((f) => f.includes(text))).split("\n")
+      const y = lines.findIndex((line) => line.includes(text))
+      return [lines[y]!.indexOf(text) + 1, y] as const
+    }
+    const location = await at("Location: users")
+    await act(async () => h.mockMouse.click(...location))
+    expect(launch).toHaveBeenCalledTimes(3)
+    const tag = await at("#slow")
+    await act(async () => h.mockMouse.click(...tag))
+    await h.waitForFrame((frame) => frame.includes("Edit Tag"))
+  })
+
+  it("changes no tags in browse mode", async () => {
+    await writeFile(join(dir, "users", "folder.yml"), "tags: [smoke]\n")
+    await start("browse")
+    await selectFolder("users")
+    await focusFolder()
+    await openTab("meta")
+    await act(async () => h.mockInput.pressArrow("down"))
+    await act(async () => h.mockInput.pressKey("d", { ctrl: true }))
+    const frame = await h.waitForFrame((frame) => frame.includes("#smoke"))
+    expect(frame).not.toContain("Enter opens it")
+    expect(view.folderDraft.dirtyPaths.size).toBe(0)
+  })
+
+  it.each([
+    ["none", () => {}],
+    ["one without changes", () => view.folderDraft.setTags([])],
+    ["one that is reverted later", () => view.folderDraft.setTags(["mine"])],
+  ])(
+    "compares a folder with what a reload brought in, with %s as draft",
+    async (name, change) => {
+      await start()
+      await selectFolder("users")
+      await act(async () => change())
+      await saveFolder(dir, {
+        id: "users",
+        name: "users",
+        path: "users",
+        children: [],
+        tags: ["smoke"],
+      })
+      await act(async () => actions.executeInitPending())
+      if (name.includes("reverted")) {
+        await waitForHookState(h, () =>
+          view.items.some(
+            (item) => item.type === "folder" && item.data.tags?.[0] === "smoke",
+          ),
+        )
+        expect(view.folderDraft.folderDraft?.tags).toEqual(["mine"])
+        await act(async () => view.folderDraft.revertAll())
+      }
+      await waitForHookState(
+        h,
+        () => view.folderDraft.folderDraft?.tags?.[0] === "smoke",
+      )
+      expect(view.folderDraft.isDirty).toBe(false)
+      await act(async () => view.folderDraft.setTags([]))
+      expect(view.folderDraft.isDirty).toBe(true)
+      await act(async () => view.folderDraft.setTags(["smoke"]))
+      expect(view.folderDraft.isDirty).toBe(false)
+    },
+  )
 
   it("saves a folder when the collection reloads during formatting", async () => {
     const release = Promise.withResolvers<void>()

@@ -1,4 +1,4 @@
-import { chmod, rm, stat } from "node:fs/promises"
+import { chmod, readFile, rm, stat } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type App } from "./app"
 
@@ -58,6 +58,45 @@ test("moves through folders with the keyboard", async ({ app, page }) => {
   await page.keyboard.press("g")
   await page.keyboard.press("a")
   await expect(tab(app, "Auth")).toHaveAttribute("aria-pressed", "true")
+})
+
+test("tags a folder and opens it in the external editor", async ({
+  app,
+  page,
+}) => {
+  const setting = (label: string) =>
+    pane(app).locator(".setting", { hasText: label })
+  await app.open("users")
+  await pane(app).getByLabel("Name").fill("User accounts")
+  await pane(app).getByLabel("Tags").fill("smoke")
+  await page.keyboard.press("Enter")
+  await pane(app).getByLabel("Tags").fill("slow")
+  await expect(app.unsaved("users")).toBeVisible()
+  await page.keyboard.press("Meta+s")
+  await expect(app.unsaved("User accounts")).toBeHidden()
+  expect(await app.read("users/folder.yml")).toContain(
+    "tags:\n  - smoke\n  - slow\n",
+  )
+
+  await pane(app).getByRole("button", { name: "Remove smoke" }).click()
+  await expect(app.unsaved("User accounts")).toBeVisible()
+  await setting("Tags").focus()
+  await page.keyboard.press("Meta+d")
+  await expect(app.unsaved("User accounts")).toBeHidden()
+  await expect(setting("Tags")).toContainText("smoke")
+
+  // The directory keeps its name. The keyboard opens it like a click.
+  await expect(setting("Location").locator("span")).toHaveText("users")
+  await page.keyboard.press("ArrowDown")
+  await expect(setting("Location")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect
+    .poll(() =>
+      readFile(join(process.env.NOODLE_E2E_HOME!, "opened.txt"), "utf8").catch(
+        () => "",
+      ),
+    )
+    .toMatch(new RegExp(` ${join(app.dir, "users")}$`))
 })
 
 test("sends the headers and auth of a folder with its requests", async ({

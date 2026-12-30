@@ -49,6 +49,7 @@ export const BODY_TYPES = [
 export const REQUEST_FIELDS = [
   "name",
   "description",
+  "seq",
   "method",
   "url",
   "timeout",
@@ -236,6 +237,9 @@ export function parseRequest(id: string, yamlText: string): Request {
     maxRedirects = raw.maxRedirects
   }
 
+  if (raw.seq !== undefined && !Number.isFinite(raw.seq))
+    throw new Error('lang.parseRequest: "seq" must be a number')
+
   let sendCookies: boolean | undefined
   if (raw.sendCookies !== undefined) {
     if (typeof raw.sendCookies !== "boolean") {
@@ -247,6 +251,8 @@ export function parseRequest(id: string, yamlText: string): Request {
   const request: Omit<Request, "pathParams" | "tls"> = {
     id,
     name: raw.name,
+    // Also without one, so that a later one keeps the order of the fields.
+    seq: raw.seq as number | undefined,
     ...(description ? { description } : {}),
     method,
     url: raw.url,

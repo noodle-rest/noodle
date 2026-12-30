@@ -264,6 +264,8 @@ export type Auth =
 export interface Request extends ScriptFields {
   id: string
   name: string
+  /** The place among the requests of its folder. */
+  seq?: number
   description?: string
   method: Method
   url: string

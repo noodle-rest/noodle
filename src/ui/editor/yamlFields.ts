@@ -162,6 +162,7 @@ const SHARED = {
 
 const REQUEST: Record<(typeof REQUEST_FIELDS)[number], YamlField> = {
   name: { text: "The name in the sidebar." },
+  seq: { text: "The place among the requests of its folder." },
   method: { text: "The HTTP method.", values: METHODS },
   url: {
     text: "The address, without its query parameters.",
