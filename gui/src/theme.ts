@@ -16,7 +16,6 @@ export const COLOR_NAMES = [
 ] as const
 
 /** Where a theme has one color for two meanings, such as POST and DELETE. From its own palette, where that has one. */
-const noodle = { accent: "#d3a4dc" }
 const FIXES: Record<string, Partial<Theme>> = {
   carbonfox: { accent: "#3ddbd9" },
   "claude-code": { error: "#ff6b80" },
@@ -26,11 +25,9 @@ const FIXES: Record<string, Partial<Theme>> = {
   kanagawa: { accent: "#98bb6c" },
   material: { info: "#82aaff" },
   mercury: { accent: "#77c599" },
-  noodle,
   nord: { accent: "#a3be8c", warning: "#ebcb8b" },
   palenight: { info: "#82aaff" },
   solarized: { info: "#268bd2" },
-  system: noodle,
   tokyonight: { accent: "#86e1fc", warning: "#ffc777" },
   vesper: { info: "#a0c4ff" },
   zenburn: { error: "#f0a0a0", success: "#9fc59f", info: "#94bff3" },

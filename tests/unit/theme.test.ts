@@ -211,20 +211,20 @@ describe("THEMES", () => {
     }
   })
 
-  it("maps the Noodle landing palette to terminal theme roles", () => {
+  it("gives the Noodle theme the colors of the app icon", () => {
     expect(noodleTheme).toMatchObject({
-      primary: "#59c9be",
-      secondary: "#f2c65a",
-      accent: "#ef7b63",
-      success: "#9dcb82",
-      text: "#f3efe7",
-      textMuted: "#aaa39a",
-      background: "#181714",
-      backgroundPanel: "#181714",
-      backgroundElement: "#24211d",
-      border: "#3b3630",
-      borderActive: "#59c9be",
-      borderSubtle: "#514a42",
+      primary: "#63dbcd",
+      secondary: "#8cd5e2",
+      accent: "#f1da8d",
+      success: "#72dc8c",
+      text: "#f2efe1",
+      textMuted: "#95a6a2",
+      background: "#0d1819",
+      backgroundPanel: "#0d1819",
+      backgroundElement: "#152223",
+      border: "#283636",
+      borderActive: "#63dbcd",
+      borderSubtle: "#425051",
     })
   })
 
