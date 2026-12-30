@@ -254,10 +254,15 @@ export function useAppState(initial: Settings) {
     // Another one can cut it short.
     document.startViewTransition(() => flushSync(change)).ready.catch(() => {})
   }
+  /** Only to render again what reads the colors of the page, such as their names. */
+  const [, setShownColors] = useState("")
   // The pickers preview themes and modes; closing one brings the saved ones back.
   useEffect(() => {
     if (picker === "themes" || picker === "modes") return
-    const show = () => applyTheme(theme, theme_mode)
+    const show = () => {
+      applyTheme(theme, theme_mode)
+      setShownColors(`${theme} ${theme_mode} ${systemLight().matches}`)
+    }
     show()
     const system = systemLight()
     system.addEventListener("change", show)
@@ -617,13 +622,17 @@ export function useAppState(initial: Settings) {
       enterPane("request")
     })
   /** The auth of a folder, or with "" that of the collection. */
-  const openAuth = (path: string) => {
+  const openAuth = async (path: string) => {
+    let read: Promise<unknown> | undefined
     flushSync(() => {
-      if (path) return workspace.selectFolder(path, "auth")
+      if (path) return void (read = workspace.selectFolder(path, "auth"))
       selectCollection()
       preferences.openTab("Auth")
     })
-    enterPane("request")
+    if (enterPane("request")) return
+    await read
+    // Unless the user went somewhere else meanwhile.
+    if (document.activeElement === document.body) enterPane("request")
   }
   /** Opens a dialog; these two end in another environment. */
   const ask = (dialog: DialogKind) =>

@@ -1,7 +1,7 @@
-import { mkdir, rm, stat } from "node:fs/promises"
+import { mkdir, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { Page } from "@playwright/test"
-import { expect, test, type App } from "./app"
+import { configFile, expect, test, type App } from "./app"
 
 const name = (page: Page) => page.getByLabel("Environment name")
 const value = (page: Page) =>
@@ -41,6 +41,26 @@ test("changes a variable, which the next request uses", async ({
   await expect(app.response().getByLabel("Response body")).toContainText(
     "/v2/ping",
   )
+})
+
+test("names a color as it looks, also after the computer changes", async ({
+  app,
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" })
+  await writeFile(
+    configFile,
+    `${await app.config()}theme: rosepine\ntheme_mode: system\n`,
+  )
+  await page.reload()
+  await app.open("Ping")
+  await openEditor(app)
+  const color = page.getByRole("combobox", { name: "Color" })
+  await color.click()
+  await page.getByRole("option", { name: "Teal", exact: true }).click()
+  await expect(color).toHaveText("Teal")
+  await page.emulateMedia({ colorScheme: "light" })
+  await expect(color).toHaveText("Blue")
 })
 
 test("asks before leaving with unsaved changes", async ({ app, page }) => {
