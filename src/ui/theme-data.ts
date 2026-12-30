@@ -582,7 +582,7 @@ export const noodleTheme: Theme = {
   backgroundElement: "#22334c",
   border: "#33445e",
   borderActive: "#c7a2fe",
-  borderSubtle: "#4c5f7a",
+  borderSubtle: "#3a4c67",
 }
 
 export const systemTheme: Theme = { ...noodleTheme, name: "system" }
