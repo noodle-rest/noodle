@@ -58,6 +58,7 @@ export function ResponsePane({
   onSend,
   onEnvironment,
   onVariable,
+  onFix,
   onOpenJar,
   entry,
   onEntry,
@@ -80,6 +81,8 @@ export function ResponsePane({
   onSend: () => void
   onEnvironment: () => void
   onVariable: (name: string) => void
+  /** Opens a file that noodle cannot read. */
+  onFix: (file: string) => void
   onOpenJar: () => void
   /** The entry of the Timeline in the window. */
   entry: string | null
@@ -218,6 +221,7 @@ export function ResponsePane({
           onSend={onSend}
           onEnvironment={onEnvironment}
           onVariable={onVariable}
+          onFix={onFix}
         />
       ) : isEmpty ? (
         nothingYet

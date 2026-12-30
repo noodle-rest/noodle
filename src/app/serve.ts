@@ -3,12 +3,15 @@ import { existsSync, readFileSync, lstatSync } from "node:fs"
 import {
   access,
   chmod,
+  lstat,
   mkdir,
   readFile,
   realpath,
   rename,
   rm,
   stat,
+  unlink,
+  writeFile,
 } from "node:fs/promises"
 import { homedir } from "node:os"
 import {
@@ -62,10 +65,12 @@ import {
   deleteRequest,
   filestore,
   flushTimelines,
+  loadCollectionFiles,
   loadSettings,
   loadTimeline,
   loadTimelineBody,
   moveTimeline,
+  parseSettingsText,
   pruneTimeline,
   renameTimelineEnvironment,
   saveFolder,
@@ -73,6 +78,7 @@ import {
   saveSettings,
   saveTimelineEntry,
 } from "../filestore"
+import { AUTH_INHERITANCE_VERSION } from "../filestore/migrate"
 import { folderOf, parseFolderFields, type FolderFields } from "../folderFields"
 import { loadIterationData, runResultKey } from "../iterationData"
 import { lang } from "../lang"
@@ -140,6 +146,7 @@ import { isValidTlsHost, resolveTlsPath } from "../tls"
 import { getExportTargetPath, type ExportFormat } from "../ui/collectionExport"
 import { planCollectionImport } from "../ui/collectionImport"
 import { formatCodeFields } from "../ui/editor/codeFormatting"
+import { formatYamlValidationNotice } from "../ui/editor/yamlValidation"
 import { validateJsonContent } from "../ui/editor/jsonValidation"
 import type { ScriptCompletionContext } from "../ui/editor/scriptCompletion"
 import { createScriptDiagnostics } from "../ui/editor/scriptDiagnostics"
@@ -180,8 +187,11 @@ import {
   collectionTree,
   cookieJarFor,
   cookieList,
+  createCollection,
   environmentFor,
   errorMessage,
+  initCollection,
+  isCollectionRoot,
   persistResponseCaptures,
   persistScriptChanges,
   proxyPolicyFor,
@@ -199,6 +209,9 @@ import {
 
 /** The path of a file or folder in the settings, which have no variables. */
 export type PathSetting = "file" | "folder"
+
+/** A whole disk has no preview: reading a folder of requests takes far less. */
+const OPEN_FOLDER_MS = 5000
 
 /** A `$` in the name of a file is not a variable. */
 const literalPath = (path: string) => path.replaceAll("$", "$$$$")
@@ -652,6 +665,125 @@ function itemsIn(items: CollectionItem[], path: string): CollectionItem[] {
   throw new Error(`The folder "${path}" is no longer there`)
 }
 
+/** What a YAML file of a collection is, by its path: the settings, a folder.yml, or a request. */
+function yamlTarget(file: string) {
+  if (file === "settings.yml") return { kind: "settings" as const, id: "" }
+  if (!file.endsWith(".yml")) throw new Error(`${file} is not a YAML file`)
+  const id = file.slice(0, -".yml".length)
+  validateId(id)
+  if (id.endsWith("/folder"))
+    return { kind: "folder" as const, id: parentOf(id) }
+  validateRequestBasename(id)
+  return { kind: "request" as const, id }
+}
+
+/** Why noodle cannot read this text as that file, with its line when it is known. */
+function yamlProblem(file: string, text: string): string | undefined {
+  const { kind, id } = yamlTarget(file)
+  try {
+    if (kind === "settings") parseSettingsText(text)
+    else if (kind === "folder") parseFolderFields(id, text)
+    else lang.parseRequest(id, text)
+  } catch (error) {
+    return formatYamlValidationNotice({
+      kind: kind === "folder" ? "folder" : "request",
+      fileName: file,
+      source: text,
+      error: plainMessage(error).replace(/^settings\.yml: /, ""),
+    }).detail
+  }
+}
+
+/** Never outside of the collection: loading skips links, so they are no files of it. */
+async function yamlPath(root: string, file: string) {
+  yamlTarget(file)
+  let path = root
+  for (const name of file.split("/")) {
+    path = join(path, name)
+    if ((await lstat(path).catch(() => null))?.isSymbolicLink())
+      throw new Error(`${file} is a link`)
+  }
+  return path
+}
+
+async function readYaml(root: string, file: string) {
+  const text = await readFile(await yamlPath(root, file), "utf8")
+  return {
+    text,
+    version: createHash("sha256").update(text).digest("hex"),
+    problem: yamlProblem(file, text),
+  }
+}
+
+/**
+ * The file that the upgrade of an old collection waits for. It changes how auth
+ * is inherited, and needs all files.
+ */
+async function upgradeBlocker(root: string, broken: string[]) {
+  if (!broken.length) return
+  // As text, because the settings can be the file with the problem.
+  const settings = await readFile(join(root, "settings.yml"), "utf8").catch(
+    () => "",
+  )
+  const version = Number(/^schema_version:\s*(\d+)/m.exec(settings)?.[1] ?? 1)
+  if (version < AUTH_INHERITANCE_VERSION)
+    return broken.find((file) => file === "settings.yml") ?? broken[0]
+}
+
+/**
+ * The root of a collection for reading or changing what is in it. Until its
+ * upgrade, "inherit" and "none" mean something else, so a draft from before
+ * could later go out with the credentials of its folder.
+ */
+async function upgradedRoot(dir: string): Promise<string> {
+  const root = await requireCollectionRoot(dir)
+  const settings = await loadSettings(root).catch(() => null)
+  if ((settings?.schemaVersion ?? 1) >= AUTH_INHERITANCE_VERSION) return root
+  const { fileErrors } = await loadCollectionFiles(root, { loadScripts: false })
+  const file = await upgradeBlocker(
+    root,
+    fileErrors.map(({ file }) => file),
+  )
+  if (file) throw new Error(`${file} has a problem`)
+  return root
+}
+
+/**
+ * The collection for sending a request, without the files that have a problem.
+ * Refuses when it would go out with other auth or headers: without those of a
+ * folder around it or of the settings, or with inherited ones that a collection
+ * gets only after its upgrade, which waits for all files. A script cannot reach
+ * what is in a folder with a problem either.
+ */
+async function collectionFor(root: string, id: string): Promise<Collection> {
+  const { collection, fileErrors } = await loadCollectionFiles(root)
+  const isBroken = new Set(fileErrors.map(({ file }) => file))
+  const names = id.split("/")
+  const needed = [
+    "settings.yml",
+    await upgradeBlocker(root, [...isBroken]),
+    ...names
+      .slice(1)
+      .map((_, at) => `${names.slice(0, at + 1).join("/")}/folder.yml`),
+  ].find((file) => file && isBroken.has(file))
+  if (needed) throw new Error(`${needed} has a problem`)
+  const complete = (items: CollectionItem[]): CollectionItem[] =>
+    items
+      .filter(
+        ({ type, data }) =>
+          type === "request" || !isBroken.has(`${data.path}/folder.yml`),
+      )
+      .map((item) =>
+        item.type === "request"
+          ? item
+          : {
+              ...item,
+              data: { ...item.data, children: complete(item.data.children) },
+            },
+      )
+  return { ...collection, items: complete(collection.items) }
+}
+
 /** Whether a path is a folder, or in it. */
 function contains(folder: string, path: string): boolean {
   const inside = relative(folder, path)
@@ -856,6 +988,18 @@ export function createServer(
   /** Starts its worker at the first script, which takes a slow computer more than 5 seconds. */
   const scripts = createScriptDiagnostics(undefined, 15_000)
 
+  /** In the list of both apps, unless it is there already. `done` is what worked before. */
+  const addToList = (path: string, done: string) =>
+    changeConfig(configDir, (config) => ({
+      ...config,
+      collections: [...new Set([...config.collections, path])],
+    })).catch((error) => {
+      throw new Error(
+        `${done} ${path}, but it could not be added to the list: ${errorMessage(error)}`,
+        { cause: error },
+      )
+    })
+
   let lastChange: Promise<unknown> = Promise.resolve()
   /** One at a time, because a login is in the vault and its use in the file. */
   const changeApp = (
@@ -971,7 +1115,7 @@ export function createServer(
       const root = await requireCollectionRoot(params.dir)
       validateId(request.id)
       bodies.delete(bodyKey(root, request.id))
-      const collection = await filestore.loadCollection(root)
+      const collection = await collectionFor(root, request.id)
       const settings = await loadSettings(root)
       const environment = await environmentFor(root, params.environment)
       const proxyPolicy = await proxyPolicyFor(
@@ -1253,7 +1397,7 @@ export function createServer(
 
     /** Saves only what it names, so another change in the file stays. */
     async changeCollection(params: { dir: string; change: CollectionChange }) {
-      const root = await requireCollectionRoot(params.dir)
+      const root = await upgradedRoot(params.dir)
       const { tls, ...rest } = params.change
       const fields: CollectionFields = Object.fromEntries(
         Object.entries(rest).map(([name, value]) => [name, value ?? undefined]),
@@ -1461,6 +1605,58 @@ export function createServer(
       return { path: found.path }
     },
 
+    /** Creates a collection with an example request. */
+    async createCollection(params: { name: string; folder: string }) {
+      const path = await createCollection(
+        params.name.trim(),
+        fullPath(params.folder),
+      )
+      await addToList(path, "Created")
+      return { path }
+    },
+
+    /**
+     * Adds the collection of a folder to the list. Another folder stays as it is:
+     * `preview` then says what it would be as a collection.
+     */
+    async openFolder(params: { path: string }) {
+      const path = resolve(fullPath(params.path))
+      const found = await stat(path).catch(() => null)
+      if (!found?.isDirectory())
+        throw new Error(`${collapseUserPath(path)} is not a folder`)
+      if (await isCollectionRoot(path)) {
+        await addToList(path, "Found")
+        return { path }
+      }
+      const signal = AbortSignal.timeout(OPEN_FOLDER_MS)
+      const { collection, fileErrors } = await loadCollectionFiles(path, {
+        migrate: false,
+        loadScripts: false,
+        signal,
+      }).catch((error) => {
+        if (!signal.aborted) throw error
+        throw new Error(
+          "This folder is too large. Choose the one with the requests.",
+          { cause: error },
+        )
+      })
+      return {
+        path,
+        preview: {
+          tree: collectionTree(collection.items),
+          /** The YAML files that are no requests. */
+          others: fileErrors.length,
+        },
+      }
+    },
+
+    /** Makes a folder a collection, without changing the files in it. */
+    async initCollection(params: { path: string }) {
+      const path = await initCollection(fullPath(params.path))
+      await addToList(path, "Initialized")
+      return { path }
+    },
+
     /**
      * Reads a file or link and says what importing it would create. Writes
      * nothing. `cancel` stops a download.
@@ -1484,6 +1680,15 @@ export function createServer(
         const root = params.dir && (await requireCollectionRoot(params.dir))
         if (params.into === "current" && !root)
           throw new Error("Open a collection first")
+        if (params.into === "current") {
+          // It could add auth to a folder with a request that cannot be read.
+          const { fileErrors } = await loadCollectionFiles(root as string, {
+            migrate: false,
+            loadScripts: false,
+          })
+          if (fileErrors[0])
+            throw new Error(`Fix ${fileErrors[0].file} before this import`)
+        }
         const text = params.source.trim()
         const source = isImportUrl(text) ? text : fullPath(text)
         const { signal } = controller
@@ -1555,16 +1760,7 @@ export function createServer(
             )
           : await writeImport(plan)
       previewed = undefined
-      if (destination.kind !== "current")
-        await changeConfig(configDir, (config) => ({
-          ...config,
-          collections: [...new Set([...config.collections, path])],
-        })).catch((error) => {
-          throw new Error(
-            `Imported to ${path}, but it could not be added to the list: ${errorMessage(error)}`,
-            { cause: error },
-          )
-        })
+      if (destination.kind !== "current") await addToList(path, "Imported to")
       return { path, counts: formatImportCounts(counts) }
     },
 
@@ -1616,9 +1812,22 @@ export function createServer(
     async open({ dir }: { dir: string }) {
       const root = await requireCollectionRoot(dir)
       // Loading can upgrade the collection, so the settings are read after it.
-      const collection = await filestore.loadCollection(root)
-      const settings = await loadSettings(root)
+      const { collection, fileErrors } = await loadCollectionFiles(root)
+      const problems = fileErrors.map(({ file, message }) => ({
+        file,
+        message,
+      }))
+      const settings = problems.some(({ file }) => file === "settings.yml")
+        ? {}
+        : await loadSettings(root)
       return {
+        /** The files that noodle cannot read. The tree has the others. */
+        problems,
+        /** The one to fix before anything else opens. */
+        blocker: await upgradeBlocker(
+          root,
+          problems.map(({ file }) => file),
+        ),
         tree: collectionTree(collection.items),
         environments: await Promise.all(
           (await listEnvironmentsWithColors(environmentsIn(root)))
@@ -1869,7 +2078,7 @@ export function createServer(
       return generateCode(
         request,
         target,
-        await filestore.loadCollection(root),
+        await collectionFor(root, request.id),
         fill && environment
           ? await loadWithoutVault(root, environment)
           : undefined,
@@ -2012,7 +2221,7 @@ export function createServer(
     },
 
     async get({ dir, id }: { dir: string; id: string }) {
-      return readRequest(await requireCollectionRoot(dir), id)
+      return readRequest(await upgradedRoot(dir), id)
     },
 
     // Without a version, the save replaces whatever is on disk.
@@ -2023,7 +2232,7 @@ export function createServer(
       /** The YAML of the request as it was typed, to write in place of its fields. */
       text?: string
     }) {
-      const root = await requireCollectionRoot(params.dir)
+      const root = await upgradedRoot(params.dir)
       const { version, text } = params
       validateId(params.request.id)
       const { fields: request, warning } =
@@ -2047,7 +2256,7 @@ export function createServer(
       /** A cURL command, in the place of the fields. */
       curl?: string
     }) {
-      const root = await requireCollectionRoot(params.dir)
+      const root = await upgradedRoot(params.dir)
       const request: Request = {
         method: "GET",
         url: "",
@@ -2071,7 +2280,7 @@ export function createServer(
     },
 
     async createFolder(params: { dir: string; parent: string; name: string }) {
-      const root = await requireCollectionRoot(params.dir)
+      const root = await upgradedRoot(params.dir)
       const path = childPath(params.parent, params.name)
       // Saving over a folder would drop its headers, auth, and scripts.
       if (await exists(join(root, path)))
@@ -2085,8 +2294,65 @@ export function createServer(
       return { path }
     },
 
+    /** A file with a problem: its text, and what is wrong with it. */
+    async yamlFile({ dir, file }: { dir: string; file: string }) {
+      return readYaml(await requireCollectionRoot(dir), file)
+    },
+
+    async yamlProblem({ file, text }: { file: string; text: string }) {
+      return yamlProblem(file, text)
+    },
+
+    /** Writes the text as it is, once noodle can read it. Without a version, over whatever is there. */
+    async saveYaml(params: {
+      dir: string
+      file: string
+      text: string
+      version?: string
+    }) {
+      const root = await requireCollectionRoot(params.dir)
+      const { file, text, version } = params
+      const problem = yamlProblem(file, text)
+      if (problem) throw new Error(problem)
+      await withRequestLock(root, async () => {
+        if (version !== undefined) {
+          const current = await readYaml(root, file).catch(() => null)
+          if (current?.version !== version)
+            throw new ServeError(`${file} changed on disk.`, "conflict")
+        }
+        const path = await yamlPath(root, file)
+        await mkdir(dirname(path), { recursive: true })
+        // Settings that are cut off could be valid, without auth or proxy.
+        const part = join(dirname(path), `.${randomUUID()}.tmp`)
+        try {
+          const mode = await stat(path).then(
+            (info) => info.mode & 0o777,
+            () => undefined,
+          )
+          await writeFile(part, text, { mode })
+          await replaceFile(part, path)
+        } catch (error) {
+          await unlink(part).catch(() => {})
+          throw error
+        }
+      })
+    },
+
+    /** Deletes a request that cannot be read, or the folder.yml of a folder, which stays. */
+    async removeYaml({ dir, file }: { dir: string; file: string }) {
+      const root = await requireCollectionRoot(dir)
+      const { kind, id } = yamlTarget(file)
+      if (kind === "settings")
+        throw new Error("The settings of a collection cannot be deleted")
+      await withRequestLock(root, async () => {
+        if (kind === "request") await assertNotHook(root, id)
+        await unlink(await yamlPath(root, file))
+        bodies.delete(bodyKey(root, id))
+      })
+    },
+
     async folder({ dir, path }: { dir: string; path: string }) {
-      return readFolder(await requireCollectionRoot(dir), path)
+      return readFolder(await upgradedRoot(dir), path)
     },
 
     // Without a version, the save replaces whatever is on disk.
@@ -2097,7 +2363,7 @@ export function createServer(
       /** The folder.yml as it was typed, to write in place of the fields. */
       text?: string
     }) {
-      const root = await requireCollectionRoot(params.dir)
+      const root = await upgradedRoot(params.dir)
       const { text } = params
       const { path } = params.folder
       const { fields, warning } =
@@ -2539,17 +2805,25 @@ export function createServer(
     },
 
     /** Opens a collection, or without one the folder of the settings, in the external editor. */
-    async openInEditor({ dir, path }: { dir?: string; path?: string }) {
+    async openInEditor(params: {
+      dir?: string
+      /** A folder of the collection, or one of its YAML files. */
+      path?: string
+    }) {
+      const { dir, path } = params
       let folder = dir ? await requireCollectionRoot(dir) : configDir
       if (dir && path !== undefined) {
-        validateId(path)
+        const isFile = path.endsWith(".yml")
+        if (isFile) yamlTarget(path)
+        else validateId(path)
         const root = folder
         folder = join(root, path)
         if (!contains(await realpath(root), await realpath(folder)))
           throw new Error(`${path} is outside of the collection`)
         // An editor would create what it does not find.
-        if (!(await stat(folder)).isDirectory())
-          throw new Error(`${path} is not a folder`)
+        const found = await stat(folder)
+        if (isFile ? !found.isFile() : !found.isDirectory())
+          throw new Error(`${path} is not a ${isFile ? "file" : "folder"}`)
       }
       const { external_editor } = loadConfig(configDir)
       const editor = resolveExternalEditor(

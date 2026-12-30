@@ -242,6 +242,23 @@ small:has(> .s5) {
     visibility: hidden;
   }
 }
+/* The path of a file with a problem, and its buttons, in the place of the tabs. */
+.file-head {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 10px;
+}
+.file-head > .instead {
+  margin-right: auto;
+}
+.file-head > button {
+  width: 26px;
+  background: none;
+}
+.file-head + .callout {
+  margin: 2px 14px 10px;
+}
 /* In the place of the tabs. */
 .instead {
   min-width: 0;

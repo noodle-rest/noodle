@@ -414,7 +414,14 @@ const Message = ({
   </div>
 )
 
-const Rows = ({ rows, depth = 0 }: { rows: ImportRow[]; depth?: number }) => (
+/** What an import, or a folder, has inside. */
+export const Rows = ({
+  rows,
+  depth = 0,
+}: {
+  rows: ImportRow[]
+  depth?: number
+}) => (
   <ul style={{ "--depth": depth } as CSSProperties}>
     {rows.map(({ name, method, children, notes, skipped }, index) => (
       <li key={index}>

@@ -1,4 +1,4 @@
-import { Check, Search } from "lucide-react"
+import { Check, Search, type LucideIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import type { ActionName } from "../keyboard/keys"
@@ -20,6 +20,8 @@ export interface PaletteItem {
   /** A color shown before the label. */
   dot?: string
   swatches?: string[]
+  /** Before the label, in the place of the check of the item in use. */
+  icon?: LucideIcon
   /** The item in use now. */
   active?: boolean
   run: () => void
@@ -44,7 +46,8 @@ export function Palette({
   placeholder,
   items,
   hint,
-  action,
+  actions = [],
+  create,
   stacked,
   onHighlight,
   onClose,
@@ -52,7 +55,9 @@ export function Palette({
   placeholder: string
   items: PaletteItem[]
   hint?: string
-  action?: PaletteAction
+  actions?: PaletteAction[]
+  /** The last item, which makes something with the typed text. */
+  create?: (query: string) => PaletteItem
   /** Shows the details, which are paths, below the labels. */
   stacked?: boolean
   onHighlight?: (item: PaletteItem) => void
@@ -69,12 +74,13 @@ export function Palette({
   useExit(dialog)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const button = useRef<HTMLButtonElement>(null)
+  const footer = useRef<HTMLDivElement>(null)
   const matches = filterItems(items, query)
-  const shown = matches.slice(0, LIMIT)
+  const made = query.trim() ? create?.(query.trim()) : undefined
+  const shown = [...matches.slice(0, LIMIT), ...(made ? [made] : [])]
   // The items can change while the palette is open.
   const at = Math.min(chosen, Math.max(0, shown.length - 1))
-  const marks = items.some((item) => item.active)
+  const marks = !!made || items.some((item) => item.active)
   const found = (text = "") =>
     matchParts(text, query).map((part, index) =>
       index % 2 ? <mark key={index}>{part}</mark> : part,
@@ -101,9 +107,14 @@ export function Palette({
     flushSync(onClose)
     chosen.run()
   }
-  /** The arrows go around, through the list and the button below it. */
+  /** One of the buttons below the list, or the search beyond them. */
+  const focusButton = (index: number) =>
+    (
+      footer.current!.querySelectorAll("button")[index] ?? input.current!
+    ).focus()
+  /** The arrows go around, through the list and the buttons below it. */
   const move = (next: number) => {
-    if (action && !shown[next]) return button.current!.focus()
+    if (actions.length && !shown[next]) return focusButton(0)
     if (shown.length) highlight((next + shown.length) % shown.length)
   }
 
@@ -149,9 +160,9 @@ export function Palette({
               move(at + step)
             }
             // By hand: a Mac can be set to skip buttons.
-            if (event.key === "Tab" && action) {
+            if (event.key === "Tab" && actions.length) {
               event.preventDefault()
-              button.current!.focus()
+              focusButton(event.shiftKey ? actions.length - 1 : 0)
             }
             if (event.key !== "Enter" || event.nativeEvent.isComposing) return
             event.preventDefault()
@@ -187,6 +198,7 @@ export function Palette({
                 {marks && (
                   <span className="palette-mark">
                     {item.active && <Check role="img" aria-label="Current" />}
+                    {item.icon && <item.icon />}
                   </span>
                 )}
                 {item.dot && (
@@ -197,7 +209,9 @@ export function Palette({
                     {shortMethod(item.method)}
                   </span>
                 )}
-                <span className="palette-label">{found(item.label)}</span>
+                <span className="palette-label">
+                  {item === made ? item.label : found(item.label)}
+                </span>
                 {item.address && <code>{found(item.address)}</code>}
                 <span className="palette-detail">
                   <bdi>{found(item.detail)}</bdi>
@@ -216,7 +230,7 @@ export function Palette({
           </p>
         )}
       </div>
-      <div className="palette-footer">
+      <div className="palette-footer" ref={footer}>
         <span>
           <kbd>↑↓</kbd> move
         </span>
@@ -228,17 +242,22 @@ export function Palette({
             ? `First ${LIMIT} of ${matches.length}. Type to narrow the list.`
             : hint}
         </span>
-        {action && (
+        {actions.map((action, index) => (
           <button
+            key={action.label}
             type="button"
-            ref={button}
             data-action={action.name}
             title={action.title}
             onClick={() => run(action)}
             onKeyDown={(event) => {
-              const { key, ctrlKey, metaKey } = event
+              const { key, ctrlKey, metaKey, shiftKey } = event
               const step = { ArrowDown: 1, ArrowUp: -1 }[key]
-              if (step || key === "Tab") event.preventDefault()
+              const aside = { ArrowRight: 1, ArrowLeft: -1 }[key]
+              if (key === "Tab" || aside) {
+                event.preventDefault()
+                return focusButton(index + (aside ?? (shiftKey ? -1 : 1)))
+              }
+              if (step) event.preventDefault()
               // More text belongs to the search.
               else if (!/^[^ ]$/u.test(key) || ctrlKey || metaKey) return
               input.current!.focus()
@@ -249,7 +268,7 @@ export function Palette({
             {action.shortcut && <kbd>{action.shortcut}</kbd>}
             {action.label}
           </button>
-        )}
+        ))}
       </div>
     </dialog>
   )

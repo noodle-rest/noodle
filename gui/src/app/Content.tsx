@@ -2,7 +2,9 @@ import { CodeXml, Send } from "lucide-react"
 import { CancelIcon } from "../components/CancelIcon"
 import type { TabPrefs } from "../backend/noodle"
 import { EnvironmentEditor } from "../environments/EnvironmentEditor"
+import { Start } from "../collections/Start"
 import { FolderPane } from "../folders/FolderPane"
+import { RepairPane } from "../repair/RepairPane"
 import { RequestPane } from "../requests/RequestPane"
 import { inheritedAuth } from "../requests/tree"
 import { UrlField } from "../requests/UrlField"
@@ -62,12 +64,16 @@ export function Content({ app }: { app: AppState }) {
   return (
     <>
       {" "}
-      {inEditor ? (
+      {!dir ? (
+        <Start app={app} />
+      ) : inEditor ? (
         <EnvironmentEditor environments={environments} />
       ) : app.inRunner ? (
         <RunnerPane app={app} />
       ) : app.inCollection ? (
         <CollectionPane app={app} />
+      ) : app.repair.file !== null ? (
+        <RepairPane app={app} />
       ) : folder ? (
         <FolderPane
           key={folder.folder.path}
@@ -157,6 +163,7 @@ export function Content({ app }: { app: AppState }) {
               onSend={() => void send()}
               onEnvironment={() => setPicker("environments")}
               onVariable={(name) => void openVariable(name)}
+              onFix={app.fixFile}
               onOpenJar={openJar}
               entry={entry}
               onEntry={setEntry}

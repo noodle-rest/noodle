@@ -21,6 +21,8 @@ export type AppSettings = Result<"appSettings">
 export type CollectionSettings = Result<"collectionSettings">
 export type CookieJar = Result<"cookies">
 export type ImportPreview = Result<"previewImport">
+/** A folder that is not a collection yet. */
+export type FoundFolder = Required<Result<"openFolder">>
 export type TabPrefs = Collection["tabs"][string]
 export type {
   CertificateChange,

@@ -95,6 +95,7 @@ function Problems({ app }: { app: AppState }) {
   const { runBlockers, runner, collection, select, selectFolder } = app
   const { error, data, tab, running, openTab } = runner
   const [first, ...others] = runBlockers
+  const broken = others.filter((it) => it.broken).length
   // noodle names the owner of a script as "request: users/list".
   const [, kind, id = ""] =
     error?.match(/\b(request|folder): ([^\n]+?)(?= \(|: |\n|$)/) ?? []
@@ -112,16 +113,22 @@ function Problems({ app }: { app: AppState }) {
       {first && (
         <Message
           warning
-          title="Save your changes before a run"
+          title={
+            first.broken
+              ? "Fix the files with a problem before a run"
+              : "Save your changes before a run"
+          }
           actions={
             <button className="btn" onClick={first.open}>
               Open {first.name}
             </button>
           }
         >
-          {others.length
-            ? `There are unsaved changes in ${first.name} and ${others.length} more.`
-            : `There are unsaved changes in ${first.name}.`}
+          {first.broken
+            ? `Noodle cannot read ${first.name}${broken ? ` and ${broken} more` : ""}.`
+            : others.length
+              ? `There are unsaved changes in ${first.name} and ${others.length} more.`
+              : `There are unsaved changes in ${first.name}.`}
         </Message>
       )}
       {error && (

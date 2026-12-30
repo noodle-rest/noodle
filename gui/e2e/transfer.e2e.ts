@@ -25,7 +25,7 @@ test("imports a chosen file as a new collection, and opens it", async ({
   const file = join(dirname(app.dir), "pets.json")
   await writeFile(file, FILES["/openapi.json"]!.body)
   await page.keyboard.press("Meta+o")
-  await page.getByRole("button", { name: "Import a collection" }).click()
+  await page.getByRole("button", { name: "Import", exact: true }).click()
   const dialog = app.dialog("Import collection")
   await expect(link(app)).not.toBeFocused()
   page.once("dialog", (prompt) => prompt.accept(file))

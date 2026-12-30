@@ -28,8 +28,9 @@ export function YamlEditor({
   variables,
   response,
 }: {
-  kind: YamlFileKind
-  yaml: YamlView
+  /** Without it, nothing completes the text. */
+  kind?: YamlFileKind
+  yaml: Pick<YamlView, "text" | "problem" | "type">
   dir: string
   variables?: string[]
   /** The last one, whose headers and fields complete the expressions. */
@@ -38,12 +39,14 @@ export function YamlEditor({
   const readVariable = useContext(VariableValues)
   const support = useMemo(
     () =>
-      yamlSupport(kind, {
-        dir,
-        variables,
-        readVariable,
-        expressions: createResponseExpressionCompleter(response),
-      }),
+      kind
+        ? yamlSupport(kind, {
+            dir,
+            variables,
+            readVariable,
+            expressions: createResponseExpressionCompleter(response),
+          })
+        : [],
     [kind, dir, variables, readVariable, response],
   )
   /** The text that could not be formatted, and why, unless it has a problem. */

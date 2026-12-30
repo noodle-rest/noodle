@@ -1,3 +1,4 @@
+import { FolderPlus } from "lucide-react"
 import type { PaletteAction, PaletteItem } from "../components/Palette"
 import { allRequests, parentPath } from "../requests/tree"
 import { optionsOf } from "../components/controls"
@@ -79,7 +80,14 @@ export function appPickers(app: AppState) {
     full === "response"
       ? null
       : document.querySelector<HTMLElement>('[data-pane="request"] .editor')
-  const kind = inEditor ? "environment" : folder ? "folder" : "request"
+  const inFile = !inEditor && !!app.repair.current
+  const kind = inEditor
+    ? "environment"
+    : inFile
+      ? "file"
+      : folder
+        ? "folder"
+        : "request"
   const row = activePane === "request" ? rowBehind() : null
   const canRevert =
     !!row?.dataset.field ||
@@ -260,7 +268,8 @@ export function appPickers(app: AppState) {
     () => {
       placeholder: string
       hint?: string
-      action?: PaletteAction
+      actions?: PaletteAction[]
+      create?: (query: string) => PaletteItem
       items: PaletteItem[]
       onHighlight?: (item: PaletteItem) => void
     }
@@ -269,7 +278,7 @@ export function appPickers(app: AppState) {
       placeholder: "Search commands",
       hint: `Noodle v${settings.version}`,
       items: [
-        ...(current || folder || inEditor ? openItems : []).map(
+        ...(current || folder || inEditor || inFile ? openItems : []).map(
           (item, index) => ({
             ...(!index && { group: kind[0]!.toUpperCase() + kind.slice(1) }),
             ...item,
@@ -300,6 +309,14 @@ export function appPickers(app: AppState) {
           : []),
         {
           ...((!collection || inEditor) && { group: "Create" }),
+          label: "New collection",
+          run: () => app.newCollection(),
+        },
+        {
+          label: "Open a folder",
+          run: app.chooseFolder,
+        },
+        {
           label: "Import collection",
           run: () => setDialog("import"),
         },
@@ -375,11 +392,15 @@ export function appPickers(app: AppState) {
           shortcut: keyFor("layout_toggle"),
           run: switchLayout,
         },
-        {
-          label: sidebarHidden ? "Show the sidebar" : "Hide the sidebar",
-          shortcut: keyFor("sidebar_toggle"),
-          run: toggleSidebar,
-        },
+        ...(dir
+          ? [
+              {
+                label: sidebarHidden ? "Show the sidebar" : "Hide the sidebar",
+                shortcut: keyFor("sidebar_toggle"),
+                run: toggleSidebar,
+              },
+            ]
+          : []),
         ...(inEditor ? [] : treeActions(app))
           .filter(({ off }) => !off)
           .map(({ label, run }) => ({ label, run: run! })),
@@ -415,10 +436,17 @@ export function appPickers(app: AppState) {
     collections: () => ({
       placeholder: "Switch collection",
       stacked: true,
-      action: {
-        label: "Import a collection",
-        run: () => setDialog("import"),
-      },
+      actions: [
+        { label: "New", run: () => app.newCollection() },
+        { label: "Open a folder", run: app.chooseFolder },
+        { label: "Import", run: () => setDialog("import") },
+      ],
+      create: (query) => ({
+        label: `Create “${query}”`,
+        detail: "Asks where before it creates anything",
+        icon: FolderPlus,
+        run: () => app.newCollection(query),
+      }),
       items: collections.map(({ path, name }) => ({
         label: name,
         detail: fromHome(path),
@@ -428,7 +456,7 @@ export function appPickers(app: AppState) {
     }),
     environments: () => ({
       placeholder: "Switch environment",
-      action: { ...editorItem, title: "Shared with the terminal app" },
+      actions: [{ ...editorItem, title: "Shared with the terminal app" }],
       items: [
         ...(collection?.environments ?? []).map(({ name }) => ({
           label: name,

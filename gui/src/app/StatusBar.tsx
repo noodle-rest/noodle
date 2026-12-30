@@ -1,5 +1,6 @@
 import { folderTab } from "../folders/FolderPane"
 import { footerHints, keyPress, type Hint } from "../keyboard/footer"
+import { SETTINGS_FILE } from "../repair/files"
 import type { AppActions } from "./actions"
 import type { AppState } from "./useAppState"
 
@@ -28,7 +29,9 @@ export function StatusBar({
   actions: AppActions
 }) {
   const {
+    dir,
     collection,
+    repair,
     inEditor,
     inSettings,
     inCollection,
@@ -62,6 +65,8 @@ export function StatusBar({
     focus: focused,
     request: !!current,
     folder: !!folder,
+    repair: repair.current && { canDelete: repair.file !== SETTINGS_FILE },
+    start: !dir,
     full: !!full,
     collection: !!collection,
     requestTab: folder ? folderTab(folders) : requestTab,

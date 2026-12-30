@@ -3,8 +3,10 @@ import { flushSync } from "react-dom"
 import {
   call,
   onQuitRequest,
+  pickFile,
   quit,
   saveResponse,
+  type FoundFolder,
   type Settings,
   type TabPrefs,
 } from "../backend/noodle"
@@ -54,6 +56,8 @@ export type DialogKind =
   | "leave-yaml"
   | "import"
   | "export"
+  | "new-collection"
+  | "make-collection"
 
 export type Picker =
   | "commands"
@@ -91,6 +95,7 @@ export function useAppState(initial: Settings) {
     current,
     folder,
     folders,
+    repair,
     openTabs,
     openTab,
     selectedId,
@@ -126,7 +131,9 @@ export function useAppState(initial: Settings) {
   /** Whether the dialog creates in the root, and not beside what is open. */
   const [inRoot, setInRoot] = useState(false)
   const [sidebar, setSidebar] = useState(defaultSidebar)
-  const [sidebarHidden, setSidebarHidden] = useState(false)
+  const [isHidden, setSidebarHidden] = useState(false)
+  // Without a collection, there is nothing to list.
+  const sidebarHidden = isHidden || !dir
   const [pane, setPane] = useState<Pane>("sidebar")
   /** The pane that hides the other one, until another request opens. */
   const [full, setFull] = useState<Pane | null>(null)
@@ -273,7 +280,7 @@ export function useAppState(initial: Settings) {
   }, [dialog, losesChanges])
 
   const activePane =
-    current || folder || environments.current || inCollection
+    current || folder || repair.current || environments.current || inCollection
       ? pane
       : inRunner
         ? // Without an open result, there is no pane beside the list.
@@ -542,6 +549,33 @@ export function useAppState(initial: Settings) {
     setNextCollection(next)
     setDialog("switch")
   }
+  /** The name for the new collection, and the folder that can become one. */
+  const [newName, setNewName] = useState("")
+  const [foundFolder, setFoundFolder] = useState<FoundFolder>()
+  const newCollection = (name = "") => {
+    setNewName(name)
+    setDialog("new-collection")
+  }
+  /** Opens a collection that noodle added to the list. */
+  const openListed = async (path: string) =>
+    switchCollection(await workspace.listed(path))
+  const createCollection = async (name: string, folder: string) =>
+    openListed((await call("createCollection", { name, folder })).path)
+  const makeCollection = async (path: string) =>
+    openListed((await call("initCollection", { path })).path)
+  /** Opens the collection in a folder, or asks whether to make one of it. */
+  const openFolder = (path: string) =>
+    report(
+      call("openFolder", { path }).then(async ({ path, preview }) => {
+        if (!preview) return openListed(path)
+        setFoundFolder({ path, preview })
+        setDialog("make-collection")
+      }),
+    )
+  const chooseFolder = () =>
+    report(
+      pickFile(undefined, "folder").then((path) => path && openFolder(path)),
+    )
   const closeEditor = () =>
     leave(() => {
       flushSync(environments.close)
@@ -573,8 +607,18 @@ export function useAppState(initial: Settings) {
     flushSync(workspace.goBack)
     void (enterPane("sidebar") || enterPane("url") || enterPane("request"))
   }
-  /** What has unsaved changes that a run would miss, because it reads the files. */
-  const runBlockers = [
+  /** Opens a file that noodle cannot read, for its text. */
+  const fixFile = (file: string) => {
+    flushSync(() => workspace.selectFile(file))
+    enterPane("request")
+  }
+  /** What a run cannot read, or would miss because it is not saved. */
+  const runBlockers: { name: string; broken?: boolean; open: () => void }[] = [
+    ...(collection?.problems ?? []).map(({ file }) => ({
+      name: file,
+      broken: true,
+      open: () => fixFile(file),
+    })),
     ...unsaved
       .filter(({ key }) => key.replace(/^folder /, "").startsWith(`${dir}\n`))
       .map(({ key, name }) => ({
@@ -637,9 +681,11 @@ export function useAppState(initial: Settings) {
         ? preferences.commitAll()
         : inEditor
           ? saveOrAsk(environments, setDialog)
-          : folder
-            ? folders.save()
-            : save()
+          : repair.file !== null
+            ? repair.save()
+            : folder
+              ? folders.save()
+              : save()
   /** Not another one that opened since, to quit for example. */
   const close = () => {
     setInRoot(false)
@@ -654,7 +700,7 @@ export function useAppState(initial: Settings) {
     colorOf(collection?.environments.find((item) => item.name === name)?.color)
   const dirty = inEditor
     ? environments.dirty
-    : folders.dirty || (!!current && isDirty(current))
+    : repair.dirty || folders.dirty || (!!current && isDirty(current))
   const busy = !!current?.sending
   const tree = collection?.tree
   const requestIds = useMemo(
@@ -732,6 +778,14 @@ export function useAppState(initial: Settings) {
     canRun,
     startOrStopRun,
     collectionName,
+    newName,
+    newCollection,
+    createCollection,
+    openFolder,
+    chooseFolder,
+    foundFolder,
+    makeCollection,
+    fixFile,
     leaving,
     leave,
     nextCollection,

@@ -48,6 +48,7 @@ export const keyPress = (label: string) => ({
 })
 
 const close: Hint = { key: "Esc", word: "close" }
+const deleteHint = hint("request_delete", "delete")
 const fold: Hint = { key: FOLD_KEY, word: "fold" }
 
 /**
@@ -69,6 +70,10 @@ export function footerHints(state: {
   request: boolean
   /** Whether a folder is open instead. */
   folder?: boolean
+  /** A file with a problem that is open instead. */
+  repair?: { canDelete: boolean }
+  /** Whether nothing is open, and the page offers to open a collection. */
+  start?: boolean
   /** Whether the request or the response hides the other one. */
   full?: boolean
   /** Whether a collection is open. */
@@ -111,6 +116,14 @@ export function footerHints(state: {
     hint("help_toggle", "shortcuts"),
     hint("command_palette", "commands"),
   ]
+  if (state.start)
+    return {
+      left: [
+        { key: "↑↓", word: "move", note: true },
+        { key: ENTER, word: "choose" },
+      ],
+      right: general,
+    }
   if (!state.collection) return { left: [], right: general }
   if (environments)
     return {
@@ -130,7 +143,9 @@ export function footerHints(state: {
         ? settingsHints(state)
         : state.runner && pane !== "sidebar"
           ? runnerHints(state.runner, state)
-          : requestHints(state)),
+          : state.repair && pane === "request"
+            ? [fold, ...(state.repair.canDelete ? [deleteHint] : [])]
+            : requestHints(state)),
       ...(state.view && pane === "request" ? [close] : []),
     ],
     right: [
@@ -226,9 +241,9 @@ function requestHints(state: State): Hint[] {
       hint("request_new", "new"),
       hint("folder_new", "new folder"),
       ...(state.request
-        ? [hint("request_clone", "clone"), hint("request_delete", "delete")]
-        : state.folder
-          ? [hint("request_delete", "delete")]
+        ? [hint("request_clone", "clone"), deleteHint]
+        : state.folder || state.repair?.canDelete
+          ? [deleteHint]
           : []),
     ]
   // Send is on the button in the URL bar.

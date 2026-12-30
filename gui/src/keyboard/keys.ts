@@ -198,8 +198,8 @@ export function pressedKey(
   if (typing && !isFunctionKey(key)) {
     if (!command) return null
     if (/^[acvxz]$/.test(key) && !altKey) return null
-    // On a Mac, Control with a letter moves the cursor.
-    if (mac && !metaKey && key.length === 1 && key !== "s") return null
+    // On a Mac, Control with a letter moves the cursor, but not with these.
+    if (mac && !metaKey && key.length === 1 && !/^[sw]$/.test(key)) return null
   }
   const shift = shiftKey && (key.length > 1 || /[a-z0-9]/.test(key))
   const pressed = [

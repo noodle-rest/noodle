@@ -2,8 +2,10 @@ import type { Collection, CollectionSettings, Request } from "../schema"
 import {
   loadCollection,
   loadCollectionBrowse,
+  loadCollectionFiles,
   loadSettings,
   parseCollectionSettings,
+  parseSettingsText,
   type LoadOptions,
 } from "./load"
 import {
@@ -32,8 +34,10 @@ import {
 } from "./timeline"
 
 export {
+  loadCollectionFiles,
   loadSettings,
   parseCollectionSettings,
+  parseSettingsText,
   loadCollectionBrowse,
   saveSettings,
   saveRequest,

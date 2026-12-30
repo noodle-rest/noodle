@@ -19,6 +19,13 @@ import { useEnvironments } from "../environments/useEnvironments"
 import { useFolders } from "../folders/useFolders"
 import { noteSaving } from "../keyboard/navigation"
 import {
+  folderFile,
+  ownerOf,
+  requestFile,
+  SETTINGS_FILE,
+} from "../repair/files"
+import { useRepair } from "../repair/useRepair"
+import {
   allRequests,
   ancestors,
   folderPaths,
@@ -143,6 +150,19 @@ export function useWorkspace(
     say: (text, error) => setNotice({ text, error }),
     onConflict,
   })
+  /** The files that noodle cannot read, as of the last load. */
+  const broken = useRef<string[]>([])
+  /** The one that an old collection waits for; until then only files like it open. */
+  const blocker = useRef<string>(undefined)
+  /** Takes the place of the request or folder that it belongs to. */
+  const repair = useRepair({
+    dir,
+    covered: inEditor,
+    reload: () => reload(),
+    onSettled: (file, tree) => openOwner(file, tree),
+    say: (text, error) => setNotice({ text, error }),
+    onConflict,
+  })
   /** The open folder; it takes the place of the request. */
   const folder = folders.current
   const openTab = (id: string, change: Partial<TabPrefs>) => {
@@ -209,6 +229,8 @@ export function useWorkspace(
     const { count } = writes.current
     const loaded = await call("open", { dir })
     if (latest.current.dir === dir) {
+      broken.current = loaded.problems.map(({ file }) => file)
+      blocker.current = loaded.blocker
       setCollection((open) =>
         open && count !== writes.current.count
           ? { ...loaded, environment: open.environment }
@@ -225,8 +247,11 @@ export function useWorkspace(
     setLoadError("")
     setSelectedId(null)
     lastOpen.current = undefined
+    broken.current = []
+    blocker.current = undefined
     environments.close()
     folders.close()
+    repair.close()
     preferences.closeCollection()
     runner.close()
     reload().then(
@@ -235,7 +260,9 @@ export function useWorkspace(
         setExpanded(new Set(loaded.expandedFolders))
         setTabs(loaded.tabs)
         folders.start(loaded.folderTabs)
-        openLast(loaded.tree, loaded.lastRequest)
+        // Nothing can be sent before that one is fixed.
+        if (broken.current.includes(SETTINGS_FILE)) selectFile(SETTINGS_FILE)
+        else openLast(loaded.tree, loaded.lastRequest)
       },
       (error) => latest.current.dir === dir && setLoadError(message(error)),
     )
@@ -261,11 +288,29 @@ export function useWorkspace(
     })
   }
 
+  /** Its unsaved changes are still there, so it opens as it was. */
+  const isChanged = (id: string) => {
+    const open = latest.current.opened[keyOf(id)]
+    return !!open && isDirty(open)
+  }
+
+  function selectBlocker() {
+    selectFile(blocker.current!)
+    setNotice({
+      text: `Fix ${blocker.current} first. This collection is from an older noodle, and its upgrade needs all files.`,
+      error: true,
+    })
+  }
+
   function select(id: string) {
+    const file = requestFile(id)
+    if (broken.current.includes(file) && !isChanged(id)) return selectFile(file)
+    if (blocker.current) return selectBlocker()
     environments.close()
     preferences.closeCollection()
     runner.close()
     folders.close()
+    repair.close()
     setSelectedId(id)
     setOpenError("")
     setNotice(undefined)
@@ -278,8 +323,13 @@ export function useWorkspace(
   }
 
   function selectFolder(path: string, tab?: FolderFieldKind) {
+    const file = folderFile(path)
+    if (broken.current.includes(file) && !folders.isDirty(path))
+      return selectFile(file)
+    if (blocker.current) return selectBlocker()
     preferences.closeCollection()
     runner.close()
+    repair.close()
     setSelectedId(null)
     setNotice(undefined)
     setExpanded((all) => new Set([...all, ...ancestors(path)]))
@@ -287,9 +337,36 @@ export function useWorkspace(
     folders.select(path, tab)
   }
 
+  /** Opens a file that noodle cannot read, as its text. */
+  function selectFile(file: string) {
+    environments.close()
+    preferences.closeCollection()
+    runner.close()
+    folders.close()
+    setSelectedId(null)
+    setNotice(undefined)
+    const { kind, id } = ownerOf(file)
+    setExpanded((all) => new Set([...all, ...ancestors(id)]))
+    if (kind !== "settings")
+      remember({ lastRequest: kind === "folder" ? `${id}/` : id })
+    repair.select(file)
+  }
+
+  /** Opens what a file belongs to, once noodle can read it, or the file is gone. */
+  function openOwner(file: string, tree: TreeItem[]) {
+    if (broken.current.includes(file)) return selectFile(file)
+    repair.close()
+    const { kind, id } = ownerOf(file)
+    const place = kind === "folder" ? `${id}/` : id
+    openLast(tree, kind === "settings" ? lastOpen.current : place)
+  }
+
   function selectCollection() {
+    if (broken.current.includes(SETTINGS_FILE)) return selectFile(SETTINGS_FILE)
+    if (blocker.current) return selectBlocker()
     environments.close()
     folders.close()
+    repair.close()
     runner.close()
     setSelectedId(null)
     setNotice(undefined)
@@ -298,7 +375,12 @@ export function useWorkspace(
 
   /** Unless it is gone. */
   function openLast(tree: TreeItem[], last?: string) {
-    if (last && allRequests(tree).some(({ id }) => id === last)) select(last)
+    if (
+      last &&
+      (allRequests(tree).some(({ id }) => id === last) ||
+        broken.current.includes(requestFile(last)))
+    )
+      select(last)
     const path = last?.endsWith("/") && last.slice(0, -1)
     if (path && folderPaths(tree).includes(path)) selectFolder(path)
   }
@@ -314,6 +396,7 @@ export function useWorkspace(
     environments.close()
     preferences.closeCollection()
     folders.close()
+    repair.close()
     setSelectedId(null)
     setNotice(undefined)
     runner.show(folder)
@@ -330,6 +413,21 @@ export function useWorkspace(
       if (!dir) return setDir(shared.collections[0]?.path ?? "")
       const { tree, environments: listed } = await reload()
       await environments.refresh(listed.map(({ name }) => name))
+      if (repair.file !== null) {
+        const isBroken = broken.current.includes(repair.file)
+        if (isBroken) await repair.read(repair.file)
+        // Another app fixed or deleted it.
+        else if (!repair.dirty) openOwner(repair.file, tree)
+        return
+      }
+      // Another app broke what is open.
+      const open =
+        selectedId !== null
+          ? !isChanged(selectedId) && requestFile(selectedId)
+          : folders.path !== null &&
+            !folders.isDirty(folders.path) &&
+            folderFile(folders.path)
+      if (open && broken.current.includes(open)) return selectFile(open)
       if (selectedId && allRequests(tree).some(({ id }) => id === selectedId))
         await read(selectedId)
       if (folders.path !== null && folderPaths(tree).includes(folders.path))
@@ -455,11 +553,19 @@ export function useWorkspace(
     select(id)
   }
 
+  /** After noodle added a collection to the list. */
+  async function listed(path: string) {
+    const shared = await call("settings", undefined)
+    setSettings(shared)
+    const found = shared.collections.find((it) => it.path === path)
+    return { path, name: found?.name ?? path }
+  }
+
   /** Writes a previewed import. Returns the path of its collection. */
   async function writeImport(plan: number) {
     const { path, counts } = await call("writeImport", { plan })
     if (path === dir) await reload()
-    else setSettings(await call("settings", undefined))
+    else await listed(path)
     setNotice({ text: `Imported ${counts}` })
     return path
   }
@@ -730,6 +836,7 @@ export function useWorkspace(
       key: `folder ${key}`,
       name: `${name} (folder)`,
     })),
+    ...repair.unsaved.map(({ key, name }) => ({ key: `file ${key}`, name })),
   ]
   const hasUnsaved = unsaved.length + environments.unsaved.length > 0
   /** Whether quitting now loses something. */
@@ -740,6 +847,7 @@ export function useWorkspace(
     for (const [target] of unsavedRequests)
       update(target, ({ request }) => ({ draft: request, yaml: undefined }))
     folders.revert()
+    repair.revert()
   }
 
   // Errors stay until they are read.
@@ -775,6 +883,9 @@ export function useWorkspace(
     createFolder,
     folders,
     folder,
+    repair,
+    selectFile,
+    listed,
     selectFolder,
     removeFolder,
     /** A request inside is on its way. */

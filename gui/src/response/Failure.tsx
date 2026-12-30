@@ -11,6 +11,7 @@ export function Failure({
   onSend,
   onEnvironment,
   onVariable,
+  onFix,
 }: {
   error: string
   cancelled: boolean
@@ -22,8 +23,10 @@ export function Failure({
   onEnvironment: () => void
   /** Opens the variable in the active environment, which gets it if needed. */
   onVariable: (name: string) => void
+  /** Opens a file that noodle cannot read. */
+  onFix: (file: string) => void
 }) {
-  const { title, code, missing } = failureOf(error)
+  const { title, code, missing, broken } = failureOf(error)
   const button = (
     label: string,
     action: ActionName,
@@ -44,6 +47,20 @@ export function Failure({
   const switchTo = (main = false) =>
     button("Switch environment", "env_picker", onEnvironment, main)
 
+  if (broken)
+    return (
+      <div className="empty failure" role="alert">
+        <strong>
+          Not sent: <code>{broken.file}</code> has a problem
+        </strong>
+        <span className="reason">{broken.reason}</span>
+        <div className="actions">
+          <button className="btn" onClick={() => onFix(broken.file)}>
+            Fix the file
+          </button>
+        </div>
+      </div>
+    )
   return (
     <div className="empty failure" role="alert">
       {cancelled ? (

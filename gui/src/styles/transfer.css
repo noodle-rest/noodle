@@ -164,62 +164,122 @@ dialog .form-row .choice label {
   padding: 4px 12px 14px;
   border-left: 1px solid var(--line);
 }
-.halves .item {
+:is(.halves, .found) .item {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 28px;
   padding: 0 8px 0 calc(8px + var(--depth, 0) * 16px);
 }
-.halves .item > svg {
+:is(.halves, .found) .item > svg {
   flex: none;
   color: var(--muted);
 }
-.halves .item > svg.warn,
-.halves .item.note > svg {
+:is(.halves, .found) .item > svg.warn,
+:is(.halves, .found) .item.note > svg {
   color: var(--warning);
 }
-.halves .item .name {
+:is(.halves, .found) .item .name {
   flex: 0 1 auto;
 }
 /* The word after the name of an environment. */
-.halves .item > small {
+:is(.halves, .found) .item > small {
   padding: 0;
 }
-.halves .item > .warn {
+:is(.halves, .found) .item > .warn {
   margin-left: auto;
 }
-.halves .item .method {
+:is(.halves, .found) .item .method {
   flex: none;
   width: 30px;
   font-size: 10px;
   letter-spacing: 0.5px;
   font-weight: 400;
 }
-.halves .skipped .name {
+:is(.halves, .found) .skipped .name {
   color: var(--muted);
   text-decoration: line-through;
 }
 /* Under the name that it is about. */
-.halves li > small {
+:is(.halves, .found) li > small {
   padding: 0 8px 6px calc(46px + var(--depth, 0) * 16px);
 }
-.halves .item.note {
+:is(.halves, .found) .item.note {
   align-items: start;
   padding-block: 5px;
 }
-.halves .item.note > svg {
+:is(.halves, .found) .item.note > svg {
   margin-top: 2px;
 }
-.halves ul ul {
+:is(.halves, .found) ul ul {
   position: relative;
 }
-.halves ul ul::before {
+:is(.halves, .found) ul ul::before {
   content: "";
   position: absolute;
   inset: 0 auto 0 calc(var(--depth) * 16px - 2px);
   width: 1px;
   background: color-mix(in srgb, var(--muted) 20%, transparent);
+}
+/* The start page, before there is a collection. */
+.welcome {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  margin: auto;
+}
+.welcome h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+}
+.welcome > p {
+  margin: 4px 0 18px;
+  color: var(--muted);
+}
+.welcome button {
+  width: 100%;
+  min-height: 54px;
+  height: auto;
+  gap: 14px;
+  padding: 0 14px;
+  border-radius: 9px;
+  text-align: left;
+}
+.welcome button:focus {
+  outline: none;
+  background: var(--selected);
+}
+.welcome svg {
+  flex: none;
+  color: var(--muted);
+}
+.welcome :is(b, small) {
+  display: block;
+}
+.welcome b {
+  font-weight: 500;
+}
+.welcome small,
+main > .drop small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+main > .drop {
+  flex: 1;
+  height: auto;
+  margin: 0;
+}
+/* What is in a folder that is not a collection yet. */
+.found {
+  max-height: 232px;
+  margin-top: 12px;
+  padding: 6px 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 9px;
 }
 /* The row of the collection settings, whose controls fill their column. */
 .table .setting > .btn {

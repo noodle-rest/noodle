@@ -1,7 +1,8 @@
-import { ChevronDown, Folder, FolderOpen } from "lucide-react"
+import { ChevronDown, CircleAlert, Folder, FolderOpen } from "lucide-react"
 import type { Method } from "../../../src/schema"
 import type { TreeItem } from "../backend/noodle"
 import { shortMethod } from "../components/Palette"
+import { folderFile, rowsIn } from "../repair/files"
 import { allRequests, folderPaths, placeOf } from "./tree"
 import type { TreeDrag } from "./useTreeDrag"
 
@@ -14,13 +15,26 @@ const UNSAVED = (
   />
 )
 
+const BROKEN = (label: string) => (
+  <span className="bad" role="img" aria-label={label} title={label}>
+    <CircleAlert size={14} />
+  </span>
+)
+
 export function RequestTree({
   items,
+  path = "",
   depth = 0,
   ...tree
 }: {
   items: TreeItem[]
+  /** The folder that has them. */
+  path?: string
   depth?: number
+  /** The files that noodle cannot read, and the one that is open. */
+  broken: string[]
+  openFile: string | null
+  onFile: (file: string) => void
   selectedId: string | null
   /** The open folder. */
   folderPath: string | null
@@ -36,6 +50,7 @@ export function RequestTree({
 }) {
   const { selectedId, folderPath, expanded, unsavedOf, isFolderDirty } = tree
   const { onSelect, onFolder, onToggle, onMenu, drag } = tree
+  const { broken, openFile, onFile } = tree
   const dragClass = (item: TreeItem) => {
     if (drag?.from === placeOf(item)) return "dragged"
     if (drag?.mark?.place === placeOf(item)) return `drop-${drag.mark.side}`
@@ -71,7 +86,9 @@ export function RequestTree({
           )
         }
         const open = expanded.has(item.path)
-        const isCurrent = item.path === folderPath
+        const isCurrent =
+          item.path === folderPath || folderFile(item.path) === openFile
+        const isBroken = broken.includes(folderFile(item.path))
         return (
           <li key={item.path} className={dragClass(item)}>
             <button
@@ -108,13 +125,41 @@ export function RequestTree({
                       ({ id }) => unsavedOf(id)?.dirty,
                     )))) &&
                 UNSAVED}
+              {isBroken
+                ? BROKEN("Its folder.yml has a problem")
+                : !open &&
+                  broken.some((file) => file.startsWith(`${item.path}/`)) &&
+                  BROKEN("A file inside has a problem")}
             </button>
             {open && (
-              <RequestTree {...tree} items={item.children} depth={depth + 1} />
+              <RequestTree
+                {...tree}
+                items={item.children}
+                path={item.path}
+                depth={depth + 1}
+              />
             )}
           </li>
         )
       })}
+      {rowsIn(broken, path).map((file) => (
+        <li key={file}>
+          <button
+            className="row"
+            aria-current={file === openFile}
+            title={file}
+            onClick={() => onFile(file)}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              if (file !== openFile) onFile(file)
+              onMenu({ x: event.clientX, y: event.clientY })
+            }}
+          >
+            {BROKEN("Has a problem")}
+            <span className="name">{file.split("/").at(-1)}</span>
+          </button>
+        </li>
+      ))}
     </ul>
   )
 }

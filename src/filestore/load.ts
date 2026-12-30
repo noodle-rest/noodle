@@ -108,6 +108,8 @@ export interface LoadOptions {
   tolerant?: boolean
   // Set false for read-only previews that must not rewrite files.
   migrate?: boolean
+  // Stops reading a folder that is too large to be a collection.
+  signal?: AbortSignal
 }
 
 async function walk(
@@ -118,6 +120,7 @@ async function walk(
   opts: LoadOptions = {},
   fileErrors: CollectionFileError[] = [],
 ): Promise<CollectionItem[]> {
+  opts.signal?.throwIfAborted()
   let resolved: string
   try {
     const stat = await lstat(absDir)
@@ -170,8 +173,14 @@ async function walk(
       let folderYmlContent = ""
       try {
         folderYmlContent = await readFile(join(childAbs, "folder.yml"), "utf8")
-      } catch {
-        // folder.yml is optional
+      } catch (e) {
+        // It is optional, but not when it is there and cannot be read: its
+        // requests would go out with other auth and headers.
+        const { code, message } = e as NodeJS.ErrnoException
+        if (code !== "ENOENT" && !opts.tolerant)
+          fileErrors.push(
+            parseUserFriendlyFileError(`${childRel}/folder.yml`, message),
+          )
       }
       if (folderYmlContent) {
         try {
@@ -266,6 +275,20 @@ export async function loadCollection(
   dir: string,
   options: LoadOptions = {},
 ): Promise<Collection> {
+  const { collection, fileErrors } = await loadCollectionFiles(dir, options)
+  throwFileErrors(fileErrors)
+  return collection
+}
+
+/**
+ * The collection without the files that have a problem, and those files. A folder
+ * whose folder.yml is one of them stays, but without its headers and auth. Such a
+ * collection is not migrated, and must not be sent without a check of `fileErrors`.
+ */
+export async function loadCollectionFiles(
+  dir: string,
+  options: LoadOptions = {},
+): Promise<{ collection: Collection; fileErrors: CollectionFileError[] }> {
   try {
     await readdir(dir, { withFileTypes: true })
   } catch (e) {
@@ -313,10 +336,9 @@ export async function loadCollection(
     }
   }
 
-  throwFileErrors(fileErrors)
   // A failed read is not a finished upgrade.
-  if (markerError) throw markerError
-  if (legacy) {
+  if (markerError && !fileErrors.length) throw markerError
+  if (legacy && !fileErrors.length) {
     const migrated = await migrateAuthInheritance(dir, items).catch(
       (e: unknown) => {
         const msg = e instanceof Error ? e.message : String(e)
@@ -331,11 +353,10 @@ export async function loadCollection(
     // Another process migrated after this load parsed the old files.
     if (!migrated) {
       items = await walk(dir, "", new Set(), root, options, fileErrors)
-      throwFileErrors(fileErrors)
     }
   }
 
-  return {
+  const collection = {
     id,
     name: id,
     items,
@@ -344,6 +365,7 @@ export async function loadCollection(
     ...(settings.scripts ? { scripts: settings.scripts } : {}),
     ...(settings.tests !== undefined ? { tests: settings.tests } : {}),
   }
+  return { collection, fileErrors }
 }
 
 export async function loadCollectionBrowse(dir: string): Promise<Collection> {
@@ -373,14 +395,15 @@ export async function loadSettings(dir: string): Promise<CollectionSettings> {
     throw new Error(`filestore.loadSettings: ${msg}`, { cause: e })
   }
   try {
-    if (!raw.trim()) return {}
-    const data = yaml.load(raw)
-    return parseCollectionSettings(data)
+    return parseSettingsText(raw)
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     throw new Error(`filestore.loadSettings: ${msg}`, { cause: e })
   }
 }
+
+export const parseSettingsText = (text: string): CollectionSettings =>
+  text.trim() ? parseCollectionSettings(yaml.load(text)) : {}
 
 export function parseCollectionSettings(value: unknown): CollectionSettings {
   if (

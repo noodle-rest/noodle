@@ -54,8 +54,18 @@ ul {
   gap: 6px;
   padding-left: calc(4px + var(--depth) * 16px);
 }
+/* A file that noodle cannot read. */
+.bad {
+  display: flex;
+  flex: none;
+  color: var(--error);
+}
+.row > .bad:first-child {
+  width: 30px;
+}
 /* The names come first. */
-.folder svg {
+.folder > :not(.bad) svg,
+.folder > svg {
   opacity: 0.7;
 }
 /* It takes clicks of its own, so it is as high as the row and reaches its edge. */

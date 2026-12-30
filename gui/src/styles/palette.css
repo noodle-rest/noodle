@@ -151,6 +151,9 @@
 .palette-footer span:last-of-type {
   margin-left: auto;
 }
+.palette-footer button + button {
+  margin-left: -8px;
+}
 .palette-footer button {
   height: 26px;
   /* Its text ends in line with the rest. */

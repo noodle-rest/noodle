@@ -4,6 +4,7 @@ import {
   ChevronsUpDown,
   CodeXml,
   Copy,
+  ExternalLink,
   FileCode,
   FilePlus,
   FolderPlus,
@@ -23,6 +24,7 @@ import {
 import { syncPathParamsWithUrl } from "../../../src/ui/urlParams"
 import type { ActionName } from "../keyboard/keys"
 import { selectedRow } from "../keyboard/navigation"
+import { SETTINGS_FILE } from "../repair/files"
 import { folderPaths } from "../requests/tree"
 import type { AppState, DialogKind } from "./useAppState"
 
@@ -70,6 +72,7 @@ export function appActions(app: AppState) {
     openJar,
     yaml,
     inRunner,
+    repair,
   } = app
   const variableRow = () =>
     inEditor && activePane === "request" ? selectedRow() : null
@@ -159,7 +162,7 @@ export function appActions(app: AppState) {
     cookie_edit: inJar("cookie_edit"),
     cookie_copy: inJar("cookie_copy"),
     cookie_delete_domain: inJar("cookie_delete_domain"),
-    cookie_delete: inJar("cookie_delete"),
+    cookie_delete: (typing) => !typing && inJar("cookie_delete")(),
     cookie_clear: inJar("cookie_clear"),
     env_save: () => inEditor,
     env_new: () => inEditor,
@@ -171,7 +174,8 @@ export function appActions(app: AppState) {
     folder_new: () => !inEditor,
     request_edit_overlay: () => !inEditor,
     request_edit_yaml: () => !!current || (!!folder && !inEditor),
-    request_delete: (typing) => !typing && !inEditor,
+    // The text of a file that noodle cannot read has no other row for it.
+    request_delete: (typing) => (!typing || !!repair.current) && !inEditor,
     response_query: () =>
       !!filterRun() ||
       !!bodyText ||
@@ -253,8 +257,11 @@ export function appActions(app: AppState) {
     request_edit_yaml: yaml.toggle,
     request_clone: () => current && !yaml.problem && setDialog("duplicate"),
     request_delete: () =>
-      (folder ? !folderBusy : current && !current.sending) &&
-      setDialog("delete"),
+      (repair.current
+        ? repair.file !== SETTINGS_FILE
+        : folder
+          ? !folderBusy
+          : current && !current.sending) && setDialog("delete"),
     // Only a JSON body, a script, and YAML have this button.
     editor_format: () =>
       activePane === "response" && runButton("editor_format")
@@ -397,6 +404,23 @@ export function openActions(app: AppState): OpenAction[] {
     run: docs.toggle,
     off: (!current && !app.folder) || yaml.isOpen,
   }
+  const { file } = app.repair
+  if (!inEditor && file !== null)
+    return [
+      {
+        label: "Open in editor",
+        icon: ExternalLink,
+        run: () => app.openInEditor({ dir: app.dir, path: file }),
+      },
+      discard,
+      {
+        label: "Delete",
+        icon: Trash2,
+        dialog: "delete",
+        off: file === SETTINGS_FILE || !app.repair.current,
+        action: "request_delete",
+      },
+    ]
   // Also while it still loads, when the menu opens with it.
   if (!inEditor && folders.path !== null)
     return [
