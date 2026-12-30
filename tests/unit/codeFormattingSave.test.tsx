@@ -230,6 +230,8 @@ it.each(["request", "folder"] as const)(
         ),
       )
       await act(async () => loaded)
+      // The first frame of the panes measures them, which updates their state.
+      await h.renderOnce()
       if (kind === "folder") await act(async () => view.onFolderSelect?.("api"))
       await act(async () => {
         if (kind === "request") view.draft.setBody('{"value":2}')
