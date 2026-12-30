@@ -288,7 +288,9 @@ rows drop sizes, then TTFB.
 **HTTP transport and connection phases.** Bun `fetch` exposes no phase timings,
 so `httpFetch` sends every non-NTLM request through Bun's `node:http`/`node:https`
 client on sockets opened by `src/requests/socket.ts`, which NTLM shares. It
-reproduces fetch's wire request: `User-Agent: Bun/<version>`, `Accept: */*`,
+reproduces fetch's wire request, except for `User-Agent: noodle-rest/<version>`
+(`USER_AGENT` in `socket.ts`, which NTLM sends too):
+`Accept: */*`,
 `Connection: keep-alive`, and `Content-Length` (0 for a bodyless non-GET/HEAD
 request); request, auth, and OAuth header names keep the user's spelling
 (`headerNames`), other names use conventional casing; GET/HEAD bodies are

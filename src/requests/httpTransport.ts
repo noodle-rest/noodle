@@ -17,6 +17,7 @@ import {
   openSocket,
   setConnectionPhases,
   unbracket,
+  USER_AGENT,
   type SentExchange,
 } from "./socket"
 
@@ -62,7 +63,7 @@ export async function httpFetch(
     )
   }
 
-  // Match the request fetch() put on the wire.
+  // Match the request fetch() put on the wire, except for the User-Agent.
   const headers = new Headers(init.headers)
   // fetch() sends URL credentials as Basic auth, never in the request line.
   if (target.username || target.password) {
@@ -96,7 +97,7 @@ export async function httpFetch(
       String(body instanceof Blob ? body.size : (body?.length ?? 0)),
     )
   if (!headers.has("host")) headers.set("host", target.host)
-  if (!headers.has("user-agent")) headers.set("user-agent", navigator.userAgent)
+  if (!headers.has("user-agent")) headers.set("user-agent", USER_AGENT)
   if (!headers.has("accept")) headers.set("accept", "*/*")
   if (!headers.has("connection")) headers.set("connection", "keep-alive")
 

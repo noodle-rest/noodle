@@ -5,7 +5,11 @@ import {
   type ConnectionOptions,
 } from "node:tls"
 import type { Duplex } from "node:stream"
+import pkg from "../../package.json" with { type: "json" }
 import type { ConnectionPhases } from "../schema"
+
+// What requests send when they set no User-Agent.
+export const USER_AGENT = `noodle-rest/${pkg.version}`
 
 // Phases of connections Noodle opened itself, keyed by the response that used them.
 const responsePhases = new WeakMap<globalThis.Response, ConnectionPhases>()
