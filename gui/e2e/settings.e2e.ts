@@ -100,6 +100,36 @@ test("previews themes in a list, which closes without the window", async ({
   await expect(appWindow(app)).toBeHidden()
 })
 
+test("shows the theme in light, dark, or like the computer", async ({
+  app,
+  page,
+}) => {
+  const background = () =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  const dark = await background()
+  await openPage(app, "Appearance")
+  await page.getByText("Light", { exact: true }).click()
+  await expect.poll(app.config).toContain("theme_mode: light")
+  await expect.poll(background).not.toBe(dark)
+  const light = await background()
+
+  await page.keyboard.press("ArrowLeft")
+  await expect.poll(app.config).toContain("theme_mode: system")
+  await page.emulateMedia({ colorScheme: "dark" })
+  await expect.poll(background).toBe(dark)
+  await page.emulateMedia({ colorScheme: "light" })
+  await expect.poll(background).toBe(light)
+  await appWindow(app).getByRole("button", { name: "Close" }).click()
+
+  await page.keyboard.press("Meta+p")
+  await page.keyboard.type("theme mode")
+  await page.keyboard.press("Enter")
+  await page.keyboard.type("dark")
+  await expect.poll(background).toBe(dark)
+  await page.keyboard.press("Escape")
+  await expect.poll(background).toBe(light)
+})
+
 test("opens the collection from its button and with its key", async ({
   app,
   page,

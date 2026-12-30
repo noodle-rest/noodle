@@ -46,6 +46,10 @@ describe("loadConfig", () => {
     expect(loadConfig(dir).gui_shortcuts).toBe(false)
     writeFileSync(join(dir, CONFIG_FILE_NAME), 'gui_shortcuts: "false"\n')
     expect(loadConfig(dir).gui_shortcuts).toBeUndefined()
+    saveConfig(dir, { ...DEFAULTS, theme_mode: "light" })
+    expect(loadConfig(dir).theme_mode).toBe("light")
+    writeFileSync(join(dir, CONFIG_FILE_NAME), "theme_mode: sepia\n")
+    expect(loadConfig(dir).theme_mode).toBeUndefined()
   })
   it("returns defaults when file does not exist", () => {
     const result = loadConfig(dir)

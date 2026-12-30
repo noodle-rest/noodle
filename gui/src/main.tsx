@@ -14,7 +14,7 @@ showTooltips()
 const root = createRoot(document.getElementById("root")!)
 try {
   const settings = await call("settings", undefined)
-  applyTheme(settings.theme)
+  applyTheme(settings.theme, settings.theme_mode)
   root.render(
     <LucideProvider size={16}>
       <App initial={settings} />

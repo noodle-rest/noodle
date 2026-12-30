@@ -108,7 +108,7 @@ th {
   --step: color-mix(in srgb, var(--text) 30%, var(--background));
 }
 [data-step="DNS"] {
-  --step: color-mix(in srgb, var(--warning) 35%, white);
+  --step: color-mix(in srgb, var(--warning) 35%, var(--text));
 }
 [data-step="Connect"] {
   --step: var(--warning);

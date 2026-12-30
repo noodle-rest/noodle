@@ -26,6 +26,11 @@ html {
   --mono:
     "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
+html.light {
+  color-scheme: light;
+  /* A shadow is much stronger on a light page. */
+  --shade: 18%;
+}
 body {
   background: var(--background);
   color: var(--text);

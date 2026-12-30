@@ -186,6 +186,7 @@ export function useWorkspace(
       Pick<
         Settings,
         | "theme"
+        | "theme_mode"
         | "layout"
         | "confirm_undo_all"
         | "format_on_save"

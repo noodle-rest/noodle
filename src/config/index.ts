@@ -6,8 +6,11 @@ import { parseAppProxyStrict } from "../proxy"
 import { isExternalEditorId, type ExternalEditorId } from "../externalEditor"
 
 export const CONFIG_FILE_NAME = "config.yml"
+export type ThemeMode = "system" | "light" | "dark"
 export interface NoodleConfig {
   theme: string
+  /** Only for the desktop app, which is dark by default. */
+  theme_mode?: ThemeMode
   layout: "stacked" | "side-by-side"
   confirm_undo_all: boolean
   format_on_save?: boolean
@@ -72,6 +75,9 @@ export function loadConfig(configDir: string): NoodleConfig {
   const obj = data as Record<string, unknown>
   return normalizeConfig({
     theme: typeof obj.theme === "string" ? obj.theme : DEFAULT_CONFIG.theme,
+    ...((obj.theme_mode === "system" ||
+      obj.theme_mode === "light" ||
+      obj.theme_mode === "dark") && { theme_mode: obj.theme_mode }),
     layout:
       obj.layout === "side-by-side" ? "side-by-side" : DEFAULT_CONFIG.layout,
     confirm_undo_all:

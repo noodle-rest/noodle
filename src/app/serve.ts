@@ -1095,6 +1095,7 @@ export function createServer(
         /** Shortens the paths that people read. */
         home: homedir(),
         theme,
+        theme_mode: config.theme_mode ?? "dark",
         layout,
         confirm_undo_all: config.confirm_undo_all,
         format_on_save: config.format_on_save ?? false,
@@ -1118,6 +1119,7 @@ export function createServer(
         Pick<
           NoodleConfig,
           | "theme"
+          | "theme_mode"
           | "layout"
           | "confirm_undo_all"
           | "format_on_save"
@@ -1128,11 +1130,12 @@ export function createServer(
       >,
     ) {
       const { theme, layout, confirm_undo_all, format_on_save } = change
-      const { gui_shortcuts, external_editor, proxy } = change
+      const { theme_mode, gui_shortcuts, external_editor, proxy } = change
       await changeApp(
         (config) => ({
           ...config,
           ...(theme && { theme }),
+          ...(theme_mode && { theme_mode }),
           ...(layout && { layout }),
           ...(confirm_undo_all !== undefined && { confirm_undo_all }),
           ...(format_on_save !== undefined && { format_on_save }),
