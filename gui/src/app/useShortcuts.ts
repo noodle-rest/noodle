@@ -21,6 +21,10 @@ const IN_WINDOW = new Set<ActionName>([
   "env_save",
   "browse_delete",
 ])
+const UNDO_KEYS: Record<string, string> = {
+  "ctrl+z": "undo",
+  "ctrl+shift+z": "redo",
+}
 const windowPane = (target: Element) =>
   target.closest('[data-pane="request"]') ? "request" : "sidebar"
 
@@ -77,6 +81,18 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     if (larger) {
       event.preventDefault()
       return app.setFontSize(app.settings.gui_font_size + larger)
+    }
+    // On a Mac, the menu has this key. It asks only when something is unsaved.
+    if (!isMac && pressed === "ctrl+q") {
+      event.preventDefault()
+      return setDialog("quit")
+    }
+    // The engine of the window on Linux does not undo in a field by itself.
+    const undo = UNDO_KEYS[pressedKey(event, false)!]
+    if (!isMac && undo && typing && target.matches("input, textarea")) {
+      event.preventDefault()
+      document.execCommand(undo)
+      return
     }
     const digit = pressed && shiftedDigit(event)
     if (digit && actionNames.some((name) => keys[name].includes(digit)))

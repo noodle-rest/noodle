@@ -548,3 +548,40 @@ test("does with a click on the footer what its key does", async ({
   await click("dismiss")
   await expect(footer.getByText("to jump")).toBeHidden()
 })
+
+test.describe("outside macOS, where the window has no menu", () => {
+  test.use({ userAgent: "Mozilla/5.0 (X11; Linux) AppleWebKit/605.1.15" })
+
+  test("Ctrl+Q asks before it quits with unsaved changes", async ({
+    app,
+    page,
+  }) => {
+    await app.open("Ping")
+    await app.url().click()
+    await page.keyboard.insertText("x")
+    await expect(app.unsaved("Ping")).toBeVisible()
+    await page.keyboard.press("Control+q")
+    await expect(app.dialog("Quit without saving?")).toBeVisible()
+  })
+
+  test("undoes and redoes in a plain field", async ({ app, page }) => {
+    await app.open("Ping")
+    await page.keyboard.press("Control+n")
+    const name = app.dialog("New request").getByLabel("Name")
+    await name.pressSequentially("abc")
+    await page.keyboard.press("Control+z")
+    await expect(name).toHaveValue("")
+    await page.keyboard.press("Control+Shift+z")
+    await expect(name).toHaveValue("abc")
+    // A Russian keyboard.
+    const russian = { key: "я", code: "KeyZ", ctrlKey: true }
+    await name.dispatchEvent("keydown", russian)
+    await expect(name).toHaveValue("")
+    await name.dispatchEvent("keydown", {
+      ...russian,
+      key: "Я",
+      shiftKey: true,
+    })
+    await expect(name).toHaveValue("abc")
+  })
+})

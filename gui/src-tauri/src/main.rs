@@ -206,6 +206,9 @@ fn main() {
         .setup(|_app| {
             #[cfg(target_os = "macos")]
             ask_before_terminating(_app.handle());
+            // Elsewhere it would be a bar inside the window; useShortcuts.ts has its keys.
+            #[cfg(not(target_os = "macos"))]
+            _app.remove_menu()?;
             Ok(())
         })
         .on_menu_event(|app, event| {
