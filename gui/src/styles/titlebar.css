@@ -40,6 +40,13 @@
   margin: 0 -5px 0 0;
   line-height: 18px;
 }
+/* An icon alone, without its key: a square. */
+:is(.titlebar, .url, footer)
+  .keyed:is(.no-shortcuts *, :has(kbd:empty)):not(:has(.name)) {
+  width: 26px;
+  justify-content: center;
+  padding: 0;
+}
 .titlebar
   :is(
     .lucide-panel-left,

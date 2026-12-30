@@ -87,7 +87,7 @@ export function TitleBar({ app }: { app: AppState }) {
             onClick={() => openRunner()}
           >
             {progress ? <BusyIcon size={14} /> : <PersonRunning size={14} />}
-            {progress}
+            {progress && <span className="name">{progress}</span>}
             <kbd>{keyFor("runner_open")}</kbd>
           </button>
         )}

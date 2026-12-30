@@ -224,6 +224,12 @@ test("hides the shortcuts and the footer, and shows them again", async ({
   await page.reload()
   await app.open("Ping")
   await expect(visibleKeys).toHaveCount(0)
+  // A button with only an icon is a square.
+  for (const name of ["Sidebar", "Runner", "Commands", "Send"]) {
+    const button = page.getByRole("button", { name, exact: true })
+    const box = await button.boundingBox()
+    expect([name, box?.width]).toEqual([name, box?.height])
+  }
   // Only the tooltips show them now.
   const tip = page.locator(".tooltip")
   await app.button("Send").hover()
