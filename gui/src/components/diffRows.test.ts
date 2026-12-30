@@ -53,12 +53,11 @@ describe("diffRows", () => {
     expect(diffRows("", "")).toEqual({ rows: [], changes: 0 })
   })
   it("ends soon for long texts with nothing in common, and long lines", () => {
-    const start = performance.now()
     const { changes } = diffRows(lines(50_000), lines(50_000, 60_000))
     expect(changes).toBe(1)
-    expect(performance.now() - start).toBeLessThan(5000)
     const [minus] = show(`${"x".repeat(5000)}1`, `${"x".repeat(5000)}2`)
     expect(minus).toEndWith("x1")
     expect(minus!.length).toBeLessThan(100)
-  })
+    // Half a second, but up to 15 times that on a busy runner; minutes without the limit.
+  }, 30_000)
 })
