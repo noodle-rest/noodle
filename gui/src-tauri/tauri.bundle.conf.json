@@ -4,9 +4,16 @@
     "publisher": "Noodle",
     "category": "DeveloperTool",
     "homepage": "https://noodlerest.dev/",
+    "license": "Apache-2.0",
+    "shortDescription": "REST client that keeps requests in YAML files",
+    "longDescription": "Inspect, send, and iterate on HTTP requests from YAML files on disk.",
     "externalBin": [
       "binaries/noodle-cli"
     ],
+    "linux": {
+      "deb": { "depends": ["pkexec | policykit-1"] },
+      "rpm": { "depends": ["/usr/bin/pkexec"] }
+    },
     "macOS": {
       "signingIdentity": "-",
       "entitlements": "entitlements.plist",

@@ -163,3 +163,50 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 7
+
+  # On the systems that they are for, whose names of the libraries differ.
+  packages:
+    name: package (${{ matrix.type }}, ${{ matrix.platform }})
+    needs: build
+    # Also when another platform failed.
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux-arm64, linux-x86_64]
+        type: [deb, rpm]
+    runs-on: ${{ matrix.platform == 'linux-arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    container: ${{ matrix.type == 'deb' && 'debian:stable' || 'fedora:latest' }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: desktop-${{ matrix.platform }}
+          digest-mismatch: error
+      - name: Install it
+        env:
+          TYPE: ${{ matrix.type }}
+        run: |
+          set -euo pipefail
+          file="$(ls "$PWD"/Noodle-Desktop*."$TYPE")"
+          if [ "$TYPE" = deb ]; then
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y --no-install-recommends "$file"
+            apt-get install -y --no-install-recommends xvfb xauth dbus-x11 procps
+          else
+            dnf install -y "$file"
+            dnf install -y xorg-x11-server-Xvfb xauth dbus-x11 procps-ng
+          fi
+          noodle-cli --version
+      - name: Test that the window starts noodle
+        run: |
+          set -euo pipefail
+          xvfb-run -a dbus-run-session Noodle &
+          for _ in $(seq 60); do pgrep -f 'noodle-cli serve' > /dev/null && break; sleep 1; done
+          sleep 5
+          pgrep -f 'noodle-cli serve' > /dev/null || { echo "The window did not start noodle" >&2; exit 1; }
+          pkill -x Noodle

@@ -55,7 +55,11 @@ export const desktopTargets = [
 
 const KINDS = {
   macos: { bundles: "app,dmg", installer: ".dmg", update: ".app.tar.gz" },
-  linux: { bundles: "appimage", installer: ".AppImage", update: ".AppImage" },
+  linux: {
+    bundles: "deb,rpm,appimage",
+    installer: ".AppImage",
+    update: ".AppImage",
+  },
   windows: { bundles: "nsis", installer: "-setup.exe", update: "-setup.exe" },
 }
 const kindOf = (platform: string) =>
@@ -66,6 +70,15 @@ export function desktopFiles(platform: string) {
   const { installer, update } = kindOf(platform)
   const name = `${DESKTOP_NAME}-${platform}`
   return { installer: name + installer, update: name + update }
+}
+
+/** The packages of Linux by their type, which an installed app adds to its platform. */
+export function desktopPackages(platform: string): [string, string][] {
+  if (!platform.startsWith("linux")) return []
+  return ["deb", "rpm"].map((type) => [
+    type,
+    `${DESKTOP_NAME}-${platform}.${type}`,
+  ])
 }
 
 /** The file that an installed app reads to find a newer version. */
@@ -80,17 +93,20 @@ export function desktopManifest(tag: string, directory: string) {
   return {
     version: tag.slice(1),
     platforms: Object.fromEntries(
-      desktopTargets.map(({ platform, updater }) => {
+      desktopTargets.flatMap(({ platform, updater }) => {
         const { installer, update } = desktopFiles(platform)
         read(installer)
-        read(update)
-        return [
-          updater,
-          {
-            signature: read(`${update}.sig`).toString().trim(),
-            url: getReleaseDownloadUrl(tag, update),
-          },
+        const updates = [
+          [updater, update] as const,
+          ...desktopPackages(platform).map(
+            ([type, name]) => [`${updater}-${type}`, name] as const,
+          ),
         ]
+        return updates.map(([key, name]) => {
+          read(name)
+          const signature = read(`${name}.sig`).toString().trim()
+          return [key, { signature, url: getReleaseDownloadUrl(tag, name) }]
+        })
       }),
     ),
   }
@@ -217,6 +233,10 @@ function build(options: string[]) {
   if (release) {
     if (update !== installer) keep(update, files.update)
     keep(`${update}.sig`, `${files.update}.sig`)
+  }
+  for (const [type, name] of desktopPackages(platform)) {
+    keep(`.${type}`, name)
+    if (release) keep(`.${type}.sig`, `${name}.sig`)
   }
   console.log(`Built ${readdirSync(output).join(", ")} in ${output}`)
 }

@@ -6,6 +6,7 @@ import { load } from "js-yaml"
 import {
   desktopFiles,
   desktopManifest,
+  desktopPackages,
   desktopTargets,
   publishDesktopManifest,
 } from "../../scripts/desktop"
@@ -38,11 +39,12 @@ describe("desktop workflows", () => {
   const release = workflow("release.yml")
 
   it("builds every platform with pinned actions and without credentials", () => {
-    const { strategy, steps } = desktop.jobs.build!
+    const { strategy } = desktop.jobs.build!
+    const steps = Object.values(desktop.jobs).flatMap(({ steps }) => steps!)
     expect(strategy!.matrix.include.map(({ platform }) => platform)).toEqual(
       desktopTargets.map(({ platform }) => platform),
     )
-    for (const step of steps!) {
+    for (const step of steps) {
       if (step.uses) expect(step.uses).toMatch(/@[a-f0-9]{40}$/)
       if (step.uses?.startsWith("actions/checkout@"))
         expect(step.with).toMatchObject({ "persist-credentials": false })
@@ -94,6 +96,10 @@ describe("desktop release", () => {
       writeFileSync(join(dir, installer), "app")
       writeFileSync(join(dir, update), "app")
       writeFileSync(join(dir, `${update}.sig`), `signature ${platform}\n`)
+      for (const [type, name] of desktopPackages(platform)) {
+        writeFileSync(join(dir, name), "app")
+        writeFileSync(join(dir, `${name}.sig`), `signature ${type}\n`)
+      }
     }
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
@@ -111,9 +117,22 @@ describe("desktop release", () => {
   it("lists the signed update of every platform", () => {
     const { version, platforms } = desktopManifest("v1.2.3", dir)
     expect(version).toBe("1.2.3")
-    expect(Object.keys(platforms)).toEqual(
-      desktopTargets.map(({ updater }) => updater),
-    )
+    expect(Object.keys(platforms)).toEqual([
+      "darwin-aarch64",
+      "darwin-x86_64",
+      "linux-aarch64",
+      "linux-aarch64-deb",
+      "linux-aarch64-rpm",
+      "linux-x86_64",
+      "linux-x86_64-deb",
+      "linux-x86_64-rpm",
+      "windows-x86_64",
+    ])
+    // An installed package looks for its own type first.
+    expect(platforms["linux-x86_64-deb"]).toEqual({
+      signature: "signature deb",
+      url: "https://github.com/noodle-rest/noodle/releases/download/v1.2.3/Noodle-Desktop-beta-linux-x86_64.deb",
+    })
     expect(platforms["darwin-aarch64"]).toEqual({
       signature: "signature macos-arm64",
       url: "https://github.com/noodle-rest/noodle/releases/download/v1.2.3/Noodle-Desktop-beta-macos-arm64.app.tar.gz",
