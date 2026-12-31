@@ -400,7 +400,9 @@ jobs:
           set -euo pipefail
           # Without all of the desktop app, none of it: a failed upload leaves a part, and
           # a manifest of an earlier try would offer files that are gone.
-          if [ "$DESKTOP" != success ] && [ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = true ]; then
+          # Each query on a line of its own, so that its failure stops this.
+          draft="$(gh release view "$TAG" --json isDraft --jq '.isDraft')"
+          if [ "$DESKTOP" != success ] && [ "$draft" = true ]; then
             assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
             for asset in $assets; do
               case "$asset" in
