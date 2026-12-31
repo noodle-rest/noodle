@@ -36,6 +36,30 @@
   height: 26px;
   font-size: 1.3rem;
 }
+/* A link and its close button, which look like one button. */
+.news {
+  display: flex;
+  flex: none;
+}
+.news .btn:first-child {
+  padding-right: 5px;
+  border-radius: 6px 0 0 6px;
+}
+.news .btn:last-child {
+  padding: 0 7px 0 5px;
+  border-radius: 0 6px 6px 0;
+}
+.news .short {
+  display: none;
+}
+@media (max-width: 860px) {
+  .news .long {
+    display: none;
+  }
+  .news .short {
+    display: inline;
+  }
+}
 /* An icon or a name, and its key. */
 :is(.titlebar, .url, footer) .keyed {
   color: var(--muted);

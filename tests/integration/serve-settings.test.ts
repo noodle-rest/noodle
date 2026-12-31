@@ -2,8 +2,10 @@ import { afterAll, beforeEach, describe, expect, it } from "bun:test"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import pkg from "../../package.json" with { type: "json" }
 import { createServer } from "../../src/app/serve"
 import { setSecretBackendForTests } from "../../src/secrets"
+import { transport } from "../../src/requests/httpTransport"
 
 // Never the settings of the person who runs the tests.
 const config = await mkdtemp(join(tmpdir(), "noodle-config-"))
@@ -373,5 +375,23 @@ describe("noodle serve settings", () => {
       confirm_undo_all: false,
       format_on_save: true,
     })
+  })
+
+  it("finds the post about this version only once it is there", async () => {
+    const { fetch } = transport
+    const asked: string[] = []
+    try {
+      for (const status of [200, 404]) {
+        transport.fetch = async (url, init) => {
+          asked.push(`${init?.method} ${url}`)
+          return new Response(null, { status })
+        }
+        expect(await methods.hasNews()).toBe(status === 200)
+      }
+    } finally {
+      transport.fetch = fetch
+    }
+    const post = `noodle-${pkg.version.replaceAll(".", "-")}`
+    expect(asked[0]).toBe(`HEAD https://noodlerest.dev/blog/${post}/`)
   })
 })

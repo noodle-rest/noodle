@@ -100,7 +100,11 @@ import {
 } from "../externalEditor"
 import { isImportUrl } from "../importSource"
 import { createLiveBody, livePublishMs } from "../liveBody"
-import { resolveProxyPolicy, takeSystemProxyFromEnv } from "../proxy"
+import {
+  createProxyFetcher,
+  resolveProxyPolicy,
+  takeSystemProxyFromEnv,
+} from "../proxy"
 import { validateId, validateRequestBasename } from "../requestId"
 import { replaceFile } from "../replaceFile"
 import type { BodyProgress } from "../requests/send"
@@ -113,7 +117,7 @@ import {
   responsePreview,
   suggestedResponseFilename,
 } from "../responseBody"
-import { LINKS, type LinkName } from "../links"
+import { LINKS, newsUrl, type LinkName } from "../links"
 import { mergeFolderOverrides } from "../requests/mergeFolderOverrides"
 import {
   clearOAuth2Token,
@@ -121,6 +125,7 @@ import {
   oauth2TokenStatus,
   resolveOAuth2Token,
 } from "../requests/oauth2"
+import { transport } from "../requests/httpTransport"
 import { openSystemBrowser } from "../requests/oauth2Browser"
 import { substitute } from "../requests/substitute"
 import { openResponseFile, saveResponseFile } from "../responseFile"
@@ -3116,6 +3121,20 @@ export function createServer(
       if (!Object.hasOwn(LINKS, name)) throw new Error(`Unknown link: ${name}`)
       await openSystemBrowser(LINKS[name])
     },
+
+    /** Whether the website already has the post about this version. */
+    async hasNews() {
+      const fetcher = createProxyFetcher(await appProxyPolicy(), (url, init) =>
+        transport.fetch(String(url), init),
+      )
+      const response = await fetcher(newsUrl(pkg.version), {
+        method: "HEAD",
+        signal: AbortSignal.timeout(10_000),
+      })
+      await response.body?.cancel()
+      return response.ok
+    },
+    openNews: () => openSystemBrowser(newsUrl(pkg.version)),
 
     /** Opens a collection, or without one the folder of the settings, in the external editor. */
     async openInEditor(params: {

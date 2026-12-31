@@ -711,3 +711,54 @@ test("updates the app, but asks about unsaved changes first", async ({
     null,
   )
 })
+
+test("shows what is new after an update, until it is opened or dismissed", async ({
+  app,
+  page,
+}) => {
+  const news = page
+    .getByRole("banner")
+    .getByRole("button", { name: /^See what's new in \d/ })
+  const seen = () => page.evaluate(() => localStorage.getItem("noodle-news"))
+  const updateFrom = async (version: string) => {
+    await page.evaluate(
+      (version) => localStorage.setItem("noodle-news", version),
+      version,
+    )
+    await page.reload()
+  }
+  // The first version of someone has no news.
+  await app.open("Ping")
+  const version = await seen()
+  expect(version).toMatch(/^\d/)
+  await expect(news).toHaveCount(0)
+
+  await updateFrom("0.0.1")
+  await news.click()
+  await expect
+    .poll(() =>
+      readFile(join(process.env.NOODLE_E2E_HOME!, "opened.txt"), "utf8").catch(
+        () => "",
+      ),
+    )
+    .toContain(
+      `https://noodlerest.dev/blog/noodle-${version!.replaceAll(".", "-")}/`,
+    )
+  await expect(news).toHaveCount(0)
+  expect(await seen()).toBe(version)
+
+  await updateFrom("0.0.1")
+  await page.getByRole("button", { name: "Dismiss" }).click()
+  await expect(news).toHaveCount(0)
+  await page.reload()
+  await expect(app.row("Ping")).toBeVisible()
+  await expect(news).toHaveCount(0)
+
+  // A newer version comes first.
+  await page.evaluate(() => localStorage.setItem("noodle-update", "9.9.9"))
+  await updateFrom("0.0.1")
+  await expect(
+    page.getByRole("banner").getByRole("button", { name: "Update" }),
+  ).toBeVisible()
+  await expect(news).toHaveCount(0)
+})

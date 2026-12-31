@@ -74,6 +74,7 @@ import {
 import type { CollectionTab } from "../settings/pages"
 import { applyTheme, systemLight } from "../theme"
 import { cliNotice } from "./cliNotice"
+import { useNews } from "./useNews"
 import { useUpdate } from "./useUpdate"
 import {
   isDirty,
@@ -391,6 +392,7 @@ export function useAppState(initial: Settings) {
     say: setNotice,
     restart: () => setDialog("update"),
   })
+  const news = useNews(settings.version, setNotice)
   // The dialog takes the focus from a setting, which saves it.
   useEffect(() => {
     if ((dialog !== "quit" && dialog !== "update") || losesChanges) return
@@ -1236,6 +1238,7 @@ export function useAppState(initial: Settings) {
     installSkill,
     installCli,
     update,
+    news,
     atValue,
     valueActions,
     openInEditor,
