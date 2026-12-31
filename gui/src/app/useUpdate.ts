@@ -61,7 +61,7 @@ export function useUpdate({
       await installUpdate()
     } catch (error) {
       for (const part of page) part.inert = false
-      setPhase({ name: "available", version: phase.version })
+      setPhase({ name: "ready", version: phase.version })
       say({ text: `Could not install it: ${error}`, error: true })
     }
   }

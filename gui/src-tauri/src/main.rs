@@ -204,13 +204,39 @@ async fn download_update(app: AppHandle, progress: Channel<u64>) -> Result<(), S
     Ok(())
 }
 
+/// Asks for the password and installs the package. The updater would do it without
+/// `--nosignature`, and Fedora then refuses it, because only the updater has our key.
+/// It checked that signature after the download.
+#[cfg(target_os = "linux")]
+fn install_rpm(file: &[u8]) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = std::env::temp_dir().join(format!("noodle-update-{}.rpm", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let mut options = std::fs::OpenOptions::new();
+    // Never a file or link that someone else put there.
+    let package = options.write(true).create_new(true).mode(0o600).open(&path);
+    let written = package.and_then(|mut package| package.write_all(file));
+    let status = written.and_then(|()| {
+        let mut command = Command::new("pkexec");
+        command.args(["rpm", "-U", "--nosignature"]).arg(&path);
+        command.status()
+    });
+    let _ = std::fs::remove_file(&path);
+    match status.map_err(|e| e.to_string())?.code() {
+        Some(0) => Ok(()),
+        Some(126 | 127) => Err("it needs the password of an administrator".into()),
+        _ => Err("rpm could not install the package".into()),
+    }
+}
+
 /// Installs the downloaded update and starts it. The interface asks about unsaved changes first.
 #[tauri::command(async)]
 fn install_update(app: AppHandle) -> Result<(), String> {
     let state = app.state::<Shared>();
     let (update, file) = {
-        let mut session = state.lock().unwrap();
-        let file = session.update_file.take();
+        let session = state.lock().unwrap();
+        // It stays for another try, such as after a wrong password.
+        let file = session.update_file.clone();
         let file = file.ok_or("Download the update first")?;
         (session.update.clone().ok_or("There is no update")?, file)
     };
@@ -224,6 +250,11 @@ fn install_update(app: AppHandle) -> Result<(), String> {
         if let Some(relay) = relay {
             let _ = relay.join();
         }
+    }
+    #[cfg(target_os = "linux")]
+    if tauri::utils::platform::bundle_type() == Some(tauri::utils::config::BundleType::Rpm) {
+        install_rpm(&file)?;
+        app.restart()
     }
     // On Windows, this ends the app, and its installer starts the new one.
     update.install(file).map_err(|e| e.to_string())?;
