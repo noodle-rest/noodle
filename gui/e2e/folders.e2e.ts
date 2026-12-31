@@ -74,9 +74,10 @@ test("tags a folder and opens it in the external editor", async ({
   await expect(app.unsaved("users")).toBeVisible()
   await page.keyboard.press("Meta+s")
   await expect(app.unsaved("User accounts")).toBeHidden()
-  expect(await app.read("users/folder.yml")).toContain(
-    "tags:\n  - smoke\n  - slow\n",
-  )
+  // Its row has the new name only after it is saved, so this waits for the file.
+  await expect
+    .poll(() => app.read("users/folder.yml").catch(() => ""))
+    .toContain("tags:\n  - smoke\n  - slow\n")
 
   await pane(app).getByRole("button", { name: "Remove smoke" }).click()
   await expect(app.unsaved("User accounts")).toBeVisible()
