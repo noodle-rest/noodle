@@ -167,9 +167,8 @@ jobs:
   # On the systems that they are for, whose names of the libraries differ.
   packages:
     name: package (${{ matrix.type }}, ${{ matrix.platform }})
+    # Skipped when a build had no machine: a failure here would stop retry.yml.
     needs: build
-    # Also when another platform failed.
-    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:

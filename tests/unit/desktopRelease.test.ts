@@ -98,6 +98,47 @@ describe("desktop workflows", () => {
     )
   })
 
+  it.skipIf(!Bun.which("jq"))(
+    "tries again only when nothing but a machine was missing",
+    () => {
+      const job = (conclusion: string | null, runner_name: string | null) => ({
+        status: conclusion ? "completed" : "in_progress",
+        conclusion,
+        runner_name,
+      })
+      const passed = job("success", "machine")
+      const skipped = job("skipped", null)
+      const noMachine = job("cancelled", "")
+      const cases = [
+        [[passed, skipped, noMachine], true],
+        [[passed, noMachine, job("cancelled", null)], true],
+        [[passed, job("failure", "machine")], false],
+        [[noMachine, job("failure", "machine")], false],
+        [[noMachine, job("cancelled", "machine")], false],
+        [[passed, skipped], false],
+      ] as const
+      const filterOf = (file: string, name: string) =>
+        workflow(file).jobs[name]!.steps![0]!.run!.match(/--jq '([^']+)'/)![1]!
+      const ask = (filter: string, jobs: readonly object[]) =>
+        JSON.parse(
+          Bun.spawnSync(["jq", filter], {
+            stdin: Buffer.from(JSON.stringify({ jobs })),
+          }).stdout.toString(),
+        )
+      const release = filterOf("release.yml", "desktop-machine")
+      for (const filter of [release, filterOf("retry.yml", "retry")])
+        for (const [jobs, expected] of cases)
+          expect(ask(filter, jobs)).toBe(expected)
+      // The release is still running when it asks.
+      expect(ask(release, [noMachine, job(null, "machine")])).toBe(true)
+    },
+  )
+
+  it("skips the packages when a build had no machine", () => {
+    expect(String(desktop.jobs.packages!.needs)).toBe("build")
+    expect(desktop.jobs.packages!.if).toBeUndefined()
+  })
+
   it("keeps the rest of a release independent of the desktop app", () => {
     for (const name of ["checksums", "publish-update-manifest"])
       expect(release.jobs[name]!.needs!.join()).not.toContain("desktop")
