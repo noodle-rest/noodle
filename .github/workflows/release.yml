@@ -395,7 +395,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.create-release.outputs.tag }}
-        run: gh release edit "$TAG" --draft=false
+          DESKTOP: ${{ needs.desktop-assets.result }}
+        run: |
+          set -euo pipefail
+          # Without all of the desktop app, none of it: a failed upload leaves a part, and
+          # a manifest of an earlier try would offer files that are gone.
+          if [ "$DESKTOP" != success ] && [ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = true ]; then
+            assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+            for asset in $assets; do
+              case "$asset" in
+                desktop.json | Noodle-Desktop-*) gh release delete-asset "$TAG" "$asset" --yes ;;
+              esac
+            done
+          fi
+          gh release edit "$TAG" --draft=false
 
   recover-publication:
     needs: validate-release
