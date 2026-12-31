@@ -253,7 +253,9 @@ test("hides the shortcuts and the footer, and shows them again", async ({
   const save = page.getByRole("option", { name: "Save request" })
   await expect(save.locator("kbd")).toHaveText("⌘S")
   await expect(save.locator("kbd")).toBeVisible()
-  await expect(page.getByRole("dialog").getByText("esc", { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole("dialog").getByText("esc", { exact: true }),
+  ).toBeVisible()
   await save.click()
   await expect(visibleKeys).toHaveCount(0)
   await expect.poll(() => app.read("ping.yml")).toContain("/ping2")
@@ -600,10 +602,10 @@ test("shows the version and opens the links of About", async ({
   await expect(link("Check for updates")).toBeFocused()
   await page.keyboard.press("ArrowDown")
   await expect(link("GitHub")).toBeFocused()
-  await page.keyboard.press("ArrowRight")
-  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("ArrowDown")
   await expect(link("Website")).toBeFocused()
-  await page.keyboard.press("ArrowLeft")
+  await page.keyboard.press("ArrowUp")
   await expect(link("Releases")).toBeFocused()
   await page.keyboard.press("Enter")
   await expect

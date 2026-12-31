@@ -17,7 +17,7 @@ const LINES = ".lines .cm-content"
 const ROW =
   ".toolbar:not(.over-yaml, .activity + .toolbar), .kv, .setting, .cookie[tabindex], .activity button, .inherited button, .pickrow, .run-line, .ran button:enabled, .about .update, .links button"
 /** In one line, where the arrows go from one to the next. */
-const LINE = ".links button, .script-order button, .stepper button"
+const LINE = ".script-order button, .stepper button"
 /** The text of the bar at the top: an address, or the name of an environment. */
 const BAR_TEXT = ".cm-content, input"
 const ITEMS: Record<Pane, string> = {

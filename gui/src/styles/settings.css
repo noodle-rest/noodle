@@ -96,40 +96,70 @@
   flex: 1 0 auto;
   display: grid;
   grid-template-rows: 1fr auto;
+  gap: 20px;
+}
+.about header {
+  display: flex;
   align-items: center;
-  text-align: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.about img {
+  flex: none;
+  width: 104px;
+  /* The empty edge that an icon needs. */
+  margin: -10px;
 }
 .about :is(h3, p) {
   margin: 0;
+  text-align: left;
 }
 .about h3 {
-  margin-top: 22px;
   padding: 0;
   color: var(--text);
-  font-size: 2.6rem;
+  font-size: 2.2rem;
   font-weight: 600;
-  line-height: 3.2rem;
-  text-align: center;
-}
-.about :is(p, .update) + p {
-  margin-top: 14px;
+  line-height: 2.8rem;
 }
 .about .update {
-  margin-top: 14px;
+  flex: none;
+  margin-left: auto;
 }
-.about .links {
+.about .links button {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 30px;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: 0;
+  background: none;
 }
-.about :is(.version, small, .links svg) {
+.about .links button + button {
+  border-top: 1px solid var(--line);
+}
+.about .links button:focus-visible {
+  outline: none;
+}
+.about .links button:is(:hover, :focus-visible)::before {
+  content: "";
+  position: absolute;
+  inset: 3px 5px;
+  border-radius: 6px;
+  background: var(--hover);
+}
+.about .links span {
+  margin-left: auto;
+}
+.about :is(p, small, .links svg, .links span) {
   color: var(--muted);
 }
-.about small {
+.about :is(small, .links span) {
   font-size: 1.3rem;
   line-height: 1.8rem;
+}
+.about small {
+  text-align: center;
 }
 .contents {
   display: contents;
