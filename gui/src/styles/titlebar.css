@@ -32,6 +32,10 @@
   background: none;
   border-color: color-mix(in srgb, var(--text) 22%, transparent);
 }
+.titlebar .btn {
+  height: 26px;
+  font-size: 1.3rem;
+}
 /* An icon or a name, and its key. */
 :is(.titlebar, .url, footer) .keyed {
   color: var(--muted);

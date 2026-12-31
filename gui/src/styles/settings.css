@@ -111,7 +111,7 @@
   line-height: 3.2rem;
   text-align: center;
 }
-.about p + p {
+.about :is(p, .update) + p {
   margin-top: 14px;
 }
 .about .update {

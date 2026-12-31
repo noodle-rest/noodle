@@ -98,7 +98,7 @@ export function TitleBar({ app }: { app: AppState }) {
       <div data-tauri-drag-region>
         {app.update.isNew && (
           <button
-            className="outline"
+            className="btn main"
             aria-haspopup="dialog"
             title={app.update.label}
             onClick={() => preferences.open("about")}
