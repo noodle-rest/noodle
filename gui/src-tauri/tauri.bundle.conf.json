@@ -1,0 +1,16 @@
+{
+  "bundle": {
+    "active": true,
+    "publisher": "Noodle",
+    "category": "DeveloperTool",
+    "homepage": "https://noodlerest.dev/",
+    "externalBin": [
+      "binaries/noodle-cli"
+    ],
+    "macOS": {
+      "signingIdentity": "-",
+      "entitlements": "entitlements.plist",
+      "minimumSystemVersion": "13.0"
+    }
+  }
+}

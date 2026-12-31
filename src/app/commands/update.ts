@@ -3,6 +3,7 @@ import pkg from "../../../package.json" with { type: "json" }
 import { emitCommand } from "../commandResult"
 import {
   getPlatformString,
+  isBundledCli,
   isHomebrewInstall,
   isBunRuntime,
 } from "./updateDetect"
@@ -20,6 +21,7 @@ import {
   type UpdateDependencies,
   type UpdateCache,
 } from "./updateMetadata"
+import { BUNDLED_CLI_MESSAGE } from "./updateCheck"
 import { downloadAndInstall } from "./updateInstall"
 
 export type {
@@ -33,6 +35,7 @@ export type {
 export {
   getPlatformString,
   getHomebrewExecutable,
+  isBundledCli,
   isHomebrewInstall,
   isBunRuntime,
 } from "./updateDetect"
@@ -72,6 +75,10 @@ export async function runUpdate(
     output("Updates are only available for the standalone binary.")
     output("If installed via Homebrew, run: brew upgrade noodle")
     return { data: { status: "dev_mode" }, failed: true }
+  }
+  if (isBundledCli(deps.execPath)) {
+    output(BUNDLED_CLI_MESSAGE)
+    return { data: { status: "app_managed" } }
   }
   if (isHomebrewInstall(deps.execPath)) {
     output("Run: brew upgrade noodle")

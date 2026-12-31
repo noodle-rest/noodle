@@ -432,6 +432,16 @@ export function appPickers(app: AppState) {
           run: () => void app.installSkill(),
         },
         {
+          label: "Install noodle in the terminal",
+          run: () => void app.installCli(),
+        },
+        ...(app.update.run
+          ? [{ label: app.update.label, run: app.update.run }]
+          : []),
+        ...(app.news.isNew
+          ? [{ label: app.news.label, run: app.news.open }]
+          : []),
+        {
           label: "Change theme",
           shortcut: labelOf("theme_picker"),
           run: () => setPicker("themes"),

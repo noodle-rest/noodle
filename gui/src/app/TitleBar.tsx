@@ -1,5 +1,6 @@
 import {
   Columns2,
+  Download,
   PanelLeft,
   PersonRunning,
   Rows2,
@@ -7,6 +8,7 @@ import {
   Settings,
   SlidersHorizontal,
   SquareChevronRight,
+  X,
 } from "lucide-react"
 import { BusyIcon } from "../components/CancelIcon"
 import { progressText } from "../runner/runner"
@@ -95,6 +97,38 @@ export function TitleBar({ app }: { app: AppState }) {
         )}
       </div>
       <div data-tauri-drag-region>
+        {app.update.isNew ? (
+          <button
+            className="btn main"
+            aria-haspopup="dialog"
+            title={app.update.label}
+            onClick={() => preferences.open("about")}
+          >
+            <Download size={14} />
+            Update
+          </button>
+        ) : (
+          app.news.isNew && (
+            <div className="news">
+              <button
+                className="btn main"
+                aria-label={app.news.label}
+                onClick={app.news.open}
+              >
+                <span className="long">{app.news.label}</span>
+                <span className="short">What's new</span>
+              </button>
+              <button
+                className="btn main"
+                aria-label="Dismiss"
+                title="Dismiss"
+                onClick={app.news.dismiss}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          )
+        )}
         <button
           className="outline keyed"
           aria-haspopup="dialog"

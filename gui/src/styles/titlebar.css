@@ -11,6 +11,42 @@
 .mac .titlebar {
   padding-left: 84px;
 }
+/* On Windows and Linux, this bar is the only one, so it has them itself. */
+.window-buttons {
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  display: flex;
+  height: 46px;
+}
+.window-buttons button {
+  justify-content: center;
+  width: 42px;
+  height: 100%;
+  border-radius: 0;
+  color: var(--muted);
+}
+.window-buttons button:hover {
+  color: var(--text);
+}
+.window-buttons button:last-child:hover {
+  background: var(--error);
+  color: var(--background);
+}
+/* The window in front is at the bottom left. */
+.window-buttons .lucide-copy {
+  transform: scaleX(-1);
+}
+.window-buttons ~ .app .titlebar {
+  padding-right: 134px;
+}
+/* The keys are longer than on macOS, and the list of shortcuts has them too. */
+@media (max-width: 1000px) {
+  .window-buttons ~ .app .titlebar kbd {
+    display: none;
+  }
+}
 .titlebar > div {
   display: flex;
   align-items: center;
@@ -31,6 +67,34 @@
 :is(.titlebar, .url, footer) .outline:hover:enabled {
   background: none;
   border-color: color-mix(in srgb, var(--text) 22%, transparent);
+}
+.titlebar .btn {
+  height: 26px;
+  font-size: 1.3rem;
+}
+/* A link and its close button, which look like one button. */
+.news {
+  display: flex;
+  flex: none;
+}
+.news .btn:first-child {
+  padding-right: 5px;
+  border-radius: 6px 0 0 6px;
+}
+.news .btn:last-child {
+  padding: 0 7px 0 5px;
+  border-radius: 0 6px 6px 0;
+}
+.news .short {
+  display: none;
+}
+@media (max-width: 860px) {
+  .news .long {
+    display: none;
+  }
+  .news .short {
+    display: inline;
+  }
 }
 /* An icon or a name, and its key. */
 :is(.titlebar, .url, footer) .keyed {

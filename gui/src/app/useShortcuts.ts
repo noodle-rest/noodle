@@ -59,6 +59,8 @@ export function useShortcuts(app: AppState, { works, run }: AppActions) {
     moveItem,
   } = app
   const keyDown = (event: KeyboardEvent) => {
+    // An update is about to end the app, and would lose what this opens.
+    if (document.body.inert) return
     // AltGr types letters, such as the Polish ń, and also reports Ctrl and Alt.
     if (!isMac && event.getModifierState("AltGraph")) return
     const target = event.target as Element

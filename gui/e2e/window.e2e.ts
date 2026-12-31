@@ -585,3 +585,45 @@ test.describe("outside macOS, where the window has no menu", () => {
     await expect(name).toHaveValue("abc")
   })
 })
+
+test("draws the buttons of the window where the system does not", async ({
+  app,
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name: `${name} window` })
+  await app.open("Ping")
+  await expect(button("Close")).toHaveCount(0)
+
+  // The browser shell takes this for a window without a title bar.
+  await page.evaluate(() => localStorage.setItem("noodle-window", "restore"))
+  await page.reload()
+  await page.setViewportSize({ width: 760, height: 480 })
+  await app.url().click()
+  await button("Maximize").click()
+  await expect(app.url()).toBeFocused()
+  await button("Restore").click()
+  await expect(button("Maximize")).toBeVisible()
+  const pressed = () =>
+    page.evaluate(() => localStorage.getItem("noodle-window"))
+  for (const name of ["Minimize", "Close"]) {
+    await button(name).click()
+    await expect.poll(pressed).toBe(name.toLowerCase())
+  }
+
+  // Also over an open dialog, which stays open.
+  await page.keyboard.press("F4")
+  const { x, y, width } = (await button("Maximize").boundingBox())!
+  await page.mouse.click(x + width / 2, y + 10)
+  await expect.poll(pressed).toBe("maximize")
+  await expect(app.dialog("Settings")).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  // They cover nothing, also in the smallest window.
+  const settings = await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Settings", exact: true })
+    .boundingBox()
+  const first = await button("Minimize").boundingBox()
+  expect(settings!.x + settings!.width).toBeLessThan(first!.x)
+})

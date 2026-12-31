@@ -6,3 +6,7 @@ export const LINKS = {
   Docs: "https://noodlerest.dev/docs/",
 }
 export type LinkName = keyof typeof LINKS
+
+/** The post about a release. noodle-site has one for each, always at such an address. */
+export const newsUrl = (version: string) =>
+  `https://noodlerest.dev/blog/noodle-${version.replaceAll(".", "-")}/`

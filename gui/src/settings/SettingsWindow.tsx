@@ -153,7 +153,13 @@ function Page({ app }: { app: AppState }) {
         />
       )
     case "about":
-      return <AboutPage version={settings.version} fail={preferences.fail} />
+      return (
+        <AboutPage
+          version={settings.version}
+          update={app.update}
+          fail={preferences.fail}
+        />
+      )
   }
 }
 

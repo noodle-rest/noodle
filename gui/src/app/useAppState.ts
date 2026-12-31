@@ -73,6 +73,9 @@ import {
 } from "../response/valueActions"
 import type { CollectionTab } from "../settings/pages"
 import { applyTheme, systemLight } from "../theme"
+import { cliNotice } from "./cliNotice"
+import { useNews } from "./useNews"
+import { useUpdate } from "./useUpdate"
 import {
   isDirty,
   message,
@@ -93,6 +96,7 @@ export type DialogKind =
   | "leave"
   | "switch"
   | "quit"
+  | "update"
   | "shortcuts"
   | "discard-all"
   | "code"
@@ -384,11 +388,17 @@ export function useAppState(initial: Settings) {
   }, [theme, theme_mode, picker])
 
   useEffect(() => onQuitRequest(() => setDialog("quit")), [])
+  const update = useUpdate({
+    say: setNotice,
+    restart: () => setDialog("update"),
+  })
+  const news = useNews(settings.version, setNotice)
   // The dialog takes the focus from a setting, which saves it.
   useEffect(() => {
-    if (dialog !== "quit" || losesChanges) return
+    if ((dialog !== "quit" && dialog !== "update") || losesChanges) return
     setDialog(null)
-    quit()
+    if (dialog === "quit") quit()
+    else void update.install()
   }, [dialog, losesChanges])
 
   const activePane =
@@ -1060,6 +1070,15 @@ export function useAppState(initial: Settings) {
           error: true,
         }),
     )
+  const installCli = () =>
+    call("installCli", undefined).then(
+      (cli) => setNotice({ text: cliNotice(cli, fromHome), stays: true }),
+      (error) =>
+        setNotice({
+          text: `Failed to install noodle: ${message(error)}`,
+          error: true,
+        }),
+    )
   /** Opens a dialog; these two end in another environment. */
   const ask = (dialog: DialogKind) =>
     dialog === "new-environment" || dialog === "duplicate"
@@ -1217,6 +1236,9 @@ export function useAppState(initial: Settings) {
     showLastNotice,
     reloadCollection,
     installSkill,
+    installCli,
+    update,
+    news,
     atValue,
     valueActions,
     openInEditor,

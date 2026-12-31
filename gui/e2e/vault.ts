@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { transport } from "../../src/requests/httpTransport"
 import { setSecretBackendForTests } from "../../src/secrets"
 
 // Loaded into the noodle of the tests before it starts, so that no test reads or
@@ -32,6 +33,13 @@ Bun.spawn = ((command: string[], ...rest: []) => {
   writeFileSync(join(process.env.HOME!, "opened.txt"), command.join(" "))
   return { exited: Promise.resolve(0) }
 }) as typeof Bun.spawn
+
+// Every version has its post, without asking the real website.
+const { fetch } = transport
+transport.fetch = async (url, init) =>
+  String(url).startsWith("https://noodlerest.dev/")
+    ? new Response()
+    : fetch(url, init)
 
 setSecretBackendForTests({
   get: async (secret) => read()[keyOf(secret)] ?? null,

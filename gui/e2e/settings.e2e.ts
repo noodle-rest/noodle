@@ -253,7 +253,9 @@ test("hides the shortcuts and the footer, and shows them again", async ({
   const save = page.getByRole("option", { name: "Save request" })
   await expect(save.locator("kbd")).toHaveText("⌘S")
   await expect(save.locator("kbd")).toBeVisible()
-  await expect(page.getByRole("dialog").getByText("esc")).toBeVisible()
+  await expect(
+    page.getByRole("dialog").getByText("esc", { exact: true }),
+  ).toBeVisible()
   await save.click()
   await expect(visibleKeys).toHaveCount(0)
   await expect.poll(() => app.read("ping.yml")).toContain("/ping2")
@@ -597,11 +599,13 @@ test("shows the version and opens the links of About", async ({
 
   await rows.last().focus()
   await page.keyboard.press("Tab")
+  await expect(link("Check for updates")).toBeFocused()
+  await page.keyboard.press("ArrowDown")
   await expect(link("GitHub")).toBeFocused()
-  await page.keyboard.press("ArrowRight")
-  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("ArrowDown")
   await expect(link("Website")).toBeFocused()
-  await page.keyboard.press("ArrowLeft")
+  await page.keyboard.press("ArrowUp")
   await expect(link("Releases")).toBeFocused()
   await page.keyboard.press("Enter")
   await expect
@@ -667,4 +671,105 @@ test("changes the size of the text, and not that of the panes", async ({
   await expect(app.row("Ping")).toBeVisible()
   await page.keyboard.press("Meta+-")
   await expect.poll(app.config).toContain("gui_font_size: 17")
+})
+
+test("updates the app, but asks about unsaved changes first", async ({
+  app,
+  page,
+}) => {
+  const update = (name: string) =>
+    pane(app, "About").getByRole("button", { name, exact: true })
+  await app.open("Ping")
+  await openPage(app, "About")
+  await update("Check for updates").click()
+  await expect(page.locator(".notice")).toContainText(
+    "This is the latest version",
+  )
+  await page.keyboard.press("Escape")
+
+  // The browser shell takes this for the newer version.
+  await page.evaluate(() => localStorage.setItem("noodle-update", "9.9.9"))
+  await page.reload()
+  const found = page.getByRole("banner").getByRole("button", { name: "Update" })
+  await expect(found).toBeVisible()
+  await app.open("Ping")
+  await app.url().click()
+  await page.keyboard.insertText("x")
+  await expect(app.unsaved("Ping")).toBeVisible()
+  await found.click()
+  await update("Update to 9.9.9").click()
+  await update("Restart to update to 9.9.9").click()
+  const question = app.dialog("Restart without saving?")
+  await expect(question).toContainText("Ping")
+  await question.getByRole("button", { name: "Cancel" }).click()
+  await expect(app.unsaved("Ping")).toHaveCount(1)
+
+  await page.evaluate(() =>
+    addEventListener("pagehide", () => {
+      const open = [...document.querySelectorAll("dialog")]
+      localStorage.setItem("inert", `${open.map((it) => it.inert)}`)
+    }),
+  )
+  await update("Restart to update to 9.9.9").click()
+  await question.getByRole("button", { name: "Restart" }).click()
+  // Nobody could change the settings meanwhile.
+  const inert = () => page.evaluate(() => localStorage.getItem("inert"))
+  await expect.poll(inert).toMatch(/^true(,true)*$/)
+  // The new one starts without a question, and finds nothing newer.
+  await expect(app.unsaved("Ping")).toHaveCount(0)
+  await expect(found).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem("noodle-update"))).toBe(
+    null,
+  )
+})
+
+test("shows what is new after an update, until it is opened or dismissed", async ({
+  app,
+  page,
+}) => {
+  const news = page
+    .getByRole("banner")
+    .getByRole("button", { name: /^See what's new in \d/ })
+  const seen = () => page.evaluate(() => localStorage.getItem("noodle-news"))
+  const updateFrom = async (version: string) => {
+    await page.evaluate(
+      (version) => localStorage.setItem("noodle-news", version),
+      version,
+    )
+    await page.reload()
+  }
+  // The first version of someone has no news.
+  await app.open("Ping")
+  const version = await seen()
+  expect(version).toMatch(/^\d/)
+  await expect(news).toHaveCount(0)
+
+  await updateFrom("0.0.1")
+  await news.click()
+  await expect
+    .poll(() =>
+      readFile(join(process.env.NOODLE_E2E_HOME!, "opened.txt"), "utf8").catch(
+        () => "",
+      ),
+    )
+    .toContain(
+      `https://noodlerest.dev/blog/noodle-${version!.replaceAll(".", "-")}/`,
+    )
+  await expect(news).toHaveCount(0)
+  expect(await seen()).toBe(version)
+
+  await updateFrom("0.0.1")
+  await page.getByRole("button", { name: "Dismiss" }).click()
+  await expect(news).toHaveCount(0)
+  await page.reload()
+  await expect(app.row("Ping")).toBeVisible()
+  await expect(news).toHaveCount(0)
+
+  // A newer version comes first.
+  await page.evaluate(() => localStorage.setItem("noodle-update", "9.9.9"))
+  await updateFrom("0.0.1")
+  await expect(
+    page.getByRole("banner").getByRole("button", { name: "Update" }),
+  ).toBeVisible()
+  await expect(news).toHaveCount(0)
 })

@@ -149,3 +149,12 @@ test("installs the skill for agents", async ({ app, page }) => {
   await command(page, "Install the Noodle skill for agents")
   await says(page, /Noodle skill (installed|updated)/)
 })
+
+test("installs noodle for the terminal only from an installed app", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  await command(page, "Install noodle in the terminal")
+  await says(page, "Only the installed desktop app can install noodle")
+})

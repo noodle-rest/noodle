@@ -4,6 +4,7 @@ import { getNoodleConfigDir } from "../../userPath"
 import {
   getPlatformString,
   getHomebrewExecutable,
+  isBundledCli,
   isHomebrewInstall,
   isBunRuntime,
 } from "./updateDetect"
@@ -38,6 +39,9 @@ export interface UpdateDependencies {
   now: () => number
   updateCheckTimeoutMs?: number
 }
+
+export const BUNDLED_CLI_MESSAGE =
+  "This noodle is part of the desktop app, which updates it."
 
 export const UPDATE_CHECK_TIMEOUT_MS = 10_000
 
@@ -209,6 +213,15 @@ export async function checkForUpdates(
       installType: "binary",
       message:
         "Updates are only available for the standalone binary. Use a release build instead.",
+    }
+  }
+
+  if (isBundledCli(deps.execPath)) {
+    return {
+      kind: "unavailable",
+      currentVersion,
+      installType: "binary",
+      message: BUNDLED_CLI_MESSAGE,
     }
   }
 
