@@ -67,6 +67,10 @@ describe.skipIf(process.platform === "win32")("installCli", () => {
     expect(
       await install({ terminalPath: async () => `/bin${delimiter}${other}` }),
     ).toMatchObject({ ...found, installed: false, onPath: true })
+    // The same folder, as some shells write it.
+    expect(
+      await install({ terminalPath: async () => `/bin${delimiter}${other}/` }),
+    ).toMatchObject({ ...found, onPath: true })
     expect(await install({ otherFolders: [other] })).toMatchObject({
       ...found,
       installed: false,
@@ -92,7 +96,9 @@ describe.skipIf(process.platform === "win32")("installCli", () => {
 
   it("does not wait for what the shell leaves running", async () => {
     const shell = join(home, "shell")
-    await writeFile(shell, "#!/bin/sh\nsleep 20 &\nsleep 20\n", { mode: 0o755 })
+    await writeFile(shell, "#!/bin/sh\n/bin/sleep 20 &\n/bin/sleep 20\n", {
+      mode: 0o755,
+    })
     const start = performance.now()
     expect(await shellPath({ PATH: "/own", SHELL: shell }, 200)).toBe("/own")
     expect(performance.now() - start).toBeLessThan(10_000)

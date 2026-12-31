@@ -1,6 +1,6 @@
 import { chmod, link, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
-import { delimiter, dirname, join } from "node:path"
+import { delimiter, dirname, join, resolve } from "node:path"
 import { isBundledCli, isHomebrewInstall } from "./app/commands/updateDetect"
 
 export interface CliInstall {
@@ -132,7 +132,11 @@ export async function installCli({
       )
     : join(home, ".local", "bin")
   const path = await terminalPath()
-  const has = (name: string) => path.split(delimiter).includes(name)
+  // An entry can end in a slash, and Windows ignores case.
+  const plain = (name: string) =>
+    windows ? resolve(name).toLowerCase() : resolve(name)
+  const has = (name: string) =>
+    path.split(delimiter).map(plain).includes(plain(name))
   const found = Bun.which("noodle", {
     PATH: [path, folder, ...otherFolders].join(delimiter),
   })
