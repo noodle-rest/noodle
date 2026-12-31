@@ -3,9 +3,6 @@ name: Desktop builds
 # Builds the installers of the desktop app. Its tests are in gui.yml.
 on:
   workflow_dispatch:
-  # Temporary: the first run on GitHub, before there is a pull request.
-  push:
-    branches: [feat/gui-release]
   pull_request:
     branches: [main]
     paths:
