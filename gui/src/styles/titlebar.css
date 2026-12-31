@@ -11,6 +11,42 @@
 .mac .titlebar {
   padding-left: 84px;
 }
+/* On Windows and Linux, this bar is the only one, so it has them itself. */
+.window-buttons {
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  display: flex;
+  height: 46px;
+}
+.window-buttons button {
+  justify-content: center;
+  width: 42px;
+  height: 100%;
+  border-radius: 0;
+  color: var(--muted);
+}
+.window-buttons button:hover {
+  color: var(--text);
+}
+.window-buttons button:last-child:hover {
+  background: var(--error);
+  color: var(--background);
+}
+/* The window in front is at the bottom left. */
+.window-buttons .lucide-copy {
+  transform: scaleX(-1);
+}
+.window-buttons ~ .app .titlebar {
+  padding-right: 134px;
+}
+/* The keys are longer than on macOS, and the list of shortcuts has them too. */
+@media (max-width: 1000px) {
+  .window-buttons ~ .app .titlebar kbd {
+    display: none;
+  }
+}
 .titlebar > div {
   display: flex;
   align-items: center;

@@ -204,6 +204,10 @@ export const saveEntry = (dir: string, id: string, entry: TimelineEntry) =>
     call("exportEntry", { dir, id, entry, file, replace }),
   )
 export const quit = () => void invoke("quit")
+/** Null where the system draws the title bar and its buttons. */
+export const isMaximized = () => invoke<boolean | null>("is_maximized")
+export const pressWindowButton = (button: "minimize" | "maximize" | "close") =>
+  void invoke("press_window_button", { button })
 /** The number of a newer version of the app, or null. */
 export const checkUpdate = () => invoke<string | null>("check_update")
 export function downloadUpdate(onPercent: (percent: number) => void) {

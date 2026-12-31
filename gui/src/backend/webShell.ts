@@ -15,6 +15,7 @@ interface Args {
   name?: string
   directory?: boolean
   progress?: Channel<number>
+  button?: string
 }
 
 let messages = new Channel<string>()
@@ -35,6 +36,15 @@ export async function invoke(command: string, args: Args = {}) {
     return prompt(args.directory ? "Path of the folder" : "Path of the file")
   else if (command === "save_file")
     return prompt("Save as", `@/Downloads/${args.name}`)
+  // A browser has a frame of its own. This shows the buttons of Windows and Linux.
+  else if (command === "is_maximized") {
+    const pressed = localStorage.getItem("noodle-window")
+    return pressed && pressed === "maximize"
+  } else if (command === "press_window_button") {
+    const restore = args.button === localStorage.getItem("noodle-window")
+    localStorage.setItem("noodle-window", restore ? "restore" : args.button!)
+    dispatchEvent(new Event("resize"))
+  }
   // Only an installed app updates itself. This shows how that looks.
   else if (command === "check_update")
     return localStorage.getItem("noodle-update")

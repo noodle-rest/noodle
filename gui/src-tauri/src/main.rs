@@ -259,6 +259,24 @@ fn tell_drag(app: &AppHandle, drag: &DragDropEvent) {
     }
 }
 
+/// Whether the window is maximized, or nothing where the system draws its title bar.
+#[tauri::command]
+fn is_maximized(window: WebviewWindow) -> Option<bool> {
+    (!cfg!(target_os = "macos")).then(|| window.is_maximized().unwrap_or(false))
+}
+
+/// The buttons that the interface draws where the window has no title bar.
+#[tauri::command]
+fn press_window_button(window: WebviewWindow, button: &str) -> tauri::Result<()> {
+    match button {
+        "minimize" => window.minimize(),
+        "maximize" if window.is_maximized()? => window.unmaximize(),
+        "maximize" => window.maximize(),
+        // Asks about unsaved changes, like the button of the system.
+        _ => window.close(),
+    }
+}
+
 /// Quit in the Dock and logging out ask only the delegate, and Tauri has no event for it.
 #[cfg(target_os = "macos")]
 fn ask_before_terminating(app: &AppHandle) {
@@ -291,6 +309,14 @@ fn ask_before_terminating(app: &AppHandle) {
 }
 
 fn main() {
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    // The header of the interface is the title bar, as on macOS, where the system
+    // still draws its buttons over it.
+    #[cfg(not(target_os = "macos"))]
+    {
+        context.config_mut().app.windows[0].decorations = false;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Shared::default())
@@ -303,6 +329,8 @@ fn main() {
             check_update,
             download_update,
             install_update,
+            is_maximized,
+            press_window_button,
             quit
         ])
         // The default Quit item ends the app without asking about unsaved changes.
@@ -361,7 +389,7 @@ fn main() {
             WindowEvent::DragDrop(drag) => tell_drag(window.app_handle(), drag),
             _ => {}
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("could not start the Noodle window")
         .run(|app, event| {
             // Closing stdin lets noodle cancel requests and finish saving history.
