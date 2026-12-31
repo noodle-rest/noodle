@@ -1,0 +1,168 @@
+name: Desktop builds
+
+# Builds the installers of the desktop app. Its tests are in gui.yml.
+on:
+  workflow_dispatch:
+  # Temporary: the first run on GitHub, before there is a pull request.
+  push:
+    branches: [feat/gui-release]
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/desktop.yml
+      - gui/src-tauri/**
+      - scripts/desktop.ts
+      - src/cliInstall.ts
+  # Only release.yml signs updates.
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+      release:
+        type: boolean
+        required: true
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: true
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: desktop (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: macos-arm64
+          - os: macos-15-intel
+            platform: macos-x86_64
+          # An AppImage needs at least the glibc of the system that built it.
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+            container: ubuntu:22.04
+          - os: ubuntu-latest
+            platform: linux-x86_64
+            container: ubuntu:22.04
+          - os: windows-latest
+            platform: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install the libraries of the window
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl wget file git unzip build-essential pkg-config \
+            libwebkit2gtk-4.1-dev librsvg2-dev libssl-dev libxdo-dev \
+            libayatana-appindicator3-dev xdg-utils patchelf procps \
+            xvfb xauth dbus-x11
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.5.0
+      - name: Install Rust
+        run: |
+          set -euo pipefail
+          if command -v rustup; then
+            rustup update stable --no-self-update
+          else
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun install --frozen-lockfile
+        working-directory: gui
+      - name: Build the installer
+        env:
+          # A pull request from a branch of this repository could read them too.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.release && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: bun scripts/desktop.ts build ${{ inputs.release && '--release' || '' }}
+      - name: Unpack it as people get it
+        run: |
+          set -euo pipefail
+          cd gui/dist-desktop
+          case "$RUNNER_OS" in
+            macOS)
+              hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" Noodle-Desktop*.dmg
+              cp -R "$RUNNER_TEMP/dmg/Noodle.app" "$RUNNER_TEMP/Noodle.app"
+              hdiutil detach "$RUNNER_TEMP/dmg"
+              codesign --verify --deep --strict "$RUNNER_TEMP/Noodle.app"
+              folder="$RUNNER_TEMP/Noodle.app/Contents/MacOS"
+              app="$folder/Noodle" ;;
+            Linux)
+              file="$PWD/$(ls Noodle-Desktop*.AppImage)"
+              chmod +x "$file"
+              unpacked="$(mktemp -d)"
+              (cd "$unpacked" && "$file" --appimage-extract > /dev/null)
+              folder="$unpacked/squashfs-root/usr/bin"
+              app="$unpacked/squashfs-root/AppRun"
+              cmp "$folder/noodle-cli" "$GITHUB_WORKSPACE/noodle" ;;
+            Windows)
+              MSYS_NO_PATHCONV=1 ./Noodle-Desktop*-setup.exe /S
+              folder="$(cygpath -u "$LOCALAPPDATA")/Noodle"
+              app="$folder/Noodle.exe" ;;
+          esac
+          ls -la "$folder"
+          echo "APP=$app" >> "$GITHUB_ENV"
+          cli="$folder/noodle-cli"
+          if [ "$RUNNER_OS" = Windows ]; then cli="$(cygpath -w "$cli.exe")"; fi
+          echo "NOODLE_TEST_BINARY=$cli" >> "$GITHUB_ENV"
+      - name: Test the noodle inside
+        run: |
+          set -euo pipefail
+          expected="$(bun -e 'console.log((await Bun.file("package.json").json()).version)')"
+          test "$("$NOODLE_TEST_BINARY" --version | tr -d '\r')" = "$expected"
+          bun test tests/integration/binaryResponse.test.ts --timeout=30000
+      - name: Test that the window starts it
+        run: |
+          set -euo pipefail
+          running() {
+            if [ "$RUNNER_OS" = Windows ]; then tasklist | grep -qi noodle-cli
+            else pgrep -f 'noodle-cli serve' > /dev/null; fi
+          }
+          wait_until() { for _ in $(seq 60); do if "$@"; then return 0; fi; sleep 1; done; return 1; }
+          stopped() { ! running; }
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a dbus-run-session "$APP" & else "$APP" & fi
+          wait_until running || { echo "The window did not start noodle" >&2; exit 1; }
+          sleep 5
+          running || { echo "noodle did not keep running" >&2; exit 1; }
+          if [ "$RUNNER_OS" = Windows ]; then taskkill //IM Noodle.exe //F
+          elif [ "$RUNNER_OS" = Linux ]; then pkill -x Noodle
+          else pkill -f "$APP"; fi
+          wait_until stopped || { echo "noodle outlived the window" >&2; exit 1; }
+      - name: Test that it installs noodle for the terminal
+        run: |
+          set -euo pipefail
+          # Not the noodle of another step.
+          export HOME="$RUNNER_TEMP/terminal"
+          mkdir -p "$HOME"
+          answer="$(echo '{"id":1,"method":"installCli"}' | "$NOODLE_TEST_BINARY" serve)"
+          echo "$answer"
+          grep -q '"installed":true' <<< "$answer"
+          installed="$(bun -e 'console.log(JSON.parse(process.argv[1]).result.path)' "$answer")"
+          "$installed" --version
+          echo '{"id":1,"method":"installCli"}' | "$NOODLE_TEST_BINARY" serve | grep -q '"installed":false'
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: gui/dist-desktop/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7

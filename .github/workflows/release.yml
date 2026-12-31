@@ -25,6 +25,7 @@ jobs:
     outputs:
       sha: ${{ steps.ref.outputs.sha }}
       tag: ${{ steps.ref.outputs.tag }}
+      desktop: ${{ steps.desktop.outputs.ready }}
     steps:
       - name: Resolve release commit
         id: ref
@@ -75,6 +76,9 @@ jobs:
           if [ "$EVENT" = workflow_dispatch ]; then
             gh release view "$TAG" --json isDraft,isPrerelease,tagName --jq 'select(.isDraft == false and .isPrerelease == false).tagName' | grep -Fx "$TAG"
           fi
+      - name: Check whether desktop updates have a key
+        id: desktop
+        run: if [ -s gui/src-tauri/updater.pub ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; fi
 
   resolve-ci:
     needs: validate-release
@@ -314,8 +318,57 @@ jobs:
           $env:NOODLE_TEST_BINARY = $binary
           bun test tests/integration/binaryResponse.test.ts --timeout=30000
 
+  # A release waits for the desktop app, but is published without it when it fails.
+  desktop:
+    needs: [validate-release, create-release]
+    if: ${{ !cancelled() && needs.create-release.result == 'success' && needs.validate-release.outputs.desktop == 'true' }}
+    uses: ./.github/workflows/desktop.yml
+    with:
+      ref: ${{ needs.validate-release.outputs.sha }}
+      release: true
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  desktop-assets:
+    needs: [validate-release, create-release, desktop]
+    if: ${{ !cancelled() && needs.desktop.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.validate-release.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          pattern: desktop-*
+          path: desktop-assets
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Add the desktop app to the draft release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          bun scripts/desktop.ts manifest "$TAG" desktop-assets desktop.json
+          test "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" = "true" || {
+            echo "Refusing to replace assets of published release $TAG" >&2
+            exit 1
+          }
+          # Last, because it says that the others are there.
+          gh release upload "$TAG" desktop-assets/Noodle-Desktop-* --clobber
+          gh release upload "$TAG" desktop.json --clobber
+
   undraft:
-    needs: [validate-release, create-release, checksums, validate-release-artifact]
+    needs: [validate-release, create-release, checksums, validate-release-artifact, desktop-assets]
     if: ${{ !cancelled() && needs.validate-release.result == 'success' && needs.create-release.result == 'success' && needs.checksums.result == 'success' && needs.validate-release-artifact.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -452,8 +505,68 @@ jobs:
           echo "Manifest push failed after three attempts" >&2
           exit 1
 
+  publish-desktop-manifest:
+    needs: [validate-release, publication-ready]
+    if: ${{ always() && !cancelled() && needs.publication-ready.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: noodle-update-manifest
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Look for the desktop app in the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.validate-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          if grep -Fxq desktop.json <<< "$assets"; then echo "desktop=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.release.outputs.desktop == 'true'
+        with:
+          ref: ${{ needs.validate-release.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: steps.release.outputs.desktop == 'true'
+        with:
+          bun-version: 1.5.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.release.outputs.desktop == 'true'
+        with:
+          repository: noodle-rest/noodle-site
+          ref: main
+          token: ${{ secrets.NOODLE_SITE_TOKEN }}
+          path: noodle-site
+      - name: Tell installed apps about the new version
+        if: steps.release.outputs.desktop == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.validate-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --pattern desktop.json --dir .
+          cd noodle-site
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git reset --hard origin/main
+            bun ../scripts/desktop.ts publish ../desktop.json public/desktop.json
+            git add public/desktop.json
+            if git diff --cached --quiet; then echo "Manifest already synchronized"; exit 0; fi
+            git commit -m "fix(release): synchronize the desktop manifest for Noodle ${TAG}"
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          echo "Manifest push failed after three attempts" >&2
+          exit 1
+
   summary:
-    needs: [validate-release, resolve-ci, quality, create-release, checksums, validate-release-artifact, undraft, recover-publication, publication-ready, publish-update-manifest]
+    needs: [validate-release, resolve-ci, quality, create-release, checksums, validate-release-artifact, desktop, desktop-assets, undraft, recover-publication, publication-ready, publish-update-manifest, publish-desktop-manifest]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 1

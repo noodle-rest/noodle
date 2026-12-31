@@ -49,3 +49,9 @@ Use this skill when the maintainer asks to prepare a Noodle release or synchroni
 - For a published release whose site synchronization failed, the maintainer may manually run Release with its required `tag`. Recovery verifies published checksums and only repeats the website manifest synchronization. It does not rebuild or replace release binaries. Preparation itself still stops before any remote mutation.
 - Manifest updates are serialized and reject version downgrades. Homebrew core maintains its formula independently; the release workflow no longer dispatches updates to the retired tap. After publication, check the official formula and existing Homebrew update PRs before preparing a manual version bump with `brew bump-formula-pr`.
 - When OpenTUI changes, keep the formula's checksummed source resource and Zig dependency aligned with the released lockfile. Preserve Homebrew's bottle block and Linux runtime dependencies. See `packaging/homebrew/README.md` for source-build validation and tap migration instructions.
+
+## Desktop app
+
+- A release includes the desktop app once `gui/src-tauri/updater.pub` is committed and the secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` exist. `desktop.yml` builds it, `desktop-assets` adds `Noodle-Desktop-*` and `desktop.json` to the draft, and `publish-desktop-manifest` copies `desktop.json` to the site after publication. Never replace that key: installed apps accept only updates that it signed.
+- When its job fails, the release is published without the desktop app, and installed apps stay at their version until the next release. Do not add its files to a published release.
+- Before the first release with it, check that the site serves `/desktop.json` with the same cache header as `/update.json`. Run `desktop.yml` by hand to test the installers without a release.

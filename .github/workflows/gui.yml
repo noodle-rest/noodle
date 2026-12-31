@@ -16,7 +16,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # shortcut: macOS only, where the app is used; add Linux and Windows before it is distributed.
+  # shortcut: macOS only; desktop.yml starts the app on Linux and Windows. Add them here when
+  # something breaks only there.
   gui:
     # GitHub often has no free Apple silicon machine; ci.yml still builds for it.
     runs-on: macos-15-intel
