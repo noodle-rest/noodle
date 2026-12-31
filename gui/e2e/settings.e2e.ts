@@ -704,8 +704,17 @@ test("updates the app, but asks about unsaved changes first", async ({
   await question.getByRole("button", { name: "Cancel" }).click()
   await expect(app.unsaved("Ping")).toHaveCount(1)
 
+  await page.evaluate(() =>
+    addEventListener("pagehide", () => {
+      const open = [...document.querySelectorAll("dialog")]
+      localStorage.setItem("inert", `${open.map((it) => it.inert)}`)
+    }),
+  )
   await update("Restart to update to 9.9.9").click()
   await question.getByRole("button", { name: "Restart" }).click()
+  // Nobody could change the settings meanwhile.
+  const inert = () => page.evaluate(() => localStorage.getItem("inert"))
+  await expect.poll(inert).toMatch(/^true(,true)*$/)
   // The new one starts without a question, and finds nothing newer.
   await expect(app.unsaved("Ping")).toHaveCount(0)
   await expect(found).toHaveCount(0)

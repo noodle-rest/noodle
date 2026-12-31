@@ -53,12 +53,14 @@ export function useUpdate({
   const install = async () => {
     if (phase.name !== "ready") return
     setPhase({ name: "installing" })
-    // What someone types now would be lost without a question.
-    document.body.inert = true
+    // What someone types now would be lost without a question. An open dialog,
+    // such as the settings, is not inert with the page.
+    const page = [document.body, ...document.querySelectorAll("dialog")]
+    for (const part of page) part.inert = true
     try {
       await installUpdate()
     } catch (error) {
-      document.body.inert = false
+      for (const part of page) part.inert = false
       setPhase({ name: "available", version: phase.version })
       say({ text: `Could not install it: ${error}`, error: true })
     }

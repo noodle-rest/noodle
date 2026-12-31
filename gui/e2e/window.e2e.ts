@@ -611,6 +611,14 @@ test("draws the buttons of the window where the system does not", async ({
     await expect.poll(pressed).toBe(name.toLowerCase())
   }
 
+  // Also over an open dialog, which stays open.
+  await page.keyboard.press("F4")
+  const { x, y, width } = (await button("Maximize").boundingBox())!
+  await page.mouse.click(x + width / 2, y + 10)
+  await expect.poll(pressed).toBe("maximize")
+  await expect(app.dialog("Settings")).toBeVisible()
+  await page.keyboard.press("Escape")
+
   // They cover nothing, also in the smallest window.
   const settings = await page
     .getByRole("banner")
