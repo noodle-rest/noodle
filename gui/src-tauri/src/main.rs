@@ -36,12 +36,14 @@ struct Session {
 
 type Shared = Mutex<Session>;
 
-/// The part of a variable that is not about the folder of a running AppImage.
+/// The part of a variable that is not about the folder of an AppImage: this one, or
+/// one that started it, such as the version before an update.
 #[cfg(any(target_os = "linux", test))]
 fn outside_of(folder: &str, value: &str) -> String {
+    let folders = [folder, "/.mount_", "/appimage_extracted_"];
     let parts = value.split(':');
     let kept: Vec<_> = parts
-        .filter(|part| !part.is_empty() && !part.contains(folder))
+        .filter(|part| !part.is_empty() && !folders.iter().any(|it| part.contains(it)))
         .collect();
     kept.join(":")
 }
@@ -379,6 +381,11 @@ mod tests {
         let path = "/tmp/.mount_abc/usr/bin/:/usr/bin::/bin";
         assert_eq!(outside_of(folder, path), "/usr/bin:/bin");
         assert_eq!(outside_of(folder, "/tmp/.mount_abc/usr/lib/"), "");
+        // The version before an update started this one.
+        for old in ["/tmp/.mount_old", "/tmp/appimage_extracted_old"] {
+            let path = format!("{folder}/usr/bin:{old}/usr/bin:/usr/bin");
+            assert_eq!(outside_of(folder, &path), "/usr/bin");
+        }
     }
 
     #[test]
