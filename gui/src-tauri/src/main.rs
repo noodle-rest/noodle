@@ -204,28 +204,31 @@ async fn download_update(app: AppHandle, progress: Channel<u64>) -> Result<(), S
     Ok(())
 }
 
-/// Asks for the password and installs the package. The updater would do it without
-/// `--nosignature`, and Fedora then refuses it, because only the updater has our key.
-/// It checked that signature after the download.
-#[cfg(target_os = "linux")]
-fn install_rpm(file: &[u8]) -> Result<(), String> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let path = std::env::temp_dir().join(format!("noodle-update-{}.rpm", std::process::id()));
-    let _ = std::fs::remove_file(&path);
-    let mut options = std::fs::OpenOptions::new();
-    // Never a file or link that someone else put there.
-    let package = options.write(true).create_new(true).mode(0o600).open(&path);
-    let written = package.and_then(|mut package| package.write_all(file));
-    let status = written.and_then(|()| {
-        let mut command = Command::new("pkexec");
-        command.args(["rpm", "-U", "--nosignature"]).arg(&path);
-        command.status()
-    });
-    let _ = std::fs::remove_file(&path);
-    match status.map_err(|e| e.to_string())?.code() {
+/// Asks for the password with `pkexec` and installs a package with the command. The
+/// updater would write it to a file that other programs of the user can replace
+/// before it is installed, so this gives the checked bytes to the administrator.
+#[cfg(any(target_os = "linux", test))]
+fn install_package(pkexec: &str, command: &[&str], file: &[u8]) -> Result<(), String> {
+    const SCRIPT: &str = r#"file="$(mktemp)" && cat > "$file" && "$@" "$file"
+status=$?; rm -f "$file"; exit $status"#;
+    let mut child = Command::new(pkexec)
+        .args(["/bin/sh", "-c", SCRIPT, "sh"])
+        .args(command)
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("could not start {pkexec}: {e}"))?;
+    // Nobody reads it without the password. The status says so.
+    let _ = child.stdin.take().unwrap().write_all(file);
+    let output = child.wait_with_output().map_err(|e| e.to_string())?;
+    match output.status.code() {
         Some(0) => Ok(()),
         Some(126 | 127) => Err("it needs the password of an administrator".into()),
-        _ => Err("rpm could not install the package".into()),
+        _ => {
+            let reason = String::from_utf8_lossy(&output.stderr);
+            let words: Vec<_> = reason.split_whitespace().collect();
+            Err(words.join(" ").chars().take(300).collect())
+        }
     }
 }
 
@@ -252,9 +255,19 @@ fn install_update(app: AppHandle) -> Result<(), String> {
         }
     }
     #[cfg(target_os = "linux")]
-    if tauri::utils::platform::bundle_type() == Some(tauri::utils::config::BundleType::Rpm) {
-        install_rpm(&file)?;
-        app.restart()
+    {
+        use tauri::utils::{config::BundleType, platform::bundle_type};
+        let command: Option<&[&str]> = match bundle_type() {
+            Some(BundleType::Deb) => Some(&["dpkg", "-i"]),
+            // Fedora refuses a package without a signature of its own. The updater
+            // checked ours after the download.
+            Some(BundleType::Rpm) => Some(&["rpm", "-U", "--nosignature"]),
+            _ => None,
+        };
+        if let Some(command) = command {
+            install_package("pkexec", command, &file)?;
+            app.restart()
+        }
     }
     // On Windows, this ends the app, and its installer starts the new one.
     update.install(file).map_err(|e| e.to_string())?;
@@ -445,6 +458,39 @@ mod tests {
             let path = format!("{folder}/usr/bin:{old}/usr/bin:/usr/bin");
             assert_eq!(outside_of(folder, &path), "/usr/bin");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn installs_a_package_after_a_cancelled_password() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::env::temp_dir().join(format!("noodle-pkexec-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let script = |name: &str, text: &str| {
+            let path = folder.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\n{text}\n")).unwrap();
+            std::fs::set_permissions(&path, PermissionsExt::from_mode(0o755)).unwrap();
+            path.to_str().unwrap().to_owned()
+        };
+        let cancelled = script("cancelled", "exit 126");
+        let allowed = script("allowed", r#"exec "$@""#);
+        let installer = script("installer", r#"[ "$1" = -i ] && cat "$2" > "$0.got""#);
+        let broken = script("broken", "echo 'error: needs' >&2; echo ' libfoo' >&2; exit 1");
+        // More than a pipe holds.
+        let package = vec![7; 1_000_000];
+
+        let install = |pkexec: &str, command: &str| {
+            install_package(pkexec, &[command, "-i"], &package)
+        };
+        let password = "it needs the password of an administrator";
+        assert_eq!(install(&cancelled, &installer), Err(password.into()));
+        let got = folder.join("installer.got");
+        assert!(!got.exists());
+        assert_eq!(install(&allowed, &installer), Ok(()));
+        assert_eq!(std::fs::read(got).unwrap(), package);
+        assert_eq!(install(&allowed, &broken), Err("error: needs libfoo".into()));
+        assert!(install("/missing/pkexec", &installer).is_err());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

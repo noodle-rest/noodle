@@ -50,6 +50,9 @@ export async function invoke(command: string, args: Args = {}) {
     return localStorage.getItem("noodle-update")
   else if (command === "download_update") args.progress!.onmessage(50)
   else if (command === "install_update") {
+    // Linux asks for a password, which can be cancelled.
+    const problem = localStorage.getItem("noodle-update-problem")
+    if (problem) throw problem
     localStorage.removeItem("noodle-update")
     unsaved = false
     location.reload()

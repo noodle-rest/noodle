@@ -704,6 +704,17 @@ test("updates the app, but asks about unsaved changes first", async ({
   await question.getByRole("button", { name: "Cancel" }).click()
   await expect(app.unsaved("Ping")).toHaveCount(1)
 
+  // One that fails can be tried again, without another download.
+  const problem = (text: string) =>
+    page.evaluate((it) => localStorage.setItem("noodle-update-problem", it), text)
+  await problem("it needs the password")
+  await update("Restart to update to 9.9.9").click()
+  await question.getByRole("button", { name: "Restart" }).click()
+  await expect(page.locator(".notice")).toContainText(
+    "Could not install it: it needs the password",
+  )
+  await problem("")
+
   await page.evaluate(() =>
     addEventListener("pagehide", () => {
       const open = [...document.querySelectorAll("dialog")]

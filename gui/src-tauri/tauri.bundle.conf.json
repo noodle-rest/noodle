@@ -10,6 +10,10 @@
     "externalBin": [
       "binaries/noodle-cli"
     ],
+    "linux": {
+      "deb": { "depends": ["pkexec | policykit-1"] },
+      "rpm": { "depends": ["/usr/bin/pkexec"] }
+    },
     "macOS": {
       "signingIdentity": "-",
       "entitlements": "entitlements.plist",
