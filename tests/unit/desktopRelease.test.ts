@@ -32,7 +32,11 @@ const workflow = (name: string) =>
       resolve(import.meta.dir, "../../.github/workflows", name),
       "utf8",
     ),
-  ) as { on: Record<string, unknown>; jobs: Record<string, Job> }
+  ) as {
+    name: string
+    on: Record<string, unknown>
+    jobs: Record<string, Job>
+  }
 
 describe("desktop workflows", () => {
   const desktop = workflow("desktop.yml")
@@ -73,7 +77,28 @@ describe("desktop workflows", () => {
     const { needs, if: condition } = release.jobs.undraft!
     expect(needs).toContain("desktop-assets")
     expect(condition).toContain("!cancelled()")
-    expect(condition).not.toContain("desktop")
+    // It waits only for a machine, and not at the last try.
+    expect(condition!.match(/needs\.desktop[^ ]*/g)).toEqual([
+      "needs.desktop-machine.outputs.waits",
+    ])
+    expect(release.jobs["desktop-machine"]!.if).toContain(
+      "github.run_attempt < 5",
+    )
+    expect(workflow("retry.yml").jobs.retry!.if).toContain("run_attempt < 5")
+  })
+
+  it("tries every workflow that needs a rare machine again", () => {
+    const { workflow_run } = workflow("retry.yml").on as {
+      workflow_run: { workflows: string[] }
+    }
+    expect(workflow_run.workflows).toEqual(
+      ["ci.yml", "gui.yml", "desktop.yml", "release.yml"].map(
+        (name) => workflow(name).name,
+      ),
+    )
+  })
+
+  it("keeps the rest of a release independent of the desktop app", () => {
     for (const name of ["checksums", "publish-update-manifest"])
       expect(release.jobs[name]!.needs!.join()).not.toContain("desktop")
   })
