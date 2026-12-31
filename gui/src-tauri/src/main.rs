@@ -1,15 +1,19 @@
+// Without it, Windows opens a console behind the window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
+use std::thread::JoinHandle;
 
 use tauri::ipc::Channel;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::{AppHandle, DragDropEvent, Manager, RunEvent, State, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_updater::{Update, UpdaterExt};
 
-// shortcut: runs noodle from this checkout with the bun on PATH; bundle a noodle
-// binary before the app is distributed.
+/// What `bun run gui` starts, with the bun on PATH. An installed app has its own noodle.
 const CLI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/app/cli.ts");
 
 /// The running `noodle serve`. It stops when its stdin closes.
@@ -21,14 +25,70 @@ struct Noodle {
 #[derive(Default)]
 struct Session {
     noodle: Option<Noodle>,
+    /// Ends after noodle did.
+    relay: Option<JoinHandle<()>>,
     unsaved: bool,
+    /// The one that `check_update` found.
+    update: Option<Update>,
+    /// Its file, once it is here.
+    update_file: Option<Vec<u8>>,
 }
 
 type Shared = Mutex<Session>;
 
+/// The part of a variable that is not about the folder of a running AppImage.
+#[cfg(any(target_os = "linux", test))]
+fn outside_of(folder: &str, value: &str) -> String {
+    let parts = value.split(':');
+    let kept: Vec<_> = parts
+        .filter(|part| !part.is_empty() && !part.contains(folder))
+        .collect();
+    kept.join(":")
+}
+
+/// An AppImage points programs at its own libraries, which break those that noodle
+/// starts, such as git or an editor.
+#[cfg(target_os = "linux")]
+fn leave_app_image(command: &mut Command) {
+    let Ok(folder) = std::env::var("APPDIR") else {
+        return;
+    };
+    for (name, value) in std::env::vars_os() {
+        let Some(value) = value.to_str().filter(|value| value.contains(&folder)) else {
+            continue;
+        };
+        match outside_of(&folder, value).as_str() {
+            "" => command.env_remove(name),
+            kept => command.env(name, kept),
+        };
+    }
+}
+
+fn noodle_command() -> Result<Command, String> {
+    if tauri::is_dev() {
+        let mut command = Command::new("bun");
+        command.arg(CLI);
+        return Ok(command);
+    }
+    let app = std::env::current_exe().map_err(|e| format!("Could not find noodle: {e}"))?;
+    // Not "noodle": where case does not matter, that is the app itself.
+    let name = format!("noodle-cli{}", std::env::consts::EXE_SUFFIX);
+    #[allow(unused_mut)]
+    let mut command = Command::new(app.with_file_name(name));
+    #[cfg(target_os = "linux")]
+    leave_app_image(&mut command);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    Ok(command)
+}
+
 fn start_noodle() -> Result<Child, String> {
-    Command::new("bun")
-        .args([CLI, "serve"])
+    noodle_command()?
+        .arg("serve")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -44,7 +104,7 @@ fn connect(session: State<Shared>, messages: Channel<String>) -> Result<(), Stri
         stdin: child.stdin.take().unwrap(),
         messages: messages.clone(),
     });
-    std::thread::spawn(move || {
+    let relay = std::thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if messages.send(line).is_err() {
                 break;
@@ -53,6 +113,7 @@ fn connect(session: State<Shared>, messages: Channel<String>) -> Result<(), Stri
         let _ = messages.send(r#"{"event":"exit"}"#.into());
         let _ = child.wait();
     });
+    session.lock().unwrap().relay = Some(relay);
     Ok(())
 }
 
@@ -102,6 +163,73 @@ fn save_file(window: WebviewWindow, name: &str) -> Option<PathBuf> {
 #[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
+}
+
+/// Looks for a newer version. Returns its number, or None when this is the last one.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
+    // Only a release has the key that updates are signed with.
+    if !has_updates(&app) {
+        return Err("This build of Noodle does not update itself".into());
+    }
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let found = updater.check().await.map_err(|e| e.to_string())?;
+    let version = found.as_ref().map(|update| update.version.clone());
+    let state = app.state::<Shared>();
+    let mut session = state.lock().unwrap();
+    session.update = found;
+    session.update_file = None;
+    Ok(version)
+}
+
+/// Downloads the update that was found and checks its signature. Tells its percentage.
+#[tauri::command]
+async fn download_update(app: AppHandle, progress: Channel<u64>) -> Result<(), String> {
+    let found = app.state::<Shared>().lock().unwrap().update.clone();
+    let update = found.ok_or("There is no update")?;
+    let (mut received, mut shown) = (0, 0);
+    let tell = |bytes: usize, total: Option<u64>| {
+        received += bytes as u64;
+        let percent = total.map_or(0, |total| received * 100 / total.max(1));
+        if percent > shown {
+            shown = percent;
+            let _ = progress.send(percent);
+        }
+    };
+    let file = update.download(tell, || {}).await;
+    let file = file.map_err(|e| e.to_string())?;
+    app.state::<Shared>().lock().unwrap().update_file = Some(file);
+    Ok(())
+}
+
+/// Installs the downloaded update and starts it. The interface asks about unsaved changes first.
+#[tauri::command(async)]
+fn install_update(app: AppHandle) -> Result<(), String> {
+    let state = app.state::<Shared>();
+    let (update, file) = {
+        let mut session = state.lock().unwrap();
+        let file = session.update_file.take();
+        let file = file.ok_or("Download the update first")?;
+        (session.update.clone().ok_or("There is no update")?, file)
+    };
+    if cfg!(windows) {
+        // Its file cannot be replaced while it runs, and it must finish saving.
+        let relay = {
+            let mut session = state.lock().unwrap();
+            session.noodle = None;
+            session.relay.take()
+        };
+        if let Some(relay) = relay {
+            let _ = relay.join();
+        }
+    }
+    // On Windows, this ends the app, and its installer starts the new one.
+    update.install(file).map_err(|e| e.to_string())?;
+    app.restart()
+}
+
+fn has_updates(app: &AppHandle) -> bool {
+    app.config().plugins.0.contains_key("updater")
 }
 
 /// Returns whether the interface must first ask about unsaved changes.
@@ -170,6 +298,9 @@ fn main() {
             set_unsaved,
             pick_file,
             save_file,
+            check_update,
+            download_update,
+            install_update,
             quit
         ])
         // The default Quit item ends the app without asking about unsaved changes.
@@ -204,6 +335,11 @@ fn main() {
                 .build()
         })
         .setup(|_app| {
+            // It does not start without its settings.
+            if has_updates(_app.handle()) {
+                let updater = tauri_plugin_updater::Builder::new().build();
+                _app.handle().plugin(updater)?;
+            }
             #[cfg(target_os = "macos")]
             ask_before_terminating(_app.handle());
             // Elsewhere it would be a bar inside the window; useShortcuts.ts has its keys.
@@ -236,6 +372,14 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leaves_the_folder_of_an_app_image() {
+        let folder = "/tmp/.mount_abc";
+        let path = "/tmp/.mount_abc/usr/bin/:/usr/bin::/bin";
+        assert_eq!(outside_of(folder, path), "/usr/bin:/bin");
+        assert_eq!(outside_of(folder, "/tmp/.mount_abc/usr/lib/"), "");
+    }
 
     #[test]
     fn talks_to_noodle_and_stops_it() {

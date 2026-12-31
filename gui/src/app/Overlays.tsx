@@ -254,6 +254,7 @@ export function Overlays({ app }: { app: AppState }) {
       )}
       {(dialog === "discard-all" ||
         dialog === "quit" ||
+        dialog === "update" ||
         dialog === "switch") && (
         <UnsavedDialogs
           key={dialog}
@@ -263,6 +264,7 @@ export function Overlays({ app }: { app: AppState }) {
           settings={app.unsavedSettings}
           nextCollection={nextCollection.name}
           onDiscardAll={discardAll}
+          onUpdate={() => void app.update.install()}
           onSwitch={() => {
             discardAll()
             environments.revert()

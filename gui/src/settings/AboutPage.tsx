@@ -1,5 +1,6 @@
 import { BookOpen, GitBranch, Globe, Tag } from "lucide-react"
 import { LINKS, type LinkName } from "../../../src/links"
+import type { AppState } from "../app/useAppState"
 import { call } from "../backend/noodle"
 
 const ICONS = {
@@ -50,9 +51,11 @@ const Logo = () => (
 /** The version of noodle, and its pages, which open in the browser. */
 export function AboutPage({
   version,
+  update,
   fail,
 }: {
   version: string
+  update: AppState["update"]
   fail: (error: Error) => void
 }) {
   return (
@@ -61,6 +64,14 @@ export function AboutPage({
         <Logo />
         <h3>Noodle</h3>
         <p className="version">Version {version}</p>
+        <button
+          className={`btn update ${update.isNew ? "main" : ""}`}
+          // Not disabled, which would take the focus away.
+          aria-disabled={!update.run}
+          onClick={update.run}
+        >
+          {update.label}
+        </button>
         <p>Free, open-source REST client</p>
         <div className="links">
           {(Object.keys(LINKS) as LinkName[]).map((name) => {

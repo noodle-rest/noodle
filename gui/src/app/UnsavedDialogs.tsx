@@ -9,10 +9,11 @@ export function UnsavedDialogs({
   settings,
   nextCollection,
   onDiscardAll,
+  onUpdate,
   onSwitch,
   onClose,
 }: {
-  dialog: "discard-all" | "quit" | "switch"
+  dialog: "discard-all" | "quit" | "update" | "switch"
   /** The requests and folders. */
   unsaved: { key: string; name: string }[]
   /** Their names. */
@@ -22,6 +23,7 @@ export function UnsavedDialogs({
   /** The name of the collection to switch to. */
   nextCollection: string
   onDiscardAll: () => void
+  onUpdate: () => void
   onSwitch: () => void
   onClose: () => void
 }) {
@@ -47,14 +49,16 @@ export function UnsavedDialogs({
         <ul>{names}</ul>
       </Dialog>
     )
-  if (dialog === "quit")
+  if (dialog === "quit" || dialog === "update")
     return (
       <Dialog
-        title="Quit without saving?"
-        confirm="Quit"
+        title={
+          dialog === "quit" ? "Quit without saving?" : "Restart without saving?"
+        }
+        confirm={dialog === "quit" ? "Quit" : "Restart"}
         danger
         onClose={onClose}
-        onConfirm={quit}
+        onConfirm={dialog === "quit" ? quit : onUpdate}
       >
         <p>These have unsaved changes:</p>
         {allNames}

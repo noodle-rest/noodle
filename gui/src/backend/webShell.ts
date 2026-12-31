@@ -14,6 +14,7 @@ interface Args {
   unsaved?: boolean
   name?: string
   directory?: boolean
+  progress?: Channel<number>
 }
 
 let messages = new Channel<string>()
@@ -34,4 +35,13 @@ export async function invoke(command: string, args: Args = {}) {
     return prompt(args.directory ? "Path of the folder" : "Path of the file")
   else if (command === "save_file")
     return prompt("Save as", `@/Downloads/${args.name}`)
+  // Only an installed app updates itself. This shows how that looks.
+  else if (command === "check_update")
+    return localStorage.getItem("noodle-update")
+  else if (command === "download_update") args.progress!.onmessage(50)
+  else if (command === "install_update") {
+    localStorage.removeItem("noodle-update")
+    unsaved = false
+    location.reload()
+  }
 }

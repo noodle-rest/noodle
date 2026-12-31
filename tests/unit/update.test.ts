@@ -9,6 +9,7 @@ import {
   getAssetName,
   getHomebrewExecutable,
   isNewerVersion,
+  isBundledCli,
   isHomebrewInstall,
   parseChecksumManifest,
   isFreshUpdateCache,
@@ -590,6 +591,44 @@ describe("update release discovery via manifest", () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe("the CLI inside the desktop app", () => {
+  const app = "/Applications/Noodle.app/Contents/MacOS/noodle-cli"
+
+  it("never updates itself, because that breaks the signature of the app", async () => {
+    const calls: string[] = []
+    const deps = {
+      env: {},
+      execPath: app,
+      fetcher: async (input: RequestInfo | URL) => {
+        calls.push(String(input))
+        return new Response()
+      },
+    }
+    expect(await runUpdate(true, true, deps)).toEqual({
+      data: { status: "app_managed" },
+    })
+    expect(await checkForUpdates(true, deps)).toMatchObject({
+      kind: "unavailable",
+    })
+    expect(
+      await installBinaryUpdate(
+        "v9.9.9",
+        "https://x.test",
+        "a".repeat(64),
+        deps,
+      ),
+    ).toEqual({ data: { status: "app_managed" }, failed: true })
+    expect(calls).toEqual([])
+  })
+
+  it("is only that one, not an installed noodle", () => {
+    expect(isBundledCli(app)).toBe(true)
+    expect(isBundledCli("C:\\Noodle\\noodle-cli.exe")).toBe(true)
+    expect(isBundledCli("/home/ada/.local/bin/noodle")).toBe(false)
+    expect(isBundledCli("C:\\Programs\\Noodle\\noodle.exe")).toBe(false)
   })
 })
 

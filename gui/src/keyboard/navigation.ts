@@ -15,7 +15,7 @@ const TEXT =
 const LINES = ".lines .cm-content"
 /** Not the button over YAML, whose text is all of the pane, or that of Activity, which has a key. */
 const ROW =
-  ".toolbar:not(.over-yaml, .activity + .toolbar), .kv, .setting, .cookie[tabindex], .activity button, .inherited button, .pickrow, .run-line, .ran button:enabled, .links button"
+  ".toolbar:not(.over-yaml, .activity + .toolbar), .kv, .setting, .cookie[tabindex], .activity button, .inherited button, .pickrow, .run-line, .ran button:enabled, .about .update, .links button"
 /** In one line, where the arrows go from one to the next. */
 const LINE = ".links button, .script-order button, .stepper button"
 /** The text of the bar at the top: an address, or the name of an environment. */

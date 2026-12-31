@@ -253,7 +253,7 @@ test("hides the shortcuts and the footer, and shows them again", async ({
   const save = page.getByRole("option", { name: "Save request" })
   await expect(save.locator("kbd")).toHaveText("⌘S")
   await expect(save.locator("kbd")).toBeVisible()
-  await expect(page.getByRole("dialog").getByText("esc")).toBeVisible()
+  await expect(page.getByRole("dialog").getByText("esc", { exact: true })).toBeVisible()
   await save.click()
   await expect(visibleKeys).toHaveCount(0)
   await expect.poll(() => app.read("ping.yml")).toContain("/ping2")
@@ -597,6 +597,8 @@ test("shows the version and opens the links of About", async ({
 
   await rows.last().focus()
   await page.keyboard.press("Tab")
+  await expect(link("Check for updates")).toBeFocused()
+  await page.keyboard.press("ArrowDown")
   await expect(link("GitHub")).toBeFocused()
   await page.keyboard.press("ArrowRight")
   await page.keyboard.press("ArrowRight")
@@ -667,4 +669,45 @@ test("changes the size of the text, and not that of the panes", async ({
   await expect(app.row("Ping")).toBeVisible()
   await page.keyboard.press("Meta+-")
   await expect.poll(app.config).toContain("gui_font_size: 17")
+})
+
+test("updates the app, but asks about unsaved changes first", async ({
+  app,
+  page,
+}) => {
+  const update = (name: string) =>
+    pane(app, "About").getByRole("button", { name, exact: true })
+  await app.open("Ping")
+  await openPage(app, "About")
+  await update("Check for updates").click()
+  await expect(page.locator(".notice")).toContainText(
+    "This is the latest version",
+  )
+  await page.keyboard.press("Escape")
+
+  // The browser shell takes this for the newer version.
+  await page.evaluate(() => localStorage.setItem("noodle-update", "9.9.9"))
+  await page.reload()
+  const found = page.getByRole("banner").getByRole("button", { name: "Update" })
+  await expect(found).toBeVisible()
+  await app.open("Ping")
+  await app.url().click()
+  await page.keyboard.insertText("x")
+  await expect(app.unsaved("Ping")).toBeVisible()
+  await found.click()
+  await update("Update to 9.9.9").click()
+  await update("Restart to update to 9.9.9").click()
+  const question = app.dialog("Restart without saving?")
+  await expect(question).toContainText("Ping")
+  await question.getByRole("button", { name: "Cancel" }).click()
+  await expect(app.unsaved("Ping")).toHaveCount(1)
+
+  await update("Restart to update to 9.9.9").click()
+  await question.getByRole("button", { name: "Restart" }).click()
+  // The new one starts without a question, and finds nothing newer.
+  await expect(app.unsaved("Ping")).toHaveCount(0)
+  await expect(found).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem("noodle-update"))).toBe(
+    null,
+  )
 })

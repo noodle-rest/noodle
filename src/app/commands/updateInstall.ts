@@ -11,12 +11,14 @@ import { dirname, join } from "node:path"
 import windowsUpdateHelper from "../../../scripts/complete-windows-update.ps1" with { type: "text" }
 import { isNoodleSkillInstalled } from "../../agentSkill"
 import {
+  isBundledCli,
   isHomebrewInstall,
   isBunRuntime,
   getPlatformString,
 } from "./updateDetect"
 import type { UpdateDependencies } from "./updateMetadata"
 import { getAssetName, getUpdateDeps } from "./updateMetadata"
+import { BUNDLED_CLI_MESSAGE } from "./updateCheck"
 
 export function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex")
@@ -103,6 +105,10 @@ async function downloadAndInstall(
   output: (message: string) => void,
   onPhase?: (phase: "downloading" | "installing") => void,
 ): Promise<{ data: Record<string, string>; failed?: boolean }> {
+  if (isBundledCli(deps.execPath)) {
+    output(BUNDLED_CLI_MESSAGE)
+    return { data: { status: "app_managed" }, failed: true }
+  }
   if (isHomebrewInstall(deps.execPath)) {
     output("Run: brew upgrade noodle")
     return {

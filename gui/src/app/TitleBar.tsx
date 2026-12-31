@@ -1,5 +1,6 @@
 import {
   Columns2,
+  Download,
   PanelLeft,
   PersonRunning,
   Rows2,
@@ -95,6 +96,17 @@ export function TitleBar({ app }: { app: AppState }) {
         )}
       </div>
       <div data-tauri-drag-region>
+        {app.update.isNew && (
+          <button
+            className="outline"
+            aria-haspopup="dialog"
+            title={app.update.label}
+            onClick={() => preferences.open("about")}
+          >
+            <Download size={14} />
+            Update
+          </button>
+        )}
         <button
           className="outline keyed"
           aria-haspopup="dialog"

@@ -35,6 +35,11 @@ export function isBunRuntime(execPath: string): boolean {
   return name === "bun" || name === "bunx" || name.startsWith("bun-")
 }
 
+/** The CLI inside the desktop app, which only the app can update without breaking its signature. */
+export function isBundledCli(execPath: string): boolean {
+  return /(^|[\\/])noodle-cli(\.exe)?$/i.test(execPath)
+}
+
 export function isHomebrewInstall(execPath: string): boolean {
   if (isBunRuntime(execPath)) return false
   try {

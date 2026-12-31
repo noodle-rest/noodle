@@ -33,6 +33,7 @@ import {
 } from "../config"
 import { FONT_SIZE } from "../fontSize"
 import { installNoodleSkill } from "../agentSkill"
+import { installCli } from "../cliInstall"
 import { generateCode, getCodeTarget } from "../codegen"
 import { CODE_LANGUAGES } from "../codegen/targets"
 import { formatImportCounts, isSkippedItem } from "../converters"
@@ -3106,6 +3107,9 @@ export function createServer(
       (installing ??= installNoodleSkill().finally(
         () => (installing = undefined),
       )),
+
+    /** The CLI of this app, as `noodle` for the terminal. */
+    installCli: () => installCli(),
 
     /** Takes only a name, so that nothing in the window can open another address. */
     async openLink({ name }: { name: LinkName }) {

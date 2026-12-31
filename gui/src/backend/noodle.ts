@@ -204,6 +204,15 @@ export const saveEntry = (dir: string, id: string, entry: TimelineEntry) =>
     call("exportEntry", { dir, id, entry, file, replace }),
   )
 export const quit = () => void invoke("quit")
+/** The number of a newer version of the app, or null. */
+export const checkUpdate = () => invoke<string | null>("check_update")
+export function downloadUpdate(onPercent: (percent: number) => void) {
+  const progress = new Channel<number>()
+  progress.onmessage = onPercent
+  return invoke<void>("download_update", { progress })
+}
+/** Ends the app and starts the new one, so it only returns when it fails. */
+export const installUpdate = () => invoke<void>("install_update")
 export function onQuitRequest(ask: () => void) {
   quitRequested = ask
 }

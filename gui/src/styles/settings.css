@@ -114,6 +114,9 @@
 .about p + p {
   margin-top: 14px;
 }
+.about .update {
+  margin-top: 14px;
+}
 .about .links {
   display: flex;
   flex-wrap: wrap;
