@@ -3,7 +3,7 @@ name: Retry without a machine
 # GitHub cancels a job that waited 15 minutes for a machine, which fails the run.
 on:
   workflow_run:
-    workflows: [CI, Desktop app]
+    workflows: [CI, Desktop app, Desktop builds, Release]
     types: [completed]
 
 permissions:

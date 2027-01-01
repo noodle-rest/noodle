@@ -330,6 +330,30 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
+  # Nothing can be added to a published release, so this keeps the draft while
+  # retry.yml looks for a machine that GitHub did not have. The last try publishes it.
+  desktop-machine:
+    needs: desktop
+    if: ${{ !cancelled() && (needs.desktop.result == 'failure' || needs.desktop.result == 'cancelled') && github.run_attempt < 5 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      waits: ${{ steps.jobs.outputs.waits }}
+    steps:
+      - name: Look for jobs that never started, unless another one failed
+        id: jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          waits="$(gh api "$RUN/jobs?per_page=100" --jq '
+            [.jobs[] | select(.status == "completed" and .conclusion != "success" and .conclusion != "skipped")]
+            | length > 0 and all(.conclusion == "cancelled" and (.runner_name // "") == "")')"
+          echo "waits=$waits" | tee -a "$GITHUB_OUTPUT"
+
   desktop-assets:
     needs: [validate-release, create-release, desktop]
     if: ${{ !cancelled() && needs.desktop.result == 'success' }}
@@ -368,8 +392,8 @@ jobs:
           gh release upload "$TAG" desktop.json --clobber
 
   undraft:
-    needs: [validate-release, create-release, checksums, validate-release-artifact, desktop-assets]
-    if: ${{ !cancelled() && needs.validate-release.result == 'success' && needs.create-release.result == 'success' && needs.checksums.result == 'success' && needs.validate-release-artifact.result == 'success' }}
+    needs: [validate-release, create-release, checksums, validate-release-artifact, desktop-machine, desktop-assets]
+    if: ${{ !cancelled() && needs.desktop-machine.outputs.waits != 'true' && needs.validate-release.result == 'success' && needs.create-release.result == 'success' && needs.checksums.result == 'success' && needs.validate-release-artifact.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
@@ -581,7 +605,7 @@ jobs:
           exit 1
 
   summary:
-    needs: [validate-release, resolve-ci, quality, create-release, checksums, validate-release-artifact, desktop, desktop-assets, undraft, recover-publication, publication-ready, publish-update-manifest, publish-desktop-manifest]
+    needs: [validate-release, resolve-ci, quality, create-release, checksums, validate-release-artifact, desktop, desktop-machine, desktop-assets, undraft, recover-publication, publication-ready, publish-update-manifest, publish-desktop-manifest]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 1

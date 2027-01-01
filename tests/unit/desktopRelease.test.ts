@@ -32,7 +32,11 @@ const workflow = (name: string) =>
       resolve(import.meta.dir, "../../.github/workflows", name),
       "utf8",
     ),
-  ) as { on: Record<string, unknown>; jobs: Record<string, Job> }
+  ) as {
+    name: string
+    on: Record<string, unknown>
+    jobs: Record<string, Job>
+  }
 
 describe("desktop workflows", () => {
   const desktop = workflow("desktop.yml")
@@ -73,7 +77,69 @@ describe("desktop workflows", () => {
     const { needs, if: condition } = release.jobs.undraft!
     expect(needs).toContain("desktop-assets")
     expect(condition).toContain("!cancelled()")
-    expect(condition).not.toContain("desktop")
+    // It waits only for a machine, and not at the last try.
+    expect(condition!.match(/needs\.desktop[^ ]*/g)).toEqual([
+      "needs.desktop-machine.outputs.waits",
+    ])
+    expect(release.jobs["desktop-machine"]!.if).toContain(
+      "github.run_attempt < 5",
+    )
+    expect(workflow("retry.yml").jobs.retry!.if).toContain("run_attempt < 5")
+  })
+
+  it("tries every workflow that needs a rare machine again", () => {
+    const { workflow_run } = workflow("retry.yml").on as {
+      workflow_run: { workflows: string[] }
+    }
+    expect(workflow_run.workflows).toEqual(
+      ["ci.yml", "gui.yml", "desktop.yml", "release.yml"].map(
+        (name) => workflow(name).name,
+      ),
+    )
+  })
+
+  it.skipIf(!Bun.which("jq"))(
+    "tries again only when nothing but a machine was missing",
+    () => {
+      const job = (conclusion: string | null, runner_name: string | null) => ({
+        status: conclusion ? "completed" : "in_progress",
+        conclusion,
+        runner_name,
+      })
+      const passed = job("success", "machine")
+      const skipped = job("skipped", null)
+      const noMachine = job("cancelled", "")
+      const cases = [
+        [[passed, skipped, noMachine], true],
+        [[passed, noMachine, job("cancelled", null)], true],
+        [[passed, job("failure", "machine")], false],
+        [[noMachine, job("failure", "machine")], false],
+        [[noMachine, job("cancelled", "machine")], false],
+        [[passed, skipped], false],
+      ] as const
+      const filterOf = (file: string, name: string) =>
+        workflow(file).jobs[name]!.steps![0]!.run!.match(/--jq '([^']+)'/)![1]!
+      const ask = (filter: string, jobs: readonly object[]) =>
+        JSON.parse(
+          Bun.spawnSync(["jq", filter], {
+            stdin: Buffer.from(JSON.stringify({ jobs })),
+          }).stdout.toString(),
+        )
+      const release = filterOf("release.yml", "desktop-machine")
+      for (const filter of [release, filterOf("retry.yml", "retry")])
+        for (const [jobs, expected] of cases)
+          expect(ask(filter, jobs)).toBe(expected)
+      // The release is still running when it asks.
+      expect(ask(release, [noMachine, job(null, "machine")])).toBe(true)
+    },
+  )
+
+  it("skips the packages when a build had no machine", () => {
+    expect(String(desktop.jobs.packages!.needs)).toBe("build")
+    expect(desktop.jobs.packages!.if).toBeUndefined()
+  })
+
+  it("keeps the rest of a release independent of the desktop app", () => {
     for (const name of ["checksums", "publish-update-manifest"])
       expect(release.jobs[name]!.needs!.join()).not.toContain("desktop")
   })
