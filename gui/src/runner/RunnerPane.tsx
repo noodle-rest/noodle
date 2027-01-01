@@ -230,24 +230,26 @@ function Details({ app, row }: { app: AppState; row: RunRow }) {
           cutOff="This body was not kept whole. Send the request to see all of it."
           failure={entry.error?.message}
           resultsOmitted={omitted}
-          status={
-            <div className="status">
-              <EntryStatus entry={entry} />
-            </div>
-          }
           buttons={
-            // Of what shows, which can still be the one before.
-            requestIds.includes(entry.request.id) && (
-              <button
-                type="button"
-                className="icon-button to-request"
-                aria-label="Open request"
-                title={app.failures.length ? "Open request" : "Open request  O"}
-                onClick={() => select(entry.request.id)}
-              >
-                <SquareArrowOutUpRight size={14} />
-              </button>
-            )
+            <>
+              <div className="status">
+                <EntryStatus entry={entry} />
+              </div>
+              {/* Of what shows, which can still be the one before. */}
+              {requestIds.includes(entry.request.id) && (
+                <button
+                  type="button"
+                  className="icon-button to-request"
+                  aria-label="Open request"
+                  title={
+                    app.failures.length ? "Open request" : "Open request  O"
+                  }
+                  onClick={() => select(entry.request.id)}
+                >
+                  <SquareArrowOutUpRight size={14} />
+                </button>
+              )}
+            </>
           }
         />
       )}

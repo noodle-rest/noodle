@@ -63,7 +63,6 @@ export function EntryView({
   failure,
   resultsOmitted,
   takesFocus,
-  status,
   buttons,
   placeOf,
 }: {
@@ -81,9 +80,7 @@ export function EntryView({
   resultsOmitted?: boolean
   /** Whether what shows gets the focus. */
   takesFocus?: boolean
-  /** Beside the tabs. */
-  status?: ReactNode
-  /** Before those of each tab. */
+  /** Before those of each tab, and its status. */
   buttons?: ReactNode
   /** Where a failure of its checks is written. */
   placeOf?: (origin: Origin) => Place | undefined
@@ -257,7 +254,6 @@ export function EntryView({
             Results: resultsBadge(results, entryResultsStatus(entry)),
           }}
         />
-        {status}
       </div>
       <div className="pane" ref={content} tabIndex={-1}>
         {tab === "Results" && resultsOmitted ? (
