@@ -17,8 +17,9 @@ import {
 import { keymap } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
 import { basicSetup, EditorView, minimalSetup } from "codemirror"
-import { useContext, useEffect, useRef } from "react"
+import { createContext, useContext, useEffect, useRef } from "react"
 import type { CodeEdit } from "../../../src/ui/editor/codeFormatting"
+import { hideLargeJsonStrings } from "../../../src/ui/largeValue"
 import { generatedCode } from "./generatedCode"
 import { format, liveMarkdown } from "./liveMarkdown"
 import type { Format } from "./markdownFormats"
@@ -119,6 +120,35 @@ function append(editor: EditorView, insert: string, follow?: boolean) {
   if (atEnd && (scrollTop > 0 || follow)) toEnd(editor)
 }
 
+/** Whether every editor breaks long lines, from the settings. */
+export const WrapLines = createContext(false)
+const wrapping = (on: boolean) => (on ? EditorView.lineWrapping : [])
+
+/** CodeMirror can stop for seconds when it breaks a line of some 300,000. */
+const WRAP_LIMIT = 50_000
+
+function hasShortLines(text: string) {
+  for (let start = 0; start < text.length;) {
+    const found = text.indexOf("\n", start)
+    const end = found < 0 ? text.length : found
+    if (end - start > WRAP_LIMIT) return false
+    start = end + 1
+  }
+  return true
+}
+
+/** The same for one string of some 2,000,000, but a shorter one is no problem. */
+const WRAP_VALUE_LIMIT = 1_000_000
+
+function canWrap(text: string) {
+  if (hasShortLines(text)) return true
+  const { text: rest, values } = hideLargeJsonStrings(text)
+  return (
+    hasShortLines(rest) &&
+    values.every(({ token }) => token.length <= WRAP_VALUE_LIMIT)
+  )
+}
+
 const LANGUAGES = {
   ...generatedCode,
   javascript: javascriptLanguage,
@@ -165,6 +195,8 @@ export function CodeEditor({
   /** The texts of this editor that did not come back as the value yet. */
   const reported = useRef<string[]>([])
   const support = useRef(new Compartment())
+  const wrap = useRef(new Compartment())
+  const wrapLines = useContext(WrapLines) && canWrap(value)
   const changed = useRef(onChange)
   changed.current = onChange
   const readVariable = useContext(VariableValues)
@@ -196,6 +228,7 @@ export function CodeEditor({
           ? readToEnd
           : [],
         support.current.of([]),
+        wrap.current.of(wrapping(wrapLines)),
         readOnly ? [] : aboveControls,
         EditorState.readOnly.of(readOnly),
         EditorView.contentAttributes.of({ "aria-label": label }),
@@ -222,6 +255,12 @@ export function CodeEditor({
     }
     // The next effect applies later values without losing undo and scrolling.
   }, [language, readOnly, label, template])
+
+  useEffect(() => {
+    view.current!.dispatch({
+      effects: wrap.current.reconfigure(wrapping(wrapLines)),
+    })
+  }, [wrapLines])
 
   useEffect(() => {
     if (extension)

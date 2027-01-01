@@ -474,6 +474,12 @@ export function appPickers(app: AppState) {
             ]
           : []),
         switchSetting("gui_shortcuts", "shortcuts"),
+        {
+          label: settings.gui_wrap_lines
+            ? "Do not wrap long lines"
+            : "Wrap long lines",
+          run: () => configure({ gui_wrap_lines: !settings.gui_wrap_lines }),
+        },
         ...(inEditor ? [] : treeActions(app))
           .filter(({ off }) => !off)
           .map(({ label, run }) => ({ label, run: run! })),

@@ -22,6 +22,8 @@ export interface NoodleConfig {
   /** Whether the desktop app shows the last status of each request, and its Git changes. */
   gui_last_status?: boolean
   gui_git_changes?: boolean
+  /** Whether the code editors of the desktop app break long lines. */
+  gui_wrap_lines?: boolean
   collections: string[]
   external_editor?: ExternalEditorId
   proxy?: AppProxySettings
@@ -99,6 +101,7 @@ export function loadConfig(configDir: string): NoodleConfig {
     ...(isFontSize(obj.gui_font_size) && { gui_font_size: obj.gui_font_size }),
     ...(obj.gui_last_status === true && { gui_last_status: true }),
     ...(obj.gui_git_changes === true && { gui_git_changes: true }),
+    ...(obj.gui_wrap_lines === true && { gui_wrap_lines: true }),
     collections: Array.isArray(obj.collections)
       ? obj.collections.filter((v): v is string => typeof v === "string")
       : [],

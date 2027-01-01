@@ -224,6 +224,18 @@ function Appearance({ app }: { app: AppState }) {
         )}
       </Setting>
       <Setting
+        label="Wrap long lines"
+        help="In bodies, scripts, YAML, and generated code, unless a line is extremely long"
+      >
+        {(props) => (
+          <Switch
+            {...props}
+            checked={settings.gui_wrap_lines}
+            onChange={(on) => configure({ gui_wrap_lines: on })}
+          />
+        )}
+      </Setting>
+      <Setting
         label="Show shortcuts"
         help="On buttons, in lists, and in the bar at the bottom; when off, in tooltips and the command palette"
       >

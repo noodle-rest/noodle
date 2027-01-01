@@ -6,6 +6,7 @@ import {
   VariableValues,
   type ReadVariable,
 } from "../editor/variableValues"
+import { WrapLines } from "../editor/CodeEditor"
 import { NoticeContext, ValueActionsContext } from "../response/valueActions"
 import { focusKind, noteFocus, type Pane } from "../keyboard/navigation"
 import { isMac } from "../platform"
@@ -38,7 +39,7 @@ export function App({ initial }: { initial: Settings }) {
     setJumping,
   } = app
   const { dir, environment } = app
-  const { gui_shortcuts, gui_font_size } = app.settings
+  const { gui_shortcuts, gui_font_size, gui_wrap_lines } = app.settings
   // On the root, because a dialog that fades out is outside the app.
   useLayoutEffect(() => {
     document.documentElement.classList.toggle("no-shortcuts", !gui_shortcuts)
@@ -75,52 +76,54 @@ export function App({ initial }: { initial: Settings }) {
   return (
     <VariableValues value={readVariable}>
       <DefineVariables value={app.defineMissing}>
-        <div
-          className={`app ${isMac ? "mac" : ""} ${sidebarHidden ? "no-sidebar" : ""} ${jumping ? "jumping" : ""}`}
-          style={{ "--sidebar": `${sidebar}px` } as React.CSSProperties}
-          data-active={activePane}
-          onPointerDown={activate}
-          onFocus={activate}
-        >
-          <TitleBar app={app} />
-          <Sidebar app={app} />
-          <Divider
-            label="Resize the sidebar"
-            vertical
-            value={sidebar}
-            min={200}
-            max={480}
-            step={20}
-            hidden={sidebarHidden ? "start" : null}
-            onHide={toggleSidebar}
-            onChange={setSidebar}
-            onReset={() => setSidebar(defaultSidebar())}
-            valueAt={({ clientX }) => clientX - 4}
-          />
+        <WrapLines value={gui_wrap_lines}>
+          <div
+            className={`app ${isMac ? "mac" : ""} ${sidebarHidden ? "no-sidebar" : ""} ${jumping ? "jumping" : ""}`}
+            style={{ "--sidebar": `${sidebar}px` } as React.CSSProperties}
+            data-active={activePane}
+            onPointerDown={activate}
+            onFocus={activate}
+          >
+            <TitleBar app={app} />
+            <Sidebar app={app} />
+            <Divider
+              label="Resize the sidebar"
+              vertical
+              value={sidebar}
+              min={200}
+              max={480}
+              step={20}
+              hidden={sidebarHidden ? "start" : null}
+              onHide={toggleSidebar}
+              onChange={setSidebar}
+              onReset={() => setSidebar(defaultSidebar())}
+              valueAt={({ clientX }) => clientX - 4}
+            />
 
-          <ValueActionsContext value={app.valueActions}>
-            <main
-              aria-label={
-                current?.request.name ??
-                folder?.folder.name ??
-                environments.current?.file.name ??
-                (app.inEditor ? undefined : app.repair.file) ??
-                (app.inRunner ? "Runner" : undefined) ??
-                (app.inCollection ? app.collectionName : undefined)
-              }
-            >
-              <WithKey value={app.withKey}>
-                <NoticeContext value={<AppNotice app={app} />}>
-                  <Content app={app} />
-                </NoticeContext>
-              </WithKey>
-              {!app.inSettings && <AppNotice app={app} />}
-            </main>
-          </ValueActionsContext>
+            <ValueActionsContext value={app.valueActions}>
+              <main
+                aria-label={
+                  current?.request.name ??
+                  folder?.folder.name ??
+                  environments.current?.file.name ??
+                  (app.inEditor ? undefined : app.repair.file) ??
+                  (app.inRunner ? "Runner" : undefined) ??
+                  (app.inCollection ? app.collectionName : undefined)
+                }
+              >
+                <WithKey value={app.withKey}>
+                  <NoticeContext value={<AppNotice app={app} />}>
+                    <Content app={app} />
+                  </NoticeContext>
+                </WithKey>
+                {!app.inSettings && <AppNotice app={app} />}
+              </main>
+            </ValueActionsContext>
 
-          {gui_shortcuts && <StatusBar app={app} actions={actions} />}
-          <Overlays app={app} />
-        </div>
+            {gui_shortcuts && <StatusBar app={app} actions={actions} />}
+            <Overlays app={app} />
+          </div>
+        </WrapLines>
       </DefineVariables>
     </VariableValues>
   )
