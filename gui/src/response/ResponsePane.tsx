@@ -1,3 +1,4 @@
+import { History } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { STREAM_EVENT_LIMIT } from "../../../src/executionBounds"
 import { responseContentType } from "../../../src/responseBody"
@@ -29,9 +30,9 @@ export const RESPONSE_TABS = [
   "Body",
   "Headers",
   "Network",
-  "Timeline",
   "Cookies",
   "Results",
+  "Timeline",
 ] as const
 export type ResponseTab = (typeof RESPONSE_TABS)[number]
 export const RESPONSE_JUMPS: Record<ResponseTab, string> = {
@@ -155,6 +156,48 @@ export function ResponsePane({
     !isStream(response.headers)
       ? onValue
       : undefined
+  const showsBody = tab === "Body" && !!(response?.file || response?.body)
+  // In the bar of the buttons, so that the tabs have all of their line.
+  const actions: ResponseActions = {
+    ...responseActions,
+    before: (
+      <div className="status" role="status">
+        {partial ? (
+          <>
+            <Status code={partial.status} text={partial.statusText} />
+            <span>
+              <i className="live" />
+              Receiving {spaced(formatSize(sending.bytes ?? 0))} <span>in</span>{" "}
+              <Clock start={sending.start} />
+            </span>
+          </>
+        ) : sending ? (
+          <>
+            <strong>Sending</strong>
+            <span>
+              <Clock start={sending.start} />
+              {last && <span> · last time {elapsed(last.timeMs)}</span>}
+            </span>
+          </>
+        ) : response ? (
+          <>
+            <Status code={response.status} text={response.statusText} />
+            <span>
+              {spaced(formatTransferSize(response.size, response.transfer))}{" "}
+              <span>in</span> {elapsed(response.timeMs)}
+            </span>
+            {cancelled ? (
+              <span className="warning">Cancelled</span>
+            ) : (
+              responseContentType(response.headers) === "text/event-stream" && (
+                <span className="closed">Closed</span>
+              )
+            )}
+          </>
+        ) : null}
+      </div>
+    ),
+  }
   const nothingYet = sending ? <Waiting /> : <Tip key={tab} keyFor={keyFor} />
 
   return (
@@ -167,46 +210,20 @@ export function ResponsePane({
     >
       <div className="head">
         <Tabs
-          tabs={RESPONSE_TABS}
+          tabs={RESPONSE_TABS.filter((name) => name !== "Timeline")}
           jumps={RESPONSE_JUMPS}
           value={tab}
           onChange={onTab}
           badges={badges.current}
         />
-        <div className="status" role="status">
-          {partial ? (
-            <>
-              <Status code={partial.status} text={partial.statusText} />
-              <span>
-                <i className="live" />
-                Receiving {spaced(formatSize(sending.bytes ?? 0))}{" "}
-                <span>in</span> <Clock start={sending.start} />
-              </span>
-            </>
-          ) : sending ? (
-            <>
-              <strong>Sending</strong>
-              <span>
-                <Clock start={sending.start} />
-                {last && <span> · last time {elapsed(last.timeMs)}</span>}
-              </span>
-            </>
-          ) : response ? (
-            <>
-              <Status code={response.status} text={response.statusText} />
-              <span>
-                {spaced(formatTransferSize(response.size, response.transfer))}{" "}
-                <span>in</span> {elapsed(response.timeMs)}
-              </span>
-              {cancelled ? (
-                <span className="warning">Cancelled</span>
-              ) : (
-                responseContentType(response.headers) ===
-                  "text/event-stream" && <span className="closed">Closed</span>
-              )}
-            </>
-          ) : null}
-        </div>
+        <Tabs
+          tabs={["Timeline"]}
+          icon={History}
+          jumps={RESPONSE_JUMPS}
+          value={tab}
+          onChange={onTab}
+          badges={badges.current}
+        />
       </div>
       {error && !explains && (
         <p className={cancelled ? "hint" : "error"} role="alert">
@@ -282,20 +299,20 @@ export function ResponsePane({
           problem={partial ? undefined : result?.cookieProblem}
           onOpenJar={onOpenJar}
         />
-      ) : response.file || response.body ? (
+      ) : showsBody ? (
         <>
           {response.file?.details ? (
             <FileBody dir={dir} id={id} response={response} view={view} />
           ) : view.visual ? (
             <VisualBody
               response={response}
-              actions={responseActions}
+              actions={actions}
               onValue={checks}
             />
           ) : view.list ? (
             <StreamList
               response={response}
-              actions={responseActions}
+              actions={actions}
               live={!!partial}
               complete={!partial && !cancelled && !response.bodyTruncated}
             />
@@ -314,7 +331,7 @@ export function ResponsePane({
             />
           )}
           {!view.list && !view.visual && (
-            <BodyActions response={response} actions={responseActions} />
+            <BodyActions response={response} actions={actions} />
           )}
         </>
       ) : partial ? (
@@ -322,10 +339,15 @@ export function ResponsePane({
       ) : (
         <p className="empty">The response has no body.</p>
       )}
-      <TabActions
-        actions={responseActions}
-        onOpenJar={tab === "Cookies" ? onOpenJar : undefined}
-      />
+      {!showsBody && (
+        <TabActions
+          actions={actions}
+          // An empty tab has no buttons.
+          onOpenJar={
+            tab === "Cookies" && responseActions.tab ? onOpenJar : undefined
+          }
+        />
+      )}
     </section>
   )
 }

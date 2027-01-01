@@ -52,6 +52,7 @@ import type { OAuthBrowserLauncher } from "./oauth2Browser"
 import {
   environmentSecretValues,
   isSensitiveHeader,
+  MIN_COOKIE_SUBSTRING_LENGTH,
   REDACTED,
   sensitiveHeaderValues,
   withTrimmed,
@@ -503,12 +504,11 @@ export async function sendPrepared(
           requestUrl = tokenUrl.toString()
         }
       }
+      let jarValues: string[] = []
       if (cookies && substituted.sendCookies !== false) {
         const jarHeader = cookies.cookieHeaderFor(currentUrl)
-        if (options.onPreparedRequest)
-          onSensitiveValues?.(
-            parseCookieHeader(jarHeader).map((cookie) => cookie.value),
-          )
+        jarValues = parseCookieHeader(jarHeader).map((cookie) => cookie.value)
+        if (options.onPreparedRequest) onSensitiveValues?.(jarValues)
         if (jarHeader) {
           const existing = legHeaders.get("cookie")
           legHeaders.set(
@@ -590,6 +590,11 @@ export async function sendPrepared(
         onSensitiveValues?.([
           ...sensitiveHeaderValues(
             headersToObject(new Headers(signedInit.headers)),
+          ).filter(
+            // A short value of the jar, such as 1, would hide unrelated text.
+            (value) =>
+              value.length >= MIN_COOKIE_SUBSTRING_LENGTH ||
+              !jarValues.includes(value),
           ),
           ...(oauth1SigningEnabled
             ? oauth1SensitiveRequestValues(requestUrl, signedInit.body)

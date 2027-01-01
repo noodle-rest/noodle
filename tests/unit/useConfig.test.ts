@@ -51,11 +51,12 @@ describe("loadConfig", () => {
     writeFileSync(join(dir, CONFIG_FILE_NAME), "theme_mode: sepia\n")
     expect(loadConfig(dir).theme_mode).toBeUndefined()
   })
-  it("keeps the font size and the marks of the desktop app", () => {
+  it("keeps the font size, the marks, and the wrapped lines of the desktop app", () => {
     const gui = {
       gui_font_size: 16,
       gui_last_status: true,
       gui_git_changes: true,
+      gui_wrap_lines: true,
     }
     saveConfig(dir, { ...DEFAULTS, ...gui })
     expect(loadConfig(dir)).toMatchObject(gui)

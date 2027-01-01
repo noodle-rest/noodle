@@ -1434,6 +1434,7 @@ export function createServer(
         gui_font_size: config.gui_font_size ?? FONT_SIZE.default,
         gui_last_status: config.gui_last_status ?? false,
         gui_git_changes: config.gui_git_changes ?? false,
+        gui_wrap_lines: config.gui_wrap_lines ?? false,
         ...changedKeybinds(configDir),
         collections: await Promise.all(
           collections.map(async (path) => ({
@@ -1461,6 +1462,7 @@ export function createServer(
           | "gui_font_size"
           | "gui_last_status"
           | "gui_git_changes"
+          | "gui_wrap_lines"
           | "external_editor"
           | "proxy"
         >
@@ -1469,6 +1471,7 @@ export function createServer(
       const { theme, layout, confirm_undo_all, format_on_save } = change
       const { theme_mode, gui_shortcuts, external_editor, proxy } = change
       const { gui_font_size, gui_last_status, gui_git_changes } = change
+      const { gui_wrap_lines } = change
       await changeApp(
         (config) => ({
           ...config,
@@ -1481,6 +1484,7 @@ export function createServer(
           ...(gui_font_size !== undefined && { gui_font_size }),
           ...(gui_last_status !== undefined && { gui_last_status }),
           ...(gui_git_changes !== undefined && { gui_git_changes }),
+          ...(gui_wrap_lines !== undefined && { gui_wrap_lines }),
           ...(external_editor && { external_editor }),
           ...(proxy && { proxy: withLogin(proxy, config.proxy) }),
         }),

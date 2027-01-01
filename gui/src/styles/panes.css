@@ -65,6 +65,10 @@ nav:has(.folder:focus-visible) .row[aria-current="true"]:not(:focus-visible) {
 .jumping [data-pane]::after {
   left: 12px;
 }
+/* The button is its own origin, 8px below that of the bar. */
+.jumping .url .pick::after {
+  top: -19px;
+}
 /* The tabs still cut off the letters of the ones that are scrolled away. */
 .jumping .tabs {
   position: relative;
@@ -181,8 +185,8 @@ small:has(> .s5) {
   justify-content: flex-end;
   gap: 6px;
   height: var(--height);
-  /* Clear of both scrollbars. */
-  margin: calc(-20px - var(--height)) 20px 20px;
+  /* In line with the bar of the response. */
+  margin: calc(-6px - var(--height)) 10px 6px;
   pointer-events: none;
 }
 .toolbar > button {
@@ -215,7 +219,7 @@ small:has(> .s5) {
 }
 /* The last rows can scroll above it. */
 .pane:has(> .toolbar) {
-  --body-controls: 62px;
+  --body-controls: 48px;
 }
 .pane:has(> .toolbar) > :is(.rows, .settings, .scroll) {
   padding-bottom: var(--body-controls);
@@ -224,7 +228,7 @@ small:has(> .s5) {
 .pane:has(> .toolbar) > .editor .cm-content {
   padding-bottom: var(--body-controls);
 }
-/* The tabs, and the result of the last send, which keeps its place while they scroll. */
+/* The tabs, and what keeps its place while they scroll: the Timeline. */
 .head {
   display: flex;
   flex: none;
@@ -232,6 +236,14 @@ small:has(> .s5) {
 }
 .head .tabs {
   flex: 1;
+}
+/* The Timeline, at the end and always in view. */
+.head .tabs ~ .tabs {
+  flex: none;
+  padding-left: 0;
+}
+.tabs .icon-button {
+  width: 26px;
 }
 /* A text that is being typed has a problem most of the time. */
 .toolbar.over-yaml > .body-problem {
@@ -269,14 +281,15 @@ small:has(> .s5) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The status last, as a tint of its text, like Send. What does not fit wraps out of sight, the status never. */
+/* Beside the buttons of a response, which keep their width. What does not fit wraps out of sight, the status never. */
 .status:not(:empty) {
   display: flex;
-  flex: none;
-  flex-flow: row-reverse wrap;
-  max-width: 70%;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  order: -1;
+  container-type: inline-size;
+  min-width: 7rem;
   height: 24px;
-  margin: 0 10px 0 14px;
   overflow: hidden;
   font-size: 1.3rem;
   font-weight: 500;
@@ -292,14 +305,50 @@ small:has(> .s5) {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: color-mix(in srgb, currentColor 14%, transparent);
-  border-radius: 5px;
   font-weight: inherit;
 }
 .status > .closed,
 .status > span > span {
   color: var(--muted);
   font-weight: 400;
+}
+/* A response, also in the Runner, has them in a bar of its own, so that they never cover a long body. */
+.pane:is([data-pane="response"], .run-details > *):has(> .toolbar) {
+  --body-controls: 16px;
+}
+:is([data-pane="response"], .run-details > *) > .toolbar {
+  align-items: center;
+  height: 36px;
+  margin: 0;
+  padding: 0 10px;
+}
+/* Not hidden, because a screen reader announces what its status gets. */
+[data-pane="response"] > .toolbar:not(:has(> button, > .status > *)) {
+  height: 0;
+}
+/* The button that compares comes before the bar, and shares its line. */
+[data-pane="response"] > .toolbar ~ .toolbar:has(> button, > .status > *) {
+  margin-top: -36px;
+}
+/* One piece, like the buttons. */
+.status > * {
+  background: var(--fill);
+}
+.status > strong {
+  background: color-mix(in srgb, currentColor 14%, var(--background));
+  border-radius: 6px 0 0 6px;
+}
+.status > :last-child {
+  border-radius: 0 6px 6px 0;
+}
+.status > strong:only-child {
+  border-radius: 6px;
+}
+/* Only the status fits. */
+@container (max-width: 150px) {
+  .status > strong {
+    border-radius: 6px;
+  }
 }
 /* What is wrong with the body or script, on the line of the buttons. */
 .toolbar > .body-problem {

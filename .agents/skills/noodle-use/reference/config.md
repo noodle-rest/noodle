@@ -17,6 +17,7 @@ gui_shortcuts: true
 gui_font_size: 14
 gui_last_status: false
 gui_git_changes: false
+gui_wrap_lines: false
 external_editor: vscode
 collections:
   - /Users/me/Projects/noodle-api
@@ -41,6 +42,7 @@ All fields are optional; missing fields use defaults.
 | `gui_font_size` | integer | `14` | The size of the text in the desktop app in pixels, from 12 to 18. The terminal app ignores it. |
 | `gui_last_status` | boolean | `false` | Whether the desktop app shows the status of the last manual send of each request in the sidebar, or `ERR` without a response. The terminal app ignores it. |
 | `gui_git_changes` | boolean | `false` | Whether the desktop app marks the requests that differ from the last Git commit in the sidebar. The terminal app ignores it. |
+| `gui_wrap_lines` | boolean | `false` | Whether the desktop app breaks long lines in bodies, scripts, YAML, and generated code instead of scrolling to their end. A text with a line over 50,000 characters, not counting a single long value up to 1,000,000, stays as it is. The terminal app ignores it. |
 | `external_editor` | string | first detected editor | Preferred editor for opening the active collection, Noodle settings, or validated external scripts. Valid values: `zed`, `vscode`, `sublime`, `cursor`, `windsurf`, `vscodium`. Invalid values are ignored. |
 | `collections` | string[] | `[]` | List of absolute paths to noodle collections. These appear in the workspace selector. Paths are resolved and normalized on load/save (duplicates and empty strings removed). Noodle prepends the current collection to this list when switching directories. TUI startup selects the first registered path that is still a directory, then falls back to the current working directory. |
 | `proxy` | object | system proxy | Optional global policy: `system`, `off`, or `custom`. A custom policy needs a credential-free `http` or `https` URL, may include a string-array `bypass` list, and persists `auth: true` when OS-vault authentication is enabled. Configure credentials in Settings; URLs containing credentials or variables are invalid. |

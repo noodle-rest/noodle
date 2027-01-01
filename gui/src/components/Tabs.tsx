@@ -21,6 +21,7 @@ export function Tabs<T extends string>({
   onChange,
   badges = {},
   jumps,
+  icon: Icon,
   more,
 }: {
   tabs: readonly T[]
@@ -29,6 +30,8 @@ export function Tabs<T extends string>({
   badges?: Partial<Record<T, ReactNode>>
   /** The letters of the jump mode, for the tabs of a pane. */
   jumps?: Record<T, string>
+  /** In the place of the name, which the tooltip then has with the badge. */
+  icon?: LucideIcon
   /** The menu at the end. */
   more?: {
     /** Always at the top of it. */
@@ -65,13 +68,18 @@ export function Tabs<T extends string>({
             type="button"
             aria-pressed={tab === value}
             data-jump={jumps?.[tab]}
+            {...(Icon && {
+              className: "icon-button",
+              "aria-label": tab,
+              title: badges[tab] ? `${tab} (${badges[tab]})` : tab,
+            })}
             onClick={({ currentTarget }) => {
               flushSync(() => onChange(tab))
               enter(currentTarget)
             }}
           >
-            {tab}
-            {!!badges[tab] && <small>{badges[tab]}</small>}
+            {Icon ? <Icon size={14} /> : tab}
+            {!Icon && !!badges[tab] && <small>{badges[tab]}</small>}
           </button>
         ))}
       {more?.instead ? (

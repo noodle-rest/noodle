@@ -223,6 +223,7 @@ export function useWorkspace(
         | "gui_font_size"
         | "gui_last_status"
         | "gui_git_changes"
+        | "gui_wrap_lines"
       >
     >,
   ) => {

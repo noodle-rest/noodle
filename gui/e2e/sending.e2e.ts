@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test"
 import { expect, test } from "./app"
 
 test("sends the unsaved request and shows the response", async ({
@@ -7,7 +8,10 @@ test("sends the unsaved request and shows the response", async ({
   await app.open("Ping")
   const badge = (name: string) =>
     app.response().getByRole("button", { name }).locator("small")
-  await expect(badge("Timeline")).toHaveCount(0)
+  const timeline = app
+    .response()
+    .getByRole("button", { name: "Timeline", exact: true })
+  await expect(timeline).toHaveAttribute("title", "Timeline")
   await app.fillUrl("$base_url/draft")
   await app.button("Send").click()
   await expect(app.response().getByRole("status")).toContainText("200 OK")
@@ -32,9 +36,9 @@ test("sends the unsaved request and shows the response", async ({
     String(await received.getByRole("row").count()),
   )
   // Without opening the tab.
-  await expect(badge("Timeline")).toHaveText("1")
+  await expect(timeline).toHaveAttribute("title", "Timeline (1)")
   await app.button("Send").click()
-  await expect(badge("Timeline")).toHaveText("2")
+  await expect(timeline).toHaveAttribute("title", "Timeline (2)")
   await tab("Network")
   await expect(
     app.response().getByRole("table", { name: "Events" }),
@@ -89,15 +93,18 @@ test("keeps the numbers of the tabs during a send", async ({ app }) => {
   await app.open("Ping")
   await app.button("Send").click()
   const badges = app.response().locator(".tabs small")
-  await expect(badges).toHaveCount(3)
+  await expect(badges).toHaveCount(2)
   const before = await badges.allTextContents()
   await app.fillUrl("$base_url/slow")
   await app.button("Send").click()
   await expect(app.button("Cancel")).toBeVisible()
   expect(await badges.allTextContents()).toEqual(before)
   await app.button("Cancel").click()
-  // Without a response: the history, and the check that did not run.
-  await expect(badges).toHaveText(["2", "1"])
+  // Without a response: the check that did not run, and the history.
+  await expect(badges).toHaveText(["1"])
+  await expect(
+    app.response().getByRole("button", { name: "Timeline" }),
+  ).toHaveAttribute("title", "Timeline (2)")
 })
 
 test("cancels a request", async ({ app }) => {
@@ -129,7 +136,7 @@ test("shows a tip in the tabs that are empty before a send", async ({
   const tip = app.response().locator(".tip")
   const open = (name: string) =>
     app.response().getByRole("button", { name }).click()
-  const tabs = ["Headers", "Network", "Timeline", "Cookies", "Results", "Body"]
+  const tabs = ["Headers", "Network", "Cookies", "Results", "Timeline", "Body"]
   for (const name of tabs) {
     await open(name)
     await expect(tip).toHaveText(/\S/)
@@ -432,7 +439,7 @@ test("shows a send without a response in the timeline", async ({ app }) => {
   await app.fillUrl("http://127.0.0.1:1")
   await app.button("Send").click()
   const timeline = app.response().getByRole("button", { name: /^Timeline/ })
-  await expect(timeline).toContainText("1")
+  await expect(timeline).toHaveAttribute("title", "Timeline (1)")
   await timeline.click()
   await app.response().getByRole("listitem").getByRole("button").click()
   await expect(app.dialog(/20\d\d/)).toContainText("There was no response.")
@@ -505,6 +512,19 @@ test("compares two sends of the history", async ({ app, page }) => {
   await expect(items.first().getByRole("checkbox")).not.toBeChecked()
   await app.response().getByRole("button", { name: "Compare 2" }).click()
   await expect(window.locator(".plus")).toContainText("/second")
+
+  // Without a response, there is no status whose line the button can share.
+  await page.reload()
+  await app.open("Ping")
+  await items.first().getByRole("checkbox").click()
+  await items.last().getByRole("checkbox").click()
+  const bottom = async (it: Locator) => {
+    const { y, height } = (await it.boundingBox())!
+    return y + height
+  }
+  const compare = app.response().getByRole("button", { name: "Compare 2" })
+  await expect(compare).toBeVisible()
+  expect(await bottom(compare)).toBeLessThan(await bottom(app.response()))
 })
 
 test("compares long bodies up to their end", async ({ app, page }) => {

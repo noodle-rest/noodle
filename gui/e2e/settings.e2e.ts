@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test"
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { expect, test, type App } from "./app"
@@ -613,6 +614,80 @@ test("shows the version and opens the links of About", async ({
     .toMatch(/ https:\/\/github\.com\/noodle-rest\/noodle\/releases$/)
 })
 
+test("switches what the app shows from the command palette", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  await app.button("Send").click()
+  await expect(app.response()).toContainText("200 OK")
+  const run = async (command: string) => {
+    await page.keyboard.press("Meta+p")
+    await page.getByRole("combobox", { name: "Search commands" }).fill(command)
+    await page.getByRole("option", { name: command }).click()
+  }
+  const mark = app.row("Ping").getByLabel("Last status 200")
+  await run("Show last status in the list")
+  await expect(mark).toBeVisible()
+  await run("Hide last status in the list")
+  await expect(mark).toHaveCount(0)
+  await run("Show Git changes in the list")
+  await expect.poll(app.config).toContain("gui_git_changes: true")
+  const footer = page.getByRole("contentinfo", { name: "Shortcuts" })
+  await run("Hide shortcuts")
+  await expect(footer).toBeHidden()
+  await run("Show shortcuts")
+  await expect(footer).toBeVisible()
+})
+
+test("wraps long lines in every editor", async ({ app, page }) => {
+  await app.write(
+    "long.yml",
+    `name: Long\nmethod: POST\nurl: $base_url/users.json\nbody_type: json\nbody: '{"a": "${"word ".repeat(80)}"}'\n`,
+  )
+  await page.reload()
+  await app.open("Long")
+  await app.request().getByRole("button", { name: /^Body/ }).click()
+  await app.button("Send").click()
+  await expect(app.response()).toContainText("Ada writes.")
+  const overflows = (pane: Locator) =>
+    pane
+      .locator(".cm-scroller")
+      .evaluate((it) => it.scrollWidth > it.clientWidth)
+  const expectOverflow = async (expected: boolean) => {
+    await expect.poll(() => overflows(app.request())).toBe(expected)
+    await expect.poll(() => overflows(app.response())).toBe(expected)
+  }
+  await expectOverflow(true)
+  const run = async (command: string) => {
+    await page.keyboard.press("Meta+p")
+    await page.getByRole("option", { name: command, exact: true }).click()
+  }
+  await run("Wrap long lines")
+  await expectOverflow(false)
+  await expect.poll(app.config).toContain("gui_wrap_lines: true")
+  // An editor that opens later wraps them too.
+  await page.keyboard.press("Meta+Alt+e")
+  await expect(
+    app.request().getByRole("textbox", { name: "YAML" }),
+  ).toBeVisible()
+  await expectOverflow(false)
+  await openPage(app, "Appearance")
+  const wrap = page.getByRole("switch", { name: "Wrap long lines" })
+  await expect(wrap).toBeChecked()
+  await page.keyboard.press("Escape")
+  // A line that would stop the editor for seconds stays as it is.
+  await page.keyboard.press("Meta+Alt+e")
+  await app.fillUrl("$base_url/large.json")
+  await app.button("Send").click()
+  await app.response().getByRole("button", { name: "Show raw response" }).click()
+  await expect.poll(() => overflows(app.response())).toBe(true)
+  await expect.poll(() => overflows(app.request())).toBe(false)
+  await openPage(app, "Appearance")
+  await wrap.click()
+  await expectOverflow(true)
+})
+
 test("opens the folders in the chosen external editor", async ({
   app,
   page,
@@ -706,7 +781,10 @@ test("updates the app, but asks about unsaved changes first", async ({
 
   // One that fails can be tried again, without another download.
   const problem = (text: string) =>
-    page.evaluate((it) => localStorage.setItem("noodle-update-problem", it), text)
+    page.evaluate(
+      (it) => localStorage.setItem("noodle-update-problem", it),
+      text,
+    )
   await problem("it needs the password")
   await update("Restart to update to 9.9.9").click()
   await question.getByRole("button", { name: "Restart" }).click()

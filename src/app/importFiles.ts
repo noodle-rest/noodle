@@ -96,9 +96,10 @@ export async function publishImportFiles(
       installed,
     } of changes.reverse()) {
       if (installed) {
+        // As a number, two file IDs of Windows can look the same.
         const [current, ours] = await Promise.all([
-          lstat(target).catch(ignoreMissing),
-          lstat(staged),
+          lstat(target, { bigint: true }).catch(ignoreMissing),
+          lstat(staged, { bigint: true }),
         ])
         if (current) {
           if (
