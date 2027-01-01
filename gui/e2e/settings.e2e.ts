@@ -613,6 +613,32 @@ test("shows the version and opens the links of About", async ({
     .toMatch(/ https:\/\/github\.com\/noodle-rest\/noodle\/releases$/)
 })
 
+test("switches what the app shows from the command palette", async ({
+  app,
+  page,
+}) => {
+  await app.open("Ping")
+  await app.button("Send").click()
+  await expect(app.response()).toContainText("200 OK")
+  const run = async (command: string) => {
+    await page.keyboard.press("Meta+p")
+    await page.getByRole("combobox", { name: "Search commands" }).fill(command)
+    await page.getByRole("option", { name: command }).click()
+  }
+  const mark = app.row("Ping").getByLabel("Last status 200")
+  await run("Show last status in the list")
+  await expect(mark).toBeVisible()
+  await run("Hide last status in the list")
+  await expect(mark).toHaveCount(0)
+  await run("Show Git changes in the list")
+  await expect.poll(app.config).toContain("gui_git_changes: true")
+  const footer = page.getByRole("contentinfo", { name: "Shortcuts" })
+  await run("Hide shortcuts")
+  await expect(footer).toBeHidden()
+  await run("Show shortcuts")
+  await expect(footer).toBeVisible()
+})
+
 test("opens the folders in the chosen external editor", async ({
   app,
   page,
@@ -706,7 +732,10 @@ test("updates the app, but asks about unsaved changes first", async ({
 
   // One that fails can be tried again, without another download.
   const problem = (text: string) =>
-    page.evaluate((it) => localStorage.setItem("noodle-update-problem", it), text)
+    page.evaluate(
+      (it) => localStorage.setItem("noodle-update-problem", it),
+      text,
+    )
   await problem("it needs the password")
   await update("Restart to update to 9.9.9").click()
   await question.getByRole("button", { name: "Restart" }).click()

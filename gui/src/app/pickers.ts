@@ -61,6 +61,13 @@ export function appPickers(app: AppState) {
     searchPane,
   } = app
   const { theme, theme_mode, collections } = settings
+  const switchSetting = (
+    name: "gui_shortcuts" | "gui_last_status" | "gui_git_changes",
+    what: string,
+  ) => ({
+    label: `${settings[name] ? "Hide" : "Show"} ${what}`,
+    run: () => configure({ [name]: !settings[name] }),
+  })
   /** In the menus, so that the mouse can also leave the editor. */
   const editorItem = inEditor
     ? { label: "Close environments", run: closeEditor }
@@ -462,8 +469,11 @@ export function appPickers(app: AppState) {
                 shortcut: labelOf("sidebar_toggle"),
                 run: toggleSidebar,
               },
+              switchSetting("gui_last_status", "last status in the list"),
+              switchSetting("gui_git_changes", "Git changes in the list"),
             ]
           : []),
+        switchSetting("gui_shortcuts", "shortcuts"),
         ...(inEditor ? [] : treeActions(app))
           .filter(({ off }) => !off)
           .map(({ label, run }) => ({ label, run: run! })),
