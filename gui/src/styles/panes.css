@@ -185,8 +185,8 @@ small:has(> .s5) {
   justify-content: flex-end;
   gap: 6px;
   height: var(--height);
-  /* Clear of both scrollbars. */
-  margin: calc(-20px - var(--height)) 20px 20px;
+  /* In line with the bar of the response. */
+  margin: calc(-6px - var(--height)) 10px 6px;
   pointer-events: none;
 }
 .toolbar > button {
@@ -219,7 +219,7 @@ small:has(> .s5) {
 }
 /* The last rows can scroll above it. */
 .pane:has(> .toolbar) {
-  --body-controls: 62px;
+  --body-controls: 48px;
 }
 .pane:has(> .toolbar) > :is(.rows, .settings, .scroll) {
   padding-bottom: var(--body-controls);
@@ -228,7 +228,7 @@ small:has(> .s5) {
 .pane:has(> .toolbar) > .editor .cm-content {
   padding-bottom: var(--body-controls);
 }
-/* The tabs, and the result of the last send, which keeps its place while they scroll. */
+/* The tabs, and what keeps its place while they scroll: the result of an entry, or the Timeline. */
 .head {
   display: flex;
   flex: none;
@@ -236,6 +236,14 @@ small:has(> .s5) {
 }
 .head .tabs {
   flex: 1;
+}
+/* The Timeline, at the end and always in view. */
+.head .tabs ~ .tabs {
+  flex: none;
+  padding-left: 0;
+}
+.tabs .icon-button {
+  width: 26px;
 }
 /* A text that is being typed has a problem most of the time. */
 .toolbar.over-yaml > .body-problem {
@@ -304,6 +312,51 @@ small:has(> .s5) {
 .status > span > span {
   color: var(--muted);
   font-weight: 400;
+}
+/* The response has them in a bar of its own, so that they never cover a long body. */
+[data-pane="response"]:has(> .toolbar) {
+  --body-controls: 16px;
+}
+[data-pane="response"] > .toolbar {
+  align-items: center;
+  height: 36px;
+  margin: 0;
+  padding: 0 10px;
+}
+/* Not hidden, because a screen reader announces what its status gets. */
+[data-pane="response"] > .toolbar:not(:has(> button, > .status > *)) {
+  height: 0;
+}
+/* The button that compares comes before the bar, and shares its line. */
+[data-pane="response"] > .toolbar ~ .toolbar {
+  margin-top: -36px;
+}
+/* Beside the buttons of a response, which keep their width. What does not fit is out of sight. */
+.toolbar > .status:not(:empty) {
+  flex: 1 1 0;
+  flex-direction: row;
+  order: -1;
+  container-type: inline-size;
+  min-width: 7rem;
+  max-width: none;
+  margin: 0;
+}
+/* One piece, like the buttons. */
+.toolbar > .status > * {
+  background: var(--fill);
+}
+.toolbar > .status > strong {
+  background: color-mix(in srgb, currentColor 14%, var(--background));
+  border-radius: 6px 0 0 6px;
+}
+.toolbar > .status > :last-child {
+  border-radius: 0 6px 6px 0;
+}
+/* Only the status fits. */
+@container (max-width: 150px) {
+  .toolbar > .status > strong {
+    border-radius: 6px;
+  }
 }
 /* What is wrong with the body or script, on the line of the buttons. */
 .toolbar > .body-problem {

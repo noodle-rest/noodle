@@ -67,11 +67,11 @@ test("has no buttons on an empty tab", async ({ app }) => {
   await openTab(app, "Cookies")
   await expect(app.response()).toContainText("No cookies were sent")
   await expect(tab(app, "Cookies").locator("small")).toHaveCount(0)
-  await expect(app.response().locator(".toolbar")).toHaveCount(0)
+  await expect(app.response().locator(".toolbar button")).toHaveCount(0)
   // The entries of the timeline have buttons of their own.
   await tab(app, "Timeline").click()
   await expect(app.response().getByRole("listitem")).toHaveCount(1)
-  await expect(app.response().locator(".toolbar")).toHaveCount(0)
+  await expect(app.response().locator(".toolbar button")).toHaveCount(0)
 })
 
 test("has the same controls in an entry of the timeline", async ({
