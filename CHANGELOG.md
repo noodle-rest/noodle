@@ -4,45 +4,88 @@ All notable changes to Noodle are documented in this file.
 
 ## [Unreleased]
 
-### 🚀 Features
+## [1.2.0] - 2027-01-01
 
-- Document requests and folders with a Markdown `description`. Write it in the **Documentation** tab of a request or folder, or in the **Documentation** category of the collection settings, which show the Markdown formatted; an empty tab of a request or folder stays behind the `+` menu, and `g` then `w` opens a visible one. You can also write it in the YAML file; variables in it stay as text and it is never sent. Imports from OpenAPI, Swagger, Postman, and Insomnia keep request, folder, and collection descriptions; an import into an existing collection leaves that collection's own description unchanged. Exports to OpenAPI and Postman include them, but when folders share a name, OpenAPI keeps only the first description. **Noodle 1.1.3 and earlier reject files with a `description`, so everyone who shares a collection needs 1.2.0 before you add one.**
-- Put the requests of a folder in your own order with `seq` in the request file, like `meta.seq` in `folder.yml`. Lower numbers come first, requests without one follow by file name, and collection runs use the same order. **Noodle 1.1.3 and earlier reject files with a `seq`.**
-- Edit the tags of a folder in its **General** tab, which every request inside inherits, and see its directory there. Enter or a click on the location opens it in the external editor.
+Noodle 1.2.0 is the first release with a desktop app, in beta for macOS, Windows, and Linux. It opens the same collections, environments, and settings as the terminal app. Both apps can now document requests, put them in order, show how each request of a folder has been doing, and preview an import from a file or a URL before anything is written.
+
+[Read the release post.](https://noodlerest.dev/blog/noodle-1-2-0/)
+
+![The Noodle desktop app with a collection in the sidebar, the JSON body of a request, and its response beside it](https://raw.githubusercontent.com/noodle-rest/noodle/main/assets/desktop/workspace.png)
+
+### Noodle
+
+#### ✨ Features
+
+- Document requests, folders, and the collection with a Markdown `description`. The **Documentation** tab of a request or folder, and **Documentation** in the collection settings, show it formatted. In the TUI, an empty tab stays behind the `+` menu, and `g` then `w` opens a visible one; in the desktop app, it is in the `⋯` menu. Variables in a description stay as text, and it is never sent. Imports from OpenAPI, Swagger, Postman, and Insomnia keep request, folder, and collection descriptions; an import into an existing collection leaves that collection's own description unchanged. Exports to OpenAPI and Postman include them, but when folders share a name, OpenAPI keeps only the first description. **Noodle 1.1.3 and earlier reject files with a `description`, so everyone who shares a collection needs 1.2.0 before you add one.**
+- Put the requests of a folder in your own order with `seq` in the request file, like `meta.seq` in `folder.yml`. Lower numbers come first, requests without one follow by file name, and collection runs use the same order. The desktop app writes it when you drag a request. **Noodle 1.1.3 and earlier reject request files with a `seq`.**
+- Edit the tags of a folder in its **General** tab, which every request inside inherits, and see its directory there. The location opens in the external editor.
 - See in a folder's **Activity** tab how each request does in the active environment: its typical (median) and slowest time, a bar to compare it with the others, and when it was last sent. The 5 newest failures are listed below with a short reason, followed by the requests that were never sent in that environment. The tab follows every environment change and shows whether each failure came from a manual send, the Runner, or the CLI.
 - Show the same activity in the terminal with `noodle collection activity <path> [<target>...]`, for a whole collection, folders, or single requests. It sends nothing and changes no files. Add `--env` for another environment and `--json` for scripts and agents.
 - Count Runner runs, `noodle collection run`, and `noodle request run` in **Activity**. Each run counts as one result per request, with all its data rows, such as "3 of 200 failed: 500 Internal Server Error". Noodle saves only the time, source, environment, counts, durations, and the first failure reason in `.timeline/.runs/`, apart from the Timeline and with its own `timeline_max_entries`. Nothing is saved when `CI` is set or `timeline_max_entries` is `0`.
-- Export a folder's activity as CSV with `x` in its **Activity** tab, or with **Export Folder Activity (CSV)** in the command palette or the folder menu. Change the key with `activity_export`. The file has one row per request for the active environment and is saved in your Downloads folder.
-- Open a request from the **Activity** tab with Enter or a click. A failure opens at its entry in the Timeline tab, also in read-only folders, which now show their saved history there.
+- Export a folder's activity as CSV with `x` in its **Activity** tab or from the command palette. The file has one row per request for the active environment. The TUI saves it in your Downloads folder, and the desktop app asks where. Change the key with `activity_export`.
+- Open a request from the **Activity** tab with Enter or a click. A failed manual send opens at its entry in the Timeline.
 - Reopen each folder on the tab you last used, also after a restart, like requests.
-- Import a collection from a URL: `noodle import http://localhost:8000/openapi.json` and **Import Collection** in the TUI accept an `http://` or `https://` address as well as a file. Relative servers, and documents that name no server, get a `base_url` from the address of the document. Closing the dialog cancels the download. ([#311](https://github.com/noodle-rest/noodle/issues/311))
-- Preview an import before any file is written. `noodle import <source> --dry-run` prints the detected format, counts, planned files, and warnings, and exits nonzero on conflicts. **Import Collection** in the TUI shows the same preview; go back to change the fields, or import.
+- Import a collection from a URL: `noodle import http://localhost:8000/openapi.json` and the import dialogs accept an `http://` or `https://` address as well as a file. Relative servers, and documents that name no server, get a `base_url` from the address of the document. ([#311](https://github.com/noodle-rest/noodle/issues/311))
+- Preview an import before any file is written. `noodle import <source> --dry-run` prints the detected format, counts, planned files, and warnings, and exits nonzero on conflicts. The import dialogs show the format, destination, counts, and warnings; go back to change the fields, or import.
 - Get a warning for each part of a Postman, Insomnia, OpenAPI, or Swagger source that Noodle finds and cannot import, such as Digest auth, GraphQL bodies, gRPC requests, saved examples, callbacks, and cookie API keys. Each warning links to the migration guide section that explains how to redo it.
 - Show the number of created requests, folders, environments, warnings, and skipped items after an import. The JSON result adds `format`, `counts`, and a `docsUrl` for each warning.
+- Open the settings of the current collection with `F6`. Change the key with `collection_settings_open`.
 - See form fields and the file of a binary body in the Timeline details. They are saved with each new send, without file contents and with secrets hidden; older entries say that the body was not saved.
-- Read a Timeline entry in larger details with a tab each for **Response**, **Request**, **Headers**, **Results**, and **Network**, so that the body gets all the room. The URL, status, exact time, environment, and any error stay above the tabs, and the list shows the environment when there is room. `n` and `o` show the newer or older entry on the same tab. Runner results use the same details.
-- Move through the Timeline list with PageUp/PageDown and Home/End. In the details, fold the body with `f`, expand large values with Enter, and use Tab to scroll a URL or error that is too long.
-- Fill in the `$random` and `$time` values of a body when you interpolate generated code, also without an active environment. Before, the code kept them as templates, which no client understands.
+- Fill in the `$random` and `$time` values of a body in generated code: in the TUI when you interpolate it, also without an active environment, and in the desktop app. Before, the code kept them as templates, which no client understands.
+- Format scripts with Prettier in its default style, with `Ctrl+Alt+F` or **Format on save**. Before, only the spacing of a script changed.
+- Read what each parameter of the `noodle` API means, with its default and limits, in script completion and parameter help.
+- Send `User-Agent: noodle-rest/<version>` by default. Noodle sent the one of its runtime before, and NTLM requests had none. A `User-Agent` header of your own still wins.
+- Suggest a file name with the right extension when you save a PDF, AVIF, BMP, TIFF, CSS, Markdown, JavaScript, NDJSON, or plain text response, and for JSON and XML types such as `application/problem+json`.
 - Use the Noodle theme in its new colors: a night blue background with violet as the main color, and vivid colors for methods, statuses, and code. It is still the default theme.
 
-### 🐞 Fixes
+#### 🐞 Fixes
 
-- Keep a request's history when you rename or move it in the TUI, including large bodies and a send that is still running. If the history cannot be moved, the rename still succeeds and Noodle shows a warning.
+- Keep a request's history when you rename or move it in Noodle, including large bodies and a send that is still running. If the history cannot be moved, the rename still succeeds and Noodle shows a warning.
 - Keep the saved results of an environment when you rename it in Noodle, including a send that is still running, so its **Activity** stays complete. If some history cannot be updated, the rename still succeeds and Noodle shows a warning.
-- Count requests in subfolders in a folder's **Activity** tab, and show their path, such as `payments/Refund`. The tab no longer stays on "Loading...", updates after each send, and marks a history file it cannot read instead of hiding all stats.
 - Keep the stored values of secrets when you save an environment after swapping the names of two secrets, renaming a secret that is off or its environment, or removing a secret and adding another with the same name. Noodle deleted them from the credential vault before.
 - Copy the stored value of a secret with its environment also when a process variable has the same name.
-- Keep `+` and encoded characters such as `%2B` in query parameters when you edit the URL of a request. A `+` became a space before.
-- Switch the environment with `Ctrl+U` while the folder pane is focused.
-- Move through the **Activity** tab with Up/Down, PageUp/PageDown, and Home/End.
-- Mark the number of results in the **Activity** tab with a `+`, such as `50+`, when a request has reached the history limit, since older results are no longer counted. Columns no longer run together in narrow panes.
-- Keep what changed on disk in a `folder.yml` when the collection reloads and you edit that folder afterwards. Noodle could overwrite the change, or not save your edit.
-- Keep requests that were added or renamed while a folder had unsaved changes when you save that folder, instead of dropping them from the sidebar until the next reload.
-- Mark a request as changed when you only toggle **Send Cookies**, so the change can be saved.
-- Keep the field you are editing in a request or folder when `F5` opens the Runner, instead of discarding it.
+- Keep the value of a header that is off when it has commas, brackets, or line breaks, in requests and folders.
 - Skip Postman requests with a method Noodle cannot send, such as `PURGE`, with a warning instead of importing them as `GET`.
 - Refuse an import into an existing collection when it would change the auth or headers of requests already in one of its folders. Import it as a new collection instead.
 - Import Postman collections with several files in one form field or with `null` header and query values, and OpenAPI 3.0 and Swagger documents with an object as a parameter example, instead of failing.
+- Report a `folder.yml` that exists but cannot be read, for example without permission. Noodle treated it as missing and sent the requests inside without the headers and auth of that folder.
+- Show the line of an invalid value in a request or folder file, such as `invalid method "GOT"`.
+- Run valid scripts on a busy computer. The 500 ms limit now ends a script only after it also used that much processor time.
+- Count the repeated ids of Server-Sent Events toward the 64 MiB limit of a stream, so that a long id can no longer fill the memory.
+- Leave the body of a request out of its history when the body type is none, since it was not sent.
+- Escape terminal control characters in the error messages of the CLI.
+- Read every theme on each of its surfaces, and tell its colors apart. Muted text was too faint in many themes, and some used one color for two meanings, such as `POST` and `DELETE`.
+- Keep the `noodle-use` skill readable when the skills folder of an agent, such as `~/.claude/skills`, is a link to `~/.agents/skills`. The installation reported success but left a link to itself; install the skill again to repair it.
+- Ask for `noodle agent install --force` before replacing your own link named `noodle-use` that leads to another folder, as for files and folders.
+- Restore the previous version when an update with the PowerShell installer fails while Windows still has the executable open.
+
+#### 📚 Documentation
+
+- Update the `noodle-use` skill with descriptions, `seq`, imports from a URL, `--dry-run`, import warnings, and the default `User-Agent`. It also tells agents to check `noodle collection activity` before they send a request again.
+- Update the `noodle-dev` skill with the desktop app, folder tabs in `ui-state.yml`, how history follows a renamed request, and the records of runs.
+- Update the `noodle-release` skill with the desktop app: how a release includes it, the blog post that it links to after an update, and a changelog in three parts for Noodle, the TUI, and the desktop app.
+
+### TUI
+
+#### ✨ Features
+
+- Read a Timeline entry in larger details with a tab each for **Response**, **Request**, **Headers**, **Results**, and **Network**, so that the body gets all the room. The URL, status, exact time, environment, and any error stay above the tabs, and the list shows the environment when there is room. `n` and `o` show the newer or older entry on the same tab. Runner results use the same details.
+- Move through the Timeline list with PageUp/PageDown and Home/End. In the details, fold the body with `f`, expand large values with Enter, and use Tab to scroll a URL or error that is too long.
+- Open the collection settings from the command palette with **Open Collection Settings**.
+
+#### 🐞 Fixes
+
+- Keep `+` and encoded characters such as `%2B` in query parameters when you edit the URL of a request. A `+` became a space before.
+- Count requests in subfolders in a folder's **Activity** tab, and show their path, such as `payments/Refund`. The tab no longer stays on "Loading...", updates after each send, and marks a history file it cannot read instead of hiding all stats.
+- Move through the **Activity** tab with Up/Down, PageUp/PageDown, and Home/End.
+- Mark the number of results in the **Activity** tab with a `+`, such as `50+`, when a request has reached the history limit, since older results are no longer counted. Columns no longer run together in narrow panes.
+- Switch the environment with `Ctrl+U` while the folder pane is focused.
+- Keep what changed on disk in a `folder.yml` when the collection reloads and you edit that folder afterwards. Noodle could overwrite the change, or not save your edit.
+- Keep requests that were added or renamed while a folder had unsaved changes when you save that folder, instead of dropping them from the sidebar until the next reload.
+- Reopen on the last folder when the folder above it is collapsed, and stay on a folder when you delete another one.
+- Mark a request as changed when you only toggle **Send Cookies**, so the change can be saved.
+- Keep the field you are editing in a request or folder when `F5` opens the Runner, instead of discarding it.
+- Leave the **Body** and **Auth** tabs unmarked when their type is none.
 - Export a Timeline entry with both its request and response bodies, also large ones, to a new file with the request name and time. Earlier exports are no longer overwritten, the message shows where the file is, and a failed export no longer hides the body.
 - Mark sends with failed scripts, scripted tests, or captures as failed in the Timeline list, and show the result on the **Results** tab of the details.
 - Keep long URLs and errors inside the Timeline details, so they no longer push out or hide the rest.
@@ -51,16 +94,28 @@ All notable changes to Noodle are documented in this file.
 - Align the environment, time to first byte, size, duration, and age of Timeline rows in columns, fit the rows to the pane when you resize it, show methods such as `OPTIONS` in full, and select the newest entry after each send, also at the history limit.
 - Say when a request's history cannot be read or is turned off, instead of "No timeline entries yet".
 - Switch response tabs with the arrow keys before the first send.
-- Read every theme on each of its surfaces, and tell its colors apart. Muted text was too faint in many themes, and some used one color for two meanings, such as `POST` and `DELETE`.
-- Keep the `noodle-use` skill readable when the skills folder of an agent, such as `~/.claude/skills`, is a link to `~/.agents/skills`. The installation reported success but left a link to itself; install the skill again to repair it.
-- Ask for `noodle agent install --force` before replacing your own link named `noodle-use` that leads to another folder, as for files and folders.
-- Report a `folder.yml` that exists but cannot be read, for example without permission. Noodle treated it as missing and sent the requests inside without the headers and auth of that folder.
 
-### 📚 Documentation
+### Desktop
 
-- Update the `noodle-use` skill with the `description` field, how each import format handles descriptions, and which ones are reported as warnings.
-- Update the `noodle-dev` skill with folder tabs in `ui-state.yml`, how history follows a renamed request, and the records of runs.
-- Tell agents in the `noodle-use` skill to check `noodle collection activity` before they send a request again.
+#### ✨ Features
+
+- Use Noodle in a window of its own, in **beta**. The [release files](https://github.com/noodle-rest/noodle/releases/latest) that start with `Noodle-Desktop-beta` are a `.dmg` for macOS 13 or later, an installer for Windows x64, and an AppImage, `.deb`, and `.rpm` for Linux. macOS and Linux have arm64 and x86_64 versions. The app is not notarized by Apple or signed for Windows yet, so the system asks before it opens the first time.
+- Work on the collections, environments, secrets, history, and `keybinds.yml` of the terminal app. A change in one app shows in the other, and the shortcuts are the same, with ⌘ for Ctrl on a Mac.
+- Start with a new collection, a folder, or an import, which you can also drop on the window. A YAML file that Noodle cannot read opens in the sidebar to be repaired, while the other requests keep working.
+- Edit requests and folders in forms or as YAML, with completion for fields, variables, expressions, and paths. Point at a variable to see its value, and click one that is missing to add it to an environment.
+- Write the **Documentation** of a request, folder, or collection in an editor that formats the Markdown while you type.
+- Drag requests and folders in the sidebar to put them in order or move them, or use Alt with the arrow keys. A moved request keeps its history.
+- Watch Server-Sent Events and NDJSON arrive as a list, preview images, SVG, and PDF files, and read JSON and XML in Source or Visual. A button beside a JSON value adds an assertion or a capture for it.
+- Compare the bodies and headers of two sends in the **Timeline**: select both and press `C`.
+- Run a collection with a filter for names, folders, and tags, and open each result beside the list. A failed check opens where it is written, in the request, its folder, or the collection.
+- Paste a cURL command into **New request**, get and renew OAuth 2.0 tokens in the **Auth** tab, generate client code, and manage environments and cookies.
+- Choose a dark or light look, or follow the system, with `theme_mode`, and a text size from 12 to 18 with `gui_font_size`. The sidebar can show the last status of each request (`gui_last_status`) and what changed since the last Git commit (`gui_git_changes`). `gui_shortcuts: false` hides the keys from the interface.
+- Update from the title bar or **Settings > About**. Packages for Debian and Fedora ask for your password.
+- Install the `noodle` command with **Install noodle in the terminal** in the command palette. It never replaces one that you already have.
+
+![Two sends of one request compared in the Noodle desktop app, with the changed lines marked](https://raw.githubusercontent.com/noodle-rest/noodle/main/assets/desktop/compare.png)
+
+![The collection Runner of the Noodle desktop app with a failed assertion open beside the results](https://raw.githubusercontent.com/noodle-rest/noodle/main/assets/desktop/runner.png)
 
 ## [1.1.3] - 2026-12-24
 

@@ -87,6 +87,13 @@ const surfaces = [
       "Review user workflows and in-app tips; refresh screenshots only if the visual behavior materially changed.",
   },
   {
+    match: (file: string) => file.startsWith("gui/"),
+    label: "desktop app",
+    targets: ["CHANGELOG.md Desktop part", "noodle-site relevant guides"],
+    impact:
+      "Review desktop workflows, and whether the terminal app has the same change.",
+  },
+  {
     match: (file: string) =>
       file.includes("overlay") ||
       file.includes("focus") ||

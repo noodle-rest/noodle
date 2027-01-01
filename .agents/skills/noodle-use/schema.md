@@ -19,7 +19,7 @@ One request per file. Fields:
 | `maxRedirects` | no | number | `5` | Maximum redirect chain length |
 | `sendCookies` | no | boolean | `true` | Send matching cookies from the collection jar. `false` still captures response cookies. |
 | `body_type` | no | string | `"none"` | Body encoding: `none`, `json`, `xml`, `multipart`, `urlencoded`, `binary` |
-| `headers` | no | map | `{}` | Request headers. Omit if empty |
+| `headers` | no | map | `{}` | Request headers. Omit if empty. Without an enabled `User-Agent`, Noodle sends `noodle-rest/<version>` |
 | `params` | no | list | `[]` | URL query parameters. Omit if empty. See format below. |
 | `path_params` | no | list | `[]` | Values for `:name` URL path tokens. Omit if empty. See format below. |
 | `body` | no | string | n/a | Raw request body. Omit if no body |

@@ -2,12 +2,12 @@
 
 <p align="center"><strong>The repository is the workspace</strong></p>
 
-<p align="center">Open-source terminal REST client</p>
+<p align="center">Open-source REST client for the terminal and the desktop</p>
 
 <p align="center">
-  Write, send, inspect, and automate HTTP requests from readable files without
-  leaving your terminal. Keep every collection versioned beside the code it
-  exercises, ready for the TUI, CLI, scripts, and coding agents.
+  Write, send, inspect, and automate HTTP requests from readable files. Keep
+  every collection versioned beside the code it exercises, ready for the TUI,
+  the desktop app, the CLI, scripts, and coding agents.
 </p>
 
 <p align="center">
@@ -62,6 +62,25 @@ later build. See the [Windows support statement](SECURITY.md#windows-support).
 For prerelease testing, manually dispatched CI runs provide a Windows beta ZIP
 containing `noodle.exe`, checksums, and build information.
 
+### Desktop app (beta)
+
+![Noodle desktop app](assets/desktop/workspace.png)
+
+The desktop app opens the same collections, environments, and settings as the
+TUI. Download it from the [latest release](https://github.com/noodle-rest/noodle/releases/latest);
+its files start with `Noodle-Desktop-beta`:
+
+| System | Files |
+| --- | --- |
+| macOS 13 or later | `macos-arm64.dmg`, `macos-x86_64.dmg` |
+| Windows x64 | `windows-x86_64-setup.exe` |
+| Linux (glibc) arm64 and x86_64 | `.AppImage`, `.deb`, `.rpm` |
+
+It is not notarized by Apple or signed for Windows yet, so the system asks before
+it opens the first time. The app updates itself, and **Install noodle in the
+terminal** in its command palette adds the `noodle` command. See the
+[desktop app guide](https://noodlerest.dev/docs/guides/desktop-app/).
+
 ### GitHub Actions
 
 After checking out your collection, install Noodle and run it in a separate step:
@@ -69,7 +88,7 @@ After checking out your collection, install Noodle and run it in a separate step
 ```yaml
 - uses: noodle-rest/setup-noodle@v1
   with:
-    version: v1.1.3
+    version: v1.2.0
 - run: noodle collection run ./api --reporter junit --output results.xml
 ```
 
@@ -87,7 +106,8 @@ to create a collection, send your first request, and inspect the response.
 
 - 📁 **[File-based collections](https://noodlerest.dev/docs/guides/collections/):**
   Keep requests in YAML, organize them into folders, and version them with Git.
-  Document requests and folders with Markdown descriptions.
+  Document requests and folders with Markdown descriptions, and put them in order
+  with `seq`.
 - ✏️ **[Request editor](https://noodlerest.dev/docs/guides/using-the-request-pane/):**
   Edit URLs, parameters, headers, JSON, XML, forms, and file uploads in the terminal.
 - 🔍 **[Response inspection](https://noodlerest.dev/docs/guides/using-the-response-pane/):**
@@ -137,6 +157,9 @@ to create a collection, send your first request, and inspect the response.
 - 🕘 **[Response history](https://noodlerest.dev/docs/reference/timeline/) and
   [cookies](https://noodlerest.dev/docs/guides/settings/#general):**
   Revisit past responses and manage a cookie jar for each collection.
+- 📈 **[Folder activity](https://noodlerest.dev/docs/guides/using-folders/#activity):**
+  See typical times, recent failures, and requests that were never sent, also with
+  `noodle collection activity`.
 - 🎨 **[Themes](https://noodlerest.dev/docs/reference/theming/) and
   [keybindings](https://noodlerest.dev/docs/reference/keybindings/):**
   Follow your terminal palette or choose a theme, and customize your shortcuts.

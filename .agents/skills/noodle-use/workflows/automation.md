@@ -364,7 +364,7 @@ the binary checksum and adds Noodle to PATH for the following steps.
 ```yaml
 - uses: noodle-rest/setup-noodle@v1
   with:
-    version: v1.1.3
+    version: v1.2.0
 
 - name: Run API tests
   run: noodle collection run ./api --env ci --reporter junit --output results.xml
