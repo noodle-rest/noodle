@@ -65,6 +65,10 @@ nav:has(.folder:focus-visible) .row[aria-current="true"]:not(:focus-visible) {
 .jumping [data-pane]::after {
   left: 12px;
 }
+/* The button is its own origin, 8px below that of the bar. */
+.jumping .url .pick::after {
+  top: -19px;
+}
 /* The tabs still cut off the letters of the ones that are scrolled away. */
 .jumping .tabs {
   position: relative;
