@@ -263,7 +263,8 @@ export async function executeRequestLifecycle(options: {
             cancellationSignal,
             oauthMode: "cached-only",
             onNetworkEvent: undefined,
-            onPreparedRequest: undefined,
+            // Not undefined: for a script, also short cookie values are secret.
+            onPreparedRequest: () => {},
             onBodyProgress: undefined,
             knownSensitiveValues: [
               ...(transport.knownSensitiveValues ?? []),

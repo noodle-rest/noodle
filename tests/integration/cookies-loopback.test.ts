@@ -3,7 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import type { Request } from "../../src/schema"
+import { executeRequestLifecycle } from "../../src/requestLifecycle"
 import { send } from "../../src/requests/send"
+import { RunScope } from "../../src/runScope"
+import { buildTimelineEntry } from "../../src/timelineEntry"
 import {
   CollectionCookieJar,
   setCookieJarStorageForTests,
@@ -227,6 +230,70 @@ describe("send with cookie jar", () => {
     expect(response.sentCookies).toEqual([
       { name: "session", value: "userwin" },
     ])
+  })
+
+  describe("short cookie values in the history", () => {
+    const run = async (request: Partial<Request>) => {
+      const cookies = await CollectionCookieJar.open(configDir, "col-short")
+      cookies.put({ name: "id", value: "1", domain: "localhost" })
+      cookies.put({
+        name: "pin",
+        value: "77",
+        domain: "localhost",
+        path: "/child",
+      })
+      const result = await executeRequestLifecycle({
+        request: { ...baseReq, ...request },
+        runScope: new RunScope(),
+        transport: {
+          cookies,
+          proxyPolicy: { kind: "direct", source: "cli" },
+        },
+      })
+      if (result.status !== "done") throw result.error
+      return {
+        result,
+        entry: buildTimelineEntry(
+          result.request,
+          result,
+          undefined,
+          null,
+          result.secretValues,
+          true,
+        ),
+      }
+    }
+
+    it("keeps a URL that contains the value of a jar cookie", async () => {
+      const url = `http://localhost:${port}/page?count=11`
+      seenCookies = []
+      const { entry } = await run({ url })
+      expect(seenCookies).toEqual(["id=1"])
+      expect(entry.request.url).toBe(url)
+      expect(JSON.stringify(entry)).not.toContain("id=1")
+    })
+
+    it("still hides the value of a typed Cookie header", async () => {
+      const { entry } = await run({
+        url: `http://localhost:${port}/page?pin=99`,
+        headers: { Cookie: { enabled: true, value: "a=b; pin=99" } },
+      })
+      expect(entry.request.url).toEndWith("?pin=[REDACTED]")
+    })
+
+    it("still hides a jar cookie that a request of a script sent", async () => {
+      seenCookies = []
+      const { result } = await run({
+        url: `http://localhost:${port}/page`,
+        scripts: {
+          post: `await noodle.sendRequest({ url: "http://localhost:${port}/child" }); console.log("pin 77")`,
+        },
+      })
+      expect(seenCookies[1]).toContain("pin=77")
+      expect(result.execution.scripts?.results[0]?.logs).toEqual([
+        expect.objectContaining({ message: "pin [REDACTED]" }),
+      ])
+    })
   })
 
   it("does not send cookies without an explicit jar option", async () => {
