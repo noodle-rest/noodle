@@ -327,7 +327,7 @@ small:has(> .s5) {
   height: 0;
 }
 /* The button that compares comes before the bar, and shares its line. */
-[data-pane="response"] > .toolbar ~ .toolbar {
+[data-pane="response"] > .toolbar ~ .toolbar:has(> button, > .status > *) {
   margin-top: -36px;
 }
 /* One piece, like the buttons. */

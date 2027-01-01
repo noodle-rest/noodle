@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test"
 import { expect, test } from "./app"
 
 test("sends the unsaved request and shows the response", async ({
@@ -511,6 +512,19 @@ test("compares two sends of the history", async ({ app, page }) => {
   await expect(items.first().getByRole("checkbox")).not.toBeChecked()
   await app.response().getByRole("button", { name: "Compare 2" }).click()
   await expect(window.locator(".plus")).toContainText("/second")
+
+  // Without a response, there is no status whose line the button can share.
+  await page.reload()
+  await app.open("Ping")
+  await items.first().getByRole("checkbox").click()
+  await items.last().getByRole("checkbox").click()
+  const bottom = async (it: Locator) => {
+    const { y, height } = (await it.boundingBox())!
+    return y + height
+  }
+  const compare = app.response().getByRole("button", { name: "Compare 2" })
+  await expect(compare).toBeVisible()
+  expect(await bottom(compare)).toBeLessThan(await bottom(app.response()))
 })
 
 test("compares long bodies up to their end", async ({ app, page }) => {
